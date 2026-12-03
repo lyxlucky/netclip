@@ -88,7 +88,7 @@ public sealed class WindowsForegroundWindowService : IForegroundWindowService
 
         try
         {
-            var preference = Win32Api.DWMWCP_ROUND;
+            var preference = Win32Api.DWMWCP_DONOTROUND;
             _ = Win32Api.DwmSetWindowAttribute(windowHandle, Win32Api.DWMWA_WINDOW_CORNER_PREFERENCE, ref preference, sizeof(int));
         }
         catch

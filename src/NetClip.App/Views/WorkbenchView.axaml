@@ -13,19 +13,13 @@
           ColumnDefinitions="Auto,*,Auto"
           Background="Transparent"
           PointerPressed="OnChromePointerPressed">
-      <StackPanel Grid.Column="0" Orientation="Horizontal" Spacing="14" VerticalAlignment="Center">
-        <!-- macOS-style Traffic Dots (Red = Hide, Amber = Compact QuickPaste, Green = Groups) -->
-        <StackPanel Orientation="Horizontal" Spacing="7" VerticalAlignment="Center">
-          <Button Width="12" Height="12" Padding="0" CornerRadius="999"
-                  Background="#CCBA1A1A" BorderThickness="0" Cursor="Hand"
-                  Click="OnHideClicked" ToolTip.Tip="隐藏工作台 (Esc)" />
-          <Button Width="12" Height="12" Padding="0" CornerRadius="999"
-                  Background="#CCA65B00" BorderThickness="0" Cursor="Hand"
-                  Command="{Binding OpenQuickPasteCommand}" ToolTip.Tip="切换紧凑快捷悬浮窗" />
-          <Button Width="12" Height="12" Padding="0" CornerRadius="999"
-                  Background="#CC18794E" BorderThickness="0" Cursor="Hand"
-                  Command="{Binding OpenGroupsRulesCommand}" ToolTip.Tip="分组与自动归类规则" />
-        </StackPanel>
+      <StackPanel Grid.Column="0" Orientation="Horizontal" Spacing="10" VerticalAlignment="Center">
+        <!-- Windows-style Close / Hide Button (Top-Left) -->
+        <Button Classes="WinCloseBtn"
+                Click="OnHideClicked"
+                ToolTip.Tip="关闭 / 隐藏到托盘 (Esc)">
+          <PathIcon Data="{StaticResource IconClose}" Width="12" Height="12" />
+        </Button>
 
         <StackPanel Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
           <TextBlock Text="剪贴板工作台" FontSize="17" FontWeight="SemiBold" VerticalAlignment="Center" />
@@ -43,8 +37,14 @@
         </StackPanel>
       </StackPanel>
 
-      <!-- Right Action Controls: New Group / Manage Rules + Settings Circle -->
+      <!-- Right Action Controls: QuickPaste Mode + Groups/Rules + Settings -->
       <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+        <Button Classes="GlassIconCircle"
+                Command="{Binding OpenQuickPasteCommand}"
+                ToolTip.Tip="切换紧凑快捷悬浮窗">
+          <PathIcon Data="{StaticResource IconBolt}" Width="16" Height="16" />
+        </Button>
+
         <Button Classes="GlassCapsuleBtn"
                 Command="{Binding OpenGroupsRulesCommand}">
           <StackPanel Orientation="Horizontal" Spacing="6">

@@ -14,11 +14,11 @@
         TransparencyLevelHint="AcrylicBlur, Blur, Transparent"
         Background="Transparent">
 
-  <!-- Exact Stitch glassclip_3: Liquid Glass Desktop Tray Popover -->
+  <!-- Sharp-Corner Liquid Glass Tray Popover (Flush with Windows AcrylicBlur) -->
   <Border Background="{DynamicResource GlassWindowBrush}"
           BorderBrush="{DynamicResource GlassSpecularBorderBrush}"
-          BorderThickness="1.2"
-          CornerRadius="22"
+          BorderThickness="1"
+          CornerRadius="0"
           Opacity="{Binding WindowGlassOpacity}"
           Padding="12">
     <StackPanel Spacing="8">

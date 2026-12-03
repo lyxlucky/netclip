@@ -209,6 +209,7 @@ internal static class Win32Api
     public static extern uint SendInput(uint nInputs, INPUT[] pInputs, int cbSize);
 
     public const int DWMWA_WINDOW_CORNER_PREFERENCE = 33;
+    public const int DWMWCP_DONOTROUND = 1;
     public const int DWMWCP_ROUND = 2;
 
     [DllImport("dwmapi.dll")]

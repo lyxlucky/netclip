@@ -14,11 +14,11 @@
         TransparencyLevelHint="AcrylicBlur, Blur, Transparent"
         Background="Transparent">
 
-  <!-- Concentric Apple Liquid Glass Outer Shell (Real Windows 11 Acrylic Blur + 1px Specular Rim) -->
+  <!-- Sharp-Corner Liquid Glass Outer Shell (Flush with Windows AcrylicBlur, zero square-corner bleed) -->
   <Border Background="{DynamicResource GlassWindowBrush}"
           BorderBrush="{DynamicResource GlassSpecularBorderBrush}"
-          BorderThickness="1.2"
-          CornerRadius="24"
+          BorderThickness="1"
+          CornerRadius="0"
           Opacity="{Binding WindowGlassOpacity}"
           Padding="16"
           PointerPressed="OnOuterSurfacePointerPressed">
