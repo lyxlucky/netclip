@@ -6,23 +6,45 @@
     <Setter Property="Foreground" Value="{DynamicResource PrimaryTextBrush}" />
   </Style>
 
-  <!-- Subtle Icon Button -->
+  <!-- Liquid Glass Capsule Icon / Action Button -->
+  <Style Selector="Button.GlassCapsuleBtn">
+    <Setter Property="Background" Value="{DynamicResource SurfaceCardBrush}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource PanelBorderBrush}" />
+    <Setter Property="BorderThickness" Value="1" />
+    <Setter Property="CornerRadius" Value="999" />
+    <Setter Property="Padding" Value="11,6" />
+    <Setter Property="Cursor" Value="Hand" />
+    <Setter Property="Foreground" Value="{DynamicResource PrimaryTextBrush}" />
+    <Setter Property="Transitions">
+      <Transitions>
+        <BrushTransition Property="Background" Duration="0:0:0.12" />
+        <BrushTransition Property="BorderBrush" Duration="0:0:0.12" />
+      </Transitions>
+    </Setter>
+  </Style>
+  <Style Selector="Button.GlassCapsuleBtn:pointerover /template/ ContentPresenter">
+    <Setter Property="Background" Value="{DynamicResource SurfaceCardHoverBrush}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource AccentBrush}" />
+    <Setter Property="Foreground" Value="{DynamicResource AccentBrush}" />
+  </Style>
+
+  <!-- Subtle Inline Icon Button (Full Capsule) -->
   <Style Selector="Button.IconBtn">
     <Setter Property="Background" Value="Transparent" />
     <Setter Property="BorderThickness" Value="0" />
     <Setter Property="Padding" Value="6" />
-    <Setter Property="CornerRadius" Value="6" />
+    <Setter Property="CornerRadius" Value="999" />
     <Setter Property="Cursor" Value="Hand" />
     <Setter Property="Foreground" Value="{DynamicResource MutedTextBrush}" />
     <Setter Property="Transitions">
       <Transitions>
-        <BrushTransition Property="Background" Duration="0:0:0.15" />
+        <BrushTransition Property="Background" Duration="0:0:0.1" />
       </Transitions>
     </Setter>
   </Style>
   <Style Selector="Button.IconBtn:pointerover /template/ ContentPresenter">
-    <Setter Property="Background" Value="{DynamicResource SurfaceSubtleBrush}" />
-    <Setter Property="Foreground" Value="{DynamicResource PrimaryTextBrush}" />
+    <Setter Property="Background" Value="{DynamicResource AccentSoftBrush}" />
+    <Setter Property="Foreground" Value="{DynamicResource AccentBrush}" />
   </Style>
 
   <!-- Danger Icon Button -->
@@ -30,7 +52,7 @@
     <Setter Property="Background" Value="Transparent" />
     <Setter Property="BorderThickness" Value="0" />
     <Setter Property="Padding" Value="6" />
-    <Setter Property="CornerRadius" Value="6" />
+    <Setter Property="CornerRadius" Value="999" />
     <Setter Property="Cursor" Value="Hand" />
     <Setter Property="Foreground" Value="{DynamicResource MutedTextBrush}" />
   </Style>
@@ -39,71 +61,86 @@
     <Setter Property="Foreground" Value="{DynamicResource DangerBrush}" />
   </Style>
 
-  <!-- Filter Pill ToggleButton -->
+  <!-- Liquid Glass Filter Pill Capsule (Matches glassclip_2 active solid blue / inactive frosted white) -->
   <Style Selector="ToggleButton.FilterPill">
-    <Setter Property="Background" Value="Transparent" />
+    <Setter Property="Background" Value="{DynamicResource SurfaceCardBrush}" />
     <Setter Property="BorderThickness" Value="1" />
-    <Setter Property="BorderBrush" Value="Transparent" />
-    <Setter Property="Foreground" Value="{DynamicResource MutedTextBrush}" />
-    <Setter Property="Padding" Value="10,4" />
-    <Setter Property="CornerRadius" Value="14" />
+    <Setter Property="BorderBrush" Value="{DynamicResource DividerBrush}" />
+    <Setter Property="Foreground" Value="{DynamicResource SecondaryTextBrush}" />
+    <Setter Property="Padding" Value="11,5" />
+    <Setter Property="CornerRadius" Value="999" />
     <Setter Property="FontSize" Value="12" />
     <Setter Property="FontWeight" Value="Medium" />
     <Setter Property="Cursor" Value="Hand" />
+    <Setter Property="Transitions">
+      <Transitions>
+        <BrushTransition Property="Background" Duration="0:0:0.1" />
+      </Transitions>
+    </Setter>
   </Style>
   <Style Selector="ToggleButton.FilterPill:pointerover /template/ ContentPresenter">
     <Setter Property="Background" Value="{DynamicResource SurfaceCardHoverBrush}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource PanelBorderBrush}" />
     <Setter Property="Foreground" Value="{DynamicResource PrimaryTextBrush}" />
   </Style>
   <Style Selector="ToggleButton.FilterPill:checked /template/ ContentPresenter">
-    <Setter Property="Background" Value="{DynamicResource AccentSoftBrush}" />
-    <Setter Property="BorderBrush" Value="{DynamicResource AccentBrush}" />
-    <Setter Property="Foreground" Value="{DynamicResource AccentBrush}" />
+    <Setter Property="Background" Value="{DynamicResource AccentStrongBrush}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource AccentStrongBrush}" />
+    <Setter Property="Foreground" Value="White" />
   </Style>
 
-  <!-- Compact Clipboard Entry ListBoxItem -->
+  <!-- Liquid Glass Clipboard Entry List (Concentric 14px Cards inside 18px Glass Well) -->
   <Style Selector="ListBox.HistoryList">
     <Setter Property="Background" Value="Transparent" />
     <Setter Property="BorderThickness" Value="0" />
-    <Setter Property="Padding" Value="8,4" />
+    <Setter Property="Padding" Value="6,4" />
   </Style>
 
   <Style Selector="ListBox.HistoryList ListBoxItem">
     <Setter Property="Padding" Value="0" />
     <Setter Property="Margin" Value="0,3" />
-    <Setter Property="CornerRadius" Value="8" />
+    <Setter Property="CornerRadius" Value="14" />
     <Setter Property="Background" Value="{DynamicResource SurfaceCardBrush}" />
     <Setter Property="BorderThickness" Value="1" />
     <Setter Property="BorderBrush" Value="{DynamicResource DividerBrush}" />
     <Setter Property="Cursor" Value="Hand" />
     <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+    <Setter Property="Transitions">
+      <Transitions>
+        <BrushTransition Property="Background" Duration="0:0:0.1" />
+        <BrushTransition Property="BorderBrush" Duration="0:0:0.1" />
+      </Transitions>
+    </Setter>
   </Style>
 
   <Style Selector="ListBox.HistoryList ListBoxItem:pointerover /template/ ContentPresenter">
     <Setter Property="Background" Value="{DynamicResource SurfaceCardHoverBrush}" />
-    <Setter Property="BorderBrush" Value="{DynamicResource PanelBorderBrush}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource AccentBrush}" />
   </Style>
 
   <Style Selector="ListBox.HistoryList ListBoxItem:selected /template/ ContentPresenter">
     <Setter Property="Background" Value="{DynamicResource SurfaceCardSelectedBrush}" />
     <Setter Property="BorderBrush" Value="{DynamicResource AccentBrush}" />
+    <Setter Property="BorderThickness" Value="1.5" />
   </Style>
 
-  <!-- Keyboard shortcut pill -->
+  <!-- Ditto-style Monospace Shortcut Capsule -->
   <Style Selector="Border.KbdBadge">
     <Setter Property="Background" Value="{DynamicResource SurfaceBadgeBrush}" />
-    <Setter Property="CornerRadius" Value="4" />
-    <Setter Property="Padding" Value="5,1" />
-  </Style>
-
-  <!-- Search Box -->
-  <Style Selector="TextBox.SearchInput">
-    <Setter Property="Background" Value="{DynamicResource SurfaceInputBrush}" />
     <Setter Property="BorderBrush" Value="{DynamicResource DividerBrush}" />
     <Setter Property="BorderThickness" Value="1" />
     <Setter Property="CornerRadius" Value="8" />
-    <Setter Property="Padding" Value="8,6" />
-    <Setter Property="FontSize" Value="13" />
+    <Setter Property="Padding" Value="6,2" />
+  </Style>
+
+  <!-- Full-Capsule Liquid Glass Search Input -->
+  <Style Selector="TextBox.SearchInput">
+    <Setter Property="Background" Value="{DynamicResource SurfaceInputBrush}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource PanelBorderBrush}" />
+    <Setter Property="BorderThickness" Value="1" />
+    <Setter Property="CornerRadius" Value="999" />
+    <Setter Property="Padding" Value="36,8,44,8" />
+    <Setter Property="FontSize" Value="13.5" />
     <Setter Property="Foreground" Value="{DynamicResource PrimaryTextBrush}" />
     <Setter Property="CaretBrush" Value="{DynamicResource AccentBrush}" />
   </Style>
@@ -112,25 +149,67 @@
     <Setter Property="BorderThickness" Value="1.5" />
   </Style>
 
-  <!-- Primary Accent Button -->
+  <!-- Full-Capsule Primary Apple Blue CTA Button -->
   <Style Selector="Button.PrimaryBtn">
     <Setter Property="Background" Value="{DynamicResource AccentStrongBrush}" />
     <Setter Property="Foreground" Value="White" />
-    <Setter Property="CornerRadius" Value="6" />
-    <Setter Property="Padding" Value="14,7" />
+    <Setter Property="CornerRadius" Value="999" />
+    <Setter Property="Padding" Value="16,7" />
     <Setter Property="FontWeight" Value="SemiBold" />
     <Setter Property="Cursor" Value="Hand" />
+    <Setter Property="Transitions">
+      <Transitions>
+        <BrushTransition Property="Background" Duration="0:0:0.1" />
+      </Transitions>
+    </Setter>
   </Style>
   <Style Selector="Button.PrimaryBtn:pointerover /template/ ContentPresenter">
-    <Setter Property="Background" Value="{DynamicResource AccentBrush}" />
+    <Setter Property="Background" Value="{DynamicResource AccentHoverBrush}" />
   </Style>
 
-  <!-- Secondary Button -->
+  <!-- Full-Capsule Secondary Glass Button -->
   <Style Selector="Button.SecondaryBtn">
-    <Setter Property="Background" Value="{DynamicResource SurfaceSubtleBrush}" />
+    <Setter Property="Background" Value="{DynamicResource SurfaceCardBrush}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource PanelBorderBrush}" />
+    <Setter Property="BorderThickness" Value="1" />
     <Setter Property="Foreground" Value="{DynamicResource PrimaryTextBrush}" />
-    <Setter Property="CornerRadius" Value="6" />
-    <Setter Property="Padding" Value="12,7" />
+    <Setter Property="CornerRadius" Value="999" />
+    <Setter Property="Padding" Value="13,7" />
+    <Setter Property="FontWeight" Value="Medium" />
+    <Setter Property="Cursor" Value="Hand" />
+  </Style>
+  <Style Selector="Button.SecondaryBtn:pointerover /template/ ContentPresenter">
+    <Setter Property="Background" Value="{DynamicResource SurfaceCardHoverBrush}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource AccentBrush}" />
+    <Setter Property="Foreground" Value="{DynamicResource AccentBrush}" />
+  </Style>
+
+  <!-- Transform Tool Chip Button inside Editor -->
+  <Style Selector="Button.ToolChipBtn">
+    <Setter Property="Background" Value="{DynamicResource SurfaceSubtleBrush}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource DividerBrush}" />
+    <Setter Property="BorderThickness" Value="1" />
+    <Setter Property="Foreground" Value="{DynamicResource SecondaryTextBrush}" />
+    <Setter Property="CornerRadius" Value="999" />
+    <Setter Property="Padding" Value="10,4" />
+    <Setter Property="FontSize" Value="11.5" />
+    <Setter Property="FontWeight" Value="Medium" />
+    <Setter Property="Cursor" Value="Hand" />
+  </Style>
+  <Style Selector="Button.ToolChipBtn:pointerover /template/ ContentPresenter">
+    <Setter Property="Background" Value="{DynamicResource AccentSoftBrush}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource AccentBrush}" />
+    <Setter Property="Foreground" Value="{DynamicResource AccentBrush}" />
+  </Style>
+
+  <!-- Danger Capsule Button -->
+  <Style Selector="Button.DangerCapsuleBtn">
+    <Setter Property="Background" Value="{DynamicResource DangerSoftBrush}" />
+    <Setter Property="Foreground" Value="{DynamicResource OnDangerSoftBrush}" />
+    <Setter Property="CornerRadius" Value="999" />
+    <Setter Property="Padding" Value="12,6" />
+    <Setter Property="FontSize" Value="12" />
+    <Setter Property="FontWeight" Value="SemiBold" />
     <Setter Property="Cursor" Value="Hand" />
   </Style>
 </Styles>

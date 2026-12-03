@@ -47,6 +47,9 @@ project.fragment.lock.json
 *.sqlite
 *.sqlite3
 
+# Local UI reference drafts
+stitch_liquid_glass_clipboard_manager/
+
 # OS files
 .DS_Store
 Thumbs.db

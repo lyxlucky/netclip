@@ -28,9 +28,22 @@ public static class AppIconFactory
                     var px = x + 0.5;
                     var py = y + 0.5;
 
-                    if (InRoundedRect(px, py, 3, 3, 61, 61, 14))
+                    if (InRoundedRect(px, py, 3, 3, 61, 61, 16))
                     {
-                        byte r = 13, g = 148, b = 136, a = 255; // #0D9488 Teal
+                        // Apple System Blue Liquid Glass gradient (#0070EB -> #0058BC)
+                        var t = (x + y) / 128.0;
+                        var r = (byte)0;
+                        var g = (byte)Math.Round(112 * (1 - t) + 88 * t);
+                        var b = (byte)Math.Round(235 * (1 - t) + 188 * t);
+                        byte a = 255;
+
+                        // Subtle specular top rim sheen
+                        if (py < 10 && InRoundedRect(px, py, 5, 5, 59, 59, 14))
+                        {
+                            r = (byte)Math.Min(255, r + 48);
+                            g = (byte)Math.Min(255, g + 48);
+                            b = (byte)Math.Min(255, b + 20);
+                        }
 
                         var outerBoard = InRoundedRect(px, py, 16, 16, 48, 52, 5);
                         var innerBoard = InRoundedRect(px, py, 20, 20, 44, 48, 2.5);

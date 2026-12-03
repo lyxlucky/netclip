@@ -138,6 +138,27 @@ public sealed class MainWindowViewModelTests : IAsyncLifetime
         Assert.Equal("SELECT id FROM users", _gateway.LastWritten?.TextContent);
     }
 
+    [Fact]
+    public async Task EditTransforms_FormatMinifyJsonAndTrimText()
+    {
+        await SeedTextAsync("  {\"workspace\":\"netclip\",\"sync\":true}  ");
+        await _vm.RefreshAsync();
+
+        _vm.BeginEditCommand.Execute(_vm.Entries[0]);
+        Assert.True(_vm.IsEditValidJson);
+
+        _vm.FormatJsonCommand.Execute(null);
+        Assert.Contains("\n", _vm.EditBufferText);
+        Assert.Contains("\"workspace\": \"netclip\"", _vm.EditBufferText);
+
+        _vm.MinifyJsonCommand.Execute(null);
+        Assert.Equal("{\"workspace\":\"netclip\",\"sync\":true}", _vm.EditBufferText);
+
+        _vm.EditBufferText = "   hello world   ";
+        _vm.TrimEditTextCommand.Execute(null);
+        Assert.Equal("hello world", _vm.EditBufferText);
+    }
+
     private async Task SeedTextAsync(string text)
     {
         _gateway.NextRead = new ClipboardPayload { ContentType = ClipboardContentType.Text, TextContent = text };

@@ -32,7 +32,27 @@ public sealed partial class SettingsWindowViewModel : ObservableObject
 
     public string DataDirectoryPath { get; }
 
+    public string HotkeyPreview
+    {
+        get
+        {
+            var parts = new List<string>(5);
+            if (UseCtrl) parts.Add("Ctrl");
+            if (UseAlt) parts.Add("Alt");
+            if (UseShift) parts.Add("Shift");
+            if (UseWin) parts.Add("Win");
+            if (!string.IsNullOrWhiteSpace(SelectedKey)) parts.Add(SelectedKey.ToUpperInvariant());
+            return parts.Count > 0 ? string.Join(" + ", parts) : "未设置";
+        }
+    }
+
     public event EventHandler? CloseRequested;
+
+    partial void OnUseAltChanged(bool value) => OnPropertyChanged(nameof(HotkeyPreview));
+    partial void OnUseCtrlChanged(bool value) => OnPropertyChanged(nameof(HotkeyPreview));
+    partial void OnUseShiftChanged(bool value) => OnPropertyChanged(nameof(HotkeyPreview));
+    partial void OnUseWinChanged(bool value) => OnPropertyChanged(nameof(HotkeyPreview));
+    partial void OnSelectedKeyChanged(string value) => OnPropertyChanged(nameof(HotkeyPreview));
 
     public SettingsWindowViewModel(
         IClipboardHistoryService historyService,
@@ -111,6 +131,14 @@ public sealed partial class SettingsWindowViewModel : ObservableObject
         IsErrorFeedback = false;
         FeedbackMessage = $"已保存设置（当前呼出热键：{updated.FormatHotkeyDisplay()}）";
         CloseRequested?.Invoke(this, EventArgs.Empty);
+    }
+
+    [RelayCommand]
+    private async Task ClearUnpinnedHistoryAsync()
+    {
+        var count = await _historyService.ClearUnpinnedAsync();
+        IsErrorFeedback = false;
+        FeedbackMessage = count > 0 ? $"🧹 已清空 {count} 条未置顶历史记录" : "✨ 当前没有可清空的未置顶记录";
     }
 
     [RelayCommand]

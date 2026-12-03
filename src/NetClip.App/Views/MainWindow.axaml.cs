@@ -11,8 +11,8 @@ namespace NetClip.App.Views;
 
 public partial class MainWindow : Window
 {
-    private const double CompactWidth = 440;
-    private const double ExpandedWidth = 780;
+    private const double CompactWidth = 500;
+    private const double ExpandedWidth = 890;
 
     private readonly MainWindowViewModel _viewModel;
     private readonly IForegroundWindowService _foregroundWindowService;
@@ -75,6 +75,7 @@ public partial class MainWindow : Window
             ? capturedForegroundHwnd
             : _foregroundWindowService.CaptureForegroundWindow();
 
+        _viewModel.TargetAppName = _foregroundWindowService.GetForegroundProcessName() ?? string.Empty;
         _lastShownAtUtc = DateTimeOffset.UtcNow;
         WindowState = WindowState.Normal;
         PositionOnScreen();

@@ -1,4 +1,6 @@
 using System.Collections.ObjectModel;
+using System.Text.Encodings.Web;
+using System.Text.Json;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using NetClip.Core.Abstractions;
@@ -81,6 +83,9 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
     private string _hotkeyHint = "Alt+V";
 
     [ObservableProperty]
+    private string _targetAppName = string.Empty;
+
+    [ObservableProperty]
     private bool _autoPasteOnSelect = true;
 
     [ObservableProperty]
@@ -104,9 +109,23 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         _ => "🌓 主题：跟随系统（点击切换）"
     };
 
+    public bool HasTargetApp => !string.IsNullOrWhiteSpace(TargetAppName);
+    public string TargetAppDisplay => HasTargetApp ? $"目标：{TargetAppName}" : string.Empty;
+    public string VisibleCountSummary => $"显示 {Entries.Count} / {AllCount} 条";
+
     public bool IsEditingTextEntry => IsEditing && SelectedEntry?.IsText == true;
     public bool IsEditingLabelEntry => IsEditing && SelectedEntry is not null && !SelectedEntry.IsText;
-    public string EditCharCountLabel => $"{EditBufferText.Length} 字符";
+    public string EditCharCountLabel
+    {
+        get
+        {
+            var lines = string.IsNullOrEmpty(EditBufferText) ? 0 : EditBufferText.Split('\n').Length;
+            return $"{lines} 行 · {EditBufferText.Length} 字符";
+        }
+    }
+
+    public bool IsEditValidJson => TryIsValidJson(EditBufferText);
+    public string EditSyntaxStatus => IsEditValidJson ? "JSON 语法有效" : "纯文本编辑";
     public string EditModeHeader => SelectedEntry?.IsText == true ? "✏️ 编辑文本内容" : "✏️ 编辑条目备注";
 
     public event EventHandler<PasteActionRequestedEventArgs>? HideAndPasteRequested;
@@ -158,6 +177,14 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
     partial void OnEditBufferTextChanged(string value)
     {
         OnPropertyChanged(nameof(EditCharCountLabel));
+        OnPropertyChanged(nameof(IsEditValidJson));
+        OnPropertyChanged(nameof(EditSyntaxStatus));
+    }
+
+    partial void OnTargetAppNameChanged(string value)
+    {
+        OnPropertyChanged(nameof(HasTargetApp));
+        OnPropertyChanged(nameof(TargetAppDisplay));
     }
 
     partial void OnSelectedEntryChanged(ClipboardEntryViewModel? value)
@@ -263,6 +290,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
             }
 
             OnPropertyChanged(nameof(IsEmpty));
+            OnPropertyChanged(nameof(VisibleCountSummary));
         });
     }
 
@@ -346,6 +374,95 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
     private async Task SaveAndPasteEditAsync()
     {
         await SaveEditCoreAsync(pasteAfterSave: true);
+    }
+
+    [RelayCommand]
+    private void FormatJson()
+    {
+        if (!IsEditingTextEntry || string.IsNullOrWhiteSpace(EditBufferText))
+        {
+            return;
+        }
+
+        try
+        {
+            using var doc = JsonDocument.Parse(EditBufferText);
+            EditBufferText = JsonSerializer.Serialize(doc.RootElement, new JsonSerializerOptions
+            {
+                WriteIndented = true,
+                Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping
+            });
+            ShowTransientStatus("✨ 已格式化 JSON");
+        }
+        catch (JsonException)
+        {
+            ShowTransientStatus("⚠️ 当前内容不是有效 JSON");
+        }
+    }
+
+    [RelayCommand]
+    private void MinifyJson()
+    {
+        if (!IsEditingTextEntry || string.IsNullOrWhiteSpace(EditBufferText))
+        {
+            return;
+        }
+
+        try
+        {
+            using var doc = JsonDocument.Parse(EditBufferText);
+            EditBufferText = JsonSerializer.Serialize(doc.RootElement, new JsonSerializerOptions
+            {
+                WriteIndented = false,
+                Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping
+            });
+            ShowTransientStatus("✨ 已压缩为单行 JSON");
+        }
+        catch (JsonException)
+        {
+            EditBufferText = string.Join(" ", EditBufferText
+                .Replace("\r\n", "\n")
+                .Split('\n', StringSplitOptions.RemoveEmptyEntries)
+                .Select(l => l.Trim()));
+            ShowTransientStatus("✨ 已合并为单行文本");
+        }
+    }
+
+    [RelayCommand]
+    private void TrimEditText()
+    {
+        if (!IsEditing || string.IsNullOrEmpty(EditBufferText))
+        {
+            return;
+        }
+
+        EditBufferText = EditBufferText.Trim();
+        ShowTransientStatus("✨ 已去除首尾空白");
+    }
+
+    private static bool TryIsValidJson(string? text)
+    {
+        if (string.IsNullOrWhiteSpace(text))
+        {
+            return false;
+        }
+
+        var trimmed = text.Trim();
+        if (!(trimmed.StartsWith('{') && trimmed.EndsWith('}')) &&
+            !(trimmed.StartsWith('[') && trimmed.EndsWith(']')))
+        {
+            return false;
+        }
+
+        try
+        {
+            using var _ = JsonDocument.Parse(trimmed);
+            return true;
+        }
+        catch (JsonException)
+        {
+            return false;
+        }
     }
 
     private async Task SaveEditCoreAsync(bool pasteAfterSave)
