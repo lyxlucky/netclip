@@ -11,17 +11,19 @@
         Topmost="True"
         ShowInTaskbar="False"
         WindowDecorations="None"
-        TransparencyLevelHint="AcrylicBlur, Blur, Transparent"
+        TransparencyLevelHint="Transparent"
         Background="Transparent">
 
-  <!-- Sharp-Corner Liquid Glass Tray Popover with Dual-Bezel High-Contrast Boundary -->
+  <!-- Crisp Rounded Per-Pixel Transparent Tray Popover: Zero Shadow, Zero Square-Corner Bleed -->
   <Border BorderBrush="{DynamicResource WindowOuterFrameBrush}"
           BorderThickness="1.5"
-          CornerRadius="0">
+          CornerRadius="18"
+          ClipToBounds="True">
     <Border Background="{DynamicResource GlassWindowBrush}"
             BorderBrush="{DynamicResource WindowInnerHighlightBrush}"
             BorderThickness="1"
-            CornerRadius="0"
+            CornerRadius="16.5"
+            ClipToBounds="True"
             Opacity="{Binding WindowGlassOpacity}"
             Padding="11">
       <StackPanel Spacing="8">

@@ -41,9 +41,9 @@
   <ResourceDictionary.ThemeDictionaries>
     <ResourceDictionary x:Key="Light">
       <LinearGradientBrush x:Key="GlassWindowBrush" StartPoint="0%,0%" EndPoint="100%,100%">
-        <GradientStop Color="#DAF9F9FF" Offset="0" />
-        <GradientStop Color="#D2F1F3FE" Offset="0.55" />
-        <GradientStop Color="#D8ECEDF9" Offset="1" />
+        <GradientStop Color="#F4F9F9FF" Offset="0" />
+        <GradientStop Color="#F0F1F3FE" Offset="0.55" />
+        <GradientStop Color="#F2ECEDF9" Offset="1" />
       </LinearGradientBrush>
 
       <LinearGradientBrush x:Key="GlassSpecularBorderBrush" StartPoint="0%,0%" EndPoint="0%,100%">
@@ -88,9 +88,9 @@
 
     <ResourceDictionary x:Key="Dark">
       <LinearGradientBrush x:Key="GlassWindowBrush" StartPoint="0%,0%" EndPoint="100%,100%">
-        <GradientStop Color="#E0141925" Offset="0" />
-        <GradientStop Color="#DA10131B" Offset="0.55" />
-        <GradientStop Color="#E0181C26" Offset="1" />
+        <GradientStop Color="#F5141925" Offset="0" />
+        <GradientStop Color="#F210131B" Offset="0.55" />
+        <GradientStop Color="#F5181C26" Offset="1" />
       </LinearGradientBrush>
 
       <LinearGradientBrush x:Key="GlassSpecularBorderBrush" StartPoint="0%,0%" EndPoint="0%,100%">

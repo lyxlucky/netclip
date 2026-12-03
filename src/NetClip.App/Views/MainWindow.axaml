@@ -11,17 +11,19 @@
         Topmost="True"
         ShowInTaskbar="False"
         WindowDecorations="None"
-        TransparencyLevelHint="AcrylicBlur, Blur, Transparent"
+        TransparencyLevelHint="Transparent"
         Background="Transparent">
 
-  <!-- Sharp-Corner Liquid Glass Outer Shell with Dual-Bezel High-Contrast Boundary -->
+  <!-- Crisp Rounded Per-Pixel Transparent Shell: Zero Shadow, Zero Square-Corner Bleed, High-Contrast Dual Border -->
   <Border BorderBrush="{DynamicResource WindowOuterFrameBrush}"
           BorderThickness="1.5"
-          CornerRadius="0">
+          CornerRadius="20"
+          ClipToBounds="True">
     <Border Background="{DynamicResource GlassWindowBrush}"
             BorderBrush="{DynamicResource WindowInnerHighlightBrush}"
             BorderThickness="1"
-            CornerRadius="0"
+            CornerRadius="18.5"
+            ClipToBounds="True"
             Opacity="{Binding WindowGlassOpacity}"
             Padding="15"
             PointerPressed="OnOuterSurfacePointerPressed">
