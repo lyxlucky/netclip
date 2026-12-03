@@ -2,6 +2,7 @@ using Avalonia.Media.Imaging;
 using CommunityToolkit.Mvvm.ComponentModel;
 using NetClip.App.Converters;
 using NetClip.Core.Models;
+using NetClip.Core.Services;
 
 namespace NetClip.App.ViewModels;
 
@@ -17,6 +18,10 @@ public sealed partial class ClipboardEntryViewModel : ObservableObject, IDisposa
 
     public long Id => Model.Id;
     public ClipboardContentType ContentType => Model.ContentType;
+    public string ContentEmoji { get; }
+    public string CategoryLabel { get; }
+    public string PreviewHeaderTitle => $"{ContentEmoji} {CategoryLabel}详情";
+    public string SourceAppEmoji { get; }
     public string PreviewText => Model.PreviewText;
     public string FullText => Model.TextContent ?? Model.PreviewText;
     public IReadOnlyList<string> FilePaths => Model.FilePaths;
@@ -41,7 +46,7 @@ public sealed partial class ClipboardEntryViewModel : ObservableObject, IDisposa
     {
         get
         {
-            var parts = new List<string>(3) { SourceApp, RelativeTime };
+            var parts = new List<string>(4) { $"{SourceAppEmoji} {SourceApp}", RelativeTime, CategoryLabel };
             if (IsImage && !string.IsNullOrWhiteSpace(ImageDimensionsLabel))
             {
                 parts.Add(ImageDimensionsLabel!);
@@ -93,6 +98,11 @@ public sealed partial class ClipboardEntryViewModel : ObservableObject, IDisposa
         _fullImagePath = fullImagePath;
         QuickIndex = quickIndex;
         RelativeTime = ClipboardConverters.FormatRelativeTime(model.LastUsedAtUtc, nowUtc);
+
+        var badge = EmojiBadgeResolver.ResolveContentBadge(model);
+        ContentEmoji = badge.Emoji;
+        CategoryLabel = badge.CategoryLabel;
+        SourceAppEmoji = EmojiBadgeResolver.ResolveSourceAppEmoji(model.SourceApp);
     }
 
     private static Bitmap? TryLoadBitmap(string? path, int decodeWidth)

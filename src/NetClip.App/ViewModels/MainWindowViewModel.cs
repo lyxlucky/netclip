@@ -271,14 +271,14 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         var ok = await _historyService.CopyToClipboardAsync(entry.Model);
         if (!ok)
         {
-            ShowTransientStatus("写入剪贴板失败（文件或图片可能已被移除）");
+            ShowTransientStatus("⚠️ 写入剪贴板失败（文件或图片可能已被移除）");
             return;
         }
 
         var shouldAutoPaste = allowAutoPaste && _historyService.CurrentSettings.AutoPasteOnSelect;
         if (!shouldAutoPaste)
         {
-            ShowTransientStatus("已复制到剪贴板");
+            ShowTransientStatus("✅ 已复制到剪贴板");
         }
 
         HideAndPasteRequested?.Invoke(this, new PasteActionRequestedEventArgs(shouldAutoPaste));
@@ -304,7 +304,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
 
         var nextPinned = !target.IsPinned;
         await _historyService.TogglePinAsync(target.Id, nextPinned);
-        ShowTransientStatus(nextPinned ? "已置顶保护" : "已取消置顶");
+        ShowTransientStatus(nextPinned ? "📌 已置顶保护" : "📍 已取消置顶");
     }
 
     [RelayCommand]
@@ -317,14 +317,14 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         }
 
         await _historyService.DeleteAsync(target.Id);
-        ShowTransientStatus("已删除条目");
+        ShowTransientStatus("🗑️ 已删除条目");
     }
 
     [RelayCommand]
     private async Task ClearUnpinnedAsync()
     {
         var removed = await _historyService.ClearUnpinnedAsync();
-        ShowTransientStatus(removed > 0 ? $"已清空 {removed} 条未置顶记录" : "没有可清空的未置顶记录");
+        ShowTransientStatus(removed > 0 ? $"🧹 已清空 {removed} 条未置顶记录" : "✨ 没有可清空的未置顶记录");
     }
 
     [RelayCommand]
@@ -333,7 +333,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         var nextCaptureEnabled = IsCapturePaused;
         var updated = _historyService.CurrentSettings with { CaptureEnabled = nextCaptureEnabled };
         await _historyService.UpdateSettingsAsync(updated);
-        ShowTransientStatus(nextCaptureEnabled ? "已恢复剪贴板监听" : "已暂停剪贴板监听");
+        ShowTransientStatus(nextCaptureEnabled ? "▶️ 已恢复剪贴板监听" : "⏸️ 已暂停剪贴板监听");
     }
 
     private void ScheduleSearchRefresh()

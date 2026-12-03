@@ -21,7 +21,7 @@
                 CornerRadius="10"
                 Padding="14">
           <StackPanel Spacing="10">
-            <TextBlock Text="全局呼出快捷键" FontSize="13.5" FontWeight="SemiBold" />
+            <TextBlock Text="⌨️ 全局呼出快捷键" FontSize="13.5" FontWeight="SemiBold" />
             <WrapPanel Orientation="Horizontal">
               <CheckBox Content="Alt" IsChecked="{Binding UseAlt}" Margin="0,0,12,0" />
               <CheckBox Content="Ctrl" IsChecked="{Binding UseCtrl}" Margin="0,0,12,0" />
@@ -44,7 +44,7 @@
                 CornerRadius="10"
                 Padding="14">
           <StackPanel Spacing="12">
-            <TextBlock Text="行为与历史存储" FontSize="13.5" FontWeight="SemiBold" />
+            <TextBlock Text="⚙️ 行为与历史存储" FontSize="13.5" FontWeight="SemiBold" />
 
             <CheckBox Content="选中条目后自动隐藏面板并模拟粘贴 (Ctrl+V)"
                       IsChecked="{Binding AutoPasteOnSelect}" />
@@ -82,7 +82,7 @@
                 CornerRadius="10"
                 Padding="14">
           <StackPanel Spacing="8">
-            <TextBlock Text="隐私忽略应用（每行一个进程名）" FontSize="13.5" FontWeight="SemiBold" />
+            <TextBlock Text="🛡️ 隐私忽略应用（每行一个进程名）" FontSize="13.5" FontWeight="SemiBold" />
             <TextBlock Text="来自这些应用的复制内容将被跳过，不写入本地 SQLite 数据库。"
                        FontSize="11.5"
                        Foreground="{DynamicResource MutedTextBrush}" />

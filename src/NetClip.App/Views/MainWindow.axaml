@@ -116,52 +116,62 @@
                 Padding="10,7"
                 BorderBrush="{DynamicResource DividerBrush}"
                 BorderThickness="0,0,0,1">
-          <StackPanel Orientation="Horizontal" Spacing="5">
+          <StackPanel Orientation="Horizontal" Spacing="4">
             <ToggleButton Classes="FilterPill"
+                          Padding="8,4"
                           IsChecked="{Binding IsFilterAll, Mode=OneWay}"
                           Command="{Binding SetFilterCommand}"
                           CommandParameter="All">
-              <StackPanel Orientation="Horizontal" Spacing="4">
+              <StackPanel Orientation="Horizontal" Spacing="3">
+                <TextBlock Text="✨" FontFamily="{DynamicResource EmojiFontFamily}" FontSize="11.5" VerticalAlignment="Center" />
                 <TextBlock Text="全部" />
                 <TextBlock Text="{Binding AllCount}" Opacity="0.7" FontSize="11" VerticalAlignment="Center" />
               </StackPanel>
             </ToggleButton>
 
             <ToggleButton Classes="FilterPill"
+                          Padding="8,4"
                           IsChecked="{Binding IsFilterText, Mode=OneWay}"
                           Command="{Binding SetFilterCommand}"
                           CommandParameter="Text">
-              <StackPanel Orientation="Horizontal" Spacing="4">
+              <StackPanel Orientation="Horizontal" Spacing="3">
+                <TextBlock Text="📝" FontFamily="{DynamicResource EmojiFontFamily}" FontSize="11.5" VerticalAlignment="Center" />
                 <TextBlock Text="文本" />
                 <TextBlock Text="{Binding TextCount}" Opacity="0.7" FontSize="11" VerticalAlignment="Center" />
               </StackPanel>
             </ToggleButton>
 
             <ToggleButton Classes="FilterPill"
+                          Padding="8,4"
                           IsChecked="{Binding IsFilterImage, Mode=OneWay}"
                           Command="{Binding SetFilterCommand}"
                           CommandParameter="Image">
-              <StackPanel Orientation="Horizontal" Spacing="4">
+              <StackPanel Orientation="Horizontal" Spacing="3">
+                <TextBlock Text="🖼️" FontFamily="{DynamicResource EmojiFontFamily}" FontSize="11.5" VerticalAlignment="Center" />
                 <TextBlock Text="图片" />
                 <TextBlock Text="{Binding ImageCount}" Opacity="0.7" FontSize="11" VerticalAlignment="Center" />
               </StackPanel>
             </ToggleButton>
 
             <ToggleButton Classes="FilterPill"
+                          Padding="8,4"
                           IsChecked="{Binding IsFilterFiles, Mode=OneWay}"
                           Command="{Binding SetFilterCommand}"
                           CommandParameter="Files">
-              <StackPanel Orientation="Horizontal" Spacing="4">
+              <StackPanel Orientation="Horizontal" Spacing="3">
+                <TextBlock Text="📁" FontFamily="{DynamicResource EmojiFontFamily}" FontSize="11.5" VerticalAlignment="Center" />
                 <TextBlock Text="文件" />
                 <TextBlock Text="{Binding FilesCount}" Opacity="0.7" FontSize="11" VerticalAlignment="Center" />
               </StackPanel>
             </ToggleButton>
 
             <ToggleButton Classes="FilterPill"
+                          Padding="8,4"
                           IsChecked="{Binding IsFilterPinned, Mode=OneWay}"
                           Command="{Binding SetFilterCommand}"
                           CommandParameter="Pinned">
-              <StackPanel Orientation="Horizontal" Spacing="4">
+              <StackPanel Orientation="Horizontal" Spacing="3">
+                <TextBlock Text="📌" FontFamily="{DynamicResource EmojiFontFamily}" FontSize="11.5" VerticalAlignment="Center" />
                 <TextBlock Text="置顶" />
                 <TextBlock Text="{Binding PinnedCount}" Opacity="0.7" FontSize="11" VerticalAlignment="Center" />
               </StackPanel>
@@ -180,13 +190,16 @@
             <ListBox.ItemTemplate>
               <DataTemplate x:DataType="vm:ClipboardEntryViewModel">
                 <Grid ColumnDefinitions="Auto,*,Auto" Margin="10,8" ColumnSpacing="10">
-                  <!-- Type Icon + Quick Index Badge -->
-                  <StackPanel Grid.Column="0" VerticalAlignment="Top" Spacing="5" Width="28">
-                    <Border Width="28" Height="28" CornerRadius="7"
-                            Background="{DynamicResource SurfaceBadgeBrush}">
-                      <PathIcon Data="{Binding ContentType, Converter={x:Static conv:ClipboardConverters.ContentTypeToIcon}}"
-                                Width="14" Height="14"
-                                Foreground="{DynamicResource AccentBrush}" />
+                  <!-- Smart Category Emoji Badge + Quick Index -->
+                  <StackPanel Grid.Column="0" VerticalAlignment="Top" Spacing="5" Width="30">
+                    <Border Width="30" Height="30" CornerRadius="8"
+                            Background="{DynamicResource SurfaceBadgeBrush}"
+                            ToolTip.Tip="{Binding CategoryLabel}">
+                      <TextBlock Text="{Binding ContentEmoji}"
+                                 FontFamily="{DynamicResource EmojiFontFamily}"
+                                 FontSize="15"
+                                 HorizontalAlignment="Center"
+                                 VerticalAlignment="Center" />
                     </Border>
                     <Border Classes="KbdBadge"
                             HorizontalAlignment="Center"
@@ -230,12 +243,12 @@
                     </StackPanel>
 
                     <!-- Metadata Footer -->
-                    <StackPanel Orientation="Horizontal" Spacing="6">
-                      <PathIcon Data="{StaticResource IconPin}"
-                                Width="11" Height="11"
-                                Foreground="{DynamicResource PinBrush}"
-                                IsVisible="{Binding IsPinned}"
-                                VerticalAlignment="Center" />
+                    <StackPanel Orientation="Horizontal" Spacing="5">
+                      <TextBlock Text="📌"
+                                 FontFamily="{DynamicResource EmojiFontFamily}"
+                                 FontSize="11"
+                                 IsVisible="{Binding IsPinned}"
+                                 VerticalAlignment="Center" />
                       <TextBlock Text="{Binding MetadataLine}"
                                  FontSize="11"
                                  Foreground="{DynamicResource MutedTextBrush}"
@@ -271,13 +284,16 @@
                       HorizontalAlignment="Center"
                       Spacing="8"
                       Margin="24">
-            <Border Width="44" Height="44" CornerRadius="12"
+            <Border Width="52" Height="52" CornerRadius="14"
                     Background="{DynamicResource SurfaceSubtleBrush}"
                     HorizontalAlignment="Center">
-              <PathIcon Data="{StaticResource IconClipboard}" Width="22" Height="22"
-                        Foreground="{DynamicResource MutedTextBrush}" />
+              <TextBlock Text="📋"
+                         FontFamily="{DynamicResource EmojiFontFamily}"
+                         FontSize="24"
+                         HorizontalAlignment="Center"
+                         VerticalAlignment="Center" />
             </Border>
-            <TextBlock Text="暂无匹配的剪贴板记录"
+            <TextBlock Text="✨ 暂无匹配的剪贴板记录"
                        FontSize="14" FontWeight="SemiBold"
                        HorizontalAlignment="Center"
                        Foreground="{DynamicResource SecondaryTextBrush}" />
@@ -352,7 +368,7 @@
           <Border Grid.Row="0" Padding="14,12" BorderBrush="{DynamicResource DividerBrush}" BorderThickness="0,0,0,1">
             <Grid ColumnDefinitions="*,Auto">
               <StackPanel Spacing="2">
-                <TextBlock Text="详情预览" FontSize="13.5" FontWeight="SemiBold" />
+                <TextBlock Text="{Binding PreviewHeaderTitle}" FontSize="13.5" FontWeight="SemiBold" />
                 <TextBlock Text="{Binding MetadataLine}" FontSize="11.5" Foreground="{DynamicResource MutedTextBrush}" />
               </StackPanel>
               <Button Grid.Column="1"
