@@ -1,0 +1,116 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:vm="using:NetClip.App.ViewModels"
+        x:Class="NetClip.App.Views.SettingsWindow"
+        x:DataType="vm:SettingsWindowViewModel"
+        Title="NetClip 偏好设置"
+        Width="460"
+        Height="530"
+        CanResize="False"
+        WindowStartupLocation="CenterScreen"
+        Background="{DynamicResource PanelBackgroundBrush}">
+
+  <Grid RowDefinitions="*,Auto" Margin="18,16">
+    <ScrollViewer Grid.Row="0">
+      <StackPanel Spacing="16">
+
+        <!-- Section: Global Hotkey -->
+        <Border Background="{DynamicResource SurfaceCardBrush}"
+                BorderBrush="{DynamicResource DividerBrush}"
+                BorderThickness="1"
+                CornerRadius="10"
+                Padding="14">
+          <StackPanel Spacing="10">
+            <TextBlock Text="全局呼出快捷键" FontSize="13.5" FontWeight="SemiBold" />
+            <WrapPanel Orientation="Horizontal">
+              <CheckBox Content="Alt" IsChecked="{Binding UseAlt}" Margin="0,0,12,0" />
+              <CheckBox Content="Ctrl" IsChecked="{Binding UseCtrl}" Margin="0,0,12,0" />
+              <CheckBox Content="Shift" IsChecked="{Binding UseShift}" Margin="0,0,12,0" />
+              <CheckBox Content="Win" IsChecked="{Binding UseWin}" Margin="0,0,12,0" />
+            </WrapPanel>
+            <StackPanel Orientation="Horizontal" Spacing="10" VerticalAlignment="Center">
+              <TextBlock Text="主键：" VerticalAlignment="Center" Foreground="{DynamicResource SecondaryTextBrush}" />
+              <ComboBox ItemsSource="{Binding AvailableKeys}"
+                        SelectedItem="{Binding SelectedKey}"
+                        Width="120" />
+            </StackPanel>
+          </StackPanel>
+        </Border>
+
+        <!-- Section: Behavior & Storage -->
+        <Border Background="{DynamicResource SurfaceCardBrush}"
+                BorderBrush="{DynamicResource DividerBrush}"
+                BorderThickness="1"
+                CornerRadius="10"
+                Padding="14">
+          <StackPanel Spacing="12">
+            <TextBlock Text="行为与历史存储" FontSize="13.5" FontWeight="SemiBold" />
+
+            <CheckBox Content="选中条目后自动隐藏面板并模拟粘贴 (Ctrl+V)"
+                      IsChecked="{Binding AutoPasteOnSelect}" />
+
+            <CheckBox Content="启用剪贴板后台监听"
+                      IsChecked="{Binding CaptureEnabled}" />
+
+            <Grid ColumnDefinitions="*,Auto" VerticalAlignment="Center">
+              <TextBlock Grid.Column="0" Text="最大保留未置顶历史条数" VerticalAlignment="Center"
+                         Foreground="{DynamicResource SecondaryTextBrush}" />
+              <NumericUpDown Grid.Column="1"
+                             Value="{Binding MaxHistoryItems}"
+                             Minimum="20"
+                             Maximum="10000"
+                             Increment="50"
+                             FormatString="0"
+                             Width="130" />
+            </Grid>
+
+            <Grid ColumnDefinitions="*,Auto" VerticalAlignment="Center">
+              <TextBlock Grid.Column="0" Text="外观主题" VerticalAlignment="Center"
+                         Foreground="{DynamicResource SecondaryTextBrush}" />
+              <ComboBox Grid.Column="1"
+                        ItemsSource="{Binding ThemeOptions}"
+                        SelectedIndex="{Binding SelectedThemeIndex}"
+                        Width="130" />
+            </Grid>
+          </StackPanel>
+        </Border>
+
+        <!-- Section: Ignored Apps -->
+        <Border Background="{DynamicResource SurfaceCardBrush}"
+                BorderBrush="{DynamicResource DividerBrush}"
+                BorderThickness="1"
+                CornerRadius="10"
+                Padding="14">
+          <StackPanel Spacing="8">
+            <TextBlock Text="隐私忽略应用（每行一个进程名）" FontSize="13.5" FontWeight="SemiBold" />
+            <TextBlock Text="来自这些应用的复制内容将被跳过，不写入本地 SQLite 数据库。"
+                       FontSize="11.5"
+                       Foreground="{DynamicResource MutedTextBrush}" />
+            <TextBox Text="{Binding IgnoredAppsText, Mode=TwoWay}"
+                     AcceptsReturn="True"
+                     Height="86"
+                     FontFamily="{DynamicResource MonoFontFamily}"
+                     FontSize="12" />
+            <TextBlock Text="{Binding DataDirectoryPath, StringFormat='数据目录：{0}'}"
+                       FontSize="11"
+                       TextWrapping="Wrap"
+                       Foreground="{DynamicResource MutedTextBrush}" />
+          </StackPanel>
+        </Border>
+
+        <!-- Feedback Message -->
+        <TextBlock Text="{Binding FeedbackMessage}"
+                   IsVisible="{Binding FeedbackMessage, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"
+                   FontSize="12"
+                   TextWrapping="Wrap"
+                   Foreground="{DynamicResource DangerBrush}" />
+      </StackPanel>
+    </ScrollViewer>
+
+    <!-- Bottom Action Buttons -->
+    <StackPanel Grid.Row="1" Orientation="Horizontal" HorizontalAlignment="Right" Spacing="10" Margin="0,14,0,0">
+      <Button Classes="SecondaryBtn" Content="取消" Command="{Binding CancelCommand}" />
+      <Button Classes="PrimaryBtn" Content="保存并应用" Command="{Binding SaveCommand}" />
+    </StackPanel>
+  </Grid>
+</Window>

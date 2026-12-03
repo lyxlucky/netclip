@@ -1,0 +1,17 @@
+namespace NetClip.Core.Models;
+
+public sealed record ClipboardQuery
+{
+    public string? SearchText { get; init; }
+    public ClipboardContentType? ContentType { get; init; }
+    public bool PinnedOnly { get; init; }
+    public int Limit { get; init; } = 200;
+    public int Offset { get; init; } = 0;
+}
+
+public sealed record ClipboardStats(
+    int TotalCount,
+    int TextCount,
+    int ImageCount,
+    int FilesCount,
+    int PinnedCount);

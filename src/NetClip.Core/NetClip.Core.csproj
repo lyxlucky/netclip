@@ -1,0 +1,6 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <RootNamespace>NetClip.Core</RootNamespace>
+    <AssemblyName>NetClip.Core</AssemblyName>
+  </PropertyGroup>
+</Project>

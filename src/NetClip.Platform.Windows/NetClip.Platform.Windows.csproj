@@ -1,0 +1,10 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <RootNamespace>NetClip.Platform.Windows</RootNamespace>
+    <AssemblyName>NetClip.Platform.Windows</AssemblyName>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\NetClip.Core\NetClip.Core.csproj" />
+  </ItemGroup>
+</Project>
