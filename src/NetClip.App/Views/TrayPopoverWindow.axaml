@@ -14,14 +14,17 @@
         TransparencyLevelHint="AcrylicBlur, Blur, Transparent"
         Background="Transparent">
 
-  <!-- Sharp-Corner Liquid Glass Tray Popover (Flush with Windows AcrylicBlur) -->
-  <Border Background="{DynamicResource GlassWindowBrush}"
-          BorderBrush="{DynamicResource GlassSpecularBorderBrush}"
-          BorderThickness="1"
-          CornerRadius="0"
-          Opacity="{Binding WindowGlassOpacity}"
-          Padding="12">
-    <StackPanel Spacing="8">
+  <!-- Sharp-Corner Liquid Glass Tray Popover with Dual-Bezel High-Contrast Boundary -->
+  <Border BorderBrush="{DynamicResource WindowOuterFrameBrush}"
+          BorderThickness="1.5"
+          CornerRadius="0">
+    <Border Background="{DynamicResource GlassWindowBrush}"
+            BorderBrush="{DynamicResource WindowInnerHighlightBrush}"
+            BorderThickness="1"
+            CornerRadius="0"
+            Opacity="{Binding WindowGlassOpacity}"
+            Padding="11">
+      <StackPanel Spacing="8">
 
       <!-- Status & Listening Switch Card -->
       <Border Background="{DynamicResource SurfaceCardBrush}"
@@ -160,5 +163,6 @@
         </Button>
       </Grid>
     </StackPanel>
+    </Border>
   </Border>
 </Window>

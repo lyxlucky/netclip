@@ -52,6 +52,10 @@
         <GradientStop Color="#CCFFFFFF" Offset="1" />
       </LinearGradientBrush>
 
+      <!-- High-Contrast Dual-Bezel Window Outer Frame & Inner Highlight -->
+      <SolidColorBrush x:Key="WindowOuterFrameBrush" Color="#D96E7E9C" />
+      <SolidColorBrush x:Key="WindowInnerHighlightBrush" Color="#CCFFFFFF" />
+
       <SolidColorBrush x:Key="GlassPaneWellBrush" Color="#A6F1F3FE" />
       <SolidColorBrush x:Key="GlassPaneRimBrush" Color="#B3FFFFFF" />
       <SolidColorBrush x:Key="SurfaceCardBrush" Color="#CCFFFFFF" />
@@ -94,6 +98,10 @@
         <GradientStop Color="#66414755" Offset="0.5" />
         <GradientStop Color="#26FFFFFF" Offset="1" />
       </LinearGradientBrush>
+
+      <!-- High-Contrast Dual-Bezel Window Outer Frame & Inner Highlight -->
+      <SolidColorBrush x:Key="WindowOuterFrameBrush" Color="#D96B7FA6" />
+      <SolidColorBrush x:Key="WindowInnerHighlightBrush" Color="#38FFFFFF" />
 
       <SolidColorBrush x:Key="GlassPaneWellBrush" Color="#B0181C23" />
       <SolidColorBrush x:Key="GlassPaneRimBrush" Color="#29FFFFFF" />

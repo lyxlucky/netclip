@@ -14,15 +14,18 @@
         TransparencyLevelHint="AcrylicBlur, Blur, Transparent"
         Background="Transparent">
 
-  <!-- Sharp-Corner Liquid Glass Outer Shell (Flush with Windows AcrylicBlur, zero square-corner bleed) -->
-  <Border Background="{DynamicResource GlassWindowBrush}"
-          BorderBrush="{DynamicResource GlassSpecularBorderBrush}"
-          BorderThickness="1"
-          CornerRadius="0"
-          Opacity="{Binding WindowGlassOpacity}"
-          Padding="16"
-          PointerPressed="OnOuterSurfacePointerPressed">
-    <Panel>
+  <!-- Sharp-Corner Liquid Glass Outer Shell with Dual-Bezel High-Contrast Boundary -->
+  <Border BorderBrush="{DynamicResource WindowOuterFrameBrush}"
+          BorderThickness="1.5"
+          CornerRadius="0">
+    <Border Background="{DynamicResource GlassWindowBrush}"
+            BorderBrush="{DynamicResource WindowInnerHighlightBrush}"
+            BorderThickness="1"
+            CornerRadius="0"
+            Opacity="{Binding WindowGlassOpacity}"
+            Padding="15"
+            PointerPressed="OnOuterSurfacePointerPressed">
+      <Panel>
       <!-- Screen 1: glassclip_2 (Compact Ditto-Style Quick Paste Popup) -->
       <views:QuickPasteView x:Name="QuickPasteControl"
                             IsVisible="{Binding IsQuickPasteMode}" />
@@ -58,5 +61,6 @@
                    Foreground="White" />
       </Border>
     </Panel>
+    </Border>
   </Border>
 </Window>
