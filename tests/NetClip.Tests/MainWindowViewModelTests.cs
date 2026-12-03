@@ -107,6 +107,37 @@ public sealed class MainWindowViewModelTests : IAsyncLifetime
         Assert.Contains("浅色模式", _vm.ThemeMenuHeader);
     }
 
+    [Fact]
+    public async Task EditEntry_SaveAndSaveAndPasteWorkEndToEnd()
+    {
+        await SeedTextAsync("SELECT * FROM users");
+        await _vm.RefreshAsync();
+
+        var item = Assert.Single(_vm.Entries);
+        _vm.BeginEditCommand.Execute(item);
+        Assert.True(_vm.IsPreviewOpen);
+        Assert.True(_vm.IsEditing);
+        Assert.Equal("SELECT * FROM users", _vm.EditBufferText);
+
+        _vm.EditBufferText = "SELECT id, name FROM users LIMIT 10";
+        await _vm.SaveEditCommand.ExecuteAsync(null);
+
+        Assert.False(_vm.IsEditing);
+        Assert.Equal("SELECT id, name FROM users LIMIT 10", _vm.SelectedEntry?.FullText);
+
+        // Now test SaveAndPaste
+        _vm.BeginEditCommand.Execute(_vm.SelectedEntry);
+        _vm.EditBufferText = "SELECT id FROM users";
+
+        bool? pasted = null;
+        _vm.HideAndPasteRequested += (_, e) => pasted = e.AutoPaste;
+        await _vm.SaveAndPasteEditCommand.ExecuteAsync(null);
+
+        Assert.False(_vm.IsEditing);
+        Assert.True(pasted);
+        Assert.Equal("SELECT id FROM users", _gateway.LastWritten?.TextContent);
+    }
+
     private async Task SeedTextAsync(string text)
     {
         _gateway.NextRead = new ClipboardPayload { ContentType = ClipboardContentType.Text, TextContent = text };

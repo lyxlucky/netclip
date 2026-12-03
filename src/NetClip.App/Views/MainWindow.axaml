@@ -256,6 +256,13 @@
                   <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="2" VerticalAlignment="Center">
                     <Button Classes="IconBtn"
                             Padding="5"
+                            Command="{Binding $parent[Window].((vm:MainWindowViewModel)DataContext).BeginEditCommand}"
+                            CommandParameter="{Binding}"
+                            ToolTip.Tip="编辑内容 / 备注 (Ctrl+E / F2)">
+                      <PathIcon Data="{StaticResource IconEdit}" Width="13" Height="13" />
+                    </Button>
+                    <Button Classes="IconBtn"
+                            Padding="5"
                             Command="{Binding $parent[Window].((vm:MainWindowViewModel)DataContext).TogglePinCommand}"
                             CommandParameter="{Binding}"
                             ToolTip.Tip="置顶 / 取消置顶 (Ctrl+P)">
@@ -336,6 +343,10 @@
                 <TextBlock Text="速贴" FontSize="11" Foreground="{DynamicResource MutedTextBrush}" VerticalAlignment="Center" />
               </StackPanel>
               <StackPanel Orientation="Horizontal" Spacing="3">
+                <Border Classes="KbdBadge"><TextBlock Text="Ctrl+E" FontSize="10.5" Foreground="{DynamicResource SecondaryTextBrush}" /></Border>
+                <TextBlock Text="编辑" FontSize="11" Foreground="{DynamicResource MutedTextBrush}" VerticalAlignment="Center" />
+              </StackPanel>
+              <StackPanel Orientation="Horizontal" Spacing="3">
                 <Border Classes="KbdBadge"><TextBlock Text="Ctrl+P" FontSize="10.5" Foreground="{DynamicResource SecondaryTextBrush}" /></Border>
                 <TextBlock Text="置顶" FontSize="11" Foreground="{DynamicResource MutedTextBrush}" VerticalAlignment="Center" />
               </StackPanel>
@@ -352,96 +363,195 @@
         </Border>
       </Grid>
 
-      <!-- Right Expandable Detail Preview Drawer -->
+      <!-- Right Expandable Detail Preview & Edit Drawer -->
       <Border Grid.Column="1"
               Width="340"
               IsVisible="{Binding IsPreviewOpen}"
               Background="{DynamicResource PanelHeaderBrush}"
               BorderBrush="{DynamicResource DividerBrush}"
               BorderThickness="1,0,0,0">
-        <Grid RowDefinitions="Auto,*,Auto" DataContext="{Binding SelectedEntry}">
+        <Grid RowDefinitions="Auto,*,Auto">
           <!-- Drawer Header -->
           <Border Grid.Row="0" Padding="14,12" BorderBrush="{DynamicResource DividerBrush}" BorderThickness="0,0,0,1">
             <Grid ColumnDefinitions="*,Auto">
               <StackPanel Spacing="2">
-                <TextBlock Text="{Binding PreviewHeaderTitle}" FontSize="13.5" FontWeight="SemiBold" />
-                <TextBlock Text="{Binding MetadataLine}" FontSize="11.5" Foreground="{DynamicResource MutedTextBrush}" />
+                <TextBlock Text="{Binding SelectedEntry.PreviewHeaderTitle}"
+                           IsVisible="{Binding !IsEditing}"
+                           FontSize="13.5" FontWeight="SemiBold" />
+                <TextBlock Text="{Binding EditModeHeader}"
+                           IsVisible="{Binding IsEditing}"
+                           FontSize="13.5" FontWeight="SemiBold"
+                           Foreground="{DynamicResource AccentBrush}" />
+                <TextBlock Text="{Binding SelectedEntry.MetadataLine}"
+                           FontSize="11.5"
+                           Foreground="{DynamicResource MutedTextBrush}"
+                           TextTrimming="CharacterEllipsis" />
               </StackPanel>
               <Button Grid.Column="1"
                       Classes="IconBtn"
-                      Command="{Binding $parent[Window].((vm:MainWindowViewModel)DataContext).TogglePreviewCommand}"
-                      ToolTip.Tip="收起预览">
+                      Command="{Binding TogglePreviewCommand}"
+                      ToolTip.Tip="收起侧栏">
                 <PathIcon Data="{StaticResource IconClose}" Width="13" Height="13" />
               </Button>
             </Grid>
           </Border>
 
           <!-- Drawer Content -->
-          <ScrollViewer Grid.Row="1" Padding="14">
-            <StackPanel Spacing="10">
-              <!-- Text Content -->
-              <TextBox IsVisible="{Binding IsText}"
-                       Text="{Binding FullText, Mode=OneWay}"
-                       IsReadOnly="True"
+          <Grid Grid.Row="1">
+            <!-- Read-only Preview Mode -->
+            <ScrollViewer Padding="14" IsVisible="{Binding !IsEditing}">
+              <StackPanel Spacing="10">
+                <!-- Text Content -->
+                <TextBox IsVisible="{Binding SelectedEntry.IsText, FallbackValue=False}"
+                         Text="{Binding SelectedEntry.FullText, Mode=OneWay}"
+                         IsReadOnly="True"
+                         AcceptsReturn="True"
+                         TextWrapping="Wrap"
+                         FontFamily="{DynamicResource MonoFontFamily}"
+                         FontSize="12.5"
+                         Background="{DynamicResource SurfaceCardBrush}"
+                         BorderBrush="{DynamicResource DividerBrush}"
+                         CornerRadius="8"
+                         Padding="10" />
+
+                <!-- Full Image Preview -->
+                <Border IsVisible="{Binding SelectedEntry.IsImage, FallbackValue=False}"
+                        CornerRadius="8"
+                        Padding="6"
+                        Background="{DynamicResource SurfaceCardBrush}"
+                        BorderBrush="{DynamicResource DividerBrush}"
+                        BorderThickness="1">
+                  <Image Source="{Binding SelectedEntry.FullImage}" Stretch="Uniform" MaxHeight="380" />
+                </Border>
+
+                <!-- File Path List -->
+                <ItemsControl IsVisible="{Binding SelectedEntry.IsFiles, FallbackValue=False}"
+                              ItemsSource="{Binding SelectedEntry.FilePaths}">
+                  <ItemsControl.ItemTemplate>
+                    <DataTemplate>
+                      <Border Background="{DynamicResource SurfaceCardBrush}"
+                              BorderBrush="{DynamicResource DividerBrush}"
+                              BorderThickness="1"
+                              CornerRadius="6"
+                              Padding="8,6"
+                              Margin="0,0,0,6">
+                        <TextBlock Text="{Binding}"
+                                   FontFamily="{DynamicResource MonoFontFamily}"
+                                   FontSize="11.5"
+                                   TextWrapping="Wrap" />
+                      </Border>
+                    </DataTemplate>
+                  </ItemsControl.ItemTemplate>
+                </ItemsControl>
+
+                <TextBlock Text="{Binding SelectedEntry.CreatedAtDisplay, StringFormat='记录时间：{0}'}"
+                           FontSize="11"
+                           Foreground="{DynamicResource MutedTextBrush}" />
+              </StackPanel>
+            </ScrollViewer>
+
+            <!-- Active Edit Mode -->
+            <Grid RowDefinitions="*,Auto" Margin="14" IsVisible="{Binding IsEditing}">
+              <!-- Multi-line Text Content Editor -->
+              <TextBox x:Name="TextEditorBox"
+                       Grid.Row="0"
+                       IsVisible="{Binding IsEditingTextEntry}"
+                       Text="{Binding EditBufferText, Mode=TwoWay}"
                        AcceptsReturn="True"
+                       AcceptsTab="True"
                        TextWrapping="Wrap"
+                       VerticalContentAlignment="Top"
+                       ScrollViewer.VerticalScrollBarVisibility="Auto"
                        FontFamily="{DynamicResource MonoFontFamily}"
                        FontSize="12.5"
                        Background="{DynamicResource SurfaceCardBrush}"
-                       BorderBrush="{DynamicResource DividerBrush}"
+                       BorderBrush="{DynamicResource AccentBrush}"
+                       BorderThickness="1.5"
                        CornerRadius="8"
-                       Padding="10" />
+                       Padding="10"
+                       PlaceholderText="输入或修改剪贴板文本内容..." />
 
-              <!-- Full Image Preview -->
-              <Border IsVisible="{Binding IsImage}"
-                      CornerRadius="8"
-                      Padding="6"
-                      Background="{DynamicResource SurfaceCardBrush}"
-                      BorderBrush="{DynamicResource DividerBrush}"
-                      BorderThickness="1">
-                <Image Source="{Binding FullImage}" Stretch="Uniform" MaxHeight="380" />
-              </Border>
+              <!-- Custom Note / Label Editor for Image or Files -->
+              <StackPanel Grid.Row="0" Spacing="10" IsVisible="{Binding IsEditingLabelEntry}">
+                <TextBlock Text="为该图片/文件条目设置便于搜索的备注标题："
+                           FontSize="12"
+                           Foreground="{DynamicResource SecondaryTextBrush}" />
+                <TextBox x:Name="LabelEditorBox"
+                         Text="{Binding EditBufferText, Mode=TwoWay}"
+                         FontSize="13"
+                         Background="{DynamicResource SurfaceCardBrush}"
+                         BorderBrush="{DynamicResource AccentBrush}"
+                         BorderThickness="1.5"
+                         CornerRadius="8"
+                         Padding="10,8"
+                         PlaceholderText="例如：报销发票截图 / 上线发布包" />
+                <Border IsVisible="{Binding SelectedEntry.IsImage, FallbackValue=False}"
+                        CornerRadius="8"
+                        Padding="6"
+                        Background="{DynamicResource SurfaceCardBrush}"
+                        BorderBrush="{DynamicResource DividerBrush}"
+                        BorderThickness="1">
+                  <Image Source="{Binding SelectedEntry.Thumbnail}" Stretch="Uniform" MaxHeight="240" />
+                </Border>
+              </StackPanel>
 
-              <!-- File Path List -->
-              <ItemsControl IsVisible="{Binding IsFiles}" ItemsSource="{Binding FilePaths}">
-                <ItemsControl.ItemTemplate>
-                  <DataTemplate>
-                    <Border Background="{DynamicResource SurfaceCardBrush}"
-                            BorderBrush="{DynamicResource DividerBrush}"
-                            BorderThickness="1"
-                            CornerRadius="6"
-                            Padding="8,6"
-                            Margin="0,0,0,6">
-                      <TextBlock Text="{Binding}"
-                                 FontFamily="{DynamicResource MonoFontFamily}"
-                                 FontSize="11.5"
-                                 TextWrapping="Wrap" />
-                    </Border>
-                  </DataTemplate>
-                </ItemsControl.ItemTemplate>
-              </ItemsControl>
-
-              <TextBlock Text="{Binding CreatedAtDisplay, StringFormat='记录时间：{0}'}"
-                         FontSize="11"
-                         Foreground="{DynamicResource MutedTextBrush}" />
-            </StackPanel>
-          </ScrollViewer>
+              <!-- Editor Status Footer -->
+              <Grid Grid.Row="1" ColumnDefinitions="*,Auto" Margin="0,8,0,0">
+                <TextBlock Grid.Column="0"
+                           Text="Ctrl+S 保存 · Ctrl+↵ 保存并粘贴 · Esc 取消"
+                           FontSize="10.5"
+                           Foreground="{DynamicResource MutedTextBrush}"
+                           VerticalAlignment="Center" />
+                <TextBlock Grid.Column="1"
+                           Text="{Binding EditCharCountLabel}"
+                           FontSize="10.5"
+                           Foreground="{DynamicResource MutedTextBrush}"
+                           VerticalAlignment="Center" />
+              </Grid>
+            </Grid>
+          </Grid>
 
           <!-- Drawer Action Bar -->
           <Border Grid.Row="2" Padding="12,9" BorderBrush="{DynamicResource DividerBrush}" BorderThickness="0,1,0,0">
-            <StackPanel Orientation="Horizontal" Spacing="8" HorizontalAlignment="Right">
-              <Button Classes="SecondaryBtn"
-                      Command="{Binding $parent[Window].((vm:MainWindowViewModel)DataContext).CopyOnlySelectedCommand}">
-                <StackPanel Orientation="Horizontal" Spacing="5">
-                  <PathIcon Data="{StaticResource IconCopy}" Width="13" Height="13" />
-                  <TextBlock Text="仅复制" FontSize="12" />
-                </StackPanel>
-              </Button>
-              <Button Classes="PrimaryBtn"
-                      Command="{Binding $parent[Window].((vm:MainWindowViewModel)DataContext).PasteSelectedCommand}">
-                <TextBlock Text="立即粘贴" FontSize="12" />
-              </Button>
-            </StackPanel>
+            <Panel>
+              <!-- Preview Actions -->
+              <StackPanel Orientation="Horizontal" Spacing="8" HorizontalAlignment="Right"
+                          IsVisible="{Binding !IsEditing}">
+                <Button Classes="SecondaryBtn"
+                        Command="{Binding BeginEditCommand}"
+                        CommandParameter="{Binding SelectedEntry}">
+                  <StackPanel Orientation="Horizontal" Spacing="5">
+                    <PathIcon Data="{StaticResource IconEdit}" Width="13" Height="13" />
+                    <TextBlock Text="编辑" FontSize="12" />
+                  </StackPanel>
+                </Button>
+                <Button Classes="SecondaryBtn"
+                        Command="{Binding CopyOnlySelectedCommand}">
+                  <StackPanel Orientation="Horizontal" Spacing="5">
+                    <PathIcon Data="{StaticResource IconCopy}" Width="13" Height="13" />
+                    <TextBlock Text="仅复制" FontSize="12" />
+                  </StackPanel>
+                </Button>
+                <Button Classes="PrimaryBtn"
+                        Command="{Binding PasteSelectedCommand}">
+                  <TextBlock Text="立即粘贴" FontSize="12" />
+                </Button>
+              </StackPanel>
+
+              <!-- Edit Actions -->
+              <StackPanel Orientation="Horizontal" Spacing="8" HorizontalAlignment="Right"
+                          IsVisible="{Binding IsEditing}">
+                <Button Classes="SecondaryBtn"
+                        Content="取消"
+                        Command="{Binding CancelEditCommand}" />
+                <Button Classes="SecondaryBtn"
+                        Content="保存"
+                        Command="{Binding SaveEditCommand}" />
+                <Button Classes="PrimaryBtn"
+                        Content="保存并粘贴"
+                        Command="{Binding SaveAndPasteEditCommand}" />
+              </StackPanel>
+            </Panel>
           </Border>
         </Grid>
       </Border>

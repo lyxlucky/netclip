@@ -48,6 +48,12 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
     private bool _isPreviewOpen;
 
     [ObservableProperty]
+    private bool _isEditing;
+
+    [ObservableProperty]
+    private string _editBufferText = string.Empty;
+
+    [ObservableProperty]
     private bool _isCapturePaused;
 
     [ObservableProperty]
@@ -98,8 +104,14 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         _ => "🌓 主题：跟随系统（点击切换）"
     };
 
+    public bool IsEditingTextEntry => IsEditing && SelectedEntry?.IsText == true;
+    public bool IsEditingLabelEntry => IsEditing && SelectedEntry is not null && !SelectedEntry.IsText;
+    public string EditCharCountLabel => $"{EditBufferText.Length} 字符";
+    public string EditModeHeader => SelectedEntry?.IsText == true ? "✏️ 编辑文本内容" : "✏️ 编辑条目备注";
+
     public event EventHandler<PasteActionRequestedEventArgs>? HideAndPasteRequested;
     public event EventHandler? OpenSettingsRequested;
+    public event EventHandler? EditModeEntered;
 
     public MainWindowViewModel(
         IClipboardHistoryService historyService,
@@ -128,7 +140,36 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
 
     partial void OnIsPreviewOpenChanged(bool value)
     {
+        if (!value && IsEditing)
+        {
+            IsEditing = false;
+        }
+
         OnPropertyChanged(nameof(PreviewMenuHeader));
+    }
+
+    partial void OnIsEditingChanged(bool value)
+    {
+        OnPropertyChanged(nameof(IsEditingTextEntry));
+        OnPropertyChanged(nameof(IsEditingLabelEntry));
+        OnPropertyChanged(nameof(EditModeHeader));
+    }
+
+    partial void OnEditBufferTextChanged(string value)
+    {
+        OnPropertyChanged(nameof(EditCharCountLabel));
+    }
+
+    partial void OnSelectedEntryChanged(ClipboardEntryViewModel? value)
+    {
+        if (IsEditing)
+        {
+            IsEditing = false;
+        }
+
+        OnPropertyChanged(nameof(IsEditingTextEntry));
+        OnPropertyChanged(nameof(IsEditingLabelEntry));
+        OnPropertyChanged(nameof(EditModeHeader));
     }
 
     partial void OnIsCapturePausedChanged(bool value)
@@ -156,7 +197,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         _ = RefreshAsync();
     }
 
-    public async Task RefreshAsync(CancellationToken ct = default, bool preserveSelection = false)
+    public async Task RefreshAsync(CancellationToken ct = default, bool preserveSelection = false, long? preferredSelectedId = null)
     {
         var query = new ClipboardQuery
         {
@@ -183,7 +224,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         {
             if (_disposed) return;
 
-            var previousId = preserveSelection ? SelectedEntry?.Id : null;
+            var targetId = preferredSelectedId ?? (preserveSelection ? SelectedEntry?.Id : null);
             foreach (var old in Entries)
             {
                 old.Dispose();
@@ -206,9 +247,9 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
             FilesCount = stats.FilesCount;
             PinnedCount = stats.PinnedCount;
 
-            if (previousId.HasValue)
+            if (targetId.HasValue)
             {
-                SelectedEntry = Entries.FirstOrDefault(e => e.Id == previousId.Value) ?? Entries.FirstOrDefault();
+                SelectedEntry = Entries.FirstOrDefault(e => e.Id == targetId.Value) ?? Entries.FirstOrDefault();
             }
             else
             {
@@ -218,6 +259,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
             if (SelectedEntry is null)
             {
                 IsPreviewOpen = false;
+                IsEditing = false;
             }
 
             OnPropertyChanged(nameof(IsEmpty));
@@ -260,10 +302,85 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         if (SelectedEntry is null)
         {
             IsPreviewOpen = false;
+            IsEditing = false;
             return;
         }
 
         IsPreviewOpen = !IsPreviewOpen;
+    }
+
+    [RelayCommand]
+    private void BeginEdit(ClipboardEntryViewModel? entry)
+    {
+        var target = entry ?? SelectedEntry;
+        if (target is null)
+        {
+            return;
+        }
+
+        if (SelectedEntry != target)
+        {
+            SelectedEntry = target;
+        }
+
+        EditBufferText = target.IsText ? target.FullText : target.PreviewText;
+        IsPreviewOpen = true;
+        IsEditing = true;
+        EditModeEntered?.Invoke(this, EventArgs.Empty);
+    }
+
+    [RelayCommand]
+    private void CancelEdit()
+    {
+        IsEditing = false;
+        EditBufferText = string.Empty;
+    }
+
+    [RelayCommand]
+    private async Task SaveEditAsync()
+    {
+        await SaveEditCoreAsync(pasteAfterSave: false);
+    }
+
+    [RelayCommand]
+    private async Task SaveAndPasteEditAsync()
+    {
+        await SaveEditCoreAsync(pasteAfterSave: true);
+    }
+
+    private async Task SaveEditCoreAsync(bool pasteAfterSave)
+    {
+        var target = SelectedEntry;
+        if (!IsEditing || target is null)
+        {
+            return;
+        }
+
+        if (string.IsNullOrWhiteSpace(EditBufferText))
+        {
+            ShowTransientStatus("⚠️ 内容不能为空");
+            return;
+        }
+
+        var updated = await _historyService.UpdateEntryContentAsync(target.Id, EditBufferText);
+        if (updated is null)
+        {
+            ShowTransientStatus("⚠️ 保存修改失败");
+            return;
+        }
+
+        IsEditing = false;
+        await RefreshAsync(preferredSelectedId: updated.Id);
+        ShowTransientStatus("💾 已保存修改");
+
+        if (pasteAfterSave)
+        {
+            var refreshed = Entries.FirstOrDefault(e => e.Id == updated.Id);
+            if (refreshed is not null)
+            {
+                await ActivateEntryAsync(refreshed, allowAutoPaste: true);
+            }
+        }
     }
 
     [RelayCommand]

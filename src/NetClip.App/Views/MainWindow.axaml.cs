@@ -40,6 +40,7 @@ public partial class MainWindow : Window
 
         _viewModel.PropertyChanged += OnViewModelPropertyChanged;
         _viewModel.HideAndPasteRequested += OnHideAndPasteRequested;
+        _viewModel.EditModeEntered += OnEditModeEntered;
 
         AddHandler(KeyDownEvent, OnPreviewKeyDown, RoutingStrategies.Tunnel);
         Deactivated += OnWindowDeactivated;
@@ -154,7 +155,7 @@ public partial class MainWindow : Window
 
     private void OnWindowDeactivated(object? sender, EventArgs e)
     {
-        if (_suppressAutoHide || _isSettingsMenuOpen)
+        if (_suppressAutoHide || _isSettingsMenuOpen || _viewModel.IsEditing)
         {
             return;
         }
@@ -166,6 +167,23 @@ public partial class MainWindow : Window
         }
 
         HidePanel();
+    }
+
+    private void OnEditModeEntered(object? sender, EventArgs e)
+    {
+        Dispatcher.UIThread.Post(() =>
+        {
+            if (_viewModel.IsEditingTextEntry)
+            {
+                TextEditorBox.Focus();
+                TextEditorBox.CaretIndex = TextEditorBox.Text?.Length ?? 0;
+            }
+            else if (_viewModel.IsEditingLabelEntry)
+            {
+                LabelEditorBox.Focus();
+                LabelEditorBox.SelectAll();
+            }
+        }, DispatcherPriority.Input);
     }
 
     private void OnSettingsMenuOpening(object? sender, EventArgs e)
@@ -209,8 +227,35 @@ public partial class MainWindow : Window
         var ctrl = e.KeyModifiers.HasFlag(KeyModifiers.Control);
         var shift = e.KeyModifiers.HasFlag(KeyModifiers.Shift);
 
+        // When editing an entry, keep normal text-editing keys intact and handle only Esc / Ctrl+S / Ctrl+Enter
+        if (_viewModel.IsEditing)
+        {
+            if (e.Key == Key.Escape)
+            {
+                _viewModel.CancelEditCommand.Execute(null);
+                e.Handled = true;
+            }
+            else if (ctrl && e.Key == Key.S)
+            {
+                await _viewModel.SaveEditCommand.ExecuteAsync(null);
+                e.Handled = true;
+            }
+            else if (ctrl && e.Key == Key.Enter)
+            {
+                await _viewModel.SaveAndPasteEditCommand.ExecuteAsync(null);
+                e.Handled = true;
+            }
+
+            return;
+        }
+
         switch (e.Key)
         {
+            case Key.F2:
+                _viewModel.BeginEditCommand.Execute(_viewModel.SelectedEntry);
+                e.Handled = true;
+                return;
+
             case Key.Escape:
                 if (!string.IsNullOrEmpty(_viewModel.SearchText))
                 {
@@ -257,6 +302,11 @@ public partial class MainWindow : Window
                 case Key.F:
                     SearchBox.Focus();
                     SearchBox.SelectAll();
+                    e.Handled = true;
+                    return;
+
+                case Key.E:
+                    _viewModel.BeginEditCommand.Execute(_viewModel.SelectedEntry);
                     e.Handled = true;
                     return;
 

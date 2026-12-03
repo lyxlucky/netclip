@@ -216,6 +216,147 @@ public sealed class SqliteClipboardRepository : IClipboardRepository
         await cmd.ExecuteNonQueryAsync(ct).ConfigureAwait(false);
     }
 
+    public async Task<ClipboardEntry?> UpdateTextEntryAsync(
+        long id,
+        string newText,
+        string newPreviewText,
+        string newContentHash,
+        long newByteSize,
+        DateTimeOffset updatedAtUtc,
+        CancellationToken ct = default)
+    {
+        await using var conn = await _connectionFactory.CreateOpenConnectionAsync(ct).ConfigureAwait(false);
+        await using var tx = (SqliteTransaction)await conn.BeginTransactionAsync(ct).ConfigureAwait(false);
+        try
+        {
+            var ts = updatedAtUtc.ToString("O", CultureInfo.InvariantCulture);
+
+            // Check if another entry already has the target content_hash to avoid UNIQUE constraint violation
+            long? conflictId = null;
+            await using (var checkCmd = conn.CreateCommand())
+            {
+                checkCmd.Transaction = tx;
+                checkCmd.CommandText = "SELECT id FROM clipboard_entries WHERE content_hash = @hash AND id != @id LIMIT 1;";
+                checkCmd.Parameters.AddWithValue("@hash", newContentHash);
+                checkCmd.Parameters.AddWithValue("@id", id);
+                var scalar = await checkCmd.ExecuteScalarAsync(ct).ConfigureAwait(false);
+                if (scalar is long existingId)
+                {
+                    conflictId = existingId;
+                }
+            }
+
+            if (conflictId.HasValue)
+            {
+                // Preserve pinned status if either the edited row or the conflicting row was pinned
+                var editedWasPinned = false;
+                await using (var pinCmd = conn.CreateCommand())
+                {
+                    pinCmd.Transaction = tx;
+                    pinCmd.CommandText = "SELECT is_pinned FROM clipboard_entries WHERE id = @id;";
+                    pinCmd.Parameters.AddWithValue("@id", id);
+                    var p = await pinCmd.ExecuteScalarAsync(ct).ConfigureAwait(false);
+                    editedWasPinned = p is long pv && pv != 0;
+                }
+
+                await using (var deleteCmd = conn.CreateCommand())
+                {
+                    deleteCmd.Transaction = tx;
+                    deleteCmd.CommandText = "DELETE FROM clipboard_entries WHERE id = @id;";
+                    deleteCmd.Parameters.AddWithValue("@id", id);
+                    await deleteCmd.ExecuteNonQueryAsync(ct).ConfigureAwait(false);
+                }
+
+                await using var mergeCmd = conn.CreateCommand();
+                mergeCmd.Transaction = tx;
+                mergeCmd.CommandText = """
+                    UPDATE clipboard_entries
+                    SET last_used_at_utc = @ts,
+                        is_pinned = CASE WHEN @pin = 1 THEN 1 ELSE is_pinned END
+                    WHERE id = @conflict_id
+                    RETURNING
+                        id, content_type, content_hash, text_content, preview_text,
+                        image_path, image_width, image_height, file_paths_json,
+                        byte_size, source_app, is_pinned, created_at_utc, last_used_at_utc;
+                    """;
+                mergeCmd.Parameters.AddWithValue("@ts", ts);
+                mergeCmd.Parameters.AddWithValue("@pin", editedWasPinned ? 1 : 0);
+                mergeCmd.Parameters.AddWithValue("@conflict_id", conflictId.Value);
+
+                ClipboardEntry? merged = null;
+                await using (var reader = await mergeCmd.ExecuteReaderAsync(ct).ConfigureAwait(false))
+                {
+                    if (await reader.ReadAsync(ct).ConfigureAwait(false))
+                    {
+                        merged = ReadEntry(reader);
+                    }
+                }
+
+                await tx.CommitAsync(ct).ConfigureAwait(false);
+                return merged;
+            }
+
+            await using var updateCmd = conn.CreateCommand();
+            updateCmd.Transaction = tx;
+            updateCmd.CommandText = """
+                UPDATE clipboard_entries
+                SET text_content = @text_content,
+                    preview_text = @preview_text,
+                    content_hash = @content_hash,
+                    byte_size = @byte_size,
+                    last_used_at_utc = @ts
+                WHERE id = @id
+                RETURNING
+                    id, content_type, content_hash, text_content, preview_text,
+                    image_path, image_width, image_height, file_paths_json,
+                    byte_size, source_app, is_pinned, created_at_utc, last_used_at_utc;
+                """;
+            updateCmd.Parameters.AddWithValue("@text_content", newText);
+            updateCmd.Parameters.AddWithValue("@preview_text", newPreviewText);
+            updateCmd.Parameters.AddWithValue("@content_hash", newContentHash);
+            updateCmd.Parameters.AddWithValue("@byte_size", newByteSize);
+            updateCmd.Parameters.AddWithValue("@ts", ts);
+            updateCmd.Parameters.AddWithValue("@id", id);
+
+            ClipboardEntry? updated = null;
+            await using (var reader = await updateCmd.ExecuteReaderAsync(ct).ConfigureAwait(false))
+            {
+                if (await reader.ReadAsync(ct).ConfigureAwait(false))
+                {
+                    updated = ReadEntry(reader);
+                }
+            }
+
+            await tx.CommitAsync(ct).ConfigureAwait(false);
+            return updated;
+        }
+        catch
+        {
+            await tx.RollbackAsync(ct).ConfigureAwait(false);
+            throw;
+        }
+    }
+
+    public async Task<ClipboardEntry?> UpdatePreviewTextAsync(long id, string newPreviewText, CancellationToken ct = default)
+    {
+        await using var conn = await _connectionFactory.CreateOpenConnectionAsync(ct).ConfigureAwait(false);
+        await using var cmd = conn.CreateCommand();
+        cmd.CommandText = """
+            UPDATE clipboard_entries
+            SET preview_text = @preview_text
+            WHERE id = @id
+            RETURNING
+                id, content_type, content_hash, text_content, preview_text,
+                image_path, image_width, image_height, file_paths_json,
+                byte_size, source_app, is_pinned, created_at_utc, last_used_at_utc;
+            """;
+        cmd.Parameters.AddWithValue("@preview_text", newPreviewText);
+        cmd.Parameters.AddWithValue("@id", id);
+
+        await using var reader = await cmd.ExecuteReaderAsync(ct).ConfigureAwait(false);
+        return await reader.ReadAsync(ct).ConfigureAwait(false) ? ReadEntry(reader) : null;
+    }
+
     public async Task<string?> DeleteAsync(long id, CancellationToken ct = default)
     {
         await using var conn = await _connectionFactory.CreateOpenConnectionAsync(ct).ConfigureAwait(false);

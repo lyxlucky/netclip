@@ -178,6 +178,84 @@ public sealed class SqliteClipboardRepositoryTests : IAsyncLifetime
         Assert.Equal(new[] { "KeePass", "MySecretApp" }, loaded.IgnoredApps);
     }
 
+    [Fact]
+    public async Task UpdateTextEntry_UpdatesContentHashAndFtsIndex()
+    {
+        var t1 = new DateTimeOffset(2026, 12, 1, 10, 0, 0, TimeSpan.Zero);
+        var original = await _repo.UpsertAsync(MakeTextEntry("原始待办清单", t1));
+
+        var newText = "已修改的生产发布清单";
+        var updated = await _repo.UpdateTextEntryAsync(
+            original.Id,
+            newText,
+            newText,
+            ContentHashHelper.ComputeTextHash(newText),
+            System.Text.Encoding.UTF8.GetByteCount(newText),
+            t1.AddMinutes(2));
+
+        Assert.NotNull(updated);
+        Assert.Equal(original.Id, updated!.Id);
+        Assert.Equal(newText, updated.TextContent);
+
+        var oldHits = await _repo.QueryAsync(new ClipboardQuery { SearchText = "原始待办" });
+        Assert.Empty(oldHits);
+
+        var newHits = await _repo.QueryAsync(new ClipboardQuery { SearchText = "生产发布" });
+        Assert.Single(newHits);
+        Assert.Equal(original.Id, newHits[0].Id);
+    }
+
+    [Fact]
+    public async Task UpdateTextEntry_MergesWithoutUniqueConflictAndPreservesPin()
+    {
+        var t1 = new DateTimeOffset(2026, 12, 1, 10, 0, 0, TimeSpan.Zero);
+        var a = await _repo.UpsertAsync(MakeTextEntry("Target Text", t1));
+        var b = await _repo.UpsertAsync(MakeTextEntry("Draft Text", t1.AddSeconds(1)));
+        await _repo.SetPinnedAsync(b.Id, true);
+
+        // Edit entry B to match entry A's content
+        var merged = await _repo.UpdateTextEntryAsync(
+            b.Id,
+            "Target Text",
+            "Target Text",
+            ContentHashHelper.ComputeTextHash("Target Text"),
+            11,
+            t1.AddMinutes(1));
+
+        Assert.NotNull(merged);
+        Assert.Equal(a.Id, merged!.Id);
+        Assert.True(merged.IsPinned);
+
+        var all = await _repo.QueryAsync(new ClipboardQuery());
+        Assert.Single(all);
+    }
+
+    [Fact]
+    public async Task UpdatePreviewText_UpdatesImageCustomLabelAndIsSearchable()
+    {
+        var t1 = new DateTimeOffset(2026, 12, 1, 10, 0, 0, TimeSpan.Zero);
+        var img = await _repo.UpsertAsync(new ClipboardEntry
+        {
+            ContentType = ClipboardContentType.Image,
+            ContentHash = "img_edit_label",
+            PreviewText = "图片 (400 × 300, 10.0 KB)",
+            ImagePath = "img_edit.png",
+            ImageWidth = 400,
+            ImageHeight = 300,
+            ByteSize = 10240,
+            CreatedAtUtc = t1,
+            LastUsedAtUtc = t1
+        });
+
+        var updated = await _repo.UpdatePreviewTextAsync(img.Id, "报销电子发票截图");
+        Assert.NotNull(updated);
+        Assert.Equal("报销电子发票截图", updated!.PreviewText);
+        Assert.Equal("img_edit.png", updated.ImagePath);
+
+        var hits = await _repo.QueryAsync(new ClipboardQuery { SearchText = "发票截图" });
+        Assert.Single(hits);
+    }
+
     private static ClipboardEntry MakeTextEntry(string text, DateTimeOffset ts, string? app = "Notepad")
     {
         return new ClipboardEntry

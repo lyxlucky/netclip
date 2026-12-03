@@ -173,6 +173,58 @@ public sealed class ClipboardHistoryService : IClipboardHistoryService
         return true;
     }
 
+    public async Task<ClipboardEntry?> UpdateEntryContentAsync(long id, string newContent, CancellationToken ct = default)
+    {
+        var existing = await _repository.GetByIdAsync(id, ct).ConfigureAwait(false);
+        if (existing is null)
+        {
+            return null;
+        }
+
+        ClipboardEntry? updated;
+        if (existing.ContentType == ClipboardContentType.Text)
+        {
+            if (string.IsNullOrWhiteSpace(newContent))
+            {
+                return null;
+            }
+
+            var payload = new ClipboardPayload
+            {
+                ContentType = ClipboardContentType.Text,
+                TextContent = newContent
+            };
+            var newHash = ContentHashHelper.ComputeTextHash(newContent);
+            var newPreview = ContentHashHelper.BuildPreviewText(payload);
+            var newSize = Encoding.UTF8.GetByteCount(newContent);
+            updated = await _repository.UpdateTextEntryAsync(
+                id,
+                newContent,
+                newPreview,
+                newHash,
+                newSize,
+                _timeProvider.GetUtcNow(),
+                ct).ConfigureAwait(false);
+        }
+        else
+        {
+            var trimmed = newContent.Trim();
+            if (string.IsNullOrEmpty(trimmed))
+            {
+                return null;
+            }
+
+            updated = await _repository.UpdatePreviewTextAsync(id, trimmed, ct).ConfigureAwait(false);
+        }
+
+        if (updated is not null)
+        {
+            HistoryChanged?.Invoke(this, EventArgs.Empty);
+        }
+
+        return updated;
+    }
+
     public async Task TogglePinAsync(long id, bool isPinned, CancellationToken ct = default)
     {
         await _repository.SetPinnedAsync(id, isPinned, ct).ConfigureAwait(false);
