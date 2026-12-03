@@ -74,6 +74,12 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
     [ObservableProperty]
     private string _hotkeyHint = "Alt+V";
 
+    [ObservableProperty]
+    private bool _autoPasteOnSelect = true;
+
+    [ObservableProperty]
+    private AppThemeMode _themeMode = AppThemeMode.System;
+
     public bool HasSearchText => !string.IsNullOrEmpty(SearchText);
     public bool IsEmpty => Entries.Count == 0;
     public bool IsFilterAll => ActiveFilter == HistoryFilterTab.All;
@@ -81,6 +87,16 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
     public bool IsFilterImage => ActiveFilter == HistoryFilterTab.Image;
     public bool IsFilterFiles => ActiveFilter == HistoryFilterTab.Files;
     public bool IsFilterPinned => ActiveFilter == HistoryFilterTab.Pinned;
+
+    public string CaptureMenuHeader => IsCapturePaused ? "▶️ 恢复剪贴板监听" : "⏸️ 暂停剪贴板监听";
+    public string PreviewMenuHeader => IsPreviewOpen ? "👁️ 收起详情预览" : "👁️ 展开详情预览";
+    public string AutoPasteMenuHeader => AutoPasteOnSelect ? "⚡ 自动粘贴：已开启" : "⚡ 自动粘贴：已关闭";
+    public string ThemeMenuHeader => ThemeMode switch
+    {
+        AppThemeMode.Dark => "🌙 主题：深色模式（点击切换）",
+        AppThemeMode.Light => "☀️ 主题：浅色模式（点击切换）",
+        _ => "🌓 主题：跟随系统（点击切换）"
+    };
 
     public event EventHandler<PasteActionRequestedEventArgs>? HideAndPasteRequested;
     public event EventHandler? OpenSettingsRequested;
@@ -108,6 +124,26 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
     {
         OnPropertyChanged(nameof(HasSearchText));
         ScheduleSearchRefresh();
+    }
+
+    partial void OnIsPreviewOpenChanged(bool value)
+    {
+        OnPropertyChanged(nameof(PreviewMenuHeader));
+    }
+
+    partial void OnIsCapturePausedChanged(bool value)
+    {
+        OnPropertyChanged(nameof(CaptureMenuHeader));
+    }
+
+    partial void OnAutoPasteOnSelectChanged(bool value)
+    {
+        OnPropertyChanged(nameof(AutoPasteMenuHeader));
+    }
+
+    partial void OnThemeModeChanged(AppThemeMode value)
+    {
+        OnPropertyChanged(nameof(ThemeMenuHeader));
     }
 
     partial void OnActiveFilterChanged(HistoryFilterTab value)
@@ -336,6 +372,36 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         ShowTransientStatus(nextCaptureEnabled ? "▶️ 已恢复剪贴板监听" : "⏸️ 已暂停剪贴板监听");
     }
 
+    [RelayCommand]
+    private async Task ToggleAutoPasteAsync()
+    {
+        var next = !AutoPasteOnSelect;
+        var updated = _historyService.CurrentSettings with { AutoPasteOnSelect = next };
+        await _historyService.UpdateSettingsAsync(updated);
+        ShowTransientStatus(next ? "⚡ 已开启自动粘贴" : "📋 已切换为仅复制模式");
+    }
+
+    [RelayCommand]
+    private async Task CycleThemeAsync()
+    {
+        var nextTheme = ThemeMode switch
+        {
+            AppThemeMode.System => AppThemeMode.Dark,
+            AppThemeMode.Dark => AppThemeMode.Light,
+            _ => AppThemeMode.System
+        };
+
+        var updated = _historyService.CurrentSettings with { ThemeMode = nextTheme };
+        await _historyService.UpdateSettingsAsync(updated);
+        var label = nextTheme switch
+        {
+            AppThemeMode.Dark => "🌙 已切换为深色模式",
+            AppThemeMode.Light => "☀️ 已切换为浅色模式",
+            _ => "🌓 已切换为跟随系统主题"
+        };
+        ShowTransientStatus(label);
+    }
+
     private void ScheduleSearchRefresh()
     {
         _searchCts?.Cancel();
@@ -411,6 +477,8 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
     private void SyncFromSettings(AppSettings settings)
     {
         IsCapturePaused = !settings.CaptureEnabled;
+        AutoPasteOnSelect = settings.AutoPasteOnSelect;
+        ThemeMode = settings.ThemeMode;
         HotkeyHint = settings.FormatHotkeyDisplay();
     }
 

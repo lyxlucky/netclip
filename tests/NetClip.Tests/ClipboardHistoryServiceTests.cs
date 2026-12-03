@@ -156,6 +156,7 @@ public sealed class ClipboardHistoryServiceTests : IAsyncLifetime
         public nint CaptureForegroundWindow() => 0;
         public string? GetForegroundProcessName() => ActiveProcessName;
         public Task RestoreAndPasteAsync(nint targetWindowHandle, CancellationToken ct = default) => Task.CompletedTask;
+        public void BringWindowToFront(nint windowHandle) { }
     }
 
     private sealed class FakeTimeProvider : TimeProvider

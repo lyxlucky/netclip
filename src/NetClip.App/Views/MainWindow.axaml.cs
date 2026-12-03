@@ -18,6 +18,7 @@ public partial class MainWindow : Window
     private readonly IForegroundWindowService _foregroundWindowService;
     private nint _previousForegroundHwnd;
     private bool _suppressAutoHide;
+    private bool _isSettingsMenuOpen;
     private bool _allowClose;
     private DateTimeOffset _lastShownAtUtc = DateTimeOffset.MinValue;
 
@@ -153,7 +154,7 @@ public partial class MainWindow : Window
 
     private void OnWindowDeactivated(object? sender, EventArgs e)
     {
-        if (_suppressAutoHide)
+        if (_suppressAutoHide || _isSettingsMenuOpen)
         {
             return;
         }
@@ -165,6 +166,17 @@ public partial class MainWindow : Window
         }
 
         HidePanel();
+    }
+
+    private void OnSettingsMenuOpening(object? sender, EventArgs e)
+    {
+        _isSettingsMenuOpen = true;
+    }
+
+    private void OnSettingsMenuClosed(object? sender, EventArgs e)
+    {
+        _isSettingsMenuOpen = false;
+        _lastShownAtUtc = DateTimeOffset.UtcNow;
     }
 
     private void OnWindowClosing(object? sender, WindowClosingEventArgs e)

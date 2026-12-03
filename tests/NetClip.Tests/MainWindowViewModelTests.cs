@@ -89,6 +89,24 @@ public sealed class MainWindowViewModelTests : IAsyncLifetime
         Assert.NotNull(_gateway.LastWritten);
     }
 
+    [Fact]
+    public async Task CompositeMenuCommands_ToggleAutoPasteAndCycleTheme()
+    {
+        Assert.Contains("已开启", _vm.AutoPasteMenuHeader);
+        await _vm.ToggleAutoPasteCommand.ExecuteAsync(null);
+        Assert.False(_vm.AutoPasteOnSelect);
+        Assert.Contains("已关闭", _vm.AutoPasteMenuHeader);
+
+        Assert.Equal(AppThemeMode.System, _vm.ThemeMode);
+        await _vm.CycleThemeCommand.ExecuteAsync(null);
+        Assert.Equal(AppThemeMode.Dark, _vm.ThemeMode);
+        Assert.Contains("深色模式", _vm.ThemeMenuHeader);
+
+        await _vm.CycleThemeCommand.ExecuteAsync(null);
+        Assert.Equal(AppThemeMode.Light, _vm.ThemeMode);
+        Assert.Contains("浅色模式", _vm.ThemeMenuHeader);
+    }
+
     private async Task SeedTextAsync(string text)
     {
         _gateway.NextRead = new ClipboardPayload { ContentType = ClipboardContentType.Text, TextContent = text };
@@ -118,5 +136,6 @@ public sealed class MainWindowViewModelTests : IAsyncLifetime
         public nint CaptureForegroundWindow() => 0;
         public string? GetForegroundProcessName() => "Code";
         public Task RestoreAndPasteAsync(nint targetWindowHandle, CancellationToken ct = default) => Task.CompletedTask;
+        public void BringWindowToFront(nint windowHandle) { }
     }
 }

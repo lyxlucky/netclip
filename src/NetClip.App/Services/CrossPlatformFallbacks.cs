@@ -66,4 +66,5 @@ public sealed class NoOpForegroundWindowService : IForegroundWindowService
     public nint CaptureForegroundWindow() => 0;
     public string? GetForegroundProcessName() => null;
     public Task RestoreAndPasteAsync(nint targetWindowHandle, CancellationToken ct = default) => Task.CompletedTask;
+    public void BringWindowToFront(nint windowHandle) { }
 }

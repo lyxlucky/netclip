@@ -32,8 +32,8 @@
                 Padding="12,10,10,10"
                 PointerPressed="OnHeaderPointerPressed">
           <Grid RowDefinitions="Auto,Auto" RowSpacing="8">
-            <!-- Top Brand & Quick Controls -->
-            <Grid ColumnDefinitions="Auto,*,Auto,Auto,Auto,Auto">
+            <!-- Top Brand & Composite Settings Menu Button -->
+            <Grid ColumnDefinitions="Auto,*,Auto">
               <StackPanel Grid.Column="0" Orientation="Horizontal" Spacing="7" VerticalAlignment="Center">
                 <Border Width="22" Height="22" CornerRadius="6" Background="{DynamicResource AccentStrongBrush}">
                   <PathIcon Data="{StaticResource IconClipboard}" Width="13" Height="13" Foreground="White" />
@@ -44,42 +44,38 @@
                 </Border>
               </StackPanel>
 
-              <!-- Pause / Resume Capture -->
+              <!-- Single Composite Settings / Actions Dropdown Button -->
               <Button Grid.Column="2"
+                      x:Name="SettingsMenuButton"
                       Classes="IconBtn"
-                      Command="{Binding ToggleCapturePausedCommand}"
-                      ToolTip.Tip="暂停 / 恢复剪贴板监听">
-                <Panel>
-                  <PathIcon Data="{StaticResource IconPause}" Width="14" Height="14"
-                            IsVisible="{Binding !IsCapturePaused}" />
-                  <PathIcon Data="{StaticResource IconPlay}" Width="14" Height="14"
-                            Foreground="{DynamicResource PinBrush}"
-                            IsVisible="{Binding IsCapturePaused}" />
-                </Panel>
-              </Button>
-
-              <!-- Toggle Preview Drawer -->
-              <Button Grid.Column="3"
-                      Classes="IconBtn"
-                      Command="{Binding TogglePreviewCommand}"
-                      ToolTip.Tip="切换详情预览 (Ctrl+Right / Space)">
-                <PathIcon Data="{StaticResource IconEye}" Width="14" Height="14" />
-              </Button>
-
-              <!-- Clear Unpinned -->
-              <Button Grid.Column="4"
-                      Classes="IconBtnDanger"
-                      Command="{Binding ClearUnpinnedCommand}"
-                      ToolTip.Tip="清空未置顶历史">
-                <PathIcon Data="{StaticResource IconTrash}" Width="14" Height="14" />
-              </Button>
-
-              <!-- Settings -->
-              <Button Grid.Column="5"
-                      Classes="IconBtn"
-                      Command="{Binding OpenSettingsCommand}"
-                      ToolTip.Tip="偏好设置">
-                <PathIcon Data="{StaticResource IconSettings}" Width="14" Height="14" />
+                      Padding="8,5"
+                      ToolTip.Tip="全部设置与快捷操作">
+                <StackPanel Orientation="Horizontal" Spacing="5" VerticalAlignment="Center">
+                  <PathIcon Data="{StaticResource IconSettings}" Width="14" Height="14" />
+                  <TextBlock Text="设置" FontSize="12" FontWeight="Medium" VerticalAlignment="Center" />
+                  <TextBlock Text="▾" FontSize="11" Opacity="0.75" VerticalAlignment="Center" />
+                </StackPanel>
+                <Button.Flyout>
+                  <MenuFlyout Placement="BottomEdgeAlignedRight"
+                              Opening="OnSettingsMenuOpening"
+                              Closed="OnSettingsMenuClosed">
+                    <MenuItem Header="{Binding CaptureMenuHeader}"
+                              Command="{Binding ToggleCapturePausedCommand}" />
+                    <MenuItem Header="{Binding PreviewMenuHeader}"
+                              InputGesture="Ctrl+Right"
+                              Command="{Binding TogglePreviewCommand}" />
+                    <MenuItem Header="{Binding AutoPasteMenuHeader}"
+                              Command="{Binding ToggleAutoPasteCommand}" />
+                    <MenuItem Header="{Binding ThemeMenuHeader}"
+                              Command="{Binding CycleThemeCommand}" />
+                    <Separator />
+                    <MenuItem Header="🧹 清空未置顶历史"
+                              Command="{Binding ClearUnpinnedCommand}" />
+                    <Separator />
+                    <MenuItem Header="⚙️ 偏好设置..."
+                              Command="{Binding OpenSettingsCommand}" />
+                  </MenuFlyout>
+                </Button.Flyout>
               </Button>
             </Grid>
 

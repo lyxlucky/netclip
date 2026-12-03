@@ -234,14 +234,14 @@ public partial class App : Application
 
     private void OpenSettingsDialog()
     {
-        if (_historyService is null || _hotkeyService is null)
+        if (_historyService is null || _hotkeyService is null || _foregroundWindowService is null)
         {
             return;
         }
 
         if (_settingsWindow is not null)
         {
-            _settingsWindow.Activate();
+            BringSettingsWindowToFront(_settingsWindow);
             return;
         }
 
@@ -249,14 +249,45 @@ public partial class App : Application
         var vm = new SettingsWindowViewModel(_historyService, _hotkeyService, _dataDirectory);
         _settingsWindow = new SettingsWindow(vm)
         {
-            Icon = _mainWindow?.Icon
+            Icon = _mainWindow?.Icon,
+            Topmost = true
+        };
+        _settingsWindow.Opened += (_, _) =>
+        {
+            if (_settingsWindow is not null)
+            {
+                BringSettingsWindowToFront(_settingsWindow);
+            }
         };
         _settingsWindow.Closed += (_, _) =>
         {
             _settingsWindow = null;
             _mainWindow?.SetSuppressAutoHide(false);
         };
-        _settingsWindow.Show();
+
+        if (_mainWindow is not null && _mainWindow.IsVisible)
+        {
+            _settingsWindow.Show(_mainWindow);
+        }
+        else
+        {
+            _settingsWindow.Show();
+        }
+
+        BringSettingsWindowToFront(_settingsWindow);
+    }
+
+    private void BringSettingsWindowToFront(SettingsWindow window)
+    {
+        window.WindowState = WindowState.Normal;
+        window.Topmost = true;
+        window.Activate();
+
+        var hwnd = window.TryGetPlatformHandle()?.Handle ?? 0;
+        if (hwnd != 0)
+        {
+            _foregroundWindowService?.BringWindowToFront(hwnd);
+        }
     }
 
     private void OnShutdownRequested(object? sender, ShutdownRequestedEventArgs e)

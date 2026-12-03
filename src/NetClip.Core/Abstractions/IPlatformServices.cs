@@ -29,4 +29,5 @@ public interface IForegroundWindowService
     nint CaptureForegroundWindow();
     string? GetForegroundProcessName();
     Task RestoreAndPasteAsync(nint targetWindowHandle, CancellationToken ct = default);
+    void BringWindowToFront(nint windowHandle);
 }

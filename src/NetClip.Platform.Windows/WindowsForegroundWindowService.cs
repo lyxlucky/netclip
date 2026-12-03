@@ -58,6 +58,27 @@ public sealed class WindowsForegroundWindowService : IForegroundWindowService
         SendCtrlV();
     }
 
+    public void BringWindowToFront(nint windowHandle)
+    {
+        if (windowHandle == 0 || !Win32Api.IsWindow(windowHandle))
+        {
+            return;
+        }
+
+        if (Win32Api.IsIconic(windowHandle))
+        {
+            Win32Api.ShowWindow(windowHandle, Win32Api.SW_RESTORE);
+        }
+
+        Win32Api.SetWindowPos(
+            windowHandle,
+            Win32Api.HWND_TOPMOST,
+            0, 0, 0, 0,
+            Win32Api.SWP_NOMOVE | Win32Api.SWP_NOSIZE | Win32Api.SWP_SHOWWINDOW);
+        Win32Api.BringWindowToTop(windowHandle);
+        TryRestoreForeground(windowHandle);
+    }
+
     private static void TryRestoreForeground(nint targetHwnd)
     {
         var currentThread = Win32Api.GetCurrentThreadId();

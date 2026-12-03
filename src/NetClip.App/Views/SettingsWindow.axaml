@@ -7,6 +7,8 @@
         Width="460"
         Height="530"
         CanResize="False"
+        Topmost="True"
+        ShowInTaskbar="True"
         WindowStartupLocation="CenterScreen"
         Background="{DynamicResource PanelBackgroundBrush}">
 
