@@ -79,6 +79,23 @@ public sealed class WindowsForegroundWindowService : IForegroundWindowService
         TryRestoreForeground(windowHandle);
     }
 
+    public void TryEnableRoundedGlassWindow(nint windowHandle)
+    {
+        if (windowHandle == 0 || !OperatingSystem.IsWindowsVersionAtLeast(10, 0, 22000))
+        {
+            return;
+        }
+
+        try
+        {
+            var preference = Win32Api.DWMWCP_ROUND;
+            _ = Win32Api.DwmSetWindowAttribute(windowHandle, Win32Api.DWMWA_WINDOW_CORNER_PREFERENCE, ref preference, sizeof(int));
+        }
+        catch
+        {
+        }
+    }
+
     private static void TryRestoreForeground(nint targetHwnd)
     {
         var currentThread = Win32Api.GetCurrentThreadId();

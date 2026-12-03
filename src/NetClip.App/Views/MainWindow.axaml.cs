@@ -11,14 +11,14 @@ namespace NetClip.App.Views;
 
 public partial class MainWindow : Window
 {
-    private const double CompactWidth = 500;
-    private const double ExpandedWidth = 890;
+    private const double QuickPasteWidth = 660;
+    private const double QuickPasteHeight = 540;
+    private const double WorkbenchWidth = 1080;
+    private const double WorkbenchHeight = 680;
 
     private readonly MainWindowViewModel _viewModel;
     private readonly IForegroundWindowService _foregroundWindowService;
     private nint _previousForegroundHwnd;
-    private bool _suppressAutoHide;
-    private bool _isSettingsMenuOpen;
     private bool _allowClose;
     private DateTimeOffset _lastShownAtUtc = DateTimeOffset.MinValue;
 
@@ -40,16 +40,18 @@ public partial class MainWindow : Window
 
         _viewModel.PropertyChanged += OnViewModelPropertyChanged;
         _viewModel.HideAndPasteRequested += OnHideAndPasteRequested;
-        _viewModel.EditModeEntered += OnEditModeEntered;
+        _viewModel.ScreenModeChanged += OnScreenModeChanged;
+
+        WorkbenchControl.DragChromeRequested += (_, e) => BeginMoveDrag(e);
+        WorkbenchControl.HideRequested += (_, _) => HidePanel();
+        DetailEditControl.DragChromeRequested += (_, e) => BeginMoveDrag(e);
+        GroupsRulesControl.DragChromeRequested += (_, e) => BeginMoveDrag(e);
+        PreferencesControl.DragChromeRequested += (_, e) => BeginMoveDrag(e);
 
         AddHandler(KeyDownEvent, OnPreviewKeyDown, RoutingStrategies.Tunnel);
+        Opened += OnWindowOpened;
         Deactivated += OnWindowDeactivated;
         Closing += OnWindowClosing;
-    }
-
-    public void SetSuppressAutoHide(bool suppress)
-    {
-        _suppressAutoHide = suppress;
     }
 
     public void ForceCloseForShutdown()
@@ -58,38 +60,46 @@ public partial class MainWindow : Window
         Close();
     }
 
-    public void ToggleFloatingPanel(nint capturedForegroundHwnd = 0)
+    public void ToggleFloatingPanel(nint capturedForegroundHwnd = 0, AppScreenMode targetMode = AppScreenMode.QuickPaste)
     {
-        if (IsVisible)
+        if (IsVisible && _viewModel.ScreenMode == targetMode)
         {
             HidePanel();
             return;
         }
 
-        ShowFloatingPanel(capturedForegroundHwnd);
+        ShowInMode(targetMode, capturedForegroundHwnd);
     }
 
-    public void ShowFloatingPanel(nint capturedForegroundHwnd = 0)
+    public void ShowInMode(AppScreenMode mode, nint capturedForegroundHwnd = 0)
     {
-        _previousForegroundHwnd = capturedForegroundHwnd != 0
-            ? capturedForegroundHwnd
-            : _foregroundWindowService.CaptureForegroundWindow();
+        if (!IsVisible)
+        {
+            _previousForegroundHwnd = capturedForegroundHwnd != 0
+                ? capturedForegroundHwnd
+                : _foregroundWindowService.CaptureForegroundWindow();
+            _viewModel.TargetAppName = _foregroundWindowService.GetForegroundProcessName() ?? string.Empty;
+        }
 
-        _viewModel.TargetAppName = _foregroundWindowService.GetForegroundProcessName() ?? string.Empty;
+        _viewModel.ScreenMode = mode;
+        ApplyWindowGeometry(mode);
+
         _lastShownAtUtc = DateTimeOffset.UtcNow;
         WindowState = WindowState.Normal;
         PositionOnScreen();
         Show();
-        Activate();
         Topmost = true;
+        Activate();
+
+        var hwnd = TryGetPlatformHandle()?.Handle ?? 0;
+        if (hwnd != 0)
+        {
+            _foregroundWindowService.TryEnableRoundedGlassWindow(hwnd);
+            _foregroundWindowService.BringWindowToFront(hwnd);
+        }
 
         _ = _viewModel.RefreshAsync();
-
-        Dispatcher.UIThread.Post(() =>
-        {
-            SearchBox.Focus();
-            SearchBox.SelectAll();
-        }, DispatcherPriority.Input);
+        FocusPrimaryInputForMode(mode);
     }
 
     public void HidePanel()
@@ -100,13 +110,24 @@ public partial class MainWindow : Window
         }
     }
 
+    private void ApplyWindowGeometry(AppScreenMode mode)
+    {
+        if (mode == AppScreenMode.QuickPaste)
+        {
+            Width = QuickPasteWidth;
+            Height = QuickPasteHeight;
+        }
+        else
+        {
+            Width = WorkbenchWidth;
+            Height = WorkbenchHeight;
+        }
+    }
+
     private void PositionOnScreen()
     {
         var screen = Screens.ScreenFromWindow(this) ?? Screens.Primary;
-        if (screen is null)
-        {
-            return;
-        }
+        if (screen is null) return;
 
         var area = screen.WorkingArea;
         var scale = screen.Scaling;
@@ -114,24 +135,56 @@ public partial class MainWindow : Window
         var pixelHeight = (int)(Height * scale);
 
         var x = area.X + Math.Max(16, (area.Width - pixelWidth) / 2);
-        var y = area.Y + Math.Max(24, (area.Height - pixelHeight) / 3);
+        var y = area.Y + Math.Max(20, (area.Height - pixelHeight) / 3);
         Position = new PixelPoint(x, y);
+    }
+
+    private void FocusPrimaryInputForMode(AppScreenMode mode)
+    {
+        Dispatcher.UIThread.Post(() =>
+        {
+            switch (mode)
+            {
+                case AppScreenMode.QuickPaste:
+                    QuickPasteControl.FocusSearch();
+                    break;
+                case AppScreenMode.Workbench:
+                    WorkbenchControl.FocusSearch();
+                    break;
+                case AppScreenMode.DetailEdit:
+                    DetailEditControl.FocusEditor();
+                    break;
+            }
+        }, DispatcherPriority.Input);
+    }
+
+    private void OnWindowOpened(object? sender, EventArgs e)
+    {
+        var hwnd = TryGetPlatformHandle()?.Handle ?? 0;
+        if (hwnd != 0)
+        {
+            _foregroundWindowService.TryEnableRoundedGlassWindow(hwnd);
+        }
+    }
+
+    private void OnScreenModeChanged(object? sender, AppScreenMode mode)
+    {
+        Dispatcher.UIThread.Post(() =>
+        {
+            ApplyWindowGeometry(mode);
+            PositionOnScreen();
+            FocusPrimaryInputForMode(mode);
+        });
     }
 
     private void OnViewModelPropertyChanged(object? sender, PropertyChangedEventArgs e)
     {
-        if (e.PropertyName == nameof(MainWindowViewModel.IsPreviewOpen))
+        if (e.PropertyName == nameof(MainWindowViewModel.SelectedEntry) && _viewModel.SelectedEntry is not null)
         {
             Dispatcher.UIThread.Post(() =>
             {
-                Width = _viewModel.IsPreviewOpen ? ExpandedWidth : CompactWidth;
-            });
-        }
-        else if (e.PropertyName == nameof(MainWindowViewModel.SelectedEntry) && _viewModel.SelectedEntry is not null)
-        {
-            Dispatcher.UIThread.Post(() =>
-            {
-                HistoryListBox.ScrollIntoView(_viewModel.SelectedEntry);
+                QuickPasteControl.ScrollSelectedIntoView(_viewModel.SelectedEntry);
+                WorkbenchControl.ScrollSelectedIntoView(_viewModel.SelectedEntry);
             });
         }
     }
@@ -149,53 +202,24 @@ public partial class MainWindow : Window
             }
             catch
             {
-                // Ignore transient OS input injection failures
             }
         }
     }
 
     private void OnWindowDeactivated(object? sender, EventArgs e)
     {
-        if (_suppressAutoHide || _isSettingsMenuOpen || _viewModel.IsEditing)
+        // Only auto-hide the compact QuickPaste popup on blur; full workbench / editor / preferences stay open until user hides
+        if (_viewModel.ScreenMode != AppScreenMode.QuickPaste)
         {
             return;
         }
 
-        // Guard against spurious Deactivated events fired immediately during Show()/Activate()
         if ((DateTimeOffset.UtcNow - _lastShownAtUtc).TotalMilliseconds < 450)
         {
             return;
         }
 
         HidePanel();
-    }
-
-    private void OnEditModeEntered(object? sender, EventArgs e)
-    {
-        Dispatcher.UIThread.Post(() =>
-        {
-            if (_viewModel.IsEditingTextEntry)
-            {
-                TextEditorBox.Focus();
-                TextEditorBox.CaretIndex = TextEditorBox.Text?.Length ?? 0;
-            }
-            else if (_viewModel.IsEditingLabelEntry)
-            {
-                LabelEditorBox.Focus();
-                LabelEditorBox.SelectAll();
-            }
-        }, DispatcherPriority.Input);
-    }
-
-    private void OnSettingsMenuOpening(object? sender, EventArgs e)
-    {
-        _isSettingsMenuOpen = true;
-    }
-
-    private void OnSettingsMenuClosed(object? sender, EventArgs e)
-    {
-        _isSettingsMenuOpen = false;
-        _lastShownAtUtc = DateTimeOffset.UtcNow;
     }
 
     private void OnWindowClosing(object? sender, WindowClosingEventArgs e)
@@ -207,19 +231,14 @@ public partial class MainWindow : Window
         }
     }
 
-    private void OnHeaderPointerPressed(object? sender, PointerPressedEventArgs e)
+    private void OnOuterSurfacePointerPressed(object? sender, PointerPressedEventArgs e)
     {
-        if (e.GetCurrentPoint(this).Properties.IsLeftButtonPressed)
+        // Allow dragging QuickPaste popup by empty glass area
+        if (_viewModel.ScreenMode == AppScreenMode.QuickPaste &&
+            e.Source is Border &&
+            e.GetCurrentPoint(this).Properties.IsLeftButtonPressed)
         {
             BeginMoveDrag(e);
-        }
-    }
-
-    private async void OnEntryDoubleTapped(object? sender, TappedEventArgs e)
-    {
-        if (_viewModel.SelectedEntry is not null)
-        {
-            await _viewModel.ActivateEntryAsync(_viewModel.SelectedEntry, allowAutoPaste: true);
         }
     }
 
@@ -228,35 +247,47 @@ public partial class MainWindow : Window
         var ctrl = e.KeyModifiers.HasFlag(KeyModifiers.Control);
         var shift = e.KeyModifiers.HasFlag(KeyModifiers.Shift);
 
-        // When editing an entry, keep normal text-editing keys intact and handle only Esc / Ctrl+S / Ctrl+Enter
-        if (_viewModel.IsEditing)
+        // DetailEdit mode: keep normal text editing intact, intercept Esc / Ctrl+S / Ctrl+Enter
+        if (_viewModel.ScreenMode == AppScreenMode.DetailEdit)
         {
             if (e.Key == Key.Escape)
             {
-                _viewModel.CancelEditCommand.Execute(null);
+                _viewModel.OpenWorkbenchCommand.Execute(null);
                 e.Handled = true;
             }
             else if (ctrl && e.Key == Key.S)
             {
-                await _viewModel.SaveEditCommand.ExecuteAsync(null);
+                await _viewModel.SaveDetailEditCommand.ExecuteAsync(null);
                 e.Handled = true;
             }
             else if (ctrl && e.Key == Key.Enter)
             {
-                await _viewModel.SaveAndPasteEditCommand.ExecuteAsync(null);
+                await _viewModel.SaveAndPasteDetailEditCommand.ExecuteAsync(null);
                 e.Handled = true;
             }
 
             return;
         }
 
+        // GroupsRules & Preferences: Esc returns to Workbench
+        if (_viewModel.ScreenMode is AppScreenMode.GroupsRules or AppScreenMode.Preferences)
+        {
+            if (e.Key == Key.Escape)
+            {
+                _viewModel.OpenWorkbenchCommand.Execute(null);
+                e.Handled = true;
+            }
+
+            return;
+        }
+
+        // QuickPaste & Workbench navigation
+        var searchFocused = _viewModel.ScreenMode == AppScreenMode.QuickPaste
+            ? QuickPasteControl.IsSearchFocused
+            : WorkbenchControl.IsSearchFocused;
+
         switch (e.Key)
         {
-            case Key.F2:
-                _viewModel.BeginEditCommand.Execute(_viewModel.SelectedEntry);
-                e.Handled = true;
-                return;
-
             case Key.Escape:
                 if (!string.IsNullOrEmpty(_viewModel.SearchText))
                 {
@@ -285,13 +316,18 @@ public partial class MainWindow : Window
                 e.Handled = true;
                 return;
 
-            case Key.Delete when !SearchBox.IsFocused || string.IsNullOrEmpty(_viewModel.SearchText):
-                await _viewModel.DeleteEntryCommand.ExecuteAsync(_viewModel.SelectedEntry);
+            case Key.Space when !searchFocused && _viewModel.ScreenMode == AppScreenMode.QuickPaste:
+                _viewModel.OpenWorkbenchCommand.Execute(null);
                 e.Handled = true;
                 return;
 
-            case Key.Space when !SearchBox.IsFocused:
-                _viewModel.TogglePreviewCommand.Execute(null);
+            case Key.F2:
+                _viewModel.OpenDetailEditCommand.Execute(_viewModel.SelectedEntry);
+                e.Handled = true;
+                return;
+
+            case Key.Delete when !searchFocused || string.IsNullOrEmpty(_viewModel.SearchText):
+                await _viewModel.DeleteEntryCommand.ExecuteAsync(_viewModel.SelectedEntry);
                 e.Handled = true;
                 return;
         }
@@ -301,13 +337,12 @@ public partial class MainWindow : Window
             switch (e.Key)
             {
                 case Key.F:
-                    SearchBox.Focus();
-                    SearchBox.SelectAll();
+                    FocusPrimaryInputForMode(_viewModel.ScreenMode);
                     e.Handled = true;
                     return;
 
                 case Key.E:
-                    _viewModel.BeginEditCommand.Execute(_viewModel.SelectedEntry);
+                    _viewModel.OpenDetailEditCommand.Execute(_viewModel.SelectedEntry);
                     e.Handled = true;
                     return;
 
@@ -316,8 +351,8 @@ public partial class MainWindow : Window
                     e.Handled = true;
                     return;
 
-                case Key.Right:
-                    _viewModel.TogglePreviewCommand.Execute(null);
+                case Key.OemComma:
+                    _viewModel.OpenPreferencesCommand.Execute(null);
                     e.Handled = true;
                     return;
 

@@ -25,7 +25,7 @@ public partial class App : Application
     private IGlobalHotkeyService? _hotkeyService;
     private IForegroundWindowService? _foregroundWindowService;
     private MainWindow? _mainWindow;
-    private SettingsWindow? _settingsWindow;
+    private TrayPopoverWindow? _trayPopoverWindow;
     private TrayIcon? _trayIcon;
     private NativeMenuItem? _togglePauseMenuItem;
     private string _dataDirectory = string.Empty;
@@ -70,18 +70,23 @@ public partial class App : Application
             services.AddSingleton<IClipboardMonitor, WindowsClipboardMonitor>();
             services.AddSingleton<IGlobalHotkeyService, WindowsGlobalHotkeyService>();
             services.AddSingleton<IForegroundWindowService, WindowsForegroundWindowService>();
+            services.AddSingleton<IStartupRegistrationService, WindowsStartupService>();
         }
         else
         {
             services.AddSingleton<IClipboardMonitor>(_ => new PollingClipboardMonitor());
             services.AddSingleton<IGlobalHotkeyService, NoOpGlobalHotkeyService>();
             services.AddSingleton<IForegroundWindowService, NoOpForegroundWindowService>();
+            services.AddSingleton<IStartupRegistrationService, NoOpStartupRegistrationService>();
         }
 
         services.AddSingleton<IClipboardHistoryService, ClipboardHistoryService>();
         services.AddSingleton<MainWindowViewModel>(sp => new MainWindowViewModel(
             sp.GetRequiredService<IClipboardHistoryService>(),
             sp.GetRequiredService<IImageStorageService>(),
+            sp.GetRequiredService<IGlobalHotkeyService>(),
+            sp.GetRequiredService<IStartupRegistrationService>(),
+            _dataDirectory,
             uiPost: action => Dispatcher.UIThread.Post(action)));
 
         _serviceProvider = services.BuildServiceProvider();
@@ -92,14 +97,17 @@ public partial class App : Application
         _foregroundWindowService = _serviceProvider.GetRequiredService<IForegroundWindowService>();
 
         var mainVm = _serviceProvider.GetRequiredService<MainWindowViewModel>();
-        _mainWindow = new MainWindow(mainVm, _foregroundWindowService);
         var appIcon = AppIconFactory.CreateWindowIcon();
-        _mainWindow.Icon = appIcon;
+
+        _mainWindow = new MainWindow(mainVm, _foregroundWindowService) { Icon = appIcon };
+        _trayPopoverWindow = new TrayPopoverWindow(mainVm, _foregroundWindowService) { Icon = appIcon };
+        _trayPopoverWindow.OpenMainModeRequested += (_, mode) => _mainWindow?.ShowInMode(mode);
+
+        mainVm.RequestExitApplication += (_, _) => desktop.Shutdown();
 
         var gateway = _serviceProvider.GetRequiredService<AvaloniaClipboardGateway>();
         gateway.AttachTopLevelProvider(() => _mainWindow);
 
-        mainVm.OpenSettingsRequested += (_, _) => OpenSettingsDialog();
         _historyService.SettingsChanged += (_, settings) => Dispatcher.UIThread.Post(() => ApplySettings(settings));
 
         SetupTrayIcon(desktop, appIcon);
@@ -107,7 +115,7 @@ public partial class App : Application
         if (InstanceGuard is not null)
         {
             InstanceGuard.ActivationRequested += (_, _) =>
-                Dispatcher.UIThread.Post(() => _mainWindow?.ShowFloatingPanel());
+                Dispatcher.UIThread.Post(() => _mainWindow?.ShowInMode(AppScreenMode.Workbench));
         }
 
         _ = BootstrapAsync();
@@ -124,13 +132,12 @@ public partial class App : Application
         {
             await _historyService.InitializeAsync();
             var settings = _historyService.CurrentSettings;
-            Console.WriteLine($"[NetClip] SQLite initialized at {_dataDirectory}");
 
             await Dispatcher.UIThread.InvokeAsync(() =>
             {
                 ApplySettings(settings);
-                _mainWindow?.ShowFloatingPanel();
-                Console.WriteLine($"[NetClip] MainWindow shown: Visible={_mainWindow?.IsVisible}, Pos={_mainWindow?.Position}");
+                // Show the 3-pane Liquid Glass Workbench on initial launch so the user sees the full workspace immediately
+                _mainWindow?.ShowInMode(AppScreenMode.Workbench);
             });
 
             _clipboardMonitor.ClipboardChanged += async (_, _) =>
@@ -148,13 +155,15 @@ public partial class App : Application
             _hotkeyService.HotkeyPressed += (_, _) =>
             {
                 var prevHwnd = _foregroundWindowService.CaptureForegroundWindow();
-                Dispatcher.UIThread.Post(() => _mainWindow?.ToggleFloatingPanel(prevHwnd));
+                Dispatcher.UIThread.Post(() =>
+                {
+                    _trayPopoverWindow?.Hide();
+                    _mainWindow?.ToggleFloatingPanel(prevHwnd, AppScreenMode.QuickPaste);
+                });
             };
 
-            var hkResult = _hotkeyService.Register(settings.HotkeyModifiers, settings.HotkeyKey);
-            Console.WriteLine($"[NetClip] Hotkey {settings.FormatHotkeyDisplay()} registered: {hkResult.Success} {hkResult.ErrorMessage}");
+            _hotkeyService.Register(settings.HotkeyModifiers, settings.HotkeyKey);
             _clipboardMonitor.Start();
-            Console.WriteLine("[NetClip] Clipboard monitor started.");
         }
         catch (Exception ex)
         {
@@ -164,8 +173,14 @@ public partial class App : Application
 
     private void SetupTrayIcon(IClassicDesktopStyleApplicationLifetime desktop, WindowIcon icon)
     {
-        var openItem = new NativeMenuItem("打开剪贴板面板");
-        openItem.Click += (_, _) => _mainWindow?.ShowFloatingPanel();
+        var openQuickItem = new NativeMenuItem("打开快捷粘贴悬浮窗");
+        openQuickItem.Click += (_, _) => _mainWindow?.ShowInMode(AppScreenMode.QuickPaste);
+
+        var openWorkbenchItem = new NativeMenuItem("打开剪贴板工作台");
+        openWorkbenchItem.Click += (_, _) => _mainWindow?.ShowInMode(AppScreenMode.Workbench);
+
+        var groupsItem = new NativeMenuItem("分组与自动归类规则...");
+        groupsItem.Click += (_, _) => _mainWindow?.ShowInMode(AppScreenMode.GroupsRules);
 
         _togglePauseMenuItem = new NativeMenuItem("暂停剪贴板监听");
         _togglePauseMenuItem.Click += async (_, _) =>
@@ -175,38 +190,31 @@ public partial class App : Application
             await _historyService.UpdateSettingsAsync(s with { CaptureEnabled = !s.CaptureEnabled });
         };
 
-        var settingsItem = new NativeMenuItem("偏好设置...");
-        settingsItem.Click += (_, _) => OpenSettingsDialog();
-
-        var clearItem = new NativeMenuItem("清空未置顶历史");
-        clearItem.Click += async (_, _) =>
-        {
-            if (_historyService is not null)
-            {
-                await _historyService.ClearUnpinnedAsync();
-            }
-        };
+        var settingsItem = new NativeMenuItem("偏好设置与快捷键...");
+        settingsItem.Click += (_, _) => _mainWindow?.ShowInMode(AppScreenMode.Preferences);
 
         var exitItem = new NativeMenuItem("退出 NetClip");
         exitItem.Click += (_, _) => desktop.Shutdown();
 
         var menu = new NativeMenu();
-        menu.Items.Add(openItem);
-        menu.Items.Add(_togglePauseMenuItem);
+        menu.Items.Add(openQuickItem);
+        menu.Items.Add(openWorkbenchItem);
         menu.Items.Add(new NativeMenuItemSeparator());
+        menu.Items.Add(groupsItem);
+        menu.Items.Add(_togglePauseMenuItem);
         menu.Items.Add(settingsItem);
-        menu.Items.Add(clearItem);
         menu.Items.Add(new NativeMenuItemSeparator());
         menu.Items.Add(exitItem);
 
         _trayIcon = new TrayIcon
         {
             Icon = icon,
-            ToolTipText = "NetClip 剪贴板助手",
+            ToolTipText = "NetClip · Liquid Glass 剪贴板",
             Menu = menu,
             IsVisible = true
         };
-        _trayIcon.Clicked += (_, _) => _mainWindow?.ToggleFloatingPanel();
+        // Left-clicking tray icon opens the Stitch glassclip_3 Liquid Glass Tray Popover
+        _trayIcon.Clicked += (_, _) => _trayPopoverWindow?.ToggleNearTray();
 
         TrayIcon.SetIcons(this, new TrayIcons { _trayIcon });
     }
@@ -232,70 +240,12 @@ public partial class App : Application
         }
     }
 
-    private void OpenSettingsDialog()
-    {
-        if (_historyService is null || _hotkeyService is null || _foregroundWindowService is null)
-        {
-            return;
-        }
-
-        if (_settingsWindow is not null)
-        {
-            BringSettingsWindowToFront(_settingsWindow);
-            return;
-        }
-
-        _mainWindow?.SetSuppressAutoHide(true);
-        var vm = new SettingsWindowViewModel(_historyService, _hotkeyService, _dataDirectory);
-        _settingsWindow = new SettingsWindow(vm)
-        {
-            Icon = _mainWindow?.Icon,
-            Topmost = true
-        };
-        _settingsWindow.Opened += (_, _) =>
-        {
-            if (_settingsWindow is not null)
-            {
-                BringSettingsWindowToFront(_settingsWindow);
-            }
-        };
-        _settingsWindow.Closed += (_, _) =>
-        {
-            _settingsWindow = null;
-            _mainWindow?.SetSuppressAutoHide(false);
-        };
-
-        if (_mainWindow is not null && _mainWindow.IsVisible)
-        {
-            _settingsWindow.Show(_mainWindow);
-        }
-        else
-        {
-            _settingsWindow.Show();
-        }
-
-        BringSettingsWindowToFront(_settingsWindow);
-    }
-
-    private void BringSettingsWindowToFront(SettingsWindow window)
-    {
-        window.WindowState = WindowState.Normal;
-        window.Topmost = true;
-        window.Activate();
-
-        var hwnd = window.TryGetPlatformHandle()?.Handle ?? 0;
-        if (hwnd != 0)
-        {
-            _foregroundWindowService?.BringWindowToFront(hwnd);
-        }
-    }
-
     private void OnShutdownRequested(object? sender, ShutdownRequestedEventArgs e)
     {
         _clipboardMonitor?.Stop();
         _hotkeyService?.Unregister();
         _trayIcon?.Dispose();
-        _settingsWindow?.Close();
+        _trayPopoverWindow?.ForceCloseForShutdown();
         _mainWindow?.ForceCloseForShutdown();
         _serviceProvider?.Dispose();
     }

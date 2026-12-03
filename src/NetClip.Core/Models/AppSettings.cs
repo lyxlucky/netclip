@@ -2,21 +2,23 @@ namespace NetClip.Core.Models;
 
 public sealed record AppSettings
 {
-    public int MaxHistoryItems { get; init; } = 500;
+    public int MaxHistoryItems { get; init; } = 2000;
     public HotkeyModifiers HotkeyModifiers { get; init; } = HotkeyModifiers.Alt;
     public string HotkeyKey { get; init; } = "V";
     public bool AutoPasteOnSelect { get; init; } = true;
-    public AppThemeMode ThemeMode { get; init; } = AppThemeMode.System;
+    public bool PasteAsPlainTextByDefault { get; init; } = false;
+    public bool LaunchAtStartup { get; init; } = false;
+    public AppThemeMode ThemeMode { get; init; } = AppThemeMode.Light;
+    public string BlurIntensity { get; init; } = "高 (24px)";
+    public int WindowOpacityPercent { get; init; } = 82;
     public bool CaptureEnabled { get; init; } = true;
     public IReadOnlyList<string> IgnoredApps { get; init; } = DefaultIgnoredApps;
 
     public static IReadOnlyList<string> DefaultIgnoredApps { get; } = new[]
     {
-        "KeePass",
-        "KeePassXC",
         "1Password",
-        "Bitwarden",
-        "Enpass"
+        "KeePassXC",
+        "Bitwarden"
     };
 
     public string FormatHotkeyDisplay()

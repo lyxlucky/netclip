@@ -8,33 +8,71 @@ namespace NetClip.App.Converters;
 
 public static class ClipboardConverters
 {
-    public static readonly IValueConverter ContentTypeToIcon =
-        new FuncValueConverter<ClipboardContentType, StreamGeometry?>(type =>
+    public static readonly IValueConverter SemanticKindToIcon =
+        new FuncValueConverter<SemanticClipKind, StreamGeometry?>(kind =>
         {
-            var key = type switch
+            var key = kind switch
             {
-                ClipboardContentType.Image => "IconImage",
-                ClipboardContentType.Files => "IconFiles",
-                _ => "IconText"
+                SemanticClipKind.Json => "IconDataObject",
+                SemanticClipKind.Code => "IconCode",
+                SemanticClipKind.Cli => "IconTerminal",
+                SemanticClipKind.Link => "IconLink",
+                SemanticClipKind.Image => "IconImage",
+                SemanticClipKind.Files => "IconFolder",
+                _ => "IconDescription"
             };
-
-            if (Application.Current is not null &&
-                Application.Current.TryGetResource(key, Application.Current.ActualThemeVariant, out var res) &&
-                res is StreamGeometry geom)
-            {
-                return geom;
-            }
-
-            return null;
+            return ResolveGeometry(key);
         });
 
-    public static readonly IValueConverter ContentTypeToLabel =
-        new FuncValueConverter<ClipboardContentType, string>(type => type switch
+    public static readonly IValueConverter GroupIconKeyToGeometry =
+        new FuncValueConverter<string?, StreamGeometry?>(iconKey =>
         {
-            ClipboardContentType.Image => "图片",
-            ClipboardContentType.Files => "文件",
-            _ => "文本"
+            var key = iconKey?.ToLowerInvariant() switch
+            {
+                "data_object" => "IconDataObject",
+                "terminal" => "IconTerminal",
+                "description" => "IconDescription",
+                "link" => "IconLink",
+                "code" => "IconCode",
+                _ => "IconFolder"
+            };
+            return ResolveGeometry(key);
         });
+
+    public static readonly IValueConverter RuleTypeToIcon =
+        new FuncValueConverter<AutoRuleConditionType, StreamGeometry?>(cond =>
+        {
+            var key = cond switch
+            {
+                AutoRuleConditionType.Regex => "IconTerminal",
+                AutoRuleConditionType.UrlContains => "IconLink",
+                _ => "IconRule"
+            };
+            return ResolveGeometry(key);
+        });
+
+    private static StreamGeometry? ResolveGeometry(string resourceKey)
+    {
+        if (Application.Current is not null &&
+            Application.Current.TryGetResource(resourceKey, Application.Current.ActualThemeVariant, out var res) &&
+            res is StreamGeometry geom)
+        {
+            return geom;
+        }
+
+        return null;
+    }
+
+    public static string FormatSemanticBadgeLabel(SemanticClipKind kind) => kind switch
+    {
+        SemanticClipKind.Json => "JSON 片段",
+        SemanticClipKind.Code => "代码片段",
+        SemanticClipKind.Cli => "Shell 命令",
+        SemanticClipKind.Link => "网页链接",
+        SemanticClipKind.Image => "图片资源",
+        SemanticClipKind.Files => "文件列表",
+        _ => "纯文本"
+    };
 
     public static string FormatRelativeTime(DateTimeOffset utcTime, DateTimeOffset nowUtc)
     {
@@ -42,6 +80,7 @@ public static class ClipboardConverters
         if (diff.TotalSeconds < 45) return "刚刚";
         if (diff.TotalMinutes < 60) return $"{(int)diff.TotalMinutes} 分钟前";
         if (diff.TotalHours < 24) return $"{(int)diff.TotalHours} 小时前";
+        if (diff.TotalDays < 2) return "昨天";
         if (diff.TotalDays < 7) return $"{(int)diff.TotalDays} 天前";
         return utcTime.ToLocalTime().ToString("MM-dd HH:mm", CultureInfo.InvariantCulture);
     }

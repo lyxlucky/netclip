@@ -190,6 +190,7 @@ public sealed class SqliteClipboardRepositoryTests : IAsyncLifetime
             newText,
             newText,
             ContentHashHelper.ComputeTextHash(newText),
+            SemanticClipKind.Text,
             System.Text.Encoding.UTF8.GetByteCount(newText),
             t1.AddMinutes(2));
 
@@ -219,6 +220,7 @@ public sealed class SqliteClipboardRepositoryTests : IAsyncLifetime
             "Target Text",
             "Target Text",
             ContentHashHelper.ComputeTextHash("Target Text"),
+            SemanticClipKind.Text,
             11,
             t1.AddMinutes(1));
 
@@ -254,6 +256,27 @@ public sealed class SqliteClipboardRepositoryTests : IAsyncLifetime
 
         var hits = await _repo.QueryAsync(new ClipboardQuery { SearchText = "发票截图" });
         Assert.Single(hits);
+    }
+
+    [Fact]
+    public async Task SchemaV2_SeedsDefaultGroupsAndRulesAndTracksPasteCount()
+    {
+        var groups = await _repo.GetGroupsAsync();
+        Assert.Equal(3, groups.Count);
+        Assert.Contains(groups, g => g.Name == "API 调试集");
+
+        var rules = await _repo.GetAutoRulesAsync();
+        Assert.Equal(3, rules.Count);
+
+        var entry = await _repo.UpsertAsync(MakeTextEntry("docker ps", DateTimeOffset.UtcNow));
+        await _repo.SetGroupAsync(entry.Id, groups[0].Id);
+        await _repo.TouchLastUsedAsync(entry.Id, DateTimeOffset.UtcNow.AddSeconds(5), incrementPasteCount: true);
+
+        var reloaded = await _repo.GetByIdAsync(entry.Id);
+        Assert.NotNull(reloaded);
+        Assert.Equal(1, reloaded!.PasteCount);
+        Assert.Equal(groups[0].Id, reloaded.GroupId);
+        Assert.Equal(groups[0].Name, reloaded.GroupName);
     }
 
     private static ClipboardEntry MakeTextEntry(string text, DateTimeOffset ts, string? app = "Notepad")

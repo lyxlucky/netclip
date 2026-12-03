@@ -7,11 +7,22 @@ public enum ClipboardContentType
     Files = 2
 }
 
+public enum SemanticClipKind
+{
+    Text = 0,
+    Code = 1,
+    Json = 2,
+    Cli = 3,
+    Link = 4,
+    Image = 5,
+    Files = 6
+}
+
 public enum AppThemeMode
 {
-    System = 0,
+    Light = 0,
     Dark = 1,
-    Light = 2
+    System = 2
 }
 
 [Flags]

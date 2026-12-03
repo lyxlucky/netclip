@@ -1,0 +1,242 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:NetClip.App.ViewModels"
+             x:Class="NetClip.App.Views.DetailEditView"
+             x:DataType="vm:MainWindowViewModel">
+
+  <!-- Exact Stitch _1: Detail & Edit Two-Column View (8 cols Editor + 4 cols Inspector) -->
+  <Grid RowDefinitions="Auto,*" RowSpacing="14">
+
+    <!-- Top Contextual Header (Draggable) -->
+    <Grid Grid.Row="0" ColumnDefinitions="Auto,*,Auto" Background="Transparent" PointerPressed="OnChromePointerPressed">
+      <StackPanel Grid.Column="0" Orientation="Horizontal" Spacing="12" VerticalAlignment="Center">
+        <Button Classes="GlassCapsuleBtn" Command="{Binding OpenWorkbenchCommand}">
+          <StackPanel Orientation="Horizontal" Spacing="6">
+            <PathIcon Data="{StaticResource IconArrowBack}" Width="15" Height="15" Foreground="{DynamicResource AccentBrush}" />
+            <TextBlock Text="返回工作台" VerticalAlignment="Center" />
+          </StackPanel>
+        </Button>
+
+        <StackPanel Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+          <TextBlock Text="{Binding SelectedEntry.TitleLine}"
+                     FontSize="17" FontWeight="SemiBold"
+                     MaxWidth="420" TextTrimming="CharacterEllipsis"
+                     VerticalAlignment="Center" />
+          <Border Background="{DynamicResource SecondaryContainerBrush}"
+                  CornerRadius="999" Padding="10,3" VerticalAlignment="Center">
+            <TextBlock Text="{Binding SelectedEntry.SemanticBadgeLabel}"
+                       FontSize="11" FontWeight="Medium"
+                       Foreground="{DynamicResource OnSecondaryContainerBrush}" />
+          </Border>
+        </StackPanel>
+      </StackPanel>
+
+      <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+        <Button Classes="GlassIconCircle"
+                Command="{Binding TogglePinCommand}"
+                CommandParameter="{Binding SelectedEntry}"
+                ToolTip.Tip="固定到顶部">
+          <PathIcon Data="{StaticResource IconKeep}" Width="17" Height="17" Foreground="{DynamicResource AccentBrush}" />
+        </Button>
+        <Button Classes="GlassCapsuleBtn" Command="{Binding SaveDetailEditCommand}">
+          <TextBlock Text="仅保存 (Ctrl+S)" />
+        </Button>
+        <Button Classes="PrimaryBtn" Command="{Binding SaveAndPasteDetailEditCommand}">
+          <StackPanel Orientation="Horizontal" Spacing="6">
+            <PathIcon Data="{StaticResource IconReturn}" Width="16" Height="16" Foreground="White" />
+            <TextBlock Text="保存并粘贴" VerticalAlignment="Center" />
+          </StackPanel>
+        </Button>
+      </StackPanel>
+    </Grid>
+
+    <!-- Two-Column Layout: Editor (2*) + Inspector (*) -->
+    <Grid Grid.Row="1" ColumnDefinitions="2*,*" ColumnSpacing="14">
+
+      <!-- Left: Editor & Quick Transform Toolbar (20px Glass Card) -->
+      <Border Grid.Column="0"
+              Background="{DynamicResource SurfaceCardBrush}"
+              BorderBrush="{DynamicResource GlassPaneRimBrush}"
+              BorderThickness="1"
+              CornerRadius="20"
+              Padding="16">
+        <Grid RowDefinitions="Auto,*,Auto" RowSpacing="12">
+          <!-- Transform Tools Bar -->
+          <Border Grid.Row="0" Padding="0,0,0,10" BorderBrush="{DynamicResource DividerBrush}" BorderThickness="0,0,0,1">
+            <Grid ColumnDefinitions="*,Auto">
+              <StackPanel Grid.Column="0" Orientation="Horizontal" Spacing="6">
+                <Button Classes="ToolChipPrimary" Command="{Binding FormatJsonCommand}">
+                  <StackPanel Orientation="Horizontal" Spacing="5">
+                    <PathIcon Data="{StaticResource IconDataObject}" Width="14" Height="14" Foreground="White" />
+                    <TextBlock Text="格式化 JSON" VerticalAlignment="Center" />
+                  </StackPanel>
+                </Button>
+                <Button Classes="ToolChipBtn" Command="{Binding MinifyJsonCommand}">
+                  <StackPanel Orientation="Horizontal" Spacing="5">
+                    <PathIcon Data="{StaticResource IconCompress}" Width="14" Height="14" />
+                    <TextBlock Text="压缩单行" VerticalAlignment="Center" />
+                  </StackPanel>
+                </Button>
+                <Button Classes="ToolChipBtn" Command="{Binding EscapeJsonStringCommand}">
+                  <StackPanel Orientation="Horizontal" Spacing="5">
+                    <PathIcon Data="{StaticResource IconCode}" Width="14" Height="14" />
+                    <TextBlock Text="转义字符串" VerticalAlignment="Center" />
+                  </StackPanel>
+                </Button>
+              </StackPanel>
+
+              <TextBlock Grid.Column="1"
+                         Text="{Binding EditSyntaxStatus}"
+                         FontFamily="{DynamicResource MonoFontFamily}"
+                         FontSize="11" FontWeight="Medium"
+                         Foreground="{DynamicResource SuccessBrush}"
+                         VerticalAlignment="Center" />
+            </Grid>
+          </Border>
+
+          <!-- Editable Code / Text Well -->
+          <TextBox x:Name="DetailEditorBox"
+                   Grid.Row="1"
+                   Text="{Binding EditBufferText, Mode=TwoWay}"
+                   AcceptsReturn="True"
+                   AcceptsTab="True"
+                   TextWrapping="Wrap"
+                   VerticalContentAlignment="Top"
+                   ScrollViewer.VerticalScrollBarVisibility="Auto"
+                   FontFamily="{DynamicResource MonoFontFamily}"
+                   FontSize="13"
+                   LineHeight="20"
+                   Background="{DynamicResource SurfaceWellBrush}"
+                   BorderBrush="{DynamicResource OutlineSubtleBrush}"
+                   CornerRadius="14"
+                   Padding="14" />
+
+          <!-- Editor Bottom Status -->
+          <Grid Grid.Row="2" ColumnDefinitions="*,Auto">
+            <TextBlock Text="支持实时编辑，保存后自动更新本地 SQLite 与全文检索索引"
+                       FontSize="12" Foreground="{DynamicResource SecondaryTextBrush}" />
+            <TextBlock Grid.Column="1"
+                       Text="{Binding EditLineCharStats}"
+                       FontFamily="{DynamicResource MonoFontFamily}"
+                       FontSize="11.5" Foreground="{DynamicResource SecondaryTextBrush}" />
+          </Grid>
+        </Grid>
+      </Border>
+
+      <!-- Right: Metadata & Group Assignment Inspector (20px Frosted Glass Pane) -->
+      <Border Grid.Column="1"
+              Background="{DynamicResource GlassPaneWellBrush}"
+              BorderBrush="{DynamicResource GlassPaneRimBrush}"
+              BorderThickness="1"
+              CornerRadius="20"
+              Padding="16">
+        <Grid RowDefinitions="*,Auto">
+          <StackPanel Grid.Row="0" Spacing="18">
+            <!-- Record Attributes Card -->
+            <StackPanel Spacing="8">
+              <TextBlock Text="记录属性" FontSize="14.5" FontWeight="SemiBold" />
+              <Border Background="{DynamicResource SurfaceCardBrush}"
+                      BorderBrush="{DynamicResource DividerBrush}"
+                      BorderThickness="1"
+                      CornerRadius="14"
+                      Padding="14,12">
+                <StackPanel Spacing="10">
+                  <Grid ColumnDefinitions="*,Auto">
+                    <TextBlock Text="来源应用" FontSize="12" Foreground="{DynamicResource SecondaryTextBrush}" />
+                    <TextBlock Grid.Column="1" Text="{Binding SelectedEntry.SourceApp}" FontSize="12.5" FontWeight="SemiBold" />
+                  </Grid>
+                  <Grid ColumnDefinitions="*,Auto">
+                    <TextBlock Text="复制时间" FontSize="12" Foreground="{DynamicResource SecondaryTextBrush}" />
+                    <TextBlock Grid.Column="1" Text="{Binding SelectedEntry.CreatedAtDisplay}"
+                               FontFamily="{DynamicResource MonoFontFamily}" FontSize="12" />
+                  </Grid>
+                  <Grid ColumnDefinitions="*,Auto">
+                    <TextBlock Text="快捷编号" FontSize="12" Foreground="{DynamicResource SecondaryTextBrush}" />
+                    <TextBlock Grid.Column="1" Text="{Binding SelectedEntry.ShortcutWithPinStatus}"
+                               FontFamily="{DynamicResource MonoFontFamily}" FontSize="11.5"
+                               Foreground="{DynamicResource AccentBrush}" FontWeight="SemiBold" />
+                  </Grid>
+                  <Grid ColumnDefinitions="*,Auto">
+                    <TextBlock Text="粘贴次数" FontSize="12" Foreground="{DynamicResource SecondaryTextBrush}" />
+                    <TextBlock Grid.Column="1" Text="{Binding SelectedEntry.PasteCountDisplay}"
+                               FontFamily="{DynamicResource MonoFontFamily}" FontSize="12" />
+                  </Grid>
+                </StackPanel>
+              </Border>
+            </StackPanel>
+
+            <!-- Group Assignment Chips -->
+            <StackPanel Spacing="8">
+              <TextBlock Text="所属分组" FontSize="14.5" FontWeight="SemiBold" />
+              <StackPanel Spacing="8">
+                <Border IsVisible="{Binding SelectedEntry.HasGroup, FallbackValue=False}"
+                        HorizontalAlignment="Left"
+                        Background="{DynamicResource SecondaryContainerBrush}"
+                        BorderBrush="{DynamicResource DividerBrush}"
+                        BorderThickness="1"
+                        CornerRadius="999"
+                        Padding="12,5,8,5">
+                  <StackPanel Orientation="Horizontal" Spacing="6">
+                    <TextBlock Text="{Binding SelectedEntry.GroupName}"
+                               FontSize="12" FontWeight="Medium"
+                               Foreground="{DynamicResource OnSecondaryContainerBrush}" />
+                    <Button Background="Transparent" BorderThickness="0" Padding="2" Cursor="Hand"
+                            Command="{Binding RemoveEntryGroupCommand}"
+                            CommandParameter="{Binding SelectedEntry}"
+                            ToolTip.Tip="移除分组">
+                      <PathIcon Data="{StaticResource IconClose}" Width="12" Height="12"
+                                Foreground="{DynamicResource OnSecondaryContainerBrush}" />
+                    </Button>
+                  </StackPanel>
+                </Border>
+
+                <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+                  <ComboBox Grid.Column="0"
+                            ItemsSource="{Binding Groups}"
+                            SelectedItem="{Binding SelectedAssignGroup}"
+                            PlaceholderText="选择分组..."
+                            HorizontalAlignment="Stretch">
+                    <ComboBox.ItemTemplate>
+                      <DataTemplate x:DataType="vm:ClipGroupViewModel">
+                        <TextBlock Text="{Binding Name}" />
+                      </DataTemplate>
+                    </ComboBox.ItemTemplate>
+                  </ComboBox>
+                  <Button Grid.Column="1" Classes="GlassCapsuleBtn" Padding="11,6"
+                          Command="{Binding AssignSelectedEntryToGroupCommand}"
+                          CommandParameter="{Binding SelectedAssignGroup}">
+                    <StackPanel Orientation="Horizontal" Spacing="4">
+                      <PathIcon Data="{StaticResource IconAdd}" Width="13" Height="13" />
+                      <TextBlock Text="加入" FontSize="12" />
+                    </StackPanel>
+                  </Button>
+                </Grid>
+              </StackPanel>
+            </StackPanel>
+          </StackPanel>
+
+          <!-- Bottom Actions: Delete & Copy Plain -->
+          <Border Grid.Row="1" Padding="0,12,0,0" BorderBrush="{DynamicResource DividerBrush}" BorderThickness="0,1,0,0">
+            <Grid ColumnDefinitions="Auto,*,Auto">
+              <Button Grid.Column="0" Classes="GlassCapsuleBtn"
+                      Command="{Binding DeleteEntryCommand}"
+                      CommandParameter="{Binding SelectedEntry}">
+                <StackPanel Orientation="Horizontal" Spacing="5">
+                  <PathIcon Data="{StaticResource IconTrash}" Width="14" Height="14" Foreground="{DynamicResource DangerBrush}" />
+                  <TextBlock Text="删除记录" Foreground="{DynamicResource DangerBrush}" />
+                </StackPanel>
+              </Button>
+
+              <Button Grid.Column="2" Classes="GlassCapsuleBtn" Command="{Binding CopyPlainSelectedCommand}">
+                <StackPanel Orientation="Horizontal" Spacing="5">
+                  <PathIcon Data="{StaticResource IconPastePlain}" Width="14" Height="14" Foreground="{DynamicResource AccentBrush}" />
+                  <TextBlock Text="纯文本粘贴" />
+                </StackPanel>
+              </Button>
+            </Grid>
+          </Border>
+        </Grid>
+      </Border>
+    </Grid>
+  </Grid>
+</UserControl>

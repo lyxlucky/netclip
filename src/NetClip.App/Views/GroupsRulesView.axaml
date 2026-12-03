@@ -1,0 +1,213 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:NetClip.App.ViewModels"
+             xmlns:conv="using:NetClip.App.Converters"
+             x:Class="NetClip.App.Views.GroupsRulesView"
+             x:DataType="vm:MainWindowViewModel">
+
+  <!-- Exact Stitch _2: Custom Groups & Auto-Classification Rules View -->
+  <Grid RowDefinitions="Auto,*" RowSpacing="16">
+
+    <!-- Header -->
+    <Grid Grid.Row="0" ColumnDefinitions="Auto,*,Auto" Background="Transparent" PointerPressed="OnChromePointerPressed">
+      <StackPanel Grid.Column="0" Orientation="Horizontal" Spacing="12" VerticalAlignment="Center">
+        <Button Classes="GlassCapsuleBtn" Command="{Binding OpenWorkbenchCommand}">
+          <StackPanel Orientation="Horizontal" Spacing="6">
+            <PathIcon Data="{StaticResource IconArrowBack}" Width="15" Height="15" Foreground="{DynamicResource AccentBrush}" />
+            <TextBlock Text="返回工作台" VerticalAlignment="Center" />
+          </StackPanel>
+        </Button>
+
+        <StackPanel Spacing="2" VerticalAlignment="Center">
+          <TextBlock Text="分组与自动归类规则" FontSize="17" FontWeight="SemiBold" />
+          <TextBlock Text="像 Ditto 一样按主题整理常用片段，并自动捕获匹配规则的新内容"
+                     FontSize="12" Foreground="{DynamicResource SecondaryTextBrush}" />
+        </StackPanel>
+      </StackPanel>
+
+      <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+        <Button Classes="GlassCapsuleBtn" Command="{Binding ToggleGroupCreatorCommand}">
+          <StackPanel Orientation="Horizontal" Spacing="5">
+            <PathIcon Data="{StaticResource IconNewFolder}" Width="15" Height="15" Foreground="{DynamicResource AccentBrush}" />
+            <TextBlock Text="新建分组" />
+          </StackPanel>
+        </Button>
+
+        <Button Classes="PrimaryBtn" Command="{Binding ToggleRuleCreatorCommand}">
+          <StackPanel Orientation="Horizontal" Spacing="5">
+            <PathIcon Data="{StaticResource IconAdd}" Width="16" Height="16" Foreground="White" />
+            <TextBlock Text="新建自动规则" />
+          </StackPanel>
+        </Button>
+      </StackPanel>
+    </Grid>
+
+    <!-- Scrollable Body -->
+    <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto">
+      <StackPanel Spacing="18">
+
+        <!-- Inline New Group Creator -->
+        <Border IsVisible="{Binding IsGroupCreatorOpen}"
+                Background="{DynamicResource SurfaceCardSolidBrush}"
+                BorderBrush="{DynamicResource AccentBrush}"
+                BorderThickness="1.5"
+                CornerRadius="18"
+                Padding="16">
+          <Grid ColumnDefinitions="200,*,Auto,Auto" ColumnSpacing="10">
+            <TextBox Grid.Column="0" Text="{Binding NewGroupName, Mode=TwoWay}" PlaceholderText="分组名称（如：SQL 模板）" CornerRadius="12" />
+            <TextBox Grid.Column="1" Text="{Binding NewGroupDescription, Mode=TwoWay}" PlaceholderText="分组简介（可选）" CornerRadius="12" />
+            <Button Grid.Column="2" Classes="GlassCapsuleBtn" Content="取消" Command="{Binding ToggleGroupCreatorCommand}" />
+            <Button Grid.Column="3" Classes="PrimaryBtn" Content="创建分组" Command="{Binding CreateGroupCommand}" />
+          </Grid>
+        </Border>
+
+        <!-- Inline New Auto-Rule Creator -->
+        <Border IsVisible="{Binding IsRuleCreatorOpen}"
+                Background="{DynamicResource SurfaceCardSolidBrush}"
+                BorderBrush="{DynamicResource AccentBrush}"
+                BorderThickness="1.5"
+                CornerRadius="18"
+                Padding="16">
+          <Grid RowDefinitions="Auto,Auto" RowSpacing="10">
+            <Grid Grid.Row="0" ColumnDefinitions="180,140,*,160" ColumnSpacing="10">
+              <TextBox Grid.Column="0" Text="{Binding NewRuleName, Mode=TwoWay}" PlaceholderText="规则名称" CornerRadius="12" />
+              <ComboBox Grid.Column="1" ItemsSource="{Binding RuleConditionOptions}" SelectedIndex="{Binding NewRuleConditionIndex}" HorizontalAlignment="Stretch" />
+              <TextBox Grid.Column="2" Text="{Binding NewRulePattern, Mode=TwoWay}" PlaceholderText="匹配正则 / 关键词（JSON 规则可留空）" CornerRadius="12" />
+              <ComboBox Grid.Column="3" ItemsSource="{Binding Groups}" SelectedItem="{Binding NewRuleTargetGroup}" HorizontalAlignment="Stretch">
+                <ComboBox.ItemTemplate>
+                  <DataTemplate x:DataType="vm:ClipGroupViewModel">
+                    <TextBlock Text="{Binding Name}" />
+                  </DataTemplate>
+                </ComboBox.ItemTemplate>
+              </ComboBox>
+            </Grid>
+            <Grid Grid.Row="1" ColumnDefinitions="*,Auto,Auto" ColumnSpacing="10">
+              <TextBox Grid.Column="0" Text="{Binding NewRuleSourceApp, Mode=TwoWay}" PlaceholderText="限定来源应用（可选，多个逗号分隔，如 Code,Cursor）" CornerRadius="12" />
+              <Button Grid.Column="1" Classes="GlassCapsuleBtn" Content="取消" Command="{Binding ToggleRuleCreatorCommand}" />
+              <Button Grid.Column="2" Classes="PrimaryBtn" Content="保存规则" Command="{Binding CreateAutoRuleCommand}" />
+            </Grid>
+          </Grid>
+        </Border>
+
+        <!-- Custom Groups Grid (3-column equal-height 20px Glass Cards) -->
+        <StackPanel Spacing="10">
+          <TextBlock Text="{Binding GroupsHeaderTitle}" FontSize="15" FontWeight="SemiBold" />
+          <ItemsControl ItemsSource="{Binding Groups}">
+            <ItemsControl.ItemsPanel>
+              <ItemsPanelTemplate>
+                <UniformGrid Columns="3" />
+              </ItemsPanelTemplate>
+            </ItemsControl.ItemsPanel>
+            <ItemsControl.ItemTemplate>
+              <DataTemplate x:DataType="vm:ClipGroupViewModel">
+                <Border Margin="0,0,12,12"
+                        Background="{DynamicResource SurfaceCardBrush}"
+                        BorderBrush="{DynamicResource OutlineSubtleBrush}"
+                        BorderThickness="1"
+                        CornerRadius="20"
+                        Padding="16">
+                  <Grid RowDefinitions="*,Auto" RowSpacing="14">
+                    <StackPanel Grid.Row="0" Spacing="8">
+                      <Grid ColumnDefinitions="Auto,*,Auto">
+                        <Border Grid.Column="0" Width="40" Height="40" CornerRadius="12"
+                                Background="{DynamicResource SecondaryContainerBrush}">
+                          <PathIcon Data="{Binding IconKey, Converter={x:Static conv:ClipboardConverters.GroupIconKeyToGeometry}}"
+                                    Width="20" Height="20"
+                                    Foreground="{DynamicResource OnSecondaryContainerBrush}" />
+                        </Border>
+                        <TextBlock Grid.Column="2" Text="{Binding EntryCountLabel}"
+                                   FontFamily="{DynamicResource MonoFontFamily}" FontSize="11.5"
+                                   Foreground="{DynamicResource AccentBrush}" VerticalAlignment="Center" />
+                      </Grid>
+
+                      <TextBlock Text="{Binding Name}" FontSize="15" FontWeight="SemiBold" />
+                      <TextBlock Text="{Binding Description}" FontSize="12" LineHeight="17"
+                                 TextWrapping="Wrap" MaxLines="2" TextTrimming="CharacterEllipsis"
+                                 Foreground="{DynamicResource SecondaryTextBrush}" />
+                    </StackPanel>
+
+                    <Border Grid.Row="1" Padding="0,10,0,0" BorderBrush="{DynamicResource DividerBrush}" BorderThickness="0,1,0,0">
+                      <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="8">
+                        <TextBlock Grid.Column="0" Text="{Binding RuleSummaryLabel}"
+                                   FontFamily="{DynamicResource MonoFontFamily}" FontSize="11"
+                                   Foreground="{DynamicResource SecondaryTextBrush}" VerticalAlignment="Center" />
+                        <Button Grid.Column="1" Background="Transparent" BorderThickness="0" Padding="4,2" Cursor="Hand"
+                                Command="{Binding $parent[Window].((vm:MainWindowViewModel)DataContext).DeleteGroupCommand}"
+                                CommandParameter="{Binding}" ToolTip.Tip="删除分组">
+                          <PathIcon Data="{StaticResource IconTrash}" Width="13" Height="13" Foreground="{DynamicResource MutedTextBrush}" />
+                        </Button>
+                        <Button Grid.Column="2" Background="Transparent" BorderThickness="0" Padding="4,2" Cursor="Hand"
+                                Command="{Binding $parent[Window].((vm:MainWindowViewModel)DataContext).SelectGroupCommand}"
+                                CommandParameter="{Binding}">
+                          <TextBlock Text="查看详情 →" FontSize="11.5" FontWeight="SemiBold" Foreground="{DynamicResource AccentBrush}" />
+                        </Button>
+                      </Grid>
+                    </Border>
+                  </Grid>
+                </Border>
+              </DataTemplate>
+            </ItemsControl.ItemTemplate>
+          </ItemsControl>
+        </StackPanel>
+
+        <!-- Auto-Classification Rules Table (20px Frosted Glass Pane) -->
+        <Border Background="{DynamicResource GlassPaneWellBrush}"
+                BorderBrush="{DynamicResource GlassPaneRimBrush}"
+                BorderThickness="1"
+                CornerRadius="20"
+                Padding="16">
+          <StackPanel Spacing="12">
+            <Grid ColumnDefinitions="*,Auto">
+              <TextBlock Text="{Binding RulesHeaderTitle}" FontSize="15" FontWeight="SemiBold" />
+              <TextBlock Grid.Column="1" Text="按优先级从上到下匹配新剪贴板记录"
+                         FontSize="12" Foreground="{DynamicResource SecondaryTextBrush}" VerticalAlignment="Center" />
+            </Grid>
+
+            <ItemsControl ItemsSource="{Binding AutoRules}">
+              <ItemsControl.ItemTemplate>
+                <DataTemplate x:DataType="vm:AutoRuleViewModel">
+                  <Border Margin="0,0,0,8"
+                          Background="{DynamicResource SurfaceCardBrush}"
+                          BorderBrush="{DynamicResource DividerBrush}"
+                          BorderThickness="1"
+                          CornerRadius="14"
+                          Padding="14,12">
+                    <Grid ColumnDefinitions="Auto,*,Auto,Auto" ColumnSpacing="12">
+                      <PathIcon Grid.Column="0"
+                                Data="{Binding ConditionType, Converter={x:Static conv:ClipboardConverters.RuleTypeToIcon}}"
+                                Width="19" Height="19"
+                                Foreground="{DynamicResource AccentBrush}"
+                                VerticalAlignment="Center" />
+                      <StackPanel Grid.Column="1" Spacing="3">
+                        <TextBlock Text="{Binding Name}" FontSize="14" FontWeight="SemiBold" />
+                        <TextBlock Text="{Binding ConditionDescription}"
+                                   FontFamily="{DynamicResource MonoFontFamily}"
+                                   FontSize="11.5" Foreground="{DynamicResource SecondaryTextBrush}"
+                                   TextTrimming="CharacterEllipsis" />
+                      </StackPanel>
+
+                      <Button Grid.Column="2"
+                              Command="{Binding $parent[Window].((vm:MainWindowViewModel)DataContext).ToggleAutoRuleCommand}"
+                              CommandParameter="{Binding}"
+                              CornerRadius="999" Padding="12,5" BorderThickness="0" Cursor="Hand"
+                              VerticalAlignment="Center"
+                              Background="{DynamicResource AccentStrongBrush}">
+                        <TextBlock Text="{Binding StatusBadgeText}" FontSize="11.5" FontWeight="SemiBold" Foreground="White" />
+                      </Button>
+
+                      <Button Grid.Column="3" Classes="GlassIconCircleDanger" Width="30" Height="30"
+                              Command="{Binding $parent[Window].((vm:MainWindowViewModel)DataContext).DeleteAutoRuleCommand}"
+                              CommandParameter="{Binding}" ToolTip.Tip="删除规则">
+                        <PathIcon Data="{StaticResource IconTrash}" Width="13" Height="13" />
+                      </Button>
+                    </Grid>
+                  </Border>
+                </DataTemplate>
+              </ItemsControl.ItemTemplate>
+            </ItemsControl>
+          </StackPanel>
+        </Border>
+      </StackPanel>
+    </ScrollViewer>
+  </Grid>
+</UserControl>

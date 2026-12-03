@@ -67,4 +67,10 @@ public sealed class NoOpForegroundWindowService : IForegroundWindowService
     public string? GetForegroundProcessName() => null;
     public Task RestoreAndPasteAsync(nint targetWindowHandle, CancellationToken ct = default) => Task.CompletedTask;
     public void BringWindowToFront(nint windowHandle) { }
+    public void TryEnableRoundedGlassWindow(nint windowHandle) { }
+}
+
+public sealed class NoOpStartupRegistrationService : IStartupRegistrationService
+{
+    public bool SetLaunchAtStartup(bool enabled, string? executablePath = null) => false;
 }

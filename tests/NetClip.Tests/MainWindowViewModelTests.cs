@@ -34,7 +34,11 @@ public sealed class MainWindowViewModelTests : IAsyncLifetime
     public async Task InitializeAsync()
     {
         await _historyService.InitializeAsync();
-        _vm = new MainWindowViewModel(_historyService, _imageStorage, uiPost: a => a(), searchDebounceMs: 0);
+        _vm = new MainWindowViewModel(
+            _historyService,
+            _imageStorage,
+            uiPost: a => a(),
+            searchDebounceMs: 0);
     }
 
     public Task DisposeAsync()
@@ -53,32 +57,37 @@ public sealed class MainWindowViewModelTests : IAsyncLifetime
     }
 
     [Fact]
-    public async Task FilterSearchSelectionAndQuickPaste_WorkEndToEnd()
+    public async Task WorkbenchNavigationGroupsAndQuickPaste_WorkEndToEnd()
     {
-        await SeedTextAsync("Hello NetClip");
-        await SeedTextAsync("SQLite 数据库引擎");
-        await SeedFilesAsync(new[] { @"D:\project\README.md" });
+        await SeedTextAsync("{\"workspace\":\"glassclip\",\"sync\":true}", "Code");
+        await SeedTextAsync("docker compose up -d --build", "WindowsTerminal");
+        await SeedTextAsync("普通中文会议纪要", "Notepad");
 
         await _vm.RefreshAsync();
         Assert.Equal(3, _vm.Entries.Count);
         Assert.Equal(3, _vm.AllCount);
-        Assert.Equal(2, _vm.TextCount);
-        Assert.Equal(1, _vm.FilesCount);
-        Assert.Equal("1", _vm.Entries[0].QuickIndexLabel);
+        Assert.Equal(3, _vm.RecentTop4Entries.Count);
+        Assert.Equal(3, _vm.Groups.Count);
+        Assert.Equal(3, _vm.AutoRules.Count);
 
-        // Move selection down
+        // Auto-rules should have classified JSON from Code into "API 调试集" and docker into "常用部署命令"
+        Assert.Contains(_vm.Entries, e => e.GroupName == "API 调试集");
+        Assert.Contains(_vm.Entries, e => e.GroupName == "常用部署命令");
+
+        // Switch to Workbench & filter by Pinned
+        _vm.OpenWorkbenchCommand.Execute(null);
+        Assert.True(_vm.IsWorkbenchMode);
+
         _vm.MoveSelection(+1);
-        Assert.Equal(_vm.Entries[1], _vm.SelectedEntry);
-
-        // Pin selected entry and filter by Pinned
         await _vm.TogglePinCommand.ExecuteAsync(_vm.SelectedEntry);
-        _vm.SetFilterCommand.Execute("Pinned");
+
+        _vm.SelectNavCommand.Execute("pinned");
         await _vm.RefreshAsync();
         Assert.Single(_vm.Entries);
         Assert.True(_vm.Entries[0].IsPinned);
 
-        // Reset filter to All & test QuickPasteByIndex
-        _vm.SetFilterCommand.Execute("All");
+        // Quick paste by index
+        _vm.SelectNavCommand.Execute("all");
         await _vm.RefreshAsync();
 
         bool? autoPasteTriggered = null;
@@ -90,84 +99,56 @@ public sealed class MainWindowViewModelTests : IAsyncLifetime
     }
 
     [Fact]
-    public async Task CompositeMenuCommands_ToggleAutoPasteAndCycleTheme()
+    public async Task DetailEditScreen_JsonFormatMinifyEscapeAndSaveWork()
     {
-        Assert.Contains("已开启", _vm.AutoPasteMenuHeader);
-        await _vm.ToggleAutoPasteCommand.ExecuteAsync(null);
-        Assert.False(_vm.AutoPasteOnSelect);
-        Assert.Contains("已关闭", _vm.AutoPasteMenuHeader);
-
-        Assert.Equal(AppThemeMode.System, _vm.ThemeMode);
-        await _vm.CycleThemeCommand.ExecuteAsync(null);
-        Assert.Equal(AppThemeMode.Dark, _vm.ThemeMode);
-        Assert.Contains("深色模式", _vm.ThemeMenuHeader);
-
-        await _vm.CycleThemeCommand.ExecuteAsync(null);
-        Assert.Equal(AppThemeMode.Light, _vm.ThemeMode);
-        Assert.Contains("浅色模式", _vm.ThemeMenuHeader);
-    }
-
-    [Fact]
-    public async Task EditEntry_SaveAndSaveAndPasteWorkEndToEnd()
-    {
-        await SeedTextAsync("SELECT * FROM users");
+        await SeedTextAsync("{\"a\":1,\"b\":\"hi\"}", "Code");
         await _vm.RefreshAsync();
 
-        var item = Assert.Single(_vm.Entries);
-        _vm.BeginEditCommand.Execute(item);
-        Assert.True(_vm.IsPreviewOpen);
-        Assert.True(_vm.IsEditing);
-        Assert.Equal("SELECT * FROM users", _vm.EditBufferText);
-
-        _vm.EditBufferText = "SELECT id, name FROM users LIMIT 10";
-        await _vm.SaveEditCommand.ExecuteAsync(null);
-
-        Assert.False(_vm.IsEditing);
-        Assert.Equal("SELECT id, name FROM users LIMIT 10", _vm.SelectedEntry?.FullText);
-
-        // Now test SaveAndPaste
-        _vm.BeginEditCommand.Execute(_vm.SelectedEntry);
-        _vm.EditBufferText = "SELECT id FROM users";
-
-        bool? pasted = null;
-        _vm.HideAndPasteRequested += (_, e) => pasted = e.AutoPaste;
-        await _vm.SaveAndPasteEditCommand.ExecuteAsync(null);
-
-        Assert.False(_vm.IsEditing);
-        Assert.True(pasted);
-        Assert.Equal("SELECT id FROM users", _gateway.LastWritten?.TextContent);
-    }
-
-    [Fact]
-    public async Task EditTransforms_FormatMinifyJsonAndTrimText()
-    {
-        await SeedTextAsync("  {\"workspace\":\"netclip\",\"sync\":true}  ");
-        await _vm.RefreshAsync();
-
-        _vm.BeginEditCommand.Execute(_vm.Entries[0]);
+        _vm.OpenDetailEditCommand.Execute(_vm.Entries[0]);
+        Assert.True(_vm.IsDetailEditMode);
         Assert.True(_vm.IsEditValidJson);
 
         _vm.FormatJsonCommand.Execute(null);
         Assert.Contains("\n", _vm.EditBufferText);
-        Assert.Contains("\"workspace\": \"netclip\"", _vm.EditBufferText);
 
         _vm.MinifyJsonCommand.Execute(null);
-        Assert.Equal("{\"workspace\":\"netclip\",\"sync\":true}", _vm.EditBufferText);
+        Assert.Equal("{\"a\":1,\"b\":\"hi\"}", _vm.EditBufferText);
 
-        _vm.EditBufferText = "   hello world   ";
-        _vm.TrimEditTextCommand.Execute(null);
-        Assert.Equal("hello world", _vm.EditBufferText);
+        _vm.EscapeJsonStringCommand.Execute(null);
+        Assert.StartsWith("\"{", _vm.EditBufferText);
+
+        _vm.EditBufferText = "{\"updated\":true}";
+        await _vm.SaveDetailEditCommand.ExecuteAsync(null);
+        Assert.Equal("{\"updated\":true}", _vm.SelectedEntry?.FullText);
     }
 
-    private async Task SeedTextAsync(string text)
+    [Fact]
+    public async Task PreferencesAndTrayActions_ManageIgnoredChipsAnd15MinPause()
     {
-        _gateway.NextRead = new ClipboardPayload { ContentType = ClipboardContentType.Text, TextContent = text };
-        await _historyService.CaptureCurrentClipboardAsync();
+        _vm.OpenPreferencesCommand.Execute(null);
+        Assert.True(_vm.IsPreferencesMode);
+
+        _vm.NewIgnoredAppInput = "MyVaultApp";
+        await _vm.AddIgnoredAppCommand.ExecuteAsync(null);
+        Assert.Contains("MyVaultApp", _vm.IgnoredApps);
+
+        await _vm.RemoveIgnoredAppCommand.ExecuteAsync("MyVaultApp");
+        Assert.DoesNotContain("MyVaultApp", _vm.IgnoredApps);
+
+        // 15-minute temporary pause from Tray Popover
+        _vm.PauseFor15MinutesCommand.Execute(null);
+        Assert.True(_vm.IsTemporarilyPaused);
+        Assert.False(_vm.IsActivelyListening);
     }
 
-    private async Task SeedFilesAsync(string[] files)
+    private async Task SeedTextAsync(string text, string sourceApp)
     {
-        _gateway.NextRead = new ClipboardPayload { ContentType = ClipboardContentType.Files, FilePaths = files };
+        _gateway.NextRead = new ClipboardPayload
+        {
+            ContentType = ClipboardContentType.Text,
+            TextContent = text,
+            SourceApp = sourceApp
+        };
         await _historyService.CaptureCurrentClipboardAsync();
     }
 
@@ -189,5 +170,6 @@ public sealed class MainWindowViewModelTests : IAsyncLifetime
         public string? GetForegroundProcessName() => "Code";
         public Task RestoreAndPasteAsync(nint targetWindowHandle, CancellationToken ct = default) => Task.CompletedTask;
         public void BringWindowToFront(nint windowHandle) { }
+        public void TryEnableRoundedGlassWindow(nint windowHandle) { }
     }
 }

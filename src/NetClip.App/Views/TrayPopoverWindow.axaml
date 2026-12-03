@@ -1,0 +1,164 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:vm="using:NetClip.App.ViewModels"
+        xmlns:conv="using:NetClip.App.Converters"
+        x:Class="NetClip.App.Views.TrayPopoverWindow"
+        x:DataType="vm:MainWindowViewModel"
+        Title="NetClip 托盘菜单"
+        Width="348"
+        SizeToContent="Height"
+        CanResize="False"
+        Topmost="True"
+        ShowInTaskbar="False"
+        WindowDecorations="None"
+        TransparencyLevelHint="AcrylicBlur, Blur, Transparent"
+        Background="Transparent">
+
+  <!-- Exact Stitch glassclip_3: Liquid Glass Desktop Tray Popover -->
+  <Border Background="{DynamicResource GlassWindowBrush}"
+          BorderBrush="{DynamicResource GlassSpecularBorderBrush}"
+          BorderThickness="1.2"
+          CornerRadius="22"
+          Opacity="{Binding WindowGlassOpacity}"
+          Padding="12">
+    <StackPanel Spacing="8">
+
+      <!-- Status & Listening Switch Card -->
+      <Border Background="{DynamicResource SurfaceCardBrush}"
+              BorderBrush="{DynamicResource DividerBrush}"
+              BorderThickness="1"
+              CornerRadius="14"
+              Padding="12,9">
+        <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="10">
+          <Panel Grid.Column="0" VerticalAlignment="Center">
+            <Ellipse Width="9" Height="9" Fill="{DynamicResource SuccessBrush}" IsVisible="{Binding IsActivelyListening}" />
+            <Ellipse Width="9" Height="9" Fill="{DynamicResource WarningBrush}" IsVisible="{Binding !IsActivelyListening}" />
+          </Panel>
+
+          <StackPanel Grid.Column="1" Spacing="2" VerticalAlignment="Center">
+            <TextBlock Text="{Binding TrayStatusTitle}" FontSize="13" FontWeight="SemiBold" />
+            <TextBlock Text="{Binding TrayStatusSubtitle}" FontSize="11.5" Foreground="{DynamicResource SecondaryTextBrush}" />
+          </StackPanel>
+
+          <ToggleSwitch Grid.Column="2"
+                        IsChecked="{Binding IsCaptureEnabled}"
+                        OnContent="" OffContent=""
+                        VerticalAlignment="Center" />
+        </Grid>
+      </Border>
+
+      <!-- Primary Quick Launchers -->
+      <StackPanel Spacing="2">
+        <Button Classes="TrayRowBtn" Click="OnOpenQuickPasteClick">
+          <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="10">
+            <PathIcon Data="{StaticResource IconBolt}" Width="16" Height="16" Foreground="{DynamicResource AccentBrush}" />
+            <TextBlock Grid.Column="1" Text="打开快捷粘贴悬浮窗" FontSize="13" VerticalAlignment="Center" />
+            <TextBlock Grid.Column="2" Text="{Binding HotkeyHint}" FontFamily="{DynamicResource MonoFontFamily}"
+                       FontSize="11" Foreground="{DynamicResource SecondaryTextBrush}" VerticalAlignment="Center" />
+          </Grid>
+        </Button>
+
+        <Button Classes="TrayRowBtn" Click="OnOpenWorkbenchClick">
+          <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="10">
+            <PathIcon Data="{StaticResource IconDashboard}" Width="16" Height="16" Foreground="{DynamicResource AccentBrush}" />
+            <TextBlock Grid.Column="1" Text="打开剪贴板工作台" FontSize="13" VerticalAlignment="Center" />
+            <TextBlock Grid.Column="2" Text="3 栏视图" FontFamily="{DynamicResource MonoFontFamily}"
+                       FontSize="10.5" Foreground="{DynamicResource SecondaryTextBrush}" VerticalAlignment="Center" />
+          </Grid>
+        </Button>
+      </StackPanel>
+
+      <Border Height="1" Background="{DynamicResource DividerBrush}" />
+
+      <!-- Recent 4 Clips (Ditto Tray Signature: Click to Immediate Paste) -->
+      <StackPanel Spacing="5">
+        <Grid ColumnDefinitions="*,Auto" Margin="6,0">
+          <TextBlock Text="最近剪贴记录" FontSize="11" FontWeight="Medium" Foreground="{DynamicResource SecondaryTextBrush}" />
+          <TextBlock Grid.Column="1" Text="点击立即粘贴" FontSize="11" Foreground="{DynamicResource MutedTextBrush}" />
+        </Grid>
+
+        <ItemsControl ItemsSource="{Binding RecentTop4Entries}">
+          <ItemsControl.ItemTemplate>
+            <DataTemplate x:DataType="vm:ClipboardEntryViewModel">
+              <Button Classes="TrayClipBtn"
+                      Margin="0,0,0,4"
+                      Click="OnRecentClipClick"
+                      Tag="{Binding}">
+                <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="8">
+                  <PathIcon Grid.Column="0" IsVisible="{Binding IsPinned}"
+                            Data="{StaticResource IconKeep}" Width="13" Height="13"
+                            Foreground="{DynamicResource AccentBrush}" />
+                  <PathIcon Grid.Column="0" IsVisible="{Binding !IsPinned}"
+                            Data="{Binding SemanticKind, Converter={x:Static conv:ClipboardConverters.SemanticKindToIcon}}"
+                            Width="13" Height="13" Foreground="{DynamicResource SecondaryBrush}" />
+                  <TextBlock Grid.Column="1"
+                             Text="{Binding SingleLineSummary}"
+                             FontFamily="{DynamicResource MonoFontFamily}"
+                             FontSize="11.5"
+                             TextTrimming="CharacterEllipsis"
+                             VerticalAlignment="Center" />
+                  <TextBlock Grid.Column="2"
+                             Text="{Binding CompactShortcutLabel}"
+                             FontFamily="{DynamicResource MonoFontFamily}"
+                             FontSize="11"
+                             Foreground="{DynamicResource AccentBrush}"
+                             VerticalAlignment="Center" />
+                </Grid>
+              </Button>
+            </DataTemplate>
+          </ItemsControl.ItemTemplate>
+        </ItemsControl>
+      </StackPanel>
+
+      <Border Height="1" Background="{DynamicResource DividerBrush}" />
+
+      <!-- Management & Utilities -->
+      <StackPanel Spacing="2">
+        <Button Classes="TrayRowBtn" Click="OnOpenGroupsClick">
+          <StackPanel Orientation="Horizontal" Spacing="10">
+            <PathIcon Data="{StaticResource IconFolder}" Width="16" Height="16" Foreground="{DynamicResource SecondaryTextBrush}" />
+            <TextBlock Text="分组与自动归类规则..." FontSize="13" VerticalAlignment="Center" />
+          </StackPanel>
+        </Button>
+
+        <Button Classes="TrayRowBtn" Command="{Binding PauseFor15MinutesCommand}" Click="OnCloseAfterClick">
+          <StackPanel Orientation="Horizontal" Spacing="10">
+            <PathIcon Data="{StaticResource IconPauseCircle}" Width="16" Height="16" Foreground="{DynamicResource SecondaryTextBrush}" />
+            <TextBlock Text="暂停监听 15 分钟" FontSize="13" VerticalAlignment="Center" />
+          </StackPanel>
+        </Button>
+
+        <Button Classes="TrayRowBtn" Command="{Binding ClearUnpinnedCommand}" Click="OnCloseAfterClick">
+          <StackPanel Orientation="Horizontal" Spacing="10">
+            <PathIcon Data="{StaticResource IconClean}" Width="16" Height="16" Foreground="{DynamicResource SecondaryTextBrush}" />
+            <TextBlock Text="清空未固定历史" FontSize="13" VerticalAlignment="Center" />
+          </StackPanel>
+        </Button>
+
+        <Button Classes="TrayRowBtn" Click="OnOpenPreferencesClick">
+          <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="10">
+            <PathIcon Data="{StaticResource IconSettings}" Width="16" Height="16" Foreground="{DynamicResource SecondaryTextBrush}" />
+            <TextBlock Grid.Column="1" Text="偏好设置与快捷键..." FontSize="13" VerticalAlignment="Center" />
+            <TextBlock Grid.Column="2" Text="Ctrl+," FontFamily="{DynamicResource MonoFontFamily}"
+                       FontSize="11" Foreground="{DynamicResource SecondaryTextBrush}" VerticalAlignment="Center" />
+          </Grid>
+        </Button>
+      </StackPanel>
+
+      <Border Height="1" Background="{DynamicResource DividerBrush}" />
+
+      <!-- Footer: Version & Quit -->
+      <Grid ColumnDefinitions="*,Auto" Margin="6,2">
+        <TextBlock Text="NetClip 1.0 · Liquid Glass" FontSize="11.5"
+                   Foreground="{DynamicResource SecondaryTextBrush}" VerticalAlignment="Center" />
+        <Button Grid.Column="1"
+                Background="Transparent" BorderThickness="0" CornerRadius="999" Padding="10,4" Cursor="Hand"
+                Command="{Binding ExitApplicationCommand}">
+          <StackPanel Orientation="Horizontal" Spacing="5">
+            <TextBlock Text="退出" FontSize="11.5" FontWeight="SemiBold" Foreground="{DynamicResource DangerBrush}" />
+          </StackPanel>
+        </Button>
+      </Grid>
+    </StackPanel>
+  </Border>
+</Window>

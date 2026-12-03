@@ -4,7 +4,7 @@ namespace NetClip.Infrastructure.Data;
 
 public static class SchemaMigrator
 {
-    private const int LatestSchemaVersion = 1;
+    private const int LatestSchemaVersion = 2;
 
     public static async Task MigrateAsync(SqliteConnection connection, CancellationToken ct = default)
     {
@@ -20,6 +20,11 @@ public static class SchemaMigrator
             if (currentVersion < 1)
             {
                 await ApplyVersion1Async(connection, tx, ct).ConfigureAwait(false);
+            }
+
+            if (currentVersion < 2)
+            {
+                await ApplyVersion2Async(connection, tx, ct).ConfigureAwait(false);
             }
 
             await SetUserVersionAsync(connection, tx, LatestSchemaVersion, ct).ConfigureAwait(false);
@@ -108,5 +113,111 @@ public static class SchemaMigrator
             );
             """;
         await cmd.ExecuteNonQueryAsync(ct).ConfigureAwait(false);
+    }
+
+    private static async Task ApplyVersion2Async(SqliteConnection connection, SqliteTransaction tx, CancellationToken ct)
+    {
+        await using var cmd = connection.CreateCommand();
+        cmd.Transaction = tx;
+        cmd.CommandText = """
+            CREATE TABLE IF NOT EXISTS clip_groups (
+                id             INTEGER PRIMARY KEY AUTOINCREMENT,
+                name           TEXT    NOT NULL UNIQUE,
+                description    TEXT    NOT NULL DEFAULT '',
+                icon_key       TEXT    NOT NULL DEFAULT 'folder',
+                accent_kind    TEXT    NOT NULL DEFAULT 'secondary',
+                created_at_utc TEXT    NOT NULL
+            );
+
+            CREATE TABLE IF NOT EXISTS auto_rules (
+                id                INTEGER PRIMARY KEY AUTOINCREMENT,
+                name              TEXT    NOT NULL,
+                condition_type    INTEGER NOT NULL,
+                pattern           TEXT    NOT NULL DEFAULT '',
+                source_app_filter TEXT    NULL,
+                target_group_id   INTEGER NOT NULL REFERENCES clip_groups(id) ON DELETE CASCADE,
+                is_enabled        INTEGER NOT NULL DEFAULT 1,
+                priority          INTEGER NOT NULL DEFAULT 100
+            );
+            """;
+        await cmd.ExecuteNonQueryAsync(ct).ConfigureAwait(false);
+
+        await EnsureColumnExistsAsync(connection, tx, "clipboard_entries", "semantic_kind", "INTEGER NOT NULL DEFAULT 0", ct).ConfigureAwait(false);
+        await EnsureColumnExistsAsync(connection, tx, "clipboard_entries", "paste_count", "INTEGER NOT NULL DEFAULT 0", ct).ConfigureAwait(false);
+        await EnsureColumnExistsAsync(connection, tx, "clipboard_entries", "group_id", "INTEGER NULL REFERENCES clip_groups(id) ON DELETE SET NULL", ct).ConfigureAwait(false);
+
+        await using (var idxCmd = connection.CreateCommand())
+        {
+            idxCmd.Transaction = tx;
+            idxCmd.CommandText = """
+                CREATE INDEX IF NOT EXISTS idx_entries_group_order
+                    ON clipboard_entries (group_id, is_pinned DESC, last_used_at_utc DESC);
+                CREATE INDEX IF NOT EXISTS idx_entries_semantic_order
+                    ON clipboard_entries (semantic_kind, is_pinned DESC, last_used_at_utc DESC);
+                """;
+            await idxCmd.ExecuteNonQueryAsync(ct).ConfigureAwait(false);
+        }
+
+        // Seed default Stitch design groups & auto-rules if clip_groups is empty
+        await using var countCmd = connection.CreateCommand();
+        countCmd.Transaction = tx;
+        countCmd.CommandText = "SELECT COUNT(*) FROM clip_groups;";
+        var groupCount = (long)(await countCmd.ExecuteScalarAsync(ct).ConfigureAwait(false) ?? 0L);
+        if (groupCount == 0)
+        {
+            var now = DateTimeOffset.UtcNow.ToString("O");
+            await using var seedCmd = connection.CreateCommand();
+            seedCmd.Transaction = tx;
+            seedCmd.CommandText = """
+                INSERT INTO clip_groups (name, description, icon_key, accent_kind, created_at_utc) VALUES
+                    ('API 调试集', '自动收集来自 VS Code 与 Cursor 的 JSON 请求体与 Token 片段。', 'data_object', 'secondary', @now),
+                    ('常用部署命令', '匹配 docker、kubectl 与 git 等终端高频指令并便捷复用。', 'terminal', 'tertiary', @now),
+                    ('日常文案与链接', '保存常用回复模板、会议纪要结构及设计参考链接。', 'description', 'neutral', @now);
+
+                INSERT INTO auto_rules (name, condition_type, pattern, source_app_filter, target_group_id, is_enabled, priority)
+                SELECT 'JSON 结构自动入组', 0, '', 'Code,Cursor', id, 1, 10 FROM clip_groups WHERE name = 'API 调试集';
+
+                INSERT INTO auto_rules (name, condition_type, pattern, source_app_filter, target_group_id, is_enabled, priority)
+                SELECT '终端高频命令识别', 1, '^(docker|git|kubectl|npm|dotnet)\s+', NULL, id, 1, 20 FROM clip_groups WHERE name = '常用部署命令';
+
+                INSERT INTO auto_rules (name, condition_type, pattern, source_app_filter, target_group_id, is_enabled, priority)
+                SELECT '设计规范文档链接', 2, 'developer.apple.com', NULL, id, 0, 30 FROM clip_groups WHERE name = '日常文案与链接';
+                """;
+            seedCmd.Parameters.AddWithValue("@now", now);
+            await seedCmd.ExecuteNonQueryAsync(ct).ConfigureAwait(false);
+        }
+    }
+
+    private static async Task EnsureColumnExistsAsync(
+        SqliteConnection connection,
+        SqliteTransaction tx,
+        string tableName,
+        string columnName,
+        string columnDefinition,
+        CancellationToken ct)
+    {
+        await using var checkCmd = connection.CreateCommand();
+        checkCmd.Transaction = tx;
+        checkCmd.CommandText = $"PRAGMA table_info({tableName});";
+        var exists = false;
+        await using (var reader = await checkCmd.ExecuteReaderAsync(ct).ConfigureAwait(false))
+        {
+            while (await reader.ReadAsync(ct).ConfigureAwait(false))
+            {
+                if (string.Equals(reader.GetString(1), columnName, StringComparison.OrdinalIgnoreCase))
+                {
+                    exists = true;
+                    break;
+                }
+            }
+        }
+
+        if (!exists)
+        {
+            await using var alterCmd = connection.CreateCommand();
+            alterCmd.Transaction = tx;
+            alterCmd.CommandText = $"ALTER TABLE {tableName} ADD COLUMN {columnName} {columnDefinition};";
+            await alterCmd.ExecuteNonQueryAsync(ct).ConfigureAwait(false);
+        }
     }
 }

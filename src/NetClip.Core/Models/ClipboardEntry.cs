@@ -4,6 +4,7 @@ public sealed record ClipboardEntry
 {
     public long Id { get; init; }
     public ClipboardContentType ContentType { get; init; }
+    public SemanticClipKind SemanticKind { get; init; } = SemanticClipKind.Text;
     public string ContentHash { get; init; } = string.Empty;
     public string? TextContent { get; init; }
     public string PreviewText { get; init; } = string.Empty;
@@ -14,6 +15,43 @@ public sealed record ClipboardEntry
     public long ByteSize { get; init; }
     public string? SourceApp { get; init; }
     public bool IsPinned { get; init; }
+    public int PasteCount { get; init; }
+    public long? GroupId { get; init; }
+    public string? GroupName { get; init; }
     public DateTimeOffset CreatedAtUtc { get; init; }
     public DateTimeOffset LastUsedAtUtc { get; init; }
+}
+
+public sealed record ClipGroup
+{
+    public long Id { get; init; }
+    public string Name { get; init; } = string.Empty;
+    public string Description { get; init; } = string.Empty;
+    public string IconKey { get; init; } = "folder";
+    public string AccentKind { get; init; } = "secondary";
+    public int EntryCount { get; init; }
+    public bool HasEnabledAutoRule { get; init; }
+    public string RuleSummaryLabel { get; init; } = "手动归类";
+    public DateTimeOffset CreatedAtUtc { get; init; }
+}
+
+public enum AutoRuleConditionType
+{
+    Json = 0,
+    Regex = 1,
+    UrlContains = 2,
+    SourceApp = 3
+}
+
+public sealed record AutoRule
+{
+    public long Id { get; init; }
+    public string Name { get; init; } = string.Empty;
+    public AutoRuleConditionType ConditionType { get; init; }
+    public string Pattern { get; init; } = string.Empty;
+    public string? SourceAppFilter { get; init; }
+    public long TargetGroupId { get; init; }
+    public string TargetGroupName { get; init; } = string.Empty;
+    public bool IsEnabled { get; init; } = true;
+    public int Priority { get; init; } = 100;
 }

@@ -30,4 +30,10 @@ public interface IForegroundWindowService
     string? GetForegroundProcessName();
     Task RestoreAndPasteAsync(nint targetWindowHandle, CancellationToken ct = default);
     void BringWindowToFront(nint windowHandle);
+    void TryEnableRoundedGlassWindow(nint windowHandle);
+}
+
+public interface IStartupRegistrationService
+{
+    bool SetLaunchAtStartup(bool enabled, string? executablePath = null);
 }

@@ -20,6 +20,7 @@ public sealed class ClipboardHistoryService : IClipboardHistoryService
     private string? _suppressedHash;
     private ClipboardContentType? _suppressedType;
     private DateTimeOffset _suppressionExpiresAtUtc;
+    private DateTimeOffset? _pausedUntilUtc;
 
     public ClipboardHistoryService(
         IClipboardRepository repository,
@@ -42,15 +43,40 @@ public sealed class ClipboardHistoryService : IClipboardHistoryService
 
     public AppSettings CurrentSettings { get; private set; } = new();
 
+    public DateTimeOffset? CapturePausedUntilUtc
+    {
+        get
+        {
+            if (_pausedUntilUtc.HasValue && _timeProvider.GetUtcNow() >= _pausedUntilUtc.Value)
+            {
+                _pausedUntilUtc = null;
+            }
+
+            return _pausedUntilUtc;
+        }
+    }
+
     public async Task InitializeAsync(CancellationToken ct = default)
     {
         await _repository.InitializeAsync(ct).ConfigureAwait(false);
         CurrentSettings = await _settingsRepository.LoadAsync(ct).ConfigureAwait(false);
     }
 
+    public void PauseCaptureFor(TimeSpan duration)
+    {
+        _pausedUntilUtc = _timeProvider.GetUtcNow().Add(duration);
+        SettingsChanged?.Invoke(this, CurrentSettings);
+    }
+
+    public void ResumeTemporaryPause()
+    {
+        _pausedUntilUtc = null;
+        SettingsChanged?.Invoke(this, CurrentSettings);
+    }
+
     public async Task<ClipboardEntry?> CaptureCurrentClipboardAsync(CancellationToken ct = default)
     {
-        if (!CurrentSettings.CaptureEnabled)
+        if (!CurrentSettings.CaptureEnabled || CapturePausedUntilUtc.HasValue)
         {
             return null;
         }
@@ -58,7 +84,7 @@ public sealed class ClipboardHistoryService : IClipboardHistoryService
         await _captureGate.WaitAsync(ct).ConfigureAwait(false);
         try
         {
-            if (!CurrentSettings.CaptureEnabled)
+            if (!CurrentSettings.CaptureEnabled || CapturePausedUntilUtc.HasValue)
             {
                 return null;
             }
@@ -108,9 +134,14 @@ public sealed class ClipboardHistoryService : IClipboardHistoryService
                     return null;
             }
 
+            var semanticKind = SemanticClassifier.Classify(payload.ContentType, textContent);
+            var rules = await _repository.GetAutoRulesAsync(ct).ConfigureAwait(false);
+            var matchedGroupId = SemanticClassifier.MatchAutoRule(rules, payload, semanticKind);
+
             var entry = new ClipboardEntry
             {
                 ContentType = payload.ContentType,
+                SemanticKind = semanticKind,
                 ContentHash = hash,
                 TextContent = textContent,
                 PreviewText = ContentHashHelper.BuildPreviewText(payload),
@@ -121,6 +152,8 @@ public sealed class ClipboardHistoryService : IClipboardHistoryService
                 ByteSize = byteSize,
                 SourceApp = payload.SourceApp,
                 IsPinned = false,
+                PasteCount = 0,
+                GroupId = matchedGroupId,
                 CreatedAtUtc = now,
                 LastUsedAtUtc = now
             };
@@ -147,7 +180,7 @@ public sealed class ClipboardHistoryService : IClipboardHistoryService
     public Task<ClipboardStats> GetStatsAsync(CancellationToken ct = default)
         => _repository.GetStatsAsync(ct);
 
-    public async Task<bool> CopyToClipboardAsync(ClipboardEntry entry, CancellationToken ct = default)
+    public async Task<bool> CopyToClipboardAsync(ClipboardEntry entry, bool countAsPaste = true, CancellationToken ct = default)
     {
         byte[]? imageBytes = null;
         if (entry.ContentType == ClipboardContentType.Image && !string.IsNullOrWhiteSpace(entry.ImagePath))
@@ -168,7 +201,7 @@ public sealed class ClipboardHistoryService : IClipboardHistoryService
             return false;
         }
 
-        await _repository.TouchLastUsedAsync(entry.Id, _timeProvider.GetUtcNow(), ct).ConfigureAwait(false);
+        await _repository.TouchLastUsedAsync(entry.Id, _timeProvider.GetUtcNow(), countAsPaste, ct).ConfigureAwait(false);
         HistoryChanged?.Invoke(this, EventArgs.Empty);
         return true;
     }
@@ -197,11 +230,13 @@ public sealed class ClipboardHistoryService : IClipboardHistoryService
             var newHash = ContentHashHelper.ComputeTextHash(newContent);
             var newPreview = ContentHashHelper.BuildPreviewText(payload);
             var newSize = Encoding.UTF8.GetByteCount(newContent);
+            var newKind = SemanticClassifier.Classify(ClipboardContentType.Text, newContent);
             updated = await _repository.UpdateTextEntryAsync(
                 id,
                 newContent,
                 newPreview,
                 newHash,
+                newKind,
                 newSize,
                 _timeProvider.GetUtcNow(),
                 ct).ConfigureAwait(false);
@@ -231,6 +266,12 @@ public sealed class ClipboardHistoryService : IClipboardHistoryService
         HistoryChanged?.Invoke(this, EventArgs.Empty);
     }
 
+    public async Task AssignGroupAsync(long entryId, long? groupId, CancellationToken ct = default)
+    {
+        await _repository.SetGroupAsync(entryId, groupId, ct).ConfigureAwait(false);
+        HistoryChanged?.Invoke(this, EventArgs.Empty);
+    }
+
     public async Task DeleteAsync(long id, CancellationToken ct = default)
     {
         var imagePath = await _repository.DeleteAsync(id, ct).ConfigureAwait(false);
@@ -255,6 +296,7 @@ public sealed class ClipboardHistoryService : IClipboardHistoryService
         var normalized = settings with
         {
             MaxHistoryItems = Math.Clamp(settings.MaxHistoryItems, 20, 10000),
+            WindowOpacityPercent = Math.Clamp(settings.WindowOpacityPercent, 60, 100),
             HotkeyKey = string.IsNullOrWhiteSpace(settings.HotkeyKey) ? "V" : settings.HotkeyKey.Trim().ToUpperInvariant(),
             IgnoredApps = settings.IgnoredApps
                 .Where(a => !string.IsNullOrWhiteSpace(a))
@@ -263,6 +305,11 @@ public sealed class ClipboardHistoryService : IClipboardHistoryService
                 .ToArray()
         };
 
+        if (normalized.CaptureEnabled)
+        {
+            _pausedUntilUtc = null;
+        }
+
         await _settingsRepository.SaveAsync(normalized, ct).ConfigureAwait(false);
         CurrentSettings = normalized;
 
@@ -270,6 +317,49 @@ public sealed class ClipboardHistoryService : IClipboardHistoryService
         await CleanupImagesAsync(removedImages, ct).ConfigureAwait(false);
 
         SettingsChanged?.Invoke(this, normalized);
+        HistoryChanged?.Invoke(this, EventArgs.Empty);
+    }
+
+    public Task<IReadOnlyList<ClipGroup>> GetGroupsAsync(CancellationToken ct = default)
+        => _repository.GetGroupsAsync(ct);
+
+    public async Task<ClipGroup> CreateGroupAsync(
+        string name,
+        string description,
+        string iconKey = "folder",
+        string accentKind = "secondary",
+        CancellationToken ct = default)
+    {
+        var created = await _repository.CreateGroupAsync(name.Trim(), description.Trim(), iconKey, accentKind, ct).ConfigureAwait(false);
+        HistoryChanged?.Invoke(this, EventArgs.Empty);
+        return created;
+    }
+
+    public async Task DeleteGroupAsync(long groupId, CancellationToken ct = default)
+    {
+        await _repository.DeleteGroupAsync(groupId, ct).ConfigureAwait(false);
+        HistoryChanged?.Invoke(this, EventArgs.Empty);
+    }
+
+    public Task<IReadOnlyList<AutoRule>> GetAutoRulesAsync(CancellationToken ct = default)
+        => _repository.GetAutoRulesAsync(ct);
+
+    public async Task<AutoRule> CreateAutoRuleAsync(AutoRule rule, CancellationToken ct = default)
+    {
+        var created = await _repository.CreateAutoRuleAsync(rule, ct).ConfigureAwait(false);
+        HistoryChanged?.Invoke(this, EventArgs.Empty);
+        return created;
+    }
+
+    public async Task ToggleAutoRuleAsync(long ruleId, bool isEnabled, CancellationToken ct = default)
+    {
+        await _repository.SetAutoRuleEnabledAsync(ruleId, isEnabled, ct).ConfigureAwait(false);
+        HistoryChanged?.Invoke(this, EventArgs.Empty);
+    }
+
+    public async Task DeleteAutoRuleAsync(long ruleId, CancellationToken ct = default)
+    {
+        await _repository.DeleteAutoRuleAsync(ruleId, ct).ConfigureAwait(false);
         HistoryChanged?.Invoke(this, EventArgs.Empty);
     }
 
@@ -330,8 +420,6 @@ public sealed class ClipboardHistoryService : IClipboardHistoryService
                 return true;
             }
 
-            // OS bitmap round-trip (DIB -> PNG) may re-encode image bytes with a different hash;
-            // suppress a single immediate image echo right after writing an image ourselves.
             if (contentType == ClipboardContentType.Image && _suppressedType == ClipboardContentType.Image)
             {
                 _suppressedHash = null;

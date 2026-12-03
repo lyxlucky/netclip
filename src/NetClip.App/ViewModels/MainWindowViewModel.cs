@@ -5,16 +5,17 @@ using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using NetClip.Core.Abstractions;
 using NetClip.Core.Models;
+using NetClip.Core.Services;
 
 namespace NetClip.App.ViewModels;
 
-public enum HistoryFilterTab
+public enum AppScreenMode
 {
-    All = 0,
-    Text = 1,
-    Image = 2,
-    Files = 3,
-    Pinned = 4
+    QuickPaste = 0,   // glassclip_2: Compact Ditto-style floating popup
+    Workbench = 1,    // glassclip_1: 3-pane Liquid Glass clipboard workbench
+    DetailEdit = 2,   // _1: 2-column detail & editor view
+    GroupsRules = 3,  // _2: Custom groups & auto-classification rules view
+    Preferences = 4   // _3: 2-column Liquid Glass preferences & hotkeys view
 }
 
 public sealed class PasteActionRequestedEventArgs : EventArgs
@@ -27,6 +28,8 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
 {
     private readonly IClipboardHistoryService _historyService;
     private readonly IImageStorageService _imageStorage;
+    private readonly IGlobalHotkeyService _hotkeyService;
+    private readonly IStartupRegistrationService _startupService;
     private readonly Action<Action> _uiPost;
     private readonly TimeProvider _timeProvider;
     private readonly int _searchDebounceMs;
@@ -34,88 +37,122 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
     private CancellationTokenSource? _searchCts;
     private CancellationTokenSource? _statusCts;
     private bool _disposed;
+    private bool _isLoadingSettings;
 
     public ObservableCollection<ClipboardEntryViewModel> Entries { get; } = new();
+    public ObservableCollection<ClipboardEntryViewModel> RecentTop4Entries { get; } = new();
+    public ObservableCollection<ClipGroupViewModel> Groups { get; } = new();
+    public ObservableCollection<AutoRuleViewModel> AutoRules { get; } = new();
+    public ObservableCollection<string> IgnoredApps { get; } = new();
 
-    [ObservableProperty]
-    private string _searchText = string.Empty;
+    public IReadOnlyList<string> AvailableHotkeyKeys { get; } = new[]
+    {
+        "V", "C", "B", "H", "K", "M", "Q", "W", "Space", "Insert", "F1", "F2", "F3", "F4", "F6", "F8", "F9", "F10"
+    };
 
-    [ObservableProperty]
-    private HistoryFilterTab _activeFilter = HistoryFilterTab.All;
+    public IReadOnlyList<string> ThemeOptions { get; } = new[] { "浅色玻璃", "深色玻璃", "跟随系统" };
+    public IReadOnlyList<string> BlurOptions { get; } = new[] { "高 (24px)", "中 (16px)", "低 (8px)" };
+    public IReadOnlyList<string> RuleConditionOptions { get; } = new[] { "JSON 结构", "正则匹配", "URL 包含", "来源应用" };
 
-    [ObservableProperty]
-    private ClipboardEntryViewModel? _selectedEntry;
+    public string DataDirectoryPath { get; }
 
-    [ObservableProperty]
-    private bool _isPreviewOpen;
+    // Screen Navigation Mode (drives all 5 in-window Stitch screens)
+    [ObservableProperty] private AppScreenMode _screenMode = AppScreenMode.QuickPaste;
+    [ObservableProperty] private string _searchText = string.Empty;
+    [ObservableProperty] private string _activeNavKey = "all"; // all, pinned, code, cli, image, text, group:{id}
+    [ObservableProperty] private string _quickChipFilter = "all"; // all, pinned, code, cli, image
+    [ObservableProperty] private ClipboardEntryViewModel? _selectedEntry;
 
-    [ObservableProperty]
-    private bool _isEditing;
+    // Counts & Status
+    [ObservableProperty] private int _allCount;
+    [ObservableProperty] private int _pinnedCount;
+    [ObservableProperty] private int _codeJsonCount;
+    [ObservableProperty] private int _cliCount;
+    [ObservableProperty] private int _imageCount;
+    [ObservableProperty] private int _textLinkCount;
+    [ObservableProperty] private string _hotkeyHint = "Alt+V";
+    [ObservableProperty] private string _targetAppName = string.Empty;
+    [ObservableProperty] private bool _isCaptureEnabled = true;
+    [ObservableProperty] private bool _isTemporarilyPaused;
+    [ObservableProperty] private string _statusMessage = string.Empty;
+    [ObservableProperty] private bool _hasStatusMessage;
 
-    [ObservableProperty]
-    private string _editBufferText = string.Empty;
+    // Detail & Edit (_1) state
+    [ObservableProperty] private string _editBufferText = string.Empty;
+    [ObservableProperty] private ClipGroupViewModel? _selectedAssignGroup;
 
-    [ObservableProperty]
-    private bool _isCapturePaused;
+    // Groups & Rules (_2) creator state
+    [ObservableProperty] private bool _isGroupCreatorOpen;
+    [ObservableProperty] private string _newGroupName = string.Empty;
+    [ObservableProperty] private string _newGroupDescription = string.Empty;
+    [ObservableProperty] private bool _isRuleCreatorOpen;
+    [ObservableProperty] private string _newRuleName = string.Empty;
+    [ObservableProperty] private int _newRuleConditionIndex = 1;
+    [ObservableProperty] private string _newRulePattern = string.Empty;
+    [ObservableProperty] private string _newRuleSourceApp = string.Empty;
+    [ObservableProperty] private ClipGroupViewModel? _newRuleTargetGroup;
 
-    [ObservableProperty]
-    private string _statusMessage = string.Empty;
+    // Preferences (_3) state
+    [ObservableProperty] private bool _launchAtStartup;
+    [ObservableProperty] private int _maxHistoryItems = 2000;
+    [ObservableProperty] private bool _autoPasteOnSelect = true;
+    [ObservableProperty] private bool _pasteAsPlainTextByDefault;
+    [ObservableProperty] private bool _hotkeyUseAlt = true;
+    [ObservableProperty] private bool _hotkeyUseCtrl;
+    [ObservableProperty] private bool _hotkeyUseShift;
+    [ObservableProperty] private bool _hotkeyUseWin;
+    [ObservableProperty] private string _hotkeySelectedKey = "V";
+    [ObservableProperty] private int _selectedThemeIndex;
+    [ObservableProperty] private string _selectedBlurIntensity = "高 (24px)";
+    [ObservableProperty] private int _windowOpacityPercent = 82;
+    [ObservableProperty] private string _newIgnoredAppInput = string.Empty;
+    [ObservableProperty] private bool _isAddingIgnoredApp;
+    [ObservableProperty] private string _preferencesFeedback = string.Empty;
 
-    [ObservableProperty]
-    private bool _hasStatusMessage;
+    // Screen mode visibility helpers
+    public bool IsQuickPasteMode => ScreenMode == AppScreenMode.QuickPaste;
+    public bool IsWorkbenchMode => ScreenMode == AppScreenMode.Workbench;
+    public bool IsDetailEditMode => ScreenMode == AppScreenMode.DetailEdit;
+    public bool IsGroupsRulesMode => ScreenMode == AppScreenMode.GroupsRules;
+    public bool IsPreferencesMode => ScreenMode == AppScreenMode.Preferences;
+    public bool IsFullWindowMode => ScreenMode != AppScreenMode.QuickPaste;
 
-    [ObservableProperty]
-    private int _allCount;
+    // Sidebar active states
+    public bool IsNavAll => ActiveNavKey == "all";
+    public bool IsNavPinned => ActiveNavKey == "pinned";
+    public bool IsNavCode => ActiveNavKey == "code";
+    public bool IsNavCli => ActiveNavKey == "cli";
+    public bool IsNavImage => ActiveNavKey == "image";
+    public bool IsNavText => ActiveNavKey == "text";
 
-    [ObservableProperty]
-    private int _textCount;
-
-    [ObservableProperty]
-    private int _imageCount;
-
-    [ObservableProperty]
-    private int _filesCount;
-
-    [ObservableProperty]
-    private int _pinnedCount;
-
-    [ObservableProperty]
-    private string _hotkeyHint = "Alt+V";
-
-    [ObservableProperty]
-    private string _targetAppName = string.Empty;
-
-    [ObservableProperty]
-    private bool _autoPasteOnSelect = true;
-
-    [ObservableProperty]
-    private AppThemeMode _themeMode = AppThemeMode.System;
+    // Filter chip active states
+    public bool IsChipAll => QuickChipFilter == "all";
+    public bool IsChipPinned => QuickChipFilter == "pinned";
+    public bool IsChipCode => QuickChipFilter == "code";
+    public bool IsChipCli => QuickChipFilter == "cli";
+    public bool IsChipImage => QuickChipFilter == "image";
 
     public bool HasSearchText => !string.IsNullOrEmpty(SearchText);
     public bool IsEmpty => Entries.Count == 0;
-    public bool IsFilterAll => ActiveFilter == HistoryFilterTab.All;
-    public bool IsFilterText => ActiveFilter == HistoryFilterTab.Text;
-    public bool IsFilterImage => ActiveFilter == HistoryFilterTab.Image;
-    public bool IsFilterFiles => ActiveFilter == HistoryFilterTab.Files;
-    public bool IsFilterPinned => ActiveFilter == HistoryFilterTab.Pinned;
-
-    public string CaptureMenuHeader => IsCapturePaused ? "▶️ 恢复剪贴板监听" : "⏸️ 暂停剪贴板监听";
-    public string PreviewMenuHeader => IsPreviewOpen ? "👁️ 收起详情预览" : "👁️ 展开详情预览";
-    public string AutoPasteMenuHeader => AutoPasteOnSelect ? "⚡ 自动粘贴：已开启" : "⚡ 自动粘贴：已关闭";
-    public string ThemeMenuHeader => ThemeMode switch
-    {
-        AppThemeMode.Dark => "🌙 主题：深色模式（点击切换）",
-        AppThemeMode.Light => "☀️ 主题：浅色模式（点击切换）",
-        _ => "🌓 主题：跟随系统（点击切换）"
-    };
-
     public bool HasTargetApp => !string.IsNullOrWhiteSpace(TargetAppName);
-    public string TargetAppDisplay => HasTargetApp ? $"目标：{TargetAppName}" : string.Empty;
+    public string TargetAppDisplay => HasTargetApp ? $"目标应用：{TargetAppName}" : "实时监听中";
     public string VisibleCountSummary => $"显示 {Entries.Count} / {AllCount} 条";
+    public string RecordCapacitySummary => $"{AllCount}/{MaxHistoryItems}";
+    public string TotalRecordsBadge => $"{AllCount} 条记录";
+    public string GroupsHeaderTitle => $"自定义分组 ({Groups.Count})";
+    public string RulesHeaderTitle => $"自动归类规则 ({AutoRules.Count})";
 
-    public bool IsEditingTextEntry => IsEditing && SelectedEntry?.IsText == true;
-    public bool IsEditingLabelEntry => IsEditing && SelectedEntry is not null && !SelectedEntry.IsText;
-    public string EditCharCountLabel
+    // Tray Popover computed properties (glassclip_3)
+    public bool IsActivelyListening => IsCaptureEnabled && !IsTemporarilyPaused;
+    public string TrayStatusTitle => IsActivelyListening
+        ? "正在监听剪贴板"
+        : (IsTemporarilyPaused ? "已暂停监听 (15 分钟)" : "已暂停剪贴板监听");
+    public string TrayStatusSubtitle => $"已记录 {AllCount} 条 · 本地 SQLite";
+
+    // Editor computed properties (_1)
+    public bool IsEditValidJson => SemanticClassifier.IsValidJson(EditBufferText);
+    public string EditSyntaxStatus => IsEditValidJson ? "JSON 语法有效" : "纯文本 / 非标准 JSON";
+    public string EditLineCharStats
     {
         get
         {
@@ -124,23 +161,43 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         }
     }
 
-    public bool IsEditValidJson => TryIsValidJson(EditBufferText);
-    public string EditSyntaxStatus => IsEditValidJson ? "JSON 语法有效" : "纯文本编辑";
-    public string EditModeHeader => SelectedEntry?.IsText == true ? "✏️ 编辑文本内容" : "✏️ 编辑条目备注";
+    // Glass appearance computed properties (_3)
+    public double WindowGlassOpacity => Math.Clamp(WindowOpacityPercent / 100.0, 0.65, 1.0);
+    public string WindowOpacityLabel => $"{WindowOpacityPercent}%";
+    public string MaxHistoryItemsBadge => $"{MaxHistoryItems:N0} 条";
+    public string HotkeyDisplayPill
+    {
+        get
+        {
+            var parts = new List<string>(5);
+            if (HotkeyUseCtrl) parts.Add("Ctrl");
+            if (HotkeyUseAlt) parts.Add("Alt");
+            if (HotkeyUseShift) parts.Add("Shift");
+            if (HotkeyUseWin) parts.Add("Win");
+            if (!string.IsNullOrWhiteSpace(HotkeySelectedKey)) parts.Add(HotkeySelectedKey.ToUpperInvariant());
+            return parts.Count > 0 ? string.Join(" + ", parts) : "未设置";
+        }
+    }
 
     public event EventHandler<PasteActionRequestedEventArgs>? HideAndPasteRequested;
-    public event EventHandler? OpenSettingsRequested;
-    public event EventHandler? EditModeEntered;
+    public event EventHandler<AppScreenMode>? ScreenModeChanged;
+    public event EventHandler? RequestExitApplication;
 
     public MainWindowViewModel(
         IClipboardHistoryService historyService,
         IImageStorageService imageStorage,
+        IGlobalHotkeyService? hotkeyService = null,
+        IStartupRegistrationService? startupService = null,
+        string? dataDirectoryPath = null,
         Action<Action>? uiPost = null,
         TimeProvider? timeProvider = null,
-        int searchDebounceMs = 110)
+        int searchDebounceMs = 100)
     {
         _historyService = historyService;
         _imageStorage = imageStorage;
+        _hotkeyService = hotkeyService ?? new Services.NoOpGlobalHotkeyService();
+        _startupService = startupService ?? new Services.NoOpStartupRegistrationService();
+        DataDirectoryPath = dataDirectoryPath ?? string.Empty;
         _uiPost = uiPost ?? (action => action());
         _timeProvider = timeProvider ?? TimeProvider.System;
         _searchDebounceMs = searchDebounceMs;
@@ -151,34 +208,21 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         _historyService.SettingsChanged += OnSettingsChanged;
     }
 
+    partial void OnScreenModeChanged(AppScreenMode value)
+    {
+        OnPropertyChanged(nameof(IsQuickPasteMode));
+        OnPropertyChanged(nameof(IsWorkbenchMode));
+        OnPropertyChanged(nameof(IsDetailEditMode));
+        OnPropertyChanged(nameof(IsGroupsRulesMode));
+        OnPropertyChanged(nameof(IsPreferencesMode));
+        OnPropertyChanged(nameof(IsFullWindowMode));
+        ScreenModeChanged?.Invoke(this, value);
+    }
+
     partial void OnSearchTextChanged(string value)
     {
         OnPropertyChanged(nameof(HasSearchText));
         ScheduleSearchRefresh();
-    }
-
-    partial void OnIsPreviewOpenChanged(bool value)
-    {
-        if (!value && IsEditing)
-        {
-            IsEditing = false;
-        }
-
-        OnPropertyChanged(nameof(PreviewMenuHeader));
-    }
-
-    partial void OnIsEditingChanged(bool value)
-    {
-        OnPropertyChanged(nameof(IsEditingTextEntry));
-        OnPropertyChanged(nameof(IsEditingLabelEntry));
-        OnPropertyChanged(nameof(EditModeHeader));
-    }
-
-    partial void OnEditBufferTextChanged(string value)
-    {
-        OnPropertyChanged(nameof(EditCharCountLabel));
-        OnPropertyChanged(nameof(IsEditValidJson));
-        OnPropertyChanged(nameof(EditSyntaxStatus));
     }
 
     partial void OnTargetAppNameChanged(string value)
@@ -187,61 +231,95 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         OnPropertyChanged(nameof(TargetAppDisplay));
     }
 
-    partial void OnSelectedEntryChanged(ClipboardEntryViewModel? value)
+    partial void OnEditBufferTextChanged(string value)
     {
-        if (IsEditing)
-        {
-            IsEditing = false;
-        }
-
-        OnPropertyChanged(nameof(IsEditingTextEntry));
-        OnPropertyChanged(nameof(IsEditingLabelEntry));
-        OnPropertyChanged(nameof(EditModeHeader));
+        OnPropertyChanged(nameof(IsEditValidJson));
+        OnPropertyChanged(nameof(EditSyntaxStatus));
+        OnPropertyChanged(nameof(EditLineCharStats));
     }
 
-    partial void OnIsCapturePausedChanged(bool value)
+    partial void OnIsCaptureEnabledChanged(bool value)
     {
-        OnPropertyChanged(nameof(CaptureMenuHeader));
+        OnPropertyChanged(nameof(IsActivelyListening));
+        OnPropertyChanged(nameof(TrayStatusTitle));
+        if (!_isLoadingSettings)
+        {
+            _ = PersistPreferencesAsync();
+        }
+    }
+
+    partial void OnIsTemporarilyPausedChanged(bool value)
+    {
+        OnPropertyChanged(nameof(IsActivelyListening));
+        OnPropertyChanged(nameof(TrayStatusTitle));
+    }
+
+    partial void OnLaunchAtStartupChanged(bool value)
+    {
+        if (!_isLoadingSettings)
+        {
+            _startupService.SetLaunchAtStartup(value);
+            _ = PersistPreferencesAsync();
+        }
     }
 
     partial void OnAutoPasteOnSelectChanged(bool value)
     {
-        OnPropertyChanged(nameof(AutoPasteMenuHeader));
+        if (!_isLoadingSettings) _ = PersistPreferencesAsync();
     }
 
-    partial void OnThemeModeChanged(AppThemeMode value)
+    partial void OnPasteAsPlainTextByDefaultChanged(bool value)
     {
-        OnPropertyChanged(nameof(ThemeMenuHeader));
+        if (!_isLoadingSettings) _ = PersistPreferencesAsync();
     }
 
-    partial void OnActiveFilterChanged(HistoryFilterTab value)
+    partial void OnMaxHistoryItemsChanged(int value)
     {
-        OnPropertyChanged(nameof(IsFilterAll));
-        OnPropertyChanged(nameof(IsFilterText));
-        OnPropertyChanged(nameof(IsFilterImage));
-        OnPropertyChanged(nameof(IsFilterFiles));
-        OnPropertyChanged(nameof(IsFilterPinned));
-        _ = RefreshAsync();
+        OnPropertyChanged(nameof(MaxHistoryItemsBadge));
+        OnPropertyChanged(nameof(RecordCapacitySummary));
+        if (!_isLoadingSettings) _ = PersistPreferencesAsync();
     }
 
-    public async Task RefreshAsync(CancellationToken ct = default, bool preserveSelection = false, long? preferredSelectedId = null)
+    partial void OnSelectedThemeIndexChanged(int value)
     {
-        var query = new ClipboardQuery
+        if (!_isLoadingSettings) _ = PersistPreferencesAsync();
+    }
+
+    partial void OnSelectedBlurIntensityChanged(string value)
+    {
+        if (!_isLoadingSettings) _ = PersistPreferencesAsync();
+    }
+
+    partial void OnWindowOpacityPercentChanged(int value)
+    {
+        OnPropertyChanged(nameof(WindowGlassOpacity));
+        OnPropertyChanged(nameof(WindowOpacityLabel));
+        if (!_isLoadingSettings) _ = PersistPreferencesAsync();
+    }
+
+    partial void OnHotkeyUseAltChanged(bool value) => OnHotkeySettingChanged();
+    partial void OnHotkeyUseCtrlChanged(bool value) => OnHotkeySettingChanged();
+    partial void OnHotkeyUseShiftChanged(bool value) => OnHotkeySettingChanged();
+    partial void OnHotkeyUseWinChanged(bool value) => OnHotkeySettingChanged();
+    partial void OnHotkeySelectedKeyChanged(string value) => OnHotkeySettingChanged();
+
+    private void OnHotkeySettingChanged()
+    {
+        OnPropertyChanged(nameof(HotkeyDisplayPill));
+        if (!_isLoadingSettings)
         {
-            SearchText = string.IsNullOrWhiteSpace(SearchText) ? null : SearchText.Trim(),
-            ContentType = ActiveFilter switch
-            {
-                HistoryFilterTab.Text => ClipboardContentType.Text,
-                HistoryFilterTab.Image => ClipboardContentType.Image,
-                HistoryFilterTab.Files => ClipboardContentType.Files,
-                _ => null
-            },
-            PinnedOnly = ActiveFilter == HistoryFilterTab.Pinned,
-            Limit = 250
-        };
+            _ = ApplyHotkeyAndPersistAsync();
+        }
+    }
 
+    public async Task RefreshAsync(CancellationToken ct = default, long? preferredSelectedId = null)
+    {
+        var query = BuildActiveQuery();
         var items = await _historyService.QueryAsync(query, ct).ConfigureAwait(false);
+        var top4 = await _historyService.QueryAsync(new ClipboardQuery { Limit = 4 }, ct).ConfigureAwait(false);
         var stats = await _historyService.GetStatsAsync(ct).ConfigureAwait(false);
+        var groups = await _historyService.GetGroupsAsync(ct).ConfigureAwait(false);
+        var rules = await _historyService.GetAutoRulesAsync(ct).ConfigureAwait(false);
         if (ct.IsCancellationRequested)
         {
             return;
@@ -251,306 +329,273 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         {
             if (_disposed) return;
 
-            var targetId = preferredSelectedId ?? (preserveSelection ? SelectedEntry?.Id : null);
-            foreach (var old in Entries)
-            {
-                old.Dispose();
-            }
-
-            Entries.Clear();
             var now = _timeProvider.GetUtcNow();
+            var keepId = preferredSelectedId ?? (ScreenMode == AppScreenMode.DetailEdit ? SelectedEntry?.Id : null);
+
+            foreach (var old in Entries) old.Dispose();
+            Entries.Clear();
             for (var i = 0; i < items.Count; i++)
             {
                 var entry = items[i];
-                var fullImagePath = !string.IsNullOrWhiteSpace(entry.ImagePath)
+                var imgPath = !string.IsNullOrWhiteSpace(entry.ImagePath)
                     ? _imageStorage.GetFullPath(entry.ImagePath)
                     : null;
-                Entries.Add(new ClipboardEntryViewModel(entry, fullImagePath, i + 1, now));
+                Entries.Add(new ClipboardEntryViewModel(entry, imgPath, i + 1, now));
+            }
+
+            foreach (var old in RecentTop4Entries) old.Dispose();
+            RecentTop4Entries.Clear();
+            for (var i = 0; i < top4.Count; i++)
+            {
+                var entry = top4[i];
+                var imgPath = !string.IsNullOrWhiteSpace(entry.ImagePath)
+                    ? _imageStorage.GetFullPath(entry.ImagePath)
+                    : null;
+                RecentTop4Entries.Add(new ClipboardEntryViewModel(entry, imgPath, i + 1, now));
+            }
+
+            Groups.Clear();
+            foreach (var g in groups)
+            {
+                var selected = ActiveNavKey == $"group:{g.Id}";
+                Groups.Add(new ClipGroupViewModel(g, selected));
+            }
+
+            if (NewRuleTargetGroup is null || Groups.All(g => g.Id != NewRuleTargetGroup.Id))
+            {
+                NewRuleTargetGroup = Groups.FirstOrDefault();
+            }
+
+            AutoRules.Clear();
+            foreach (var r in rules)
+            {
+                AutoRules.Add(new AutoRuleViewModel(r));
             }
 
             AllCount = stats.TotalCount;
-            TextCount = stats.TextCount;
-            ImageCount = stats.ImageCount;
-            FilesCount = stats.FilesCount;
             PinnedCount = stats.PinnedCount;
+            CodeJsonCount = stats.CodeJsonCount;
+            CliCount = stats.CliCount;
+            ImageCount = stats.ImageCount;
+            TextLinkCount = stats.TextLinkCount;
 
-            if (targetId.HasValue)
-            {
-                SelectedEntry = Entries.FirstOrDefault(e => e.Id == targetId.Value) ?? Entries.FirstOrDefault();
-            }
-            else
-            {
-                SelectedEntry = Entries.FirstOrDefault();
-            }
+            SelectedEntry = keepId.HasValue
+                ? Entries.FirstOrDefault(e => e.Id == keepId.Value) ?? Entries.FirstOrDefault()
+                : Entries.FirstOrDefault();
 
-            if (SelectedEntry is null)
-            {
-                IsPreviewOpen = false;
-                IsEditing = false;
-            }
+            IsTemporarilyPaused = _historyService.CapturePausedUntilUtc.HasValue;
 
             OnPropertyChanged(nameof(IsEmpty));
             OnPropertyChanged(nameof(VisibleCountSummary));
+            OnPropertyChanged(nameof(RecordCapacitySummary));
+            OnPropertyChanged(nameof(TotalRecordsBadge));
+            OnPropertyChanged(nameof(GroupsHeaderTitle));
+            OnPropertyChanged(nameof(RulesHeaderTitle));
+            OnPropertyChanged(nameof(TrayStatusSubtitle));
         });
+    }
+
+    private ClipboardQuery BuildActiveQuery()
+    {
+        var search = string.IsNullOrWhiteSpace(SearchText) ? null : SearchText.Trim();
+        var pinnedOnly = false;
+        long? groupId = null;
+        IReadOnlyList<SemanticClipKind>? semanticKinds = null;
+        ClipboardContentType? contentType = null;
+
+        if (ActiveNavKey.StartsWith("group:", StringComparison.Ordinal) &&
+            long.TryParse(ActiveNavKey["group:".Length..], out var gid))
+        {
+            groupId = gid;
+        }
+        else
+        {
+            var effective = ActiveNavKey != "all" ? ActiveNavKey : QuickChipFilter;
+            switch (effective)
+            {
+                case "pinned":
+                    pinnedOnly = true;
+                    break;
+                case "code":
+                    semanticKinds = ScreenMode == AppScreenMode.QuickPaste
+                        ? new[] { SemanticClipKind.Json, SemanticClipKind.Code, SemanticClipKind.Cli }
+                        : new[] { SemanticClipKind.Json, SemanticClipKind.Code };
+                    break;
+                case "cli":
+                    semanticKinds = new[] { SemanticClipKind.Cli };
+                    break;
+                case "image":
+                    contentType = ClipboardContentType.Image;
+                    break;
+                case "text":
+                    semanticKinds = new[] { SemanticClipKind.Text, SemanticClipKind.Link, SemanticClipKind.Files };
+                    break;
+            }
+        }
+
+        // Apply secondary chip filter inside a group or workbench if active
+        if (groupId.HasValue && QuickChipFilter != "all")
+        {
+            switch (QuickChipFilter)
+            {
+                case "pinned": pinnedOnly = true; break;
+                case "code": semanticKinds = new[] { SemanticClipKind.Json, SemanticClipKind.Code }; break;
+                case "cli": semanticKinds = new[] { SemanticClipKind.Cli }; break;
+                case "image": contentType = ClipboardContentType.Image; break;
+            }
+        }
+
+        return new ClipboardQuery
+        {
+            SearchText = search,
+            ContentType = contentType,
+            SemanticKinds = semanticKinds,
+            GroupId = groupId,
+            PinnedOnly = pinnedOnly,
+            Limit = 250
+        };
     }
 
     public void MoveSelection(int delta)
     {
-        if (Entries.Count == 0)
-        {
-            return;
-        }
-
+        if (Entries.Count == 0) return;
         var currentIndex = SelectedEntry is not null ? Entries.IndexOf(SelectedEntry) : -1;
         var nextIndex = currentIndex < 0
             ? (delta > 0 ? 0 : Entries.Count - 1)
             : Math.Clamp(currentIndex + delta, 0, Entries.Count - 1);
-
         SelectedEntry = Entries[nextIndex];
     }
 
+    // --- Navigation Commands ---
+
     [RelayCommand]
-    private void SetFilter(string tabName)
+    private void OpenQuickPaste()
     {
-        if (Enum.TryParse<HistoryFilterTab>(tabName, ignoreCase: true, out var tab))
-        {
-            ActiveFilter = tab;
-        }
+        ActiveNavKey = "all";
+        QuickChipFilter = "all";
+        NotifyNavProperties();
+        ScreenMode = AppScreenMode.QuickPaste;
+        _ = RefreshAsync();
     }
 
     [RelayCommand]
-    private void ClearSearch()
+    private void OpenWorkbench()
     {
-        SearchText = string.Empty;
+        ScreenMode = AppScreenMode.Workbench;
+        _ = RefreshAsync(preferredSelectedId: SelectedEntry?.Id);
     }
 
     [RelayCommand]
-    private void TogglePreview()
-    {
-        if (SelectedEntry is null)
-        {
-            IsPreviewOpen = false;
-            IsEditing = false;
-            return;
-        }
-
-        IsPreviewOpen = !IsPreviewOpen;
-    }
-
-    [RelayCommand]
-    private void BeginEdit(ClipboardEntryViewModel? entry)
+    private void OpenDetailEdit(ClipboardEntryViewModel? entry)
     {
         var target = entry ?? SelectedEntry;
-        if (target is null)
-        {
-            return;
-        }
-
-        if (SelectedEntry != target)
-        {
-            SelectedEntry = target;
-        }
-
+        if (target is null) return;
+        SelectedEntry = target;
         EditBufferText = target.IsText ? target.FullText : target.PreviewText;
-        IsPreviewOpen = true;
-        IsEditing = true;
-        EditModeEntered?.Invoke(this, EventArgs.Empty);
+        ScreenMode = AppScreenMode.DetailEdit;
     }
 
     [RelayCommand]
-    private void CancelEdit()
+    private void OpenGroupsRules()
     {
-        IsEditing = false;
-        EditBufferText = string.Empty;
+        IsGroupCreatorOpen = false;
+        IsRuleCreatorOpen = false;
+        ScreenMode = AppScreenMode.GroupsRules;
+        _ = RefreshAsync();
     }
 
     [RelayCommand]
-    private async Task SaveEditAsync()
+    private void OpenPreferences()
     {
-        await SaveEditCoreAsync(pasteAfterSave: false);
+        PreferencesFeedback = string.Empty;
+        ScreenMode = AppScreenMode.Preferences;
     }
 
     [RelayCommand]
-    private async Task SaveAndPasteEditAsync()
+    private void SelectNav(string navKey)
     {
-        await SaveEditCoreAsync(pasteAfterSave: true);
+        ActiveNavKey = navKey;
+        QuickChipFilter = "all";
+        NotifyNavProperties();
+        _ = RefreshAsync();
     }
 
     [RelayCommand]
-    private void FormatJson()
+    private void SelectGroup(ClipGroupViewModel? group)
     {
-        if (!IsEditingTextEntry || string.IsNullOrWhiteSpace(EditBufferText))
+        if (group is null) return;
+        ActiveNavKey = $"group:{group.Id}";
+        QuickChipFilter = "all";
+        if (ScreenMode != AppScreenMode.Workbench)
         {
-            return;
+            ScreenMode = AppScreenMode.Workbench;
         }
 
-        try
-        {
-            using var doc = JsonDocument.Parse(EditBufferText);
-            EditBufferText = JsonSerializer.Serialize(doc.RootElement, new JsonSerializerOptions
-            {
-                WriteIndented = true,
-                Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping
-            });
-            ShowTransientStatus("✨ 已格式化 JSON");
-        }
-        catch (JsonException)
-        {
-            ShowTransientStatus("⚠️ 当前内容不是有效 JSON");
-        }
+        NotifyNavProperties();
+        _ = RefreshAsync();
     }
 
     [RelayCommand]
-    private void MinifyJson()
+    private void SelectQuickChip(string filterKey)
     {
-        if (!IsEditingTextEntry || string.IsNullOrWhiteSpace(EditBufferText))
+        QuickChipFilter = filterKey;
+        if (ScreenMode == AppScreenMode.QuickPaste)
         {
-            return;
+            ActiveNavKey = "all";
         }
 
-        try
-        {
-            using var doc = JsonDocument.Parse(EditBufferText);
-            EditBufferText = JsonSerializer.Serialize(doc.RootElement, new JsonSerializerOptions
-            {
-                WriteIndented = false,
-                Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping
-            });
-            ShowTransientStatus("✨ 已压缩为单行 JSON");
-        }
-        catch (JsonException)
-        {
-            EditBufferText = string.Join(" ", EditBufferText
-                .Replace("\r\n", "\n")
-                .Split('\n', StringSplitOptions.RemoveEmptyEntries)
-                .Select(l => l.Trim()));
-            ShowTransientStatus("✨ 已合并为单行文本");
-        }
+        NotifyNavProperties();
+        _ = RefreshAsync();
     }
 
     [RelayCommand]
-    private void TrimEditText()
+    private void ClearSearch() => SearchText = string.Empty;
+
+    private void NotifyNavProperties()
     {
-        if (!IsEditing || string.IsNullOrEmpty(EditBufferText))
+        OnPropertyChanged(nameof(IsNavAll));
+        OnPropertyChanged(nameof(IsNavPinned));
+        OnPropertyChanged(nameof(IsNavCode));
+        OnPropertyChanged(nameof(IsNavCli));
+        OnPropertyChanged(nameof(IsNavImage));
+        OnPropertyChanged(nameof(IsNavText));
+        OnPropertyChanged(nameof(IsChipAll));
+        OnPropertyChanged(nameof(IsChipPinned));
+        OnPropertyChanged(nameof(IsChipCode));
+        OnPropertyChanged(nameof(IsChipCli));
+        OnPropertyChanged(nameof(IsChipImage));
+        foreach (var g in Groups)
         {
-            return;
-        }
-
-        EditBufferText = EditBufferText.Trim();
-        ShowTransientStatus("✨ 已去除首尾空白");
-    }
-
-    private static bool TryIsValidJson(string? text)
-    {
-        if (string.IsNullOrWhiteSpace(text))
-        {
-            return false;
-        }
-
-        var trimmed = text.Trim();
-        if (!(trimmed.StartsWith('{') && trimmed.EndsWith('}')) &&
-            !(trimmed.StartsWith('[') && trimmed.EndsWith(']')))
-        {
-            return false;
-        }
-
-        try
-        {
-            using var _ = JsonDocument.Parse(trimmed);
-            return true;
-        }
-        catch (JsonException)
-        {
-            return false;
+            g.IsSelected = ActiveNavKey == $"group:{g.Id}";
         }
     }
 
-    private async Task SaveEditCoreAsync(bool pasteAfterSave)
-    {
-        var target = SelectedEntry;
-        if (!IsEditing || target is null)
-        {
-            return;
-        }
-
-        if (string.IsNullOrWhiteSpace(EditBufferText))
-        {
-            ShowTransientStatus("⚠️ 内容不能为空");
-            return;
-        }
-
-        var updated = await _historyService.UpdateEntryContentAsync(target.Id, EditBufferText);
-        if (updated is null)
-        {
-            ShowTransientStatus("⚠️ 保存修改失败");
-            return;
-        }
-
-        IsEditing = false;
-        await RefreshAsync(preferredSelectedId: updated.Id);
-        ShowTransientStatus("💾 已保存修改");
-
-        if (pasteAfterSave)
-        {
-            var refreshed = Entries.FirstOrDefault(e => e.Id == updated.Id);
-            if (refreshed is not null)
-            {
-                await ActivateEntryAsync(refreshed, allowAutoPaste: true);
-            }
-        }
-    }
+    // --- Paste & Clipboard Item Commands ---
 
     [RelayCommand]
-    private void OpenSettings()
-    {
-        OpenSettingsRequested?.Invoke(this, EventArgs.Empty);
-    }
+    private async Task PasteSelectedAsync() => await ActivateEntryAsync(SelectedEntry, allowAutoPaste: true);
 
     [RelayCommand]
-    private async Task PasteSelectedAsync()
-    {
-        await ActivateEntryAsync(SelectedEntry, allowAutoPaste: true);
-    }
-
-    [RelayCommand]
-    private async Task CopyOnlySelectedAsync()
-    {
-        await ActivateEntryAsync(SelectedEntry, allowAutoPaste: false);
-    }
+    private async Task CopyPlainSelectedAsync() => await ActivateEntryAsync(SelectedEntry, allowAutoPaste: false);
 
     [RelayCommand]
     private async Task ActivateEntryItemAsync(ClipboardEntryViewModel? entry)
-    {
-        await ActivateEntryAsync(entry ?? SelectedEntry, allowAutoPaste: true);
-    }
-
-    [RelayCommand]
-    private async Task CopyOnlyEntryItemAsync(ClipboardEntryViewModel? entry)
-    {
-        await ActivateEntryAsync(entry ?? SelectedEntry, allowAutoPaste: false);
-    }
+        => await ActivateEntryAsync(entry ?? SelectedEntry, allowAutoPaste: true);
 
     public async Task ActivateEntryAsync(ClipboardEntryViewModel? entry, bool allowAutoPaste)
     {
-        if (entry is null)
-        {
-            return;
-        }
-
+        if (entry is null) return;
         SelectedEntry = entry;
-        var ok = await _historyService.CopyToClipboardAsync(entry.Model);
+
+        var ok = await _historyService.CopyToClipboardAsync(entry.Model, countAsPaste: allowAutoPaste);
         if (!ok)
         {
-            ShowTransientStatus("⚠️ 写入剪贴板失败（文件或图片可能已被移除）");
+            ShowTransientStatus("写入剪贴板失败（文件或图片可能已移除）");
             return;
         }
 
         var shouldAutoPaste = allowAutoPaste && _historyService.CurrentSettings.AutoPasteOnSelect;
-        if (!shouldAutoPaste)
-        {
-            ShowTransientStatus("✅ 已复制到剪贴板");
-        }
-
+        ShowTransientStatus(shouldAutoPaste ? "已粘贴到当前应用" : "已复制到剪贴板");
         HideAndPasteRequested?.Invoke(this, new PasteActionRequestedEventArgs(shouldAutoPaste));
     }
 
@@ -567,73 +612,403 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
     private async Task TogglePinAsync(ClipboardEntryViewModel? entry)
     {
         var target = entry ?? SelectedEntry;
-        if (target is null)
-        {
-            return;
-        }
-
+        if (target is null) return;
         var nextPinned = !target.IsPinned;
         await _historyService.TogglePinAsync(target.Id, nextPinned);
-        ShowTransientStatus(nextPinned ? "📌 已置顶保护" : "📍 已取消置顶");
+        ShowTransientStatus(nextPinned ? "已固定到顶部" : "已取消固定");
     }
 
     [RelayCommand]
     private async Task DeleteEntryAsync(ClipboardEntryViewModel? entry)
     {
         var target = entry ?? SelectedEntry;
-        if (target is null)
+        if (target is null) return;
+        await _historyService.DeleteAsync(target.Id);
+        if (ScreenMode == AppScreenMode.DetailEdit)
         {
+            ScreenMode = AppScreenMode.Workbench;
+        }
+
+        ShowTransientStatus("已删除记录");
+    }
+
+    [RelayCommand]
+    private async Task RemoveEntryGroupAsync(ClipboardEntryViewModel? entry)
+    {
+        var target = entry ?? SelectedEntry;
+        if (target is null) return;
+        await _historyService.AssignGroupAsync(target.Id, null);
+        ShowTransientStatus("已移出分组");
+    }
+
+    [RelayCommand]
+    private async Task AssignSelectedEntryToGroupAsync(ClipGroupViewModel? group)
+    {
+        var target = SelectedEntry;
+        var dest = group ?? SelectedAssignGroup;
+        if (target is null || dest is null) return;
+        await _historyService.AssignGroupAsync(target.Id, dest.Id);
+        ShowTransientStatus($"已加入分组：{dest.Name}");
+    }
+
+    // --- Detail Editor (_1) Transform & Save Commands ---
+
+    [RelayCommand]
+    private void FormatJson()
+    {
+        if (string.IsNullOrWhiteSpace(EditBufferText)) return;
+        try
+        {
+            using var doc = JsonDocument.Parse(EditBufferText);
+            EditBufferText = JsonSerializer.Serialize(doc.RootElement, new JsonSerializerOptions
+            {
+                WriteIndented = true,
+                Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping
+            });
+            ShowTransientStatus("已格式化 JSON");
+        }
+        catch (JsonException)
+        {
+            ShowTransientStatus("当前内容不是有效 JSON");
+        }
+    }
+
+    [RelayCommand]
+    private void MinifyJson()
+    {
+        if (string.IsNullOrWhiteSpace(EditBufferText)) return;
+        try
+        {
+            using var doc = JsonDocument.Parse(EditBufferText);
+            EditBufferText = JsonSerializer.Serialize(doc.RootElement, new JsonSerializerOptions
+            {
+                WriteIndented = false,
+                Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping
+            });
+            ShowTransientStatus("已压缩为单行 JSON");
+        }
+        catch (JsonException)
+        {
+            EditBufferText = string.Join(" ", EditBufferText
+                .Replace("\r\n", "\n")
+                .Split('\n', StringSplitOptions.RemoveEmptyEntries)
+                .Select(l => l.Trim()));
+            ShowTransientStatus("已压缩为单行文本");
+        }
+    }
+
+    [RelayCommand]
+    private void EscapeJsonString()
+    {
+        if (string.IsNullOrEmpty(EditBufferText)) return;
+        EditBufferText = JsonSerializer.Serialize(EditBufferText, new JsonSerializerOptions
+        {
+            Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping
+        });
+        ShowTransientStatus("已转义为 JSON 字符串");
+    }
+
+    [RelayCommand]
+    private async Task SaveDetailEditAsync() => await SaveDetailEditCoreAsync(pasteAfterSave: false);
+
+    [RelayCommand]
+    private async Task SaveAndPasteDetailEditAsync() => await SaveDetailEditCoreAsync(pasteAfterSave: true);
+
+    private async Task SaveDetailEditCoreAsync(bool pasteAfterSave)
+    {
+        var target = SelectedEntry;
+        if (target is null || string.IsNullOrWhiteSpace(EditBufferText))
+        {
+            ShowTransientStatus("内容不能为空");
             return;
         }
 
-        await _historyService.DeleteAsync(target.Id);
-        ShowTransientStatus("🗑️ 已删除条目");
+        var updated = await _historyService.UpdateEntryContentAsync(target.Id, EditBufferText);
+        if (updated is null)
+        {
+            ShowTransientStatus("保存失败");
+            return;
+        }
+
+        await RefreshAsync(preferredSelectedId: updated.Id);
+        ShowTransientStatus("已保存修改");
+
+        if (pasteAfterSave)
+        {
+            var refreshed = Entries.FirstOrDefault(e => e.Id == updated.Id);
+            if (refreshed is not null)
+            {
+                await ActivateEntryAsync(refreshed, allowAutoPaste: true);
+            }
+        }
+    }
+
+    // --- Groups & Auto-Rules (_2) Commands ---
+
+    [RelayCommand]
+    private void ToggleGroupCreator()
+    {
+        IsGroupCreatorOpen = !IsGroupCreatorOpen;
+        if (IsGroupCreatorOpen) IsRuleCreatorOpen = false;
+    }
+
+    [RelayCommand]
+    private void ToggleRuleCreator()
+    {
+        IsRuleCreatorOpen = !IsRuleCreatorOpen;
+        if (IsRuleCreatorOpen) IsGroupCreatorOpen = false;
+    }
+
+    [RelayCommand]
+    private async Task CreateGroupAsync()
+    {
+        if (string.IsNullOrWhiteSpace(NewGroupName))
+        {
+            ShowTransientStatus("请输入分组名称");
+            return;
+        }
+
+        try
+        {
+            await _historyService.CreateGroupAsync(NewGroupName.Trim(), NewGroupDescription.Trim(), "folder", "secondary");
+            NewGroupName = string.Empty;
+            NewGroupDescription = string.Empty;
+            IsGroupCreatorOpen = false;
+            ShowTransientStatus("已新建自定义分组");
+        }
+        catch
+        {
+            ShowTransientStatus("分组名称已存在或创建失败");
+        }
+    }
+
+    [RelayCommand]
+    private async Task DeleteGroupAsync(ClipGroupViewModel? group)
+    {
+        if (group is null) return;
+        if (ActiveNavKey == $"group:{group.Id}")
+        {
+            ActiveNavKey = "all";
+            NotifyNavProperties();
+        }
+
+        await _historyService.DeleteGroupAsync(group.Id);
+        ShowTransientStatus($"已删除分组：{group.Name}");
+    }
+
+    [RelayCommand]
+    private async Task CreateAutoRuleAsync()
+    {
+        if (string.IsNullOrWhiteSpace(NewRuleName) || NewRuleTargetGroup is null)
+        {
+            ShowTransientStatus("请填写规则名称并选择目标分组");
+            return;
+        }
+
+        var cond = (AutoRuleConditionType)Math.Clamp(NewRuleConditionIndex, 0, 3);
+        var rule = new AutoRule
+        {
+            Name = NewRuleName.Trim(),
+            ConditionType = cond,
+            Pattern = NewRulePattern.Trim(),
+            SourceAppFilter = string.IsNullOrWhiteSpace(NewRuleSourceApp) ? null : NewRuleSourceApp.Trim(),
+            TargetGroupId = NewRuleTargetGroup.Id,
+            TargetGroupName = NewRuleTargetGroup.Name,
+            IsEnabled = true,
+            Priority = (AutoRules.Count + 1) * 10
+        };
+
+        await _historyService.CreateAutoRuleAsync(rule);
+        NewRuleName = string.Empty;
+        NewRulePattern = string.Empty;
+        NewRuleSourceApp = string.Empty;
+        IsRuleCreatorOpen = false;
+        ShowTransientStatus("已新建自动归类规则");
+    }
+
+    [RelayCommand]
+    private async Task ToggleAutoRuleAsync(AutoRuleViewModel? rule)
+    {
+        if (rule is null) return;
+        await _historyService.ToggleAutoRuleAsync(rule.Id, !rule.IsEnabled);
+        ShowTransientStatus(rule.IsEnabled ? "规则已暂停" : "规则已启用");
+    }
+
+    [RelayCommand]
+    private async Task DeleteAutoRuleAsync(AutoRuleViewModel? rule)
+    {
+        if (rule is null) return;
+        await _historyService.DeleteAutoRuleAsync(rule.Id);
+        ShowTransientStatus("已删除自动规则");
+    }
+
+    // --- Preferences (_3) & Tray Popover (glassclip_3) Commands ---
+
+    [RelayCommand]
+    private void ToggleAddIgnoredApp()
+    {
+        IsAddingIgnoredApp = !IsAddingIgnoredApp;
+        NewIgnoredAppInput = string.Empty;
+    }
+
+    [RelayCommand]
+    private async Task AddIgnoredAppAsync()
+    {
+        var clean = NewIgnoredAppInput.Trim();
+        if (string.IsNullOrWhiteSpace(clean)) return;
+        if (!IgnoredApps.Any(a => string.Equals(a, clean, StringComparison.OrdinalIgnoreCase)))
+        {
+            IgnoredApps.Add(clean);
+            await PersistPreferencesAsync();
+        }
+
+        NewIgnoredAppInput = string.Empty;
+        IsAddingIgnoredApp = false;
+    }
+
+    [RelayCommand]
+    private async Task RemoveIgnoredAppAsync(string? appName)
+    {
+        if (string.IsNullOrWhiteSpace(appName)) return;
+        if (IgnoredApps.Remove(appName))
+        {
+            await PersistPreferencesAsync();
+        }
     }
 
     [RelayCommand]
     private async Task ClearUnpinnedAsync()
     {
         var removed = await _historyService.ClearUnpinnedAsync();
-        ShowTransientStatus(removed > 0 ? $"🧹 已清空 {removed} 条未置顶记录" : "✨ 没有可清空的未置顶记录");
+        ShowTransientStatus(removed > 0 ? $"已清空 {removed} 条未固定记录" : "没有可清空的未固定记录");
     }
 
     [RelayCommand]
-    private async Task ToggleCapturePausedAsync()
+    private void PauseFor15Minutes()
     {
-        var nextCaptureEnabled = IsCapturePaused;
-        var updated = _historyService.CurrentSettings with { CaptureEnabled = nextCaptureEnabled };
-        await _historyService.UpdateSettingsAsync(updated);
-        ShowTransientStatus(nextCaptureEnabled ? "▶️ 已恢复剪贴板监听" : "⏸️ 已暂停剪贴板监听");
+        _historyService.PauseCaptureFor(TimeSpan.FromMinutes(15));
+        IsTemporarilyPaused = true;
+        ShowTransientStatus("已暂停监听 15 分钟");
     }
 
     [RelayCommand]
-    private async Task ToggleAutoPasteAsync()
+    private async Task ToggleListeningAsync()
     {
-        var next = !AutoPasteOnSelect;
-        var updated = _historyService.CurrentSettings with { AutoPasteOnSelect = next };
-        await _historyService.UpdateSettingsAsync(updated);
-        ShowTransientStatus(next ? "⚡ 已开启自动粘贴" : "📋 已切换为仅复制模式");
-    }
-
-    [RelayCommand]
-    private async Task CycleThemeAsync()
-    {
-        var nextTheme = ThemeMode switch
+        if (IsTemporarilyPaused)
         {
-            AppThemeMode.System => AppThemeMode.Dark,
-            AppThemeMode.Dark => AppThemeMode.Light,
-            _ => AppThemeMode.System
+            _historyService.ResumeTemporaryPause();
+            IsTemporarilyPaused = false;
+            IsCaptureEnabled = true;
+            await PersistPreferencesAsync();
+            return;
+        }
+
+        IsCaptureEnabled = !IsCaptureEnabled;
+    }
+
+    [RelayCommand]
+    private void ExitApplication()
+    {
+        RequestExitApplication?.Invoke(this, EventArgs.Empty);
+    }
+
+    private async Task ApplyHotkeyAndPersistAsync()
+    {
+        var modifiers = BuildSelectedModifiers();
+        if (modifiers == HotkeyModifiers.None)
+        {
+            PreferencesFeedback = "全局热键至少需要一个修饰键（Alt / Ctrl / Shift / Win）。";
+            return;
+        }
+
+        var prev = _historyService.CurrentSettings;
+        var res = _hotkeyService.Register(modifiers, HotkeySelectedKey);
+        if (!res.Success && OperatingSystem.IsWindows())
+        {
+            _hotkeyService.Register(prev.HotkeyModifiers, prev.HotkeyKey);
+            PreferencesFeedback = res.ErrorMessage ?? "热键已被占用。";
+            return;
+        }
+
+        PreferencesFeedback = $"已即时生效：{HotkeyDisplayPill}";
+        await PersistPreferencesAsync();
+    }
+
+    private async Task PersistPreferencesAsync()
+    {
+        var modifiers = BuildSelectedModifiers();
+        if (modifiers == HotkeyModifiers.None)
+        {
+            modifiers = _historyService.CurrentSettings.HotkeyModifiers;
+        }
+
+        var updated = new AppSettings
+        {
+            MaxHistoryItems = Math.Clamp(MaxHistoryItems, 20, 10000),
+            HotkeyModifiers = modifiers,
+            HotkeyKey = HotkeySelectedKey,
+            AutoPasteOnSelect = AutoPasteOnSelect,
+            PasteAsPlainTextByDefault = PasteAsPlainTextByDefault,
+            LaunchAtStartup = LaunchAtStartup,
+            ThemeMode = (AppThemeMode)Math.Clamp(SelectedThemeIndex, 0, 2),
+            BlurIntensity = SelectedBlurIntensity,
+            WindowOpacityPercent = Math.Clamp(WindowOpacityPercent, 65, 100),
+            CaptureEnabled = IsCaptureEnabled,
+            IgnoredApps = IgnoredApps.ToArray()
         };
 
-        var updated = _historyService.CurrentSettings with { ThemeMode = nextTheme };
         await _historyService.UpdateSettingsAsync(updated);
-        var label = nextTheme switch
+    }
+
+    private HotkeyModifiers BuildSelectedModifiers()
+    {
+        var modifiers = HotkeyModifiers.None;
+        if (HotkeyUseAlt) modifiers |= HotkeyModifiers.Alt;
+        if (HotkeyUseCtrl) modifiers |= HotkeyModifiers.Control;
+        if (HotkeyUseShift) modifiers |= HotkeyModifiers.Shift;
+        if (HotkeyUseWin) modifiers |= HotkeyModifiers.Win;
+        return modifiers;
+    }
+
+    private void SyncFromSettings(AppSettings s)
+    {
+        _isLoadingSettings = true;
+        try
         {
-            AppThemeMode.Dark => "🌙 已切换为深色模式",
-            AppThemeMode.Light => "☀️ 已切换为浅色模式",
-            _ => "🌓 已切换为跟随系统主题"
-        };
-        ShowTransientStatus(label);
+            IsCaptureEnabled = s.CaptureEnabled;
+            IsTemporarilyPaused = _historyService.CapturePausedUntilUtc.HasValue;
+            HotkeyHint = s.FormatHotkeyDisplay();
+            LaunchAtStartup = s.LaunchAtStartup;
+            MaxHistoryItems = s.MaxHistoryItems;
+            AutoPasteOnSelect = s.AutoPasteOnSelect;
+            PasteAsPlainTextByDefault = s.PasteAsPlainTextByDefault;
+            HotkeyUseAlt = s.HotkeyModifiers.HasFlag(HotkeyModifiers.Alt);
+            HotkeyUseCtrl = s.HotkeyModifiers.HasFlag(HotkeyModifiers.Control);
+            HotkeyUseShift = s.HotkeyModifiers.HasFlag(HotkeyModifiers.Shift);
+            HotkeyUseWin = s.HotkeyModifiers.HasFlag(HotkeyModifiers.Win);
+            HotkeySelectedKey = AvailableHotkeyKeys.FirstOrDefault(k => string.Equals(k, s.HotkeyKey, StringComparison.OrdinalIgnoreCase)) ?? "V";
+            SelectedThemeIndex = (int)s.ThemeMode;
+            SelectedBlurIntensity = BlurOptions.Contains(s.BlurIntensity) ? s.BlurIntensity : BlurOptions[0];
+            WindowOpacityPercent = Math.Clamp(s.WindowOpacityPercent, 65, 100);
+
+            IgnoredApps.Clear();
+            foreach (var app in s.IgnoredApps)
+            {
+                IgnoredApps.Add(app);
+            }
+        }
+        finally
+        {
+            _isLoadingSettings = false;
+        }
+
+        OnPropertyChanged(nameof(HotkeyDisplayPill));
+        OnPropertyChanged(nameof(MaxHistoryItemsBadge));
+        OnPropertyChanged(nameof(RecordCapacitySummary));
+        OnPropertyChanged(nameof(WindowGlassOpacity));
+        OnPropertyChanged(nameof(WindowOpacityLabel));
+        OnPropertyChanged(nameof(IsActivelyListening));
+        OnPropertyChanged(nameof(TrayStatusTitle));
     }
 
     private void ScheduleSearchRefresh()
@@ -682,7 +1057,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         {
             try
             {
-                await Task.Delay(2200, token).ConfigureAwait(false);
+                await Task.Delay(2000, token).ConfigureAwait(false);
                 _uiPost(() =>
                 {
                     if (!token.IsCancellationRequested)
@@ -698,23 +1073,8 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         }, token);
     }
 
-    private void OnHistoryChanged(object? sender, EventArgs e)
-    {
-        _ = RefreshAsync();
-    }
-
-    private void OnSettingsChanged(object? sender, AppSettings settings)
-    {
-        _uiPost(() => SyncFromSettings(settings));
-    }
-
-    private void SyncFromSettings(AppSettings settings)
-    {
-        IsCapturePaused = !settings.CaptureEnabled;
-        AutoPasteOnSelect = settings.AutoPasteOnSelect;
-        ThemeMode = settings.ThemeMode;
-        HotkeyHint = settings.FormatHotkeyDisplay();
-    }
+    private void OnHistoryChanged(object? sender, EventArgs e) => _ = RefreshAsync();
+    private void OnSettingsChanged(object? sender, AppSettings settings) => _uiPost(() => SyncFromSettings(settings));
 
     public void Dispose()
     {
@@ -726,10 +1086,9 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         _searchCts?.Dispose();
         _statusCts?.Cancel();
         _statusCts?.Dispose();
-        foreach (var e in Entries)
-        {
-            e.Dispose();
-        }
+        foreach (var e in Entries) e.Dispose();
+        foreach (var e in RecentTop4Entries) e.Dispose();
         Entries.Clear();
+        RecentTop4Entries.Clear();
     }
 }
