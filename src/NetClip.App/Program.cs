@@ -11,9 +11,10 @@ internal static class Program
     [STAThread]
     public static void Main(string[] args)
     {
-        var logsDir = Path.Combine(SqliteConnectionFactory.GetDefaultDataDirectory(), "logs");
-        using var logger = new RollingFileLogger(logsDir);
+        var storagePaths = StoragePathResolver.Resolve();
+        using var logger = new RollingFileLogger(storagePaths.LogsDirectory);
         App.StartupLogger = logger;
+        App.ResolvedStoragePaths = storagePaths;
 
         AppDomain.CurrentDomain.UnhandledException += (_, e) =>
         {
@@ -42,7 +43,9 @@ internal static class Program
 
         try
         {
-            logger.LogInfo("Program", $"Starting NetClip desktop application (OS={Environment.OSVersion}, .NET={Environment.Version}).");
+            logger.LogInfo(
+                "Program",
+                $"Starting NetClip desktop application (OS={Environment.OSVersion}, .NET={Environment.Version}, Portable={storagePaths.IsPortableMode}, DB='{storagePaths.DatabasePath}').");
             BuildAvaloniaApp()
                 .StartWithClassicDesktopLifetime(args);
         }

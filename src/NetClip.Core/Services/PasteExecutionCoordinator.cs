@@ -1,0 +1,149 @@
+using NetClip.Core.Abstractions;
+using NetClip.Core.Models;
+
+namespace NetClip.Core.Services;
+
+public sealed class PasteBlockedByElevationEventArgs : EventArgs
+{
+    public PasteExecutionResult Result { get; }
+    public string TargetProcessLabel { get; }
+    public string UserMessage { get; }
+
+    public PasteBlockedByElevationEventArgs(
+        PasteExecutionResult result,
+        string targetProcessLabel,
+        string userMessage)
+    {
+        Result = result;
+        TargetProcessLabel = targetProcessLabel;
+        UserMessage = userMessage;
+    }
+}
+
+/// <summary>
+/// Unified paste execution pipeline shared by MainWindow, TrayPopoverWindow, and global hotkeys.
+/// Resolves target process name, applies per-app CustomPasteRules, honors PasteDelayMs,
+/// increments paste_count when pasting history entries, and surfaces UIPI elevation blocks.
+/// </summary>
+public sealed class PasteExecutionCoordinator
+{
+    private const string LogCategory = nameof(PasteExecutionCoordinator);
+
+    private readonly IClipboardHistoryService _historyService;
+    private readonly IForegroundWindowService _foregroundWindowService;
+    private readonly IAppLogger _logger;
+
+    public event EventHandler<PasteBlockedByElevationEventArgs>? BlockedByElevation;
+
+    public PasteExecutionCoordinator(
+        IClipboardHistoryService historyService,
+        IForegroundWindowService foregroundWindowService,
+        IAppLogger? logger = null)
+    {
+        _historyService = historyService;
+        _foregroundWindowService = foregroundWindowService;
+        _logger = logger ?? NullAppLogger.Instance;
+    }
+
+    public async Task<PasteExecutionResult> RestoreAndPasteToTargetAsync(
+        nint targetHwnd,
+        string? fallbackProcessName = null,
+        CancellationToken ct = default)
+    {
+        var settings = _historyService.CurrentSettings;
+        var targetProcess = _foregroundWindowService.GetProcessNameForWindow(targetHwnd);
+        if (string.IsNullOrWhiteSpace(targetProcess))
+        {
+            targetProcess = fallbackProcessName;
+        }
+
+        var shortcut = settings.ResolvePasteShortcut(targetProcess);
+        var result = await _foregroundWindowService
+            .RestoreAndPasteAsync(targetHwnd, shortcut, settings.PasteDelayMs, ct)
+            .ConfigureAwait(false);
+
+        if (result.BlockedByElevation)
+        {
+            var procLabel = !string.IsNullOrWhiteSpace(result.TargetProcessName)
+                ? result.TargetProcessName!
+                : (!string.IsNullOrWhiteSpace(targetProcess) ? targetProcess! : "目标应用");
+            var message = $"目标窗口 ({procLabel}) 以管理员运行，已复制到剪贴板，请手动粘贴";
+            _logger.LogWarning(LogCategory, $"UIPI blocked SendInput to elevated window '{procLabel}' (shortcut={shortcut}).");
+            BlockedByElevation?.Invoke(this, new PasteBlockedByElevationEventArgs(result, procLabel, message));
+        }
+
+        return result;
+    }
+
+    public async Task<PasteExecutionResult> PasteEntryToTargetAsync(
+        ClipboardEntry entry,
+        nint targetHwnd,
+        bool allowAutoPaste = true,
+        bool forcePlainText = false,
+        string? textOverride = null,
+        string? fallbackProcessName = null,
+        CancellationToken ct = default)
+    {
+        var copied = await _historyService
+            .CopyToClipboardAsync(
+                entry,
+                countAsPaste: allowAutoPaste,
+                forcePlainText: forcePlainText,
+                textOverride: textOverride,
+                ct: ct)
+            .ConfigureAwait(false);
+        if (!copied)
+        {
+            return new PasteExecutionResult(false);
+        }
+
+        if (allowAutoPaste && _historyService.CurrentSettings.AutoPasteOnSelect && targetHwnd != 0)
+        {
+            return await RestoreAndPasteToTargetAsync(targetHwnd, fallbackProcessName, ct).ConfigureAwait(false);
+        }
+
+        return new PasteExecutionResult(true);
+    }
+
+    public async Task<PasteExecutionResult> PasteCopyBufferToTargetAsync(
+        int slot,
+        nint targetHwnd,
+        bool allowAutoPaste = true,
+        string? fallbackProcessName = null,
+        CancellationToken ct = default)
+    {
+        var copied = await _historyService.PasteFromCopyBufferAsync(slot, ct).ConfigureAwait(false);
+        if (!copied)
+        {
+            return new PasteExecutionResult(false);
+        }
+
+        if (allowAutoPaste && _historyService.CurrentSettings.AutoPasteOnSelect && targetHwnd != 0)
+        {
+            return await RestoreAndPasteToTargetAsync(targetHwnd, fallbackProcessName, ct).ConfigureAwait(false);
+        }
+
+        return new PasteExecutionResult(true);
+    }
+
+    public async Task<PasteExecutionResult> PasteTransientTextToTargetAsync(
+        string text,
+        nint targetHwnd,
+        bool allowAutoPaste = true,
+        string? fallbackProcessName = null,
+        CancellationToken ct = default)
+    {
+        var copied = await _historyService.CopyTransientTextAsync(text, ct).ConfigureAwait(false);
+        if (!copied)
+        {
+            return new PasteExecutionResult(false);
+        }
+
+        if (allowAutoPaste && targetHwnd != 0)
+        {
+            return await RestoreAndPasteToTargetAsync(targetHwnd, fallbackProcessName, ct).ConfigureAwait(false);
+        }
+
+        return new PasteExecutionResult(true);
+    }
+}

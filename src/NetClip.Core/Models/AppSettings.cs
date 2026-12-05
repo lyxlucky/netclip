@@ -15,27 +15,82 @@ public enum PasteShortcutStyle
     CtrlShiftV = 2
 }
 
+public enum WindowBackdropMaterial
+{
+    Mica = 0,
+    Acrylic = 1,
+    Solid = 2
+}
+
+public enum ListRowDensity
+{
+    Compact = 0,
+    Standard = 1,
+    Comfortable = 2
+}
+
 public sealed record AppPasteRule(string ProcessName, PasteShortcutStyle Shortcut);
 
 public sealed record AppSettings
 {
-    public const int DefaultMaxClipSizeMB = 25;
+    public const int DefaultMaxClipSizeMB = 50;
     public const int MinMaxClipSizeMB = 1;
     public const int MaxAllowedClipSizeMB = 500;
     public const int DefaultPasteDelayMs = 70;
+    public const int DefaultLanSyncPort = 23443;
+    public const string DefaultAccentColorHex = "#900708";
 
-    public int MaxHistoryItems { get; init; } = 2000;
+    // Storage & Quotas (Screen 06)
+    public int MaxHistoryItems { get; init; } = 5000;
     public int MaxClipSizeMB { get; init; } = DefaultMaxClipSizeMB;
-    public HotkeyModifiers HotkeyModifiers { get; init; } = HotkeyModifiers.Alt;
-    public string HotkeyKey { get; init; } = "V";
+    public int AutoExpireDays { get; init; } = 30; // 0 = disabled
+    public bool AutoCompressLargeImages { get; init; } = true;
+
+    // General & Behavior (Screen 03 / 05 / 19)
+    public bool LaunchAtStartup { get; init; } = false;
+    public bool AutoDeduplicateAndPromote { get; init; } = true;
     public bool AutoPasteOnSelect { get; init; } = true;
     public bool PasteAsPlainTextByDefault { get; init; } = false;
+    public bool AutoHideQuickPasteAfterPaste { get; init; } = true;
+    public bool HoverBubblePreviewEnabled { get; init; } = true;
+    public bool TrayBadgeAndSoundEnabled { get; init; } = false;
+    public bool HasCompletedOnboarding { get; init; } = false;
     public int PasteDelayMs { get; init; } = DefaultPasteDelayMs;
-    public bool LaunchAtStartup { get; init; } = false;
+    public bool CaptureEnabled { get; init; } = true;
+
+    // Global & In-Window Hotkeys (Screen 03 / 20)
+    public string HotkeyPreset { get; init; } = "NetClip";
+    public HotkeyModifiers HotkeyModifiers { get; init; } = HotkeyModifiers.Control;
+    public string HotkeyKey { get; init; } = "~";
+    public HotkeyModifiers WorkbenchHotkeyModifiers { get; init; } = HotkeyModifiers.Control | HotkeyModifiers.Alt;
+    public string WorkbenchHotkeyKey { get; init; } = "V";
+    public HotkeyModifiers PlainTextPasteHotkeyModifiers { get; init; } = HotkeyModifiers.Control | HotkeyModifiers.Shift;
+    public string PlainTextPasteHotkeyKey { get; init; } = "V";
+    public HotkeyModifiers PauseCaptureHotkeyModifiers { get; init; } = HotkeyModifiers.Control | HotkeyModifiers.Shift;
+    public string PauseCaptureHotkeyKey { get; init; } = "P";
+    public bool EnableCopyBufferHotkeys { get; init; } = false;
+    public bool SingleDigitQuickPaste { get; init; } = true;
+    public bool AllowWinKeyModifier { get; init; } = false;
+    public string InWindowQuickPasteRange { get; init; } = "Ctrl + 1 .. 9";
+    public string InWindowPlainPasteShortcut { get; init; } = "Shift+Enter";
+    public string InWindowLightboxShortcut { get; init; } = "Space";
+    public string InWindowMergePasteShortcut { get; init; } = "Ctrl+M";
+    public string InWindowPinShortcut { get; init; } = "Ctrl+P";
+
+    // Appearance & Typography (Screen 05 / 13)
     public AppThemeMode ThemeMode { get; init; } = AppThemeMode.Light;
-    public string BlurIntensity { get; init; } = "高 (24px)";
-    public int WindowOpacityPercent { get; init; } = 82;
-    public WindowPositionMode WindowPositionMode { get; init; } = WindowPositionMode.CenterScreen;
+    public string AccentColorHex { get; init; } = DefaultAccentColorHex;
+    public bool SyncWindowsAccentColor { get; init; } = false;
+    public WindowBackdropMaterial WindowMaterial { get; init; } = WindowBackdropMaterial.Mica;
+    public string BlurIntensity { get; init; } = "Mica";
+    public int WindowOpacityPercent { get; init; } = 92;
+    public string UiFontFamily { get; init; } = "Reddit Sans + 微软雅黑 UI";
+    public string MonoFontFamily { get; init; } = "Reddit Mono";
+    public int ListFontSize { get; init; } = 13;
+    public ListRowDensity RowDensity { get; init; } = ListRowDensity.Standard;
+
+    // Window Position & Persisted Geometry (Screen 05)
+    public WindowPositionMode WindowPositionMode { get; init; } = WindowPositionMode.AtCaret;
     public int? SavedQuickPasteX { get; init; }
     public int? SavedQuickPasteY { get; init; }
     public double? SavedQuickPasteWidth { get; init; }
@@ -44,17 +99,24 @@ public sealed record AppSettings
     public int? SavedWorkbenchY { get; init; }
     public double? SavedWorkbenchWidth { get; init; }
     public double? SavedWorkbenchHeight { get; init; }
-    public bool CaptureEnabled { get; init; } = true;
+
+    // Privacy & Rules (Screen 03)
     public IReadOnlyList<string> IgnoredApps { get; init; } = DefaultIgnoredApps;
     public IReadOnlyList<AppPasteRule> CustomPasteRules { get; init; } = DefaultCustomPasteRules;
+
+    // LAN Encrypted Sync (Screen 03 / 19 / 24)
+    public bool LanSyncEnabled { get; init; } = false;
+    public int LanSyncPort { get; init; } = DefaultLanSyncPort;
+    public string LanSyncSharedKey { get; init; } = string.Empty;
+    public string LanDeviceName { get; init; } = string.Empty;
 
     public long MaxClipSizeBytes => (long)Math.Clamp(MaxClipSizeMB, MinMaxClipSizeMB, MaxAllowedClipSizeMB) * 1024L * 1024L;
 
     public static IReadOnlyList<string> DefaultIgnoredApps { get; } = new[]
     {
-        "1Password",
-        "KeePassXC",
-        "Bitwarden"
+        "1Password.exe",
+        "KeePassXC.exe",
+        "Bitwarden.exe"
     };
 
     public static IReadOnlyList<AppPasteRule> DefaultCustomPasteRules { get; } = new[]
@@ -64,6 +126,42 @@ public sealed record AppSettings
         new AppPasteRule("mintty", PasteShortcutStyle.ShiftInsert),
         new AppPasteRule("xshell", PasteShortcutStyle.ShiftInsert)
     };
+
+    public AppSettings WithHotkeyPreset(string presetName)
+    {
+        if (string.Equals(presetName, "Ditto", StringComparison.OrdinalIgnoreCase))
+        {
+            return this with
+            {
+                HotkeyPreset = "Ditto",
+                HotkeyModifiers = HotkeyModifiers.Control,
+                HotkeyKey = "~",
+                WorkbenchHotkeyModifiers = HotkeyModifiers.Control | HotkeyModifiers.Alt,
+                WorkbenchHotkeyKey = "D",
+                PlainTextPasteHotkeyModifiers = HotkeyModifiers.Control | HotkeyModifiers.Shift,
+                PlainTextPasteHotkeyKey = "V",
+                PauseCaptureHotkeyModifiers = HotkeyModifiers.Control | HotkeyModifiers.Shift,
+                PauseCaptureHotkeyKey = "P"
+            };
+        }
+
+        return this with
+        {
+            HotkeyPreset = "NetClip",
+            HotkeyModifiers = HotkeyModifiers.Control,
+            HotkeyKey = "~",
+            WorkbenchHotkeyModifiers = HotkeyModifiers.Control | HotkeyModifiers.Alt,
+            WorkbenchHotkeyKey = "V",
+            PlainTextPasteHotkeyModifiers = HotkeyModifiers.Control | HotkeyModifiers.Shift,
+            PlainTextPasteHotkeyKey = "V",
+            PauseCaptureHotkeyModifiers = HotkeyModifiers.Control | HotkeyModifiers.Shift,
+            PauseCaptureHotkeyKey = "P",
+            InWindowPlainPasteShortcut = "Shift+Enter",
+            InWindowLightboxShortcut = "Space",
+            InWindowMergePasteShortcut = "Ctrl+M",
+            InWindowPinShortcut = "Ctrl+P"
+        };
+    }
 
     public PasteShortcutStyle ResolvePasteShortcut(string? processName)
     {
@@ -91,14 +189,22 @@ public sealed record AppSettings
         return PasteShortcutStyle.CtrlV;
     }
 
-    public string FormatHotkeyDisplay()
+    public string FormatHotkeyDisplay() => FormatHotkey(HotkeyModifiers, HotkeyKey);
+
+    public static string FormatHotkey(HotkeyModifiers modifiers, string? key, bool spaced = false)
     {
-        var parts = new List<string>(4);
-        if (HotkeyModifiers.HasFlag(HotkeyModifiers.Control)) parts.Add("Ctrl");
-        if (HotkeyModifiers.HasFlag(HotkeyModifiers.Alt)) parts.Add("Alt");
-        if (HotkeyModifiers.HasFlag(HotkeyModifiers.Shift)) parts.Add("Shift");
-        if (HotkeyModifiers.HasFlag(HotkeyModifiers.Win)) parts.Add("Win");
-        if (!string.IsNullOrWhiteSpace(HotkeyKey)) parts.Add(HotkeyKey.ToUpperInvariant());
-        return string.Join("+", parts);
+        if (modifiers == HotkeyModifiers.None || string.IsNullOrWhiteSpace(key))
+        {
+            return "未绑定";
+        }
+
+        var parts = new List<string>(5);
+        if (modifiers.HasFlag(HotkeyModifiers.Control)) parts.Add("Ctrl");
+        if (modifiers.HasFlag(HotkeyModifiers.Alt)) parts.Add("Alt");
+        if (modifiers.HasFlag(HotkeyModifiers.Shift)) parts.Add("Shift");
+        if (modifiers.HasFlag(HotkeyModifiers.Win)) parts.Add("Win");
+        var norm = key.Trim() is "`" or "~" ? "~" : key.Trim().ToUpperInvariant();
+        parts.Add(norm);
+        return string.Join(spaced ? " + " : "+", parts);
     }
 }

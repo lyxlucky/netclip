@@ -1,0 +1,163 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:vm="using:NetClip.App.ViewModels"
+        xmlns:controls="using:NetClip.App.Controls"
+        x:Class="NetClip.App.Views.ClipEditorDialog"
+        x:DataType="vm:ClipEditorViewModel"
+        Title="{Binding DialogTitle}"
+        Width="660"
+        Height="560"
+        MinWidth="540"
+        MinHeight="460"
+        CanResize="True"
+        WindowStartupLocation="CenterOwner"
+        WindowDecorations="None"
+        TransparencyLevelHint="Mica"
+        Background="Transparent">
+
+  <Border Background="{DynamicResource SurfaceContainerLowestBrush}"
+          BorderBrush="{DynamicResource OutlineVariantBrush}"
+          BorderThickness="1"
+          CornerRadius="12"
+          ClipToBounds="True">
+    <Grid RowDefinitions="Auto,*,Auto">
+
+      <!-- Modal Header (Screen 04 / 12) -->
+      <Border Grid.Row="0"
+              Background="{DynamicResource SurfaceContainerLowBrush}"
+              BorderBrush="{DynamicResource OutlineVariantBrush}"
+              BorderThickness="0,0,0,1"
+              Padding="16,12"
+              PointerPressed="OnHeaderPointerPressed">
+        <Grid ColumnDefinitions="*,Auto">
+          <StackPanel Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+            <PathIcon Data="{StaticResource IconEdit}" Width="16" Height="16"
+                      Foreground="{DynamicResource PrimaryBrush}" />
+            <TextBlock Text="{Binding DialogTitle}" Classes="HeadlineSm" VerticalAlignment="Center" />
+          </StackPanel>
+          <Button Grid.Column="1" Classes="BtnIconClose" ToolTip.Tip="关闭 (Esc)" Command="{Binding CancelCommand}">
+            <PathIcon Data="{StaticResource IconClose}" Width="15" Height="15" />
+          </Button>
+        </Grid>
+      </Border>
+
+      <!-- Form & Code Editor Body -->
+      <Grid Grid.Row="1" RowDefinitions="Auto,Auto,*,Auto" Margin="20,16" RowSpacing="14">
+
+        <!-- Row 1: Alias/Note + Per-Clip Quick Key -->
+        <Grid Grid.Row="0" ColumnDefinitions="*,*" ColumnSpacing="14">
+          <StackPanel Grid.Column="0" Spacing="4">
+            <TextBlock Text="剪辑别名 / 备注" Classes="LabelMd" />
+            <TextBox Classes="FluentInput" PlaceholderText="如：生产环境查询高频置顶剪辑"
+                     Text="{Binding AliasText}" />
+          </StackPanel>
+
+          <StackPanel Grid.Column="1" Spacing="4">
+            <TextBlock Text="绑定专属全局热键 (Quick Key)" Classes="LabelMd" />
+            <controls:HotkeyRecorderBox Gesture="{Binding QuickKeyGesture, Mode=TwoWay}" />
+          </StackPanel>
+        </Grid>
+
+        <!-- Row 2: Group Picker + Inline Add Group + Permanent Pin Toggle -->
+        <Grid Grid.Row="1" ColumnDefinitions="*,Auto" ColumnSpacing="12">
+          <StackPanel Grid.Column="0" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+            <TextBlock Text="所属分组:" Classes="LabelMd" VerticalAlignment="Center" />
+            <ComboBox Classes="FluentCombo" MinWidth="170"
+                      ItemsSource="{Binding AvailableGroups}"
+                      SelectedItem="{Binding SelectedGroup}">
+              <ComboBox.ItemTemplate>
+                <DataTemplate x:DataType="vm:ClipGroupViewModel">
+                  <TextBlock Text="{Binding Name}" Classes="BodyMd" />
+                </DataTemplate>
+              </ComboBox.ItemTemplate>
+            </ComboBox>
+            <Button Classes="BtnSecondary" Content="+ 添加分组" Padding="8,4"
+                    Command="{Binding ToggleAddGroupCommand}" />
+          </StackPanel>
+
+          <CheckBox Grid.Column="1" IsChecked="{Binding NeverAutoDelete}" VerticalAlignment="Center">
+            <TextBlock Text="永久置顶 (永不自动清理)" Classes="LabelMd" />
+          </CheckBox>
+        </Grid>
+
+        <!-- Code / Text Editor Box with Transform Toolbar -->
+        <Grid Grid.Row="2" RowDefinitions="Auto,*">
+          <!-- Inline Group Creator Bar when toggled -->
+          <Border Grid.Row="0" IsVisible="{Binding IsAddingGroup}" Margin="0,0,0,10"
+                  Padding="10,8" CornerRadius="6"
+                  Background="{DynamicResource SurfaceContainerLowBrush}"
+                  BorderBrush="{DynamicResource OutlineVariantBrush}" BorderThickness="1">
+            <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="8">
+              <TextBox Grid.Column="0" Classes="FluentInput" PlaceholderText="输入新分组名称..."
+                       Text="{Binding NewGroupName}" />
+              <Button Grid.Column="1" Classes="BtnPrimary" Content="创建分组"
+                      Command="{Binding CreateGroupInlineCommand}" />
+              <Button Grid.Column="2" Classes="BtnTertiary" Content="取消"
+                      Command="{Binding ToggleAddGroupCommand}" />
+            </Grid>
+          </Border>
+
+          <Border Grid.Row="1" CornerRadius="8"
+                  Background="{DynamicResource SurfaceContainerLowestBrush}"
+                  BorderBrush="{DynamicResource OutlineVariantBrush}" BorderThickness="1"
+                  ClipToBounds="True">
+            <Grid RowDefinitions="Auto,*">
+              <!-- Editor Transform Toolbar -->
+              <Border Grid.Row="0" Background="{DynamicResource SurfaceContainerBrush}"
+                      BorderBrush="{DynamicResource OutlineVariantBrush}" BorderThickness="0,0,0,1"
+                      Padding="10,6">
+                <Grid ColumnDefinitions="*,Auto">
+                  <StackPanel Orientation="Horizontal" Spacing="6">
+                    <Button Classes="BtnSecondary" Content="格式化 SQL" Padding="8,3" FontSize="11"
+                            Command="{Binding FormatSqlOrJsonCommand}" />
+                    <Button Classes="BtnSecondary" Content="去除空行" Padding="8,3" FontSize="11"
+                            Command="{Binding RemoveEmptyLinesCommand}" />
+                    <Button Classes="BtnSecondary" Content="Base64 编解码" Padding="8,3" FontSize="11"
+                            Command="{Binding ToggleBase64Command}" />
+                  </StackPanel>
+                  <TextBlock Grid.Column="1" Text="{Binding CharCountLabel}" Classes="MonoSm"
+                             Foreground="{DynamicResource OnSurfaceVariantBrush}" VerticalAlignment="Center" />
+                </Grid>
+              </Border>
+
+              <!-- Monospace TextArea -->
+              <TextBox Grid.Row="1"
+                       Text="{Binding ContentText}"
+                       AcceptsReturn="True"
+                       TextWrapping="Wrap"
+                       FontFamily="{DynamicResource MonoFontFamily}"
+                       FontSize="12"
+                       BorderThickness="0"
+                       Background="Transparent"
+                       Padding="12"
+                       VerticalContentAlignment="Top" />
+            </Grid>
+          </Border>
+        </Grid>
+
+        <!-- Inline Status Note -->
+        <TextBlock Grid.Row="3" Text="{Binding StatusNote}" Classes="BodySm"
+                   Foreground="{DynamicResource SecondaryBrush}"
+                   IsVisible="{Binding StatusNote, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+      </Grid>
+
+      <!-- Modal Action Footer -->
+      <Border Grid.Row="2"
+              Background="{DynamicResource SurfaceContainerBrush}"
+              BorderBrush="{DynamicResource OutlineVariantBrush}"
+              BorderThickness="0,1,0,0"
+              Padding="16,10">
+        <Grid ColumnDefinitions="*,Auto">
+          <Button Grid.Column="0" HorizontalAlignment="Left" Classes="BtnTertiary"
+                  Content="另存为新剪辑" IsVisible="{Binding !IsCreateMode}"
+                  Command="{Binding SaveAsNewClipCommand}" />
+          <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8">
+            <Button Classes="BtnSecondary" Content="取消" Command="{Binding CancelCommand}" />
+            <Button Classes="BtnPrimary" Content="保存修改 (Ctrl+S)" Padding="16,6"
+                    Command="{Binding SaveChangesCommand}" />
+          </StackPanel>
+        </Grid>
+      </Border>
+    </Grid>
+  </Border>
+</Window>

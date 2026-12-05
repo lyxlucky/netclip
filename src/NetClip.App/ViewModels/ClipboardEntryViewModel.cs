@@ -13,12 +13,86 @@ public sealed partial class ClipboardEntryViewModel : ObservableObject, IDisposa
     private bool _thumbnailLoaded;
     private bool _fullImageLoaded;
 
+    [ObservableProperty]
+    private bool _isChecked;
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(IsSelectedWithQuickIndex))]
+    [NotifyPropertyChangedFor(nameof(IsUnselectedWithQuickIndex))]
+    [NotifyPropertyChangedFor(nameof(IsPrimaryFormatBadge))]
+    private bool _isSelectedInList;
+
+    public bool IsSelectedWithQuickIndex => IsSelectedInList && HasQuickIndex;
+    public bool IsUnselectedWithQuickIndex => !IsSelectedInList && HasQuickIndex;
+
     public ClipboardEntry Model { get; }
 
     public long Id => Model.Id;
     public ClipboardContentType ContentType => Model.ContentType;
     public SemanticClipKind SemanticKind => Model.SemanticKind;
     public string SemanticBadgeLabel => ClipboardConverters.FormatSemanticBadgeLabel(Model.SemanticKind);
+    public string ShortFormatBadge => NetClip.App.Services.ImageInspectionHelper.DetectShortFormatBadge(Model);
+    public string MimeLabel => NetClip.App.Services.ImageInspectionHelper.DetectMimeLabel(Model);
+    public string? Alias => Model.Alias;
+    public bool HasAlias => !string.IsNullOrWhiteSpace(Model.Alias);
+    public bool IsFromLan => Model.IsFromLan;
+    public string? OriginDeviceName => Model.OriginDeviceName;
+    public string? OriginDeviceIp => Model.OriginDeviceIp;
+    public string Sha256Summary => Model.ContentHash;
+    public string ExactTimestampDisplay => Model.LastUsedAtUtc.ToLocalTime().ToString("yyyy-MM-dd HH:mm:ss");
+    public string TimeOnlyDisplay => Model.LastUsedAtUtc.ToLocalTime().ToString("HH:mm:ss");
+    public string WorkbenchDisplayTitle => HasAlias
+        ? Model.Alias!
+        : (IsImage
+            ? $"屏幕截图 {ImageDimensionsLabel ?? "PNG"}"
+            : (IsFiles
+                ? $"{FileCountLabel} · {(Model.FilePaths.Count > 0 ? Path.GetFileName(Model.FilePaths[0]) : "文件列表")}"
+                : TitleLine));
+    public string QuickPasteMetaLine
+    {
+        get
+        {
+            var parts = new List<string>(5);
+            if (IsFromLan && !string.IsNullOrWhiteSpace(OriginDeviceName))
+            {
+                parts.Add(string.IsNullOrWhiteSpace(OriginDeviceIp)
+                    ? $"来自 {OriginDeviceName}"
+                    : $"来自 {OriginDeviceName} ({OriginDeviceIp})");
+            }
+            else
+            {
+                parts.Add(SourceApp);
+            }
+
+            if (HasGroup) parts.Add($"分组: {GroupName}");
+            parts.Add(TimeOnlyDisplay);
+            parts.Add(SizeLabel);
+            if (PasteCount > 0) parts.Add($"已粘贴 {PasteCount} 次");
+            return string.Join(" · ", parts);
+        }
+    }
+    public string WorkbenchMetaLeft => HasGroup ? $"{SourceApp} · {GroupName}" : SourceApp;
+    public string WorkbenchMetaRight => $"{TimeOnlyDisplay} · {SizeLabel}";
+    public string SizeAndPasteCount => $"{SizeLabel} · {PasteCount} 次";
+    public int LineCount => string.IsNullOrEmpty(FullText) ? 0 : FullText.Replace("\r\n", "\n").Split('\n').Length;
+    public string InspectorCodeSubHeader => $"{MimeLabel} · UTF-8 · {LineCount} 行";
+    public bool IsSecondaryFormatBadge => ShortFormatBadge is "PNG" or "SQL" or "CODE";
+    public bool IsTertiaryFormatBadge => ShortFormatBadge is "JSON" or "CMD" or "HDROP" or "同步";
+    public bool IsPrimaryFormatBadge => IsSelectedInList && ShortFormatBadge is "JSON" or "SQL";
+    public bool IsMonoPreview => IsCodeOrCli || ShortFormatBadge is "SQL" or "JSON" or "CMD" or "XAML" or "同步";
+    public string LeadingIconKey => IsFromLan
+        ? "IconLan"
+        : (IsPinned
+            ? "IconKeep"
+            : (Model.SemanticKind switch
+            {
+                SemanticClipKind.Json => "IconDataObject",
+                SemanticClipKind.Cli => "IconTerminal",
+                SemanticClipKind.Code => "IconCode",
+                SemanticClipKind.Files => "IconFolder",
+                SemanticClipKind.Image => "IconImage",
+                _ => "IconDescription"
+            }));
 
     public string TitleLine { get; }
     public string SubtitleLine { get; }
@@ -58,13 +132,18 @@ public sealed partial class ClipboardEntryViewModel : ObservableObject, IDisposa
         }
     }
     public bool NeverAutoDelete => Model.NeverAutoDelete;
+    public string? HotkeyGesture => Model.HotkeyGesture;
+    public bool HasHotkey => Model.HasHotkey;
     public bool IsCleanupProtected => Model.IsCleanupProtected;
     public string CleanupProtectionLabel => Model.NeverAutoDelete
         ? "已开启永不自动删除"
-        : (Model.IsPinned
-            ? "已固定（免清理）"
-            : (HasGroup ? "已分组（免清理）" : "随上限自动清理"));
+        : (Model.HasHotkey
+            ? $"专属热键 {Model.HotkeyGesture}（免清理）"
+            : (Model.IsPinned
+                ? "已固定（免清理）"
+                : (HasGroup ? "已分组（免清理）" : "随上限自动清理")));
     public string NeverAutoDeleteToggleLabel => Model.NeverAutoDelete ? "已保护" : "未开启";
+    public string? FullImagePath => _fullImagePath;
     public string FileCountLabel => $"{Model.FilePaths.Count} 个项目";
     public int PasteCount => Model.PasteCount;
     public string PasteCountDisplay => $"{Model.PasteCount} 次";

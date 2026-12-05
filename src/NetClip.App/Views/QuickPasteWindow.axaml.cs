@@ -1,0 +1,370 @@
+using Avalonia;
+using Avalonia.Controls;
+using Avalonia.Input;
+using Avalonia.Interactivity;
+using NetClip.App.Services;
+using NetClip.App.ViewModels;
+using NetClip.Core.Abstractions;
+
+namespace NetClip.App.Views;
+
+/// <summary>
+/// Standalone Floating Quick Paste Popup Window (Screen 01 / 10).
+/// </summary>
+public partial class QuickPasteWindow : Window
+{
+    private readonly IForegroundWindowService? _foregroundWindowService;
+    private readonly IClipboardHistoryService? _historyService;
+    private nint _previousForegroundHwnd;
+    private bool _allowClose;
+
+    public nint CapturedTargetWindowHandle => _previousForegroundHwnd;
+
+    public QuickPasteWindow()
+    {
+        InitializeComponent();
+        AddHandler(KeyDownEvent, OnWindowKeyDown, RoutingStrategies.Tunnel);
+        Deactivated += OnWindowDeactivated;
+    }
+
+    public QuickPasteWindow(
+        MainWindowViewModel viewModel,
+        IForegroundWindowService foregroundWindowService,
+        IClipboardHistoryService historyService)
+        : this()
+    {
+        _foregroundWindowService = foregroundWindowService;
+        _historyService = historyService;
+        DataContext = viewModel;
+        Icon = AppIconFactory.CreateWindowIcon();
+    }
+
+    public void AllowFinalClose() => _allowClose = true;
+
+    public void ShowForQuickPaste(nint targetWindowHandle, string? targetAppName)
+    {
+        _previousForegroundHwnd = targetWindowHandle;
+        if (DataContext is MainWindowViewModel vm)
+        {
+            vm.ScreenMode = AppScreenMode.QuickPaste;
+            vm.TargetAppName = targetAppName ?? string.Empty;
+            _ = vm.RefreshAsync();
+        }
+
+        PositionWindow(targetWindowHandle);
+
+        if (!IsVisible)
+        {
+            Show();
+        }
+
+        Activate();
+        var handle = TryGetPlatformHandle()?.Handle ?? nint.Zero;
+        if (handle != nint.Zero)
+        {
+            _foregroundWindowService?.BringWindowToFront(handle);
+        }
+
+        QuickSearchBox.Focus();
+        QuickSearchBox.SelectAll();
+    }
+
+    private void PositionWindow(nint targetHwnd)
+    {
+        var settings = _historyService?.CurrentSettings;
+        if (settings is null || Screens.Primary is null) return;
+
+        var mode = settings.WindowPositionMode;
+        var caret = mode == NetClip.Core.Models.WindowPositionMode.AtCaret
+            ? _foregroundWindowService?.TryGetCaretScreenPosition(targetHwnd)
+            : null;
+        var cursor = _foregroundWindowService?.TryGetCursorScreenPosition();
+
+        var targetScreen = Screens.Primary;
+        if (caret.HasValue)
+        {
+            targetScreen = Screens.ScreenFromPoint(new PixelPoint(caret.Value.X, caret.Value.Y)) ?? targetScreen;
+        }
+        else if (cursor.HasValue)
+        {
+            targetScreen = Screens.ScreenFromPoint(new PixelPoint(cursor.Value.X, cursor.Value.Y)) ?? targetScreen;
+        }
+
+        var work = targetScreen.WorkingArea;
+        var scale = targetScreen.Scaling;
+        var pw = (int)(Width * scale);
+        var ph = (int)(Height * scale);
+
+        int x, y;
+        if (mode == NetClip.Core.Models.WindowPositionMode.AtCaret && caret.HasValue)
+        {
+            x = caret.Value.X;
+            y = caret.Value.Y + (int)(24 * scale);
+            if (y + ph > work.Bottom) y = caret.Value.Y - ph - (int)(8 * scale);
+        }
+        else if (mode == NetClip.Core.Models.WindowPositionMode.AtCursor && cursor.HasValue)
+        {
+            x = cursor.Value.X - pw / 2;
+            y = cursor.Value.Y + (int)(16 * scale);
+        }
+        else
+        {
+            x = work.X + (work.Width - pw) / 2;
+            y = work.Y + (work.Height - ph) / 2;
+        }
+
+        x = Math.Clamp(x, work.X + 8, Math.Max(work.X + 8, work.Right - pw - 8));
+        y = Math.Clamp(y, work.Y + 8, Math.Max(work.Y + 8, work.Bottom - ph - 8));
+        Position = new PixelPoint(x, y);
+    }
+
+    protected override void OnClosing(WindowClosingEventArgs e)
+    {
+        if (!_allowClose)
+        {
+            e.Cancel = true;
+            Hide();
+            return;
+        }
+
+        base.OnClosing(e);
+    }
+
+    private void OnWindowDeactivated(object? sender, EventArgs e)
+    {
+        if (DataContext is MainWindowViewModel { IsAlwaysOpenLocked: true })
+        {
+            return;
+        }
+
+        // Only auto-hide when another top-level app gains focus (not our own modal lightbox/editor)
+        if (IsVisible && OwnedWindows.Count == 0)
+        {
+            Hide();
+        }
+    }
+
+    private void OnTitleBarPointerPressed(object? sender, PointerPressedEventArgs e)
+    {
+        if (e.GetCurrentPoint(this).Properties.IsLeftButtonPressed && e.Source is not Button)
+        {
+            BeginMoveDrag(e);
+        }
+    }
+
+    private void OnCloseClicked(object? sender, RoutedEventArgs e) => Hide();
+
+    private void OnListDoubleTapped(object? sender, TappedEventArgs e)
+    {
+        if (DataContext is MainWindowViewModel vm && vm.SelectedEntry is not null)
+        {
+            vm.PasteSelectedCommand.Execute(null);
+        }
+    }
+
+    private void OnRowContextRequested(object? sender, ContextRequestedEventArgs e)
+    {
+        if (sender is not Control control || DataContext is not MainWindowViewModel vm) return;
+        var entry = control.DataContext as ClipboardEntryViewModel ?? vm.SelectedEntry;
+        if (entry is not null) vm.SelectedEntry = entry;
+        ClipboardContextMenuFactory.BuildForEntry(vm, entry).Open(control);
+        e.Handled = true;
+    }
+
+    private void OnMoreVertClicked(object? sender, RoutedEventArgs e)
+    {
+        if (sender is not Control control || DataContext is not MainWindowViewModel vm) return;
+        ClipboardContextMenuFactory.BuildForEntry(vm, vm.SelectedEntry).Open(control);
+    }
+
+    private void OnQuickGroupDropdownClicked(object? sender, RoutedEventArgs e)
+    {
+        if (sender is not Control control || DataContext is not MainWindowViewModel vm) return;
+        var flyout = new MenuFlyout();
+        flyout.Items.Add(new MenuItem
+        {
+            Header = "全部剪辑",
+            Command = vm.SelectQuickGroupCommand,
+            CommandParameter = null
+        });
+        if (vm.Groups.Count > 0) flyout.Items.Add(new Separator());
+        foreach (var group in vm.Groups)
+        {
+            flyout.Items.Add(new MenuItem
+            {
+                Header = $"{group.Name} ({group.EntryCount})",
+                Command = vm.SelectQuickGroupCommand,
+                CommandParameter = group
+            });
+        }
+
+        flyout.ShowAt(control);
+    }
+
+    private void OnFooterAssignGroupClicked(object? sender, RoutedEventArgs e)
+    {
+        if (sender is not Control control || DataContext is not MainWindowViewModel vm) return;
+        var flyout = new MenuFlyout();
+        foreach (var group in vm.Groups)
+        {
+            flyout.Items.Add(new MenuItem
+            {
+                Header = group.Name,
+                Command = vm.AssignCheckedToGroupCommand,
+                CommandParameter = group
+            });
+        }
+
+        flyout.Items.Add(new Separator());
+        flyout.Items.Add(new MenuItem
+        {
+            Header = "移出当前分组",
+            Command = vm.AssignCheckedToGroupCommand,
+            CommandParameter = null
+        });
+        flyout.ShowAt(control);
+    }
+
+    private void OnWindowKeyDown(object? sender, KeyEventArgs e)
+    {
+        if (DataContext is not MainWindowViewModel vm) return;
+
+        var isSearchFocused = QuickSearchBox.IsFocused;
+
+        if (e.Key == Key.Escape)
+        {
+            Hide();
+            e.Handled = true;
+            return;
+        }
+
+        if (e.Key == Key.Down)
+        {
+            vm.MoveSelection(+1);
+            e.Handled = true;
+            return;
+        }
+
+        if (e.Key == Key.Up)
+        {
+            vm.MoveSelection(-1);
+            e.Handled = true;
+            return;
+        }
+
+        if (e.Key == Key.Enter)
+        {
+            if (e.KeyModifiers == KeyModifiers.Shift)
+            {
+                vm.CopyPlainSelectedCommand.Execute(null);
+            }
+            else
+            {
+                vm.PasteSelectedCommand.Execute(null);
+            }
+
+            e.Handled = true;
+            return;
+        }
+
+        if (e.Key == Key.F3)
+        {
+            if (vm.SelectedEntry is { IsImage: true })
+            {
+                vm.RequestOpenLightboxCommand.Execute(vm.SelectedEntry);
+            }
+            else
+            {
+                vm.ToggleQuickPreviewStripCommand.Execute(null);
+            }
+
+            e.Handled = true;
+            return;
+        }
+
+        if (!isSearchFocused && e.Key == Key.Space && vm.SelectedEntry is { IsImage: true })
+        {
+            vm.RequestOpenLightboxCommand.Execute(vm.SelectedEntry);
+            e.Handled = true;
+            return;
+        }
+
+        if (e.KeyModifiers == KeyModifiers.Alt && e.Key == Key.R)
+        {
+            vm.ToggleRegexSearchCommand.Execute(null);
+            e.Handled = true;
+            return;
+        }
+
+        if (e.KeyModifiers == KeyModifiers.Alt && e.Key == Key.C)
+        {
+            vm.ToggleCaseSensitiveSearchCommand.Execute(null);
+            e.Handled = true;
+            return;
+        }
+
+        if ((e.KeyModifiers == KeyModifiers.Alt && e.Key == Key.T) ||
+            (e.KeyModifiers == KeyModifiers.Control && e.Key == Key.Space))
+        {
+            vm.ToggleAlwaysOpenLockCommand.Execute(null);
+            e.Handled = true;
+            return;
+        }
+
+        if (e.KeyModifiers == KeyModifiers.Control && e.Key == Key.E)
+        {
+            vm.RequestEditClipModalCommand.Execute(vm.SelectedEntry);
+            e.Handled = true;
+            return;
+        }
+
+        if (e.KeyModifiers == KeyModifiers.Control && e.Key == Key.P)
+        {
+            vm.TogglePinCommand.Execute(vm.SelectedEntry);
+            e.Handled = true;
+            return;
+        }
+
+        if (e.KeyModifiers == KeyModifiers.Control && e.Key == Key.OemComma)
+        {
+            vm.RequestOpenSettingsWindowCommand.Execute("general");
+            e.Handled = true;
+            return;
+        }
+
+        if (!isSearchFocused && e.Key == Key.Delete)
+        {
+            vm.DeleteEntryCommand.Execute(vm.SelectedEntry);
+            e.Handled = true;
+            return;
+        }
+
+        // Ctrl+1..9 or single-digit 1..9 (when search box unfocused & enabled)
+        var digit = MapDigitKey(e.Key);
+        if (digit is >= 1 and <= 9)
+        {
+            var allowSingleDigit = !isSearchFocused &&
+                                   e.KeyModifiers == KeyModifiers.None &&
+                                   (_historyService?.CurrentSettings.SingleDigitQuickPaste ?? true);
+            if (e.KeyModifiers == KeyModifiers.Control || allowSingleDigit)
+            {
+                _ = vm.QuickPasteByIndexAsync(digit, allowAutoPaste: true);
+                e.Handled = true;
+            }
+        }
+    }
+
+    private static int MapDigitKey(Key key) => key switch
+    {
+        Key.D1 or Key.NumPad1 => 1,
+        Key.D2 or Key.NumPad2 => 2,
+        Key.D3 or Key.NumPad3 => 3,
+        Key.D4 or Key.NumPad4 => 4,
+        Key.D5 or Key.NumPad5 => 5,
+        Key.D6 or Key.NumPad6 => 6,
+        Key.D7 or Key.NumPad7 => 7,
+        Key.D8 or Key.NumPad8 => 8,
+        Key.D9 or Key.NumPad9 => 9,
+        _ => 0
+    };
+}

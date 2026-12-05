@@ -74,11 +74,28 @@ public sealed class NullClipboardPrivacyInspector : IClipboardPrivacyInspector
 
 public sealed record HotkeyRegistrationResult(bool Success, string? ErrorMessage = null);
 
+public sealed class HotkeyPressedEventArgs : EventArgs
+{
+    public string ActionId { get; }
+    public HotkeyPressedEventArgs(string actionId) => ActionId = actionId;
+}
+
 public interface IGlobalHotkeyService : IDisposable
 {
     event EventHandler? HotkeyPressed;
+    event EventHandler<HotkeyPressedEventArgs>? NamedHotkeyPressed
+    {
+        add { }
+        remove { }
+    }
+
     HotkeyRegistrationResult Register(HotkeyModifiers modifiers, string key);
+    HotkeyRegistrationResult RegisterNamed(string actionId, HotkeyModifiers modifiers, string key)
+        => new(false, "当前平台暂不支持多全局热键。");
     void Unregister();
+    void UnregisterNamed(string actionId) { }
+    void UnregisterByPrefix(string prefix) { }
+    void UnregisterAll() => Unregister();
 }
 
 public interface IForegroundWindowService
@@ -88,6 +105,7 @@ public interface IForegroundWindowService
     string? GetProcessNameForWindow(nint windowHandle) => GetForegroundProcessName();
     ScreenPoint? TryGetCaretScreenPosition(nint targetWindowHandle) => null;
     ScreenPoint? TryGetCursorScreenPosition() => null;
+    Task SendCopyShortcutAsync(CancellationToken ct = default) => Task.CompletedTask;
     Task RestoreAndPasteAsync(nint targetWindowHandle, CancellationToken ct = default);
     async Task<PasteExecutionResult> RestoreAndPasteAsync(
         nint targetWindowHandle,

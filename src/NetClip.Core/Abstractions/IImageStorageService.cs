@@ -1,3 +1,5 @@
+using NetClip.Core.Models;
+
 namespace NetClip.Core.Abstractions;
 
 public interface IImageStorageService
@@ -7,4 +9,7 @@ public interface IImageStorageService
     string GetFullPath(string relativeImagePath);
     Task<byte[]?> ReadPngAsync(string relativeImagePath, CancellationToken ct = default);
     void DeleteIfExists(string? relativeImagePath);
+    Task<OrphanImageCleanupResult> CleanupOrphanImagesAsync(
+        IReadOnlySet<string> referencedImageNames,
+        CancellationToken ct = default);
 }

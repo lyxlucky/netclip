@@ -8,6 +8,7 @@ public sealed class ClipboardHistoryService : IClipboardHistoryService, IDisposa
 {
     private const string LogCategory = nameof(ClipboardHistoryService);
     private static readonly TimeSpan DefaultSuppressionWindow = TimeSpan.FromMilliseconds(1800);
+    public static readonly TimeSpan DefaultUndoImageGracePeriod = TimeSpan.FromSeconds(6);
 
     private readonly IClipboardRepository _repository;
     private readonly ISettingsRepository _settingsRepository;
@@ -27,6 +28,10 @@ public sealed class ClipboardHistoryService : IClipboardHistoryService, IDisposa
     private readonly object _pauseLock = new();
     private DateTimeOffset? _pausedUntilUtc;
     private ITimer? _pauseResumeTimer;
+
+    private readonly object _deferredImageLock = new();
+    private readonly Dictionary<string, (Guid Token, ITimer Timer)> _deferredImageDeletes = new(StringComparer.OrdinalIgnoreCase);
+
     private bool _disposed;
 
     public ClipboardHistoryService(
@@ -76,9 +81,18 @@ public sealed class ClipboardHistoryService : IClipboardHistoryService, IDisposa
     {
         await _repository.InitializeAsync(ct).ConfigureAwait(false);
         CurrentSettings = await _settingsRepository.LoadAsync(ct).ConfigureAwait(false);
+        if (CurrentSettings.AutoExpireDays > 0)
+        {
+            var expired = await PruneExpiredAsync(ct).ConfigureAwait(false);
+            if (expired > 0)
+            {
+                _logger.LogInfo(LogCategory, $"Auto-expired {expired} unprotected clipboard entries older than {CurrentSettings.AutoExpireDays} days on startup.");
+            }
+        }
+
         _logger.LogInfo(
             LogCategory,
-            $"Initialized history service (MaxHistoryItems={CurrentSettings.MaxHistoryItems}, MaxClipSizeMB={CurrentSettings.MaxClipSizeMB}, CaptureEnabled={CurrentSettings.CaptureEnabled}).");
+            $"Initialized history service (MaxHistoryItems={CurrentSettings.MaxHistoryItems}, MaxClipSizeMB={CurrentSettings.MaxClipSizeMB}, AutoExpireDays={CurrentSettings.AutoExpireDays}, CaptureEnabled={CurrentSettings.CaptureEnabled}).");
     }
 
     public void PauseCaptureFor(TimeSpan duration)
@@ -279,6 +293,12 @@ public sealed class ClipboardHistoryService : IClipboardHistoryService, IDisposa
     public Task<IReadOnlyList<ClipboardEntry>> QueryAsync(ClipboardQuery query, CancellationToken ct = default)
         => _repository.QueryAsync(query, ct);
 
+    public Task<IReadOnlyList<string>> GetTopSourceAppsAsync(int maxCount = 12, CancellationToken ct = default)
+        => _repository.GetTopSourceAppsAsync(maxCount, ct);
+
+    public Task<IReadOnlyList<ClipboardFormatData>> GetEntryFormatsAsync(long entryId, CancellationToken ct = default)
+        => _repository.GetFormatsAsync(entryId, ct);
+
     public Task<ClipboardStats> GetStatsAsync(CancellationToken ct = default)
         => _repository.GetStatsAsync(ct);
 
@@ -417,6 +437,253 @@ public sealed class ClipboardHistoryService : IClipboardHistoryService, IDisposa
         return updated;
     }
 
+    public async Task<ClipboardEntry?> CreateManualTextClipAsync(
+        string textContent,
+        string? alias = null,
+        long? groupId = null,
+        bool isPinned = false,
+        bool neverAutoDelete = false,
+        string? hotkeyGesture = null,
+        CancellationToken ct = default)
+    {
+        if (string.IsNullOrWhiteSpace(textContent))
+        {
+            return null;
+        }
+
+        var byteSize = Encoding.UTF8.GetByteCount(textContent);
+        if (byteSize > CurrentSettings.MaxClipSizeBytes)
+        {
+            return null;
+        }
+
+        string? normalizedHotkey = null;
+        if (!string.IsNullOrWhiteSpace(hotkeyGesture) && HotkeyParser.TryParseGesture(hotkeyGesture, out var mods, out var key))
+        {
+            normalizedHotkey = HotkeyParser.FormatGesture(mods, key);
+        }
+
+        var payload = new ClipboardPayload
+        {
+            ContentType = ClipboardContentType.Text,
+            TextContent = textContent,
+            SourceApp = "NetClip"
+        };
+
+        var now = _timeProvider.GetUtcNow();
+        var entry = new ClipboardEntry
+        {
+            ContentType = ClipboardContentType.Text,
+            SemanticKind = SemanticClassifier.Classify(ClipboardContentType.Text, textContent),
+            ContentHash = ContentHashHelper.ComputeTextHash(textContent),
+            TextContent = textContent,
+            PreviewText = ContentHashHelper.BuildPreviewText(payload),
+            Alias = string.IsNullOrWhiteSpace(alias) ? null : alias.Trim(),
+            ByteSize = byteSize,
+            SourceApp = "NetClip",
+            IsPinned = isPinned,
+            NeverAutoDelete = neverAutoDelete,
+            HotkeyGesture = normalizedHotkey,
+            GroupId = groupId,
+            CreatedAtUtc = now,
+            LastUsedAtUtc = now
+        };
+
+        var saved = await _repository.UpsertAsync(entry, ct).ConfigureAwait(false);
+        if (!string.IsNullOrWhiteSpace(alias))
+        {
+            await _repository.SetAliasAsync(saved.Id, alias, ct).ConfigureAwait(false);
+        }
+
+        if (isPinned)
+        {
+            await _repository.SetPinnedAsync(saved.Id, true, ct).ConfigureAwait(false);
+        }
+
+        if (neverAutoDelete)
+        {
+            await _repository.SetNeverAutoDeleteAsync(saved.Id, true, ct).ConfigureAwait(false);
+        }
+
+        if (groupId.HasValue)
+        {
+            await _repository.SetGroupAsync(saved.Id, groupId, ct).ConfigureAwait(false);
+        }
+
+        if (!string.IsNullOrWhiteSpace(normalizedHotkey))
+        {
+            await _repository.SetHotkeyGestureAsync(saved.Id, normalizedHotkey, ct).ConfigureAwait(false);
+        }
+
+        var reloaded = await _repository.GetByIdAsync(saved.Id, ct).ConfigureAwait(false) ?? saved;
+        HistoryChanged?.Invoke(this, EventArgs.Empty);
+        return reloaded;
+    }
+
+    public async Task<ClipboardEntry?> UpdateEntryPropertiesAsync(
+        long id,
+        string? newTextContent,
+        string? alias,
+        long? groupId,
+        bool isPinned,
+        bool neverAutoDelete,
+        string? hotkeyGesture,
+        CancellationToken ct = default)
+    {
+        var existing = await _repository.GetByIdAsync(id, ct).ConfigureAwait(false);
+        if (existing is null)
+        {
+            return null;
+        }
+
+        var targetId = id;
+        if (existing.ContentType == ClipboardContentType.Text &&
+            !string.IsNullOrEmpty(newTextContent) &&
+            !string.Equals(existing.TextContent, newTextContent, StringComparison.Ordinal))
+        {
+            var newSize = Encoding.UTF8.GetByteCount(newTextContent);
+            if (newSize <= CurrentSettings.MaxClipSizeBytes)
+            {
+                var payload = new ClipboardPayload { ContentType = ClipboardContentType.Text, TextContent = newTextContent };
+                var updatedText = await _repository.UpdateTextEntryAsync(
+                    id,
+                    newTextContent,
+                    ContentHashHelper.BuildPreviewText(payload),
+                    ContentHashHelper.ComputeTextHash(newTextContent),
+                    SemanticClassifier.Classify(ClipboardContentType.Text, newTextContent),
+                    newSize,
+                    _timeProvider.GetUtcNow(),
+                    ct).ConfigureAwait(false);
+                if (updatedText is not null)
+                {
+                    targetId = updatedText.Id;
+                }
+            }
+        }
+
+        await _repository.SetAliasAsync(targetId, alias, ct).ConfigureAwait(false);
+        await _repository.SetGroupAsync(targetId, groupId, ct).ConfigureAwait(false);
+        await _repository.SetPinnedAsync(targetId, isPinned, ct).ConfigureAwait(false);
+        await _repository.SetNeverAutoDeleteAsync(targetId, neverAutoDelete, ct).ConfigureAwait(false);
+
+        string? normalizedHotkey = null;
+        if (!string.IsNullOrWhiteSpace(hotkeyGesture))
+        {
+            if (!HotkeyParser.TryParseGesture(hotkeyGesture, out var mods, out var key))
+            {
+                throw new ArgumentException($"无效的快捷键格式：{hotkeyGesture}", nameof(hotkeyGesture));
+            }
+
+            normalizedHotkey = HotkeyParser.FormatGesture(mods, key);
+        }
+
+        await _repository.SetHotkeyGestureAsync(targetId, normalizedHotkey, ct).ConfigureAwait(false);
+        var result = await _repository.GetByIdAsync(targetId, ct).ConfigureAwait(false);
+        HistoryChanged?.Invoke(this, EventArgs.Empty);
+        return result;
+    }
+
+    public async Task<ClipboardEntry?> UpdateEntryFilePathsAsync(
+        long id,
+        IReadOnlyList<string> newFilePaths,
+        CancellationToken ct = default)
+    {
+        var cleaned = newFilePaths.Where(p => !string.IsNullOrWhiteSpace(p)).Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
+        if (cleaned.Length == 0)
+        {
+            return null;
+        }
+
+        var payload = new ClipboardPayload
+        {
+            ContentType = ClipboardContentType.Files,
+            FilePaths = cleaned
+        };
+        var hash = ContentHashHelper.ComputeHash(payload);
+        var preview = ContentHashHelper.BuildPreviewText(payload);
+        var byteSize = Encoding.UTF8.GetByteCount(string.Join('\n', cleaned));
+        var updated = await _repository.UpdateFilePathsAsync(id, cleaned, preview, hash, byteSize, ct).ConfigureAwait(false);
+        if (updated is not null)
+        {
+            HistoryChanged?.Invoke(this, EventArgs.Empty);
+        }
+
+        return updated;
+    }
+
+    public async Task<ClipboardEntry?> IngestLanClipAsync(
+        ClipboardPayload payload,
+        string originDeviceName,
+        string originDeviceIp,
+        CancellationToken ct = default)
+    {
+        if (payload.IsEmpty)
+        {
+            return null;
+        }
+
+        string? textContent = payload.TextContent;
+        long byteSize;
+        switch (payload.ContentType)
+        {
+            case ClipboardContentType.Text:
+                byteSize = Encoding.UTF8.GetByteCount(payload.TextContent ?? string.Empty);
+                break;
+            case ClipboardContentType.Image:
+                byteSize = payload.ImagePngBytes?.Length ?? 0;
+                break;
+            case ClipboardContentType.Files:
+                textContent = string.Join('\n', payload.FilePaths);
+                byteSize = Encoding.UTF8.GetByteCount(textContent);
+                break;
+            default:
+                return null;
+        }
+
+        if (byteSize == 0 || byteSize > CurrentSettings.MaxClipSizeBytes)
+        {
+            return null;
+        }
+
+        var hash = ContentHashHelper.ComputeHash(payload);
+        var now = _timeProvider.GetUtcNow();
+        string? imagePath = null;
+        if (payload.ContentType == ClipboardContentType.Image && payload.ImagePngBytes is { Length: > 0 })
+        {
+            imagePath = await _imageStorage.SavePngAsync(hash, payload.ImagePngBytes, ct).ConfigureAwait(false);
+        }
+
+        var entry = new ClipboardEntry
+        {
+            ContentType = payload.ContentType,
+            SemanticKind = SemanticClassifier.Classify(payload.ContentType, textContent),
+            ContentHash = hash,
+            TextContent = textContent,
+            PreviewText = ContentHashHelper.BuildPreviewText(payload),
+            ImagePath = imagePath,
+            ImageWidth = payload.ImageWidth,
+            ImageHeight = payload.ImageHeight,
+            FilePaths = payload.FilePaths,
+            ByteSize = byteSize,
+            SourceApp = string.IsNullOrWhiteSpace(payload.SourceApp) ? originDeviceName : payload.SourceApp,
+            IsFromLan = true,
+            OriginDeviceName = originDeviceName,
+            OriginDeviceIp = originDeviceIp,
+            CreatedAtUtc = now,
+            LastUsedAtUtc = now
+        };
+
+        var saved = await _repository.UpsertAsync(entry, ct).ConfigureAwait(false);
+        if (payload.ContentType == ClipboardContentType.Text && payload.AdditionalFormats.Count > 0)
+        {
+            await _repository.SaveFormatsAsync(saved.Id, payload.AdditionalFormats, ct).ConfigureAwait(false);
+            saved = await _repository.GetByIdAsync(saved.Id, ct).ConfigureAwait(false) ?? saved;
+        }
+
+        HistoryChanged?.Invoke(this, EventArgs.Empty);
+        return saved;
+    }
+
     public async Task TogglePinAsync(long id, bool isPinned, CancellationToken ct = default)
     {
         await _repository.SetPinnedAsync(id, isPinned, ct).ConfigureAwait(false);
@@ -429,9 +696,48 @@ public sealed class ClipboardHistoryService : IClipboardHistoryService, IDisposa
         HistoryChanged?.Invoke(this, EventArgs.Empty);
     }
 
+    public async Task SetEntryHotkeyAsync(long id, string? hotkeyGesture, CancellationToken ct = default)
+    {
+        string? normalized = null;
+        if (!string.IsNullOrWhiteSpace(hotkeyGesture))
+        {
+            if (!HotkeyParser.TryParseGesture(hotkeyGesture, out var mods, out var key))
+            {
+                throw new ArgumentException($"无效的快捷键格式：{hotkeyGesture}", nameof(hotkeyGesture));
+            }
+
+            normalized = HotkeyParser.FormatGesture(mods, key);
+        }
+
+        await _repository.SetHotkeyGestureAsync(id, normalized, ct).ConfigureAwait(false);
+        HistoryChanged?.Invoke(this, EventArgs.Empty);
+    }
+
+    public Task<IReadOnlyList<ClipboardEntry>> GetEntriesWithHotkeysAsync(CancellationToken ct = default)
+        => _repository.GetEntriesWithHotkeysAsync(ct);
+
+    public Task<ClipboardEntry?> GetByIdAsync(long id, CancellationToken ct = default)
+        => _repository.GetByIdAsync(id, ct);
+
     public async Task AssignGroupAsync(long entryId, long? groupId, CancellationToken ct = default)
     {
         await _repository.SetGroupAsync(entryId, groupId, ct).ConfigureAwait(false);
+        HistoryChanged?.Invoke(this, EventArgs.Empty);
+    }
+
+    public async Task BatchAssignGroupAsync(IEnumerable<long> entryIds, long? groupId, CancellationToken ct = default)
+    {
+        var ids = entryIds.Distinct().ToArray();
+        if (ids.Length == 0)
+        {
+            return;
+        }
+
+        foreach (var id in ids)
+        {
+            await _repository.SetGroupAsync(id, groupId, ct).ConfigureAwait(false);
+        }
+
         HistoryChanged?.Invoke(this, EventArgs.Empty);
     }
 
@@ -446,6 +752,127 @@ public sealed class ClipboardHistoryService : IClipboardHistoryService, IDisposa
         HistoryChanged?.Invoke(this, EventArgs.Empty);
     }
 
+    public async Task BatchDeleteAsync(IEnumerable<long> entryIds, CancellationToken ct = default)
+    {
+        var ids = entryIds.Distinct().ToArray();
+        if (ids.Length == 0)
+        {
+            return;
+        }
+
+        var removedImages = new List<string>();
+        foreach (var id in ids)
+        {
+            var img = await _repository.DeleteAsync(id, ct).ConfigureAwait(false);
+            if (!string.IsNullOrWhiteSpace(img))
+            {
+                removedImages.Add(img);
+            }
+        }
+
+        if (removedImages.Count > 0)
+        {
+            await CleanupImagesAsync(removedImages, ct).ConfigureAwait(false);
+        }
+
+        HistoryChanged?.Invoke(this, EventArgs.Empty);
+    }
+
+    public async Task<DeletedEntrySnapshot?> DeleteWithUndoAsync(
+        long id,
+        TimeSpan? imageGracePeriod = null,
+        CancellationToken ct = default)
+    {
+        var snapshots = await BatchDeleteWithUndoAsync(new[] { id }, imageGracePeriod, ct).ConfigureAwait(false);
+        return snapshots.Count > 0 ? snapshots[0] : null;
+    }
+
+    public async Task<IReadOnlyList<DeletedEntrySnapshot>> BatchDeleteWithUndoAsync(
+        IEnumerable<long> entryIds,
+        TimeSpan? imageGracePeriod = null,
+        CancellationToken ct = default)
+    {
+        var ids = entryIds.Distinct().ToArray();
+        if (ids.Length == 0)
+        {
+            return Array.Empty<DeletedEntrySnapshot>();
+        }
+
+        var grace = imageGracePeriod ?? DefaultUndoImageGracePeriod;
+        var snapshots = new List<DeletedEntrySnapshot>(ids.Length);
+        var deferredImages = new List<string>();
+
+        foreach (var id in ids)
+        {
+            var existing = await _repository.GetByIdAsync(id, ct).ConfigureAwait(false);
+            if (existing is null)
+            {
+                continue;
+            }
+
+            var formats = await _repository.GetFormatsAsync(id, ct).ConfigureAwait(false);
+            var removedImage = await _repository.DeleteAsync(id, ct).ConfigureAwait(false);
+            snapshots.Add(new DeletedEntrySnapshot(existing, formats));
+
+            if (!string.IsNullOrWhiteSpace(removedImage))
+            {
+                deferredImages.Add(removedImage);
+            }
+        }
+
+        if (deferredImages.Count > 0)
+        {
+            if (grace <= TimeSpan.Zero)
+            {
+                await CleanupImagesAsync(deferredImages, ct).ConfigureAwait(false);
+            }
+            else
+            {
+                foreach (var img in deferredImages.Distinct(StringComparer.OrdinalIgnoreCase))
+                {
+                    ScheduleDeferredImageCleanup(img, grace);
+                }
+            }
+        }
+
+        if (snapshots.Count > 0)
+        {
+            HistoryChanged?.Invoke(this, EventArgs.Empty);
+        }
+
+        return snapshots;
+    }
+
+    public async Task<IReadOnlyList<ClipboardEntry>> RestoreDeletedEntriesAsync(
+        IEnumerable<DeletedEntrySnapshot> snapshots,
+        CancellationToken ct = default)
+    {
+        var list = snapshots.ToArray();
+        if (list.Length == 0)
+        {
+            return Array.Empty<ClipboardEntry>();
+        }
+
+        var restored = new List<ClipboardEntry>(list.Length);
+        foreach (var snapshot in list)
+        {
+            if (!string.IsNullOrWhiteSpace(snapshot.Entry.ImagePath))
+            {
+                CancelDeferredImageCleanup(snapshot.Entry.ImagePath);
+            }
+
+            var entry = await _repository.RestoreAsync(snapshot.Entry, snapshot.Formats, ct).ConfigureAwait(false);
+            restored.Add(entry);
+        }
+
+        HistoryChanged?.Invoke(this, EventArgs.Empty);
+        _logger.LogInfo(LogCategory, $"Restored {restored.Count} deleted clipboard entry(ies) via Undo.");
+        return restored;
+    }
+
+    public Task<int> GetUnprotectedCountAsync(CancellationToken ct = default)
+        => _repository.GetUnprotectedCountAsync(ct);
+
     public async Task<int> ClearUnpinnedAsync(CancellationToken ct = default)
     {
         var (deletedCount, removedImages) = await _repository.ClearUnpinnedAsync(ct).ConfigureAwait(false);
@@ -454,15 +881,168 @@ public sealed class ClipboardHistoryService : IClipboardHistoryService, IDisposa
         return deletedCount;
     }
 
+    public async Task<int> PruneExpiredAsync(CancellationToken ct = default)
+    {
+        if (CurrentSettings.AutoExpireDays <= 0)
+        {
+            return 0;
+        }
+
+        var cutoff = _timeProvider.GetUtcNow().AddDays(-CurrentSettings.AutoExpireDays);
+        var (deletedCount, removedImages) = await _repository.PruneExpiredAsync(cutoff, ct).ConfigureAwait(false);
+        if (removedImages.Count > 0)
+        {
+            await CleanupImagesAsync(removedImages, ct).ConfigureAwait(false);
+        }
+
+        if (deletedCount > 0)
+        {
+            HistoryChanged?.Invoke(this, EventArgs.Empty);
+        }
+
+        return deletedCount;
+    }
+
+    public async Task<OrphanImageCleanupResult> CleanupOrphanImagesAsync(CancellationToken ct = default)
+    {
+        var referenced = await _repository.GetReferencedImagePathsAsync(ct).ConfigureAwait(false);
+        var protectedNames = new HashSet<string>(referenced, StringComparer.OrdinalIgnoreCase);
+
+        lock (_deferredImageLock)
+        {
+            foreach (var pendingName in _deferredImageDeletes.Keys)
+            {
+                protectedNames.Add(pendingName);
+            }
+        }
+
+        var result = await _imageStorage.CleanupOrphanImagesAsync(protectedNames, ct).ConfigureAwait(false);
+        if (result.DeletedFileCount > 0)
+        {
+            _logger.LogInfo(
+                LogCategory,
+                $"Orphan image cleanup removed {result.DeletedFileCount} unreferenced PNG file(s), reclaiming {result.ReclaimedBytes:N0} bytes.");
+        }
+        else
+        {
+            _logger.LogDebug(LogCategory, "Orphan image cleanup found 0 unreferenced PNG files.");
+        }
+
+        return result;
+    }
+
+    public async Task<DatabaseMaintenanceResult> CompactDatabaseAsync(CancellationToken ct = default)
+    {
+        var vacuum = await _repository.VacuumAsync(ct).ConfigureAwait(false);
+        var orphan = await CleanupOrphanImagesAsync(ct).ConfigureAwait(false);
+        return new DatabaseMaintenanceResult(
+            vacuum.SizeBeforeBytes,
+            vacuum.SizeAfterBytes,
+            orphan.DeletedFileCount,
+            orphan.ReclaimedBytes);
+    }
+
+    public Task<long> GetDatabaseSizeBytesAsync(CancellationToken ct = default)
+        => _repository.GetDatabaseSizeBytesAsync(ct);
+
+    public Task<IReadOnlyList<CopyBufferItem>> GetCopyBuffersAsync(CancellationToken ct = default)
+        => _repository.GetCopyBuffersAsync(ct);
+
+    public async Task<CopyBufferItem?> StoreCurrentClipboardToBufferAsync(int slot, CancellationToken ct = default)
+    {
+        ValidateCopyBufferSlot(slot);
+        var payload = await _clipboardGateway.ReadAsync(ct).ConfigureAwait(false);
+        if (payload is null || payload.IsEmpty)
+        {
+            return null;
+        }
+
+        var text = payload.ContentType == ClipboardContentType.Files
+            ? string.Join('\n', payload.FilePaths)
+            : (payload.TextContent ?? ContentHashHelper.BuildPreviewText(payload));
+        if (string.IsNullOrEmpty(text))
+        {
+            return null;
+        }
+
+        var preview = ContentHashHelper.BuildPreviewText(new ClipboardPayload
+        {
+            ContentType = ClipboardContentType.Text,
+            TextContent = text
+        });
+
+        var saved = await _repository.SaveCopyBufferAsync(slot, text, preview, _timeProvider.GetUtcNow(), ct).ConfigureAwait(false);
+        HistoryChanged?.Invoke(this, EventArgs.Empty);
+        return saved;
+    }
+
+    public async Task<CopyBufferItem?> StoreEntryToBufferAsync(int slot, ClipboardEntry entry, CancellationToken ct = default)
+    {
+        ValidateCopyBufferSlot(slot);
+        var text = entry.ContentType == ClipboardContentType.Text
+            ? (entry.TextContent ?? entry.PreviewText)
+            : (entry.ContentType == ClipboardContentType.Files && entry.FilePaths.Count > 0
+                ? string.Join('\n', entry.FilePaths)
+                : entry.PreviewText);
+
+        if (string.IsNullOrEmpty(text))
+        {
+            return null;
+        }
+
+        var preview = ContentHashHelper.BuildPreviewText(new ClipboardPayload
+        {
+            ContentType = ClipboardContentType.Text,
+            TextContent = text
+        });
+
+        var saved = await _repository.SaveCopyBufferAsync(slot, text, preview, _timeProvider.GetUtcNow(), ct).ConfigureAwait(false);
+        HistoryChanged?.Invoke(this, EventArgs.Empty);
+        return saved;
+    }
+
+    public async Task<bool> PasteFromCopyBufferAsync(int slot, CancellationToken ct = default)
+    {
+        ValidateCopyBufferSlot(slot);
+        var buffers = await _repository.GetCopyBuffersAsync(ct).ConfigureAwait(false);
+        var item = buffers.FirstOrDefault(b => b.Slot == slot);
+        if (item is null || item.IsEmpty)
+        {
+            return false;
+        }
+
+        return await CopyTransientTextAsync(item.TextContent!, ct).ConfigureAwait(false);
+    }
+
+    public async Task ClearCopyBufferAsync(int slot, CancellationToken ct = default)
+    {
+        ValidateCopyBufferSlot(slot);
+        await _repository.ClearCopyBufferAsync(slot, ct).ConfigureAwait(false);
+        HistoryChanged?.Invoke(this, EventArgs.Empty);
+    }
+
+    private static void ValidateCopyBufferSlot(int slot)
+    {
+        if (slot is < 1 or > 3)
+        {
+            throw new ArgumentOutOfRangeException(nameof(slot), "Copy buffer slot must be between 1 and 3.");
+        }
+    }
+
     public async Task UpdateSettingsAsync(AppSettings settings, CancellationToken ct = default)
     {
         var normalized = settings with
         {
             MaxHistoryItems = Math.Clamp(settings.MaxHistoryItems, 20, 10000),
             MaxClipSizeMB = Math.Clamp(settings.MaxClipSizeMB, AppSettings.MinMaxClipSizeMB, AppSettings.MaxAllowedClipSizeMB),
+            AutoExpireDays = Math.Clamp(settings.AutoExpireDays, 0, 3650),
             PasteDelayMs = Math.Clamp(settings.PasteDelayMs, 20, 500),
             WindowOpacityPercent = Math.Clamp(settings.WindowOpacityPercent, 60, 100),
-            HotkeyKey = string.IsNullOrWhiteSpace(settings.HotkeyKey) ? "V" : settings.HotkeyKey.Trim().ToUpperInvariant(),
+            HotkeyKey = settings.HotkeyModifiers == HotkeyModifiers.None
+                ? string.Empty
+                : (string.IsNullOrWhiteSpace(settings.HotkeyKey) ? "V" : settings.HotkeyKey.Trim().ToUpperInvariant()),
+            WorkbenchHotkeyKey = string.IsNullOrWhiteSpace(settings.WorkbenchHotkeyKey) ? string.Empty : settings.WorkbenchHotkeyKey.Trim().ToUpperInvariant(),
+            PlainTextPasteHotkeyKey = string.IsNullOrWhiteSpace(settings.PlainTextPasteHotkeyKey) ? string.Empty : settings.PlainTextPasteHotkeyKey.Trim().ToUpperInvariant(),
             IgnoredApps = settings.IgnoredApps
                 .Where(a => !string.IsNullOrWhiteSpace(a))
                 .Select(a => a.Trim())
@@ -491,6 +1071,11 @@ public sealed class ClipboardHistoryService : IClipboardHistoryService, IDisposa
 
         var removedImages = await _repository.PruneOverflowAsync(normalized.MaxHistoryItems, ct).ConfigureAwait(false);
         await CleanupImagesAsync(removedImages, ct).ConfigureAwait(false);
+
+        if (normalized.AutoExpireDays > 0)
+        {
+            await PruneExpiredAsync(ct).ConfigureAwait(false);
+        }
 
         SettingsChanged?.Invoke(this, normalized);
         HistoryChanged?.Invoke(this, EventArgs.Empty);
@@ -578,8 +1163,17 @@ public sealed class ClipboardHistoryService : IClipboardHistoryService, IDisposa
             : processName;
 
         return CurrentSettings.IgnoredApps.Any(ignored =>
-            string.Equals(ignored, clean, StringComparison.OrdinalIgnoreCase) ||
-            string.Equals(ignored, processName, StringComparison.OrdinalIgnoreCase));
+        {
+            if (string.IsNullOrWhiteSpace(ignored)) return false;
+            var cleanIgnored = ignored.Trim();
+            if (cleanIgnored.EndsWith(".exe", StringComparison.OrdinalIgnoreCase))
+            {
+                cleanIgnored = cleanIgnored[..^4];
+            }
+
+            return string.Equals(cleanIgnored, clean, StringComparison.OrdinalIgnoreCase) ||
+                   string.Equals(ignored.Trim(), processName.Trim(), StringComparison.OrdinalIgnoreCase);
+        });
     }
 
     private void SuppressNextCapture(string contentHash, ClipboardContentType contentType, TimeSpan duration)
@@ -634,6 +1228,92 @@ public sealed class ClipboardHistoryService : IClipboardHistoryService, IDisposa
         }
     }
 
+    private void ScheduleDeferredImageCleanup(string imagePath, TimeSpan gracePeriod)
+    {
+        var fileName = Path.GetFileName(imagePath);
+        if (string.IsNullOrWhiteSpace(fileName))
+        {
+            return;
+        }
+
+        lock (_deferredImageLock)
+        {
+            if (_disposed)
+            {
+                return;
+            }
+
+            if (_deferredImageDeletes.TryGetValue(fileName, out var existing))
+            {
+                existing.Timer.Dispose();
+            }
+
+            var token = Guid.NewGuid();
+            var timer = _timeProvider.CreateTimer(
+                OnDeferredImageTimerElapsed,
+                (FileName: fileName, ImagePath: imagePath, Token: token),
+                gracePeriod,
+                Timeout.InfiniteTimeSpan);
+            _deferredImageDeletes[fileName] = (token, timer);
+        }
+    }
+
+    private void CancelDeferredImageCleanup(string? imagePath)
+    {
+        if (string.IsNullOrWhiteSpace(imagePath))
+        {
+            return;
+        }
+
+        var fileName = Path.GetFileName(imagePath);
+        lock (_deferredImageLock)
+        {
+            if (_deferredImageDeletes.Remove(fileName, out var existing))
+            {
+                existing.Timer.Dispose();
+            }
+        }
+    }
+
+    private void OnDeferredImageTimerElapsed(object? state)
+    {
+        if (state is not ValueTuple<string, string, Guid> payload)
+        {
+            return;
+        }
+
+        var (fileName, imagePath, token) = payload;
+        var shouldCleanup = false;
+        lock (_deferredImageLock)
+        {
+            if (!_disposed &&
+                _deferredImageDeletes.TryGetValue(fileName, out var current) &&
+                current.Token == token)
+            {
+                _deferredImageDeletes.Remove(fileName);
+                current.Timer.Dispose();
+                shouldCleanup = true;
+            }
+        }
+
+        if (shouldCleanup)
+        {
+            _ = CleanupDeferredImageSafeAsync(imagePath);
+        }
+    }
+
+    private async Task CleanupDeferredImageSafeAsync(string imagePath)
+    {
+        try
+        {
+            await CleanupImagesAsync(new[] { imagePath }, CancellationToken.None).ConfigureAwait(false);
+        }
+        catch (Exception ex)
+        {
+            _logger.LogWarning(LogCategory, $"Deferred cleanup of image '{imagePath}' failed.", ex);
+        }
+    }
+
     private async Task CleanupImagesAsync(IEnumerable<string> imagePaths, CancellationToken ct)
     {
         foreach (var path in imagePaths.Where(p => !string.IsNullOrWhiteSpace(p)).Distinct(StringComparer.OrdinalIgnoreCase))
@@ -658,6 +1338,16 @@ public sealed class ClipboardHistoryService : IClipboardHistoryService, IDisposa
             _disposed = true;
             _pauseResumeTimer?.Dispose();
             _pauseResumeTimer = null;
+        }
+
+        lock (_deferredImageLock)
+        {
+            foreach (var entry in _deferredImageDeletes.Values)
+            {
+                entry.Timer.Dispose();
+            }
+
+            _deferredImageDeletes.Clear();
         }
 
         _captureGate.Dispose();

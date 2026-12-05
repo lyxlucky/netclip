@@ -5,7 +5,7 @@ namespace NetClip.Infrastructure.Data;
 public static class SchemaMigrator
 {
     public const int FtsMaxIndexedChars = 65536;
-    private const int LatestSchemaVersion = 4;
+    public const int LatestSchemaVersion = 6;
 
     public static async Task MigrateAsync(SqliteConnection connection, CancellationToken ct = default)
     {
@@ -36,6 +36,16 @@ public static class SchemaMigrator
             if (currentVersion < 4)
             {
                 await ApplyVersion4Async(connection, tx, ct).ConfigureAwait(false);
+            }
+
+            if (currentVersion < 5)
+            {
+                await ApplyVersion5Async(connection, tx, ct).ConfigureAwait(false);
+            }
+
+            if (currentVersion < 6)
+            {
+                await ApplyVersion6Async(connection, tx, ct).ConfigureAwait(false);
             }
 
             await SetUserVersionAsync(connection, tx, LatestSchemaVersion, ct).ConfigureAwait(false);
@@ -259,6 +269,106 @@ public static class SchemaMigrator
 
             CREATE INDEX IF NOT EXISTS idx_formats_entry_id
                 ON clipboard_formats (entry_id);
+            """;
+        await cmd.ExecuteNonQueryAsync(ct).ConfigureAwait(false);
+    }
+
+    private static async Task ApplyVersion5Async(SqliteConnection connection, SqliteTransaction tx, CancellationToken ct)
+    {
+        await EnsureColumnExistsAsync(connection, tx, "clipboard_entries", "hotkey_gesture", "TEXT NULL", ct)
+            .ConfigureAwait(false);
+
+        await using var cmd = connection.CreateCommand();
+        cmd.Transaction = tx;
+        cmd.CommandText = """
+            CREATE TABLE IF NOT EXISTS copy_buffers (
+                slot           INTEGER PRIMARY KEY CHECK(slot BETWEEN 1 AND 3),
+                text_content   TEXT    NOT NULL,
+                preview_text   TEXT    NOT NULL,
+                updated_at_utc TEXT    NOT NULL
+            );
+            """;
+        await cmd.ExecuteNonQueryAsync(ct).ConfigureAwait(false);
+    }
+
+    private static async Task ApplyVersion6Async(SqliteConnection connection, SqliteTransaction tx, CancellationToken ct)
+    {
+        await EnsureColumnExistsAsync(connection, tx, "clipboard_entries", "alias", "TEXT NULL", ct)
+            .ConfigureAwait(false);
+        await EnsureColumnExistsAsync(connection, tx, "clipboard_entries", "is_from_lan", "INTEGER NOT NULL DEFAULT 0", ct)
+            .ConfigureAwait(false);
+        await EnsureColumnExistsAsync(connection, tx, "clipboard_entries", "origin_device_name", "TEXT NULL", ct)
+            .ConfigureAwait(false);
+        await EnsureColumnExistsAsync(connection, tx, "clipboard_entries", "origin_device_ip", "TEXT NULL", ct)
+            .ConfigureAwait(false);
+
+        await using var cmd = connection.CreateCommand();
+        cmd.Transaction = tx;
+        cmd.CommandText = $"""
+            CREATE TABLE IF NOT EXISTS sync_peers (
+                id                 INTEGER PRIMARY KEY AUTOINCREMENT,
+                device_name        TEXT    NOT NULL,
+                host               TEXT    NOT NULL,
+                port               INTEGER NOT NULL DEFAULT 23443,
+                shared_key         TEXT    NOT NULL DEFAULT '',
+                key_fingerprint    TEXT    NOT NULL DEFAULT '',
+                direction          INTEGER NOT NULL DEFAULT 0,
+                is_online          INTEGER NOT NULL DEFAULT 0,
+                latency_ms         INTEGER NULL,
+                last_error_code    TEXT    NULL,
+                last_error_message TEXT    NULL,
+                last_attempt_utc   TEXT    NULL,
+                created_at_utc     TEXT    NOT NULL,
+                UNIQUE(host, port)
+            );
+
+            CREATE INDEX IF NOT EXISTS idx_entries_lan_order
+                ON clipboard_entries (is_from_lan, is_pinned DESC, last_used_at_utc DESC);
+
+            DROP TRIGGER IF EXISTS trg_entries_ai;
+            DROP TRIGGER IF EXISTS trg_entries_ad;
+            DROP TRIGGER IF EXISTS trg_entries_au;
+            DROP TABLE IF EXISTS clipboard_entries_fts;
+
+            CREATE VIRTUAL TABLE clipboard_entries_fts USING fts5(
+                text_content,
+                preview_text,
+                source_app,
+                tokenize='trigram'
+            );
+
+            CREATE TRIGGER trg_entries_ai AFTER INSERT ON clipboard_entries BEGIN
+                INSERT INTO clipboard_entries_fts(rowid, text_content, preview_text, source_app)
+                VALUES (
+                    new.id,
+                    substr(COALESCE(new.text_content, ''), 1, {FtsMaxIndexedChars}),
+                    COALESCE(new.alias, '') || ' ' || new.preview_text,
+                    COALESCE(new.source_app, COALESCE(new.origin_device_name, ''))
+                );
+            END;
+
+            CREATE TRIGGER trg_entries_ad AFTER DELETE ON clipboard_entries BEGIN
+                DELETE FROM clipboard_entries_fts WHERE rowid = old.id;
+            END;
+
+            CREATE TRIGGER trg_entries_au AFTER UPDATE OF text_content, preview_text, alias, source_app, origin_device_name ON clipboard_entries BEGIN
+                DELETE FROM clipboard_entries_fts WHERE rowid = old.id;
+                INSERT INTO clipboard_entries_fts(rowid, text_content, preview_text, source_app)
+                VALUES (
+                    new.id,
+                    substr(COALESCE(new.text_content, ''), 1, {FtsMaxIndexedChars}),
+                    COALESCE(new.alias, '') || ' ' || new.preview_text,
+                    COALESCE(new.source_app, COALESCE(new.origin_device_name, ''))
+                );
+            END;
+
+            INSERT INTO clipboard_entries_fts(rowid, text_content, preview_text, source_app)
+            SELECT
+                id,
+                substr(COALESCE(text_content, ''), 1, {FtsMaxIndexedChars}),
+                COALESCE(alias, '') || ' ' || preview_text,
+                COALESCE(source_app, COALESCE(origin_device_name, ''))
+            FROM clipboard_entries;
             """;
         await cmd.ExecuteNonQueryAsync(ct).ConfigureAwait(false);
     }

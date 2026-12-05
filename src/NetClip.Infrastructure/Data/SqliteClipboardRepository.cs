@@ -11,12 +11,16 @@ namespace NetClip.Infrastructure.Data;
 
 public sealed class SqliteClipboardRepository : IClipboardRepository
 {
+    private const string UnprotectedWhereClause =
+        "is_pinned = 0 AND group_id IS NULL AND never_auto_delete = 0 AND (hotkey_gesture IS NULL OR hotkey_gesture = '')";
+
     private const string EntryColumns = """
         e.id, e.content_type, e.content_hash, e.text_content, e.preview_text,
         e.image_path, e.image_width, e.image_height, e.file_paths_json,
         e.byte_size, e.source_app, e.is_pinned, e.created_at_utc, e.last_used_at_utc,
         e.semantic_kind, e.paste_count, e.group_id, g.name, e.never_auto_delete,
-        (SELECT GROUP_CONCAT(f.format_name, '|') FROM clipboard_formats f WHERE f.entry_id = e.id)
+        (SELECT GROUP_CONCAT(f.format_name, '|') FROM clipboard_formats f WHERE f.entry_id = e.id),
+        e.hotkey_gesture, e.alias, e.is_from_lan, e.origin_device_name, e.origin_device_ip
         """;
 
     private readonly SqliteConnectionFactory _connectionFactory;
@@ -45,20 +49,27 @@ public sealed class SqliteClipboardRepository : IClipboardRepository
         {
             cmd.CommandText = """
                 INSERT INTO clipboard_entries (
-                    content_type, semantic_kind, content_hash, text_content, preview_text,
+                    content_type, semantic_kind, content_hash, text_content, preview_text, alias,
                     image_path, image_width, image_height, file_paths_json,
-                    byte_size, source_app, is_pinned, never_auto_delete, paste_count, group_id, created_at_utc, last_used_at_utc
+                    byte_size, source_app, is_from_lan, origin_device_name, origin_device_ip,
+                    is_pinned, never_auto_delete, hotkey_gesture, paste_count, group_id, created_at_utc, last_used_at_utc
                 )
                 VALUES (
-                    @content_type, @semantic_kind, @content_hash, @text_content, @preview_text,
+                    @content_type, @semantic_kind, @content_hash, @text_content, @preview_text, @alias,
                     @image_path, @image_width, @image_height, @file_paths_json,
-                    @byte_size, @source_app, @is_pinned, @never_auto_delete, @paste_count, @group_id, @created_at_utc, @last_used_at_utc
+                    @byte_size, @source_app, @is_from_lan, @origin_device_name, @origin_device_ip,
+                    @is_pinned, @never_auto_delete, @hotkey_gesture, @paste_count, @group_id, @created_at_utc, @last_used_at_utc
                 )
                 ON CONFLICT(content_hash) DO UPDATE SET
                     last_used_at_utc = excluded.last_used_at_utc,
+                    alias = COALESCE(excluded.alias, clipboard_entries.alias),
                     source_app = COALESCE(excluded.source_app, clipboard_entries.source_app),
+                    is_from_lan = CASE WHEN excluded.is_from_lan = 1 THEN 1 ELSE clipboard_entries.is_from_lan END,
+                    origin_device_name = COALESCE(excluded.origin_device_name, clipboard_entries.origin_device_name),
+                    origin_device_ip = COALESCE(excluded.origin_device_ip, clipboard_entries.origin_device_ip),
                     group_id = COALESCE(clipboard_entries.group_id, excluded.group_id),
-                    never_auto_delete = CASE WHEN excluded.never_auto_delete = 1 THEN 1 ELSE clipboard_entries.never_auto_delete END
+                    never_auto_delete = CASE WHEN excluded.never_auto_delete = 1 THEN 1 ELSE clipboard_entries.never_auto_delete END,
+                    hotkey_gesture = COALESCE(clipboard_entries.hotkey_gesture, excluded.hotkey_gesture)
                 RETURNING id;
                 """;
 
@@ -67,14 +78,19 @@ public sealed class SqliteClipboardRepository : IClipboardRepository
             cmd.Parameters.AddWithValue("@content_hash", entry.ContentHash);
             cmd.Parameters.AddWithValue("@text_content", (object?)entry.TextContent ?? DBNull.Value);
             cmd.Parameters.AddWithValue("@preview_text", entry.PreviewText);
+            cmd.Parameters.AddWithValue("@alias", (object?)entry.Alias ?? DBNull.Value);
             cmd.Parameters.AddWithValue("@image_path", (object?)entry.ImagePath ?? DBNull.Value);
             cmd.Parameters.AddWithValue("@image_width", (object?)entry.ImageWidth ?? DBNull.Value);
             cmd.Parameters.AddWithValue("@image_height", (object?)entry.ImageHeight ?? DBNull.Value);
             cmd.Parameters.AddWithValue("@file_paths_json", (object?)filePathsJson ?? DBNull.Value);
             cmd.Parameters.AddWithValue("@byte_size", entry.ByteSize);
             cmd.Parameters.AddWithValue("@source_app", (object?)entry.SourceApp ?? DBNull.Value);
+            cmd.Parameters.AddWithValue("@is_from_lan", entry.IsFromLan ? 1 : 0);
+            cmd.Parameters.AddWithValue("@origin_device_name", (object?)entry.OriginDeviceName ?? DBNull.Value);
+            cmd.Parameters.AddWithValue("@origin_device_ip", (object?)entry.OriginDeviceIp ?? DBNull.Value);
             cmd.Parameters.AddWithValue("@is_pinned", entry.IsPinned ? 1 : 0);
             cmd.Parameters.AddWithValue("@never_auto_delete", entry.NeverAutoDelete ? 1 : 0);
+            cmd.Parameters.AddWithValue("@hotkey_gesture", (object?)entry.HotkeyGesture ?? DBNull.Value);
             cmd.Parameters.AddWithValue("@paste_count", entry.PasteCount);
             cmd.Parameters.AddWithValue("@group_id", (object?)entry.GroupId ?? DBNull.Value);
             cmd.Parameters.AddWithValue("@created_at_utc", entry.CreatedAtUtc.ToString("O", CultureInfo.InvariantCulture));
@@ -101,17 +117,24 @@ public sealed class SqliteClipboardRepository : IClipboardRepository
         var search = query.SearchText?.Trim();
         var hasSearch = !string.IsNullOrEmpty(search);
         var matchMode = query.MatchMode;
-        var useFts = hasSearch && matchMode == SearchMatchMode.Contains && search!.Length >= 3;
+        var useFts = hasSearch && !query.CaseSensitive && matchMode == SearchMatchMode.Contains && search!.Length >= 3;
         var useRegex = hasSearch && matchMode == SearchMatchMode.Regex;
+        var useCaseSensitiveFilter = hasSearch && !useRegex && query.CaseSensitive;
 
         Regex? compiledRegex = null;
         if (useRegex)
         {
             try
             {
+                var regexOptions = RegexOptions.CultureInvariant;
+                if (!query.CaseSensitive)
+                {
+                    regexOptions |= RegexOptions.IgnoreCase;
+                }
+
                 compiledRegex = new Regex(
                     search!,
-                    RegexOptions.IgnoreCase | RegexOptions.CultureInvariant,
+                    regexOptions,
                     TimeSpan.FromMilliseconds(250));
             }
             catch (ArgumentException)
@@ -158,6 +181,33 @@ public sealed class SqliteClipboardRepository : IClipboardRepository
             conditions.Add("e.is_pinned = 1");
         }
 
+        if (query.FromLanOnly)
+        {
+            conditions.Add("e.is_from_lan = 1");
+        }
+
+        if (!string.IsNullOrWhiteSpace(query.SourceApp))
+        {
+            conditions.Add("LOWER(COALESCE(e.source_app, '')) = LOWER(@source_app)");
+            cmd.Parameters.AddWithValue("@source_app", query.SourceApp.Trim());
+        }
+
+        if (query.SinceUtc.HasValue)
+        {
+            conditions.Add("e.last_used_at_utc >= @since_utc");
+            cmd.Parameters.AddWithValue("@since_utc", query.SinceUtc.Value.ToUniversalTime().ToString("O", CultureInfo.InvariantCulture));
+        }
+
+        if (query.RichFormatOnly)
+        {
+            conditions.Add("EXISTS (SELECT 1 FROM clipboard_formats f WHERE f.entry_id = e.id)");
+        }
+
+        if (query.HasHotkeyOnly)
+        {
+            conditions.Add("e.hotkey_gesture IS NOT NULL AND e.hotkey_gesture != ''");
+        }
+
         if (hasSearch && !useRegex)
         {
             if (useFts)
@@ -175,7 +225,9 @@ public sealed class SqliteClipboardRepository : IClipboardRepository
                     (
                         COALESCE(e.text_content, '') LIKE @like_pattern ESCAPE '\'
                         OR e.preview_text LIKE @like_pattern ESCAPE '\'
+                        OR COALESCE(e.alias, '') LIKE @like_pattern ESCAPE '\'
                         OR COALESCE(e.source_app, '') LIKE @like_pattern ESCAPE '\'
+                        OR COALESCE(e.origin_device_name, '') LIKE @like_pattern ESCAPE '\'
                     )
                     """);
                 cmd.Parameters.AddWithValue("@like_pattern", likePattern);
@@ -188,12 +240,20 @@ public sealed class SqliteClipboardRepository : IClipboardRepository
             sql.Append(string.Join(" AND ", conditions));
         }
 
+        var orderBy = query.SortOrder switch
+        {
+            ClipboardSortOrder.CreatedNewest => " ORDER BY e.is_pinned DESC, e.created_at_utc DESC, e.id DESC",
+            ClipboardSortOrder.MostPasted => " ORDER BY e.is_pinned DESC, e.paste_count DESC, e.last_used_at_utc DESC, e.id DESC",
+            _ => " ORDER BY e.is_pinned DESC, e.last_used_at_utc DESC, e.id DESC"
+        };
+
         var limit = Math.Clamp(query.Limit, 1, 2000);
         var offset = Math.Max(0, query.Offset);
 
-        if (useRegex)
+        if (useRegex || useCaseSensitiveFilter)
         {
-            sql.Append(" ORDER BY e.is_pinned DESC, e.last_used_at_utc DESC, e.id DESC;");
+            sql.Append(orderBy);
+            sql.Append(';');
             cmd.CommandText = sql.ToString();
 
             var matched = new List<ClipboardEntry>();
@@ -202,7 +262,10 @@ public sealed class SqliteClipboardRepository : IClipboardRepository
             while (await reader.ReadAsync(ct).ConfigureAwait(false))
             {
                 var entry = ReadEntry(reader);
-                if (!MatchesRegex(compiledRegex!, entry))
+                var isMatch = useRegex
+                    ? MatchesRegex(compiledRegex!, entry)
+                    : MatchesCaseSensitive(search!, entry);
+                if (!isMatch)
                 {
                     continue;
                 }
@@ -223,7 +286,8 @@ public sealed class SqliteClipboardRepository : IClipboardRepository
             return matched;
         }
 
-        sql.Append(" ORDER BY e.is_pinned DESC, e.last_used_at_utc DESC, e.id DESC LIMIT @limit OFFSET @offset;");
+        sql.Append(orderBy);
+        sql.Append(" LIMIT @limit OFFSET @offset;");
         cmd.Parameters.AddWithValue("@limit", limit);
         cmd.Parameters.AddWithValue("@offset", offset);
         cmd.CommandText = sql.ToString();
@@ -236,6 +300,15 @@ public sealed class SqliteClipboardRepository : IClipboardRepository
         }
 
         return results;
+    }
+
+    private static bool MatchesCaseSensitive(string search, ClipboardEntry entry)
+    {
+        return (!string.IsNullOrEmpty(entry.TextContent) && entry.TextContent.Contains(search, StringComparison.Ordinal)) ||
+               (!string.IsNullOrEmpty(entry.PreviewText) && entry.PreviewText.Contains(search, StringComparison.Ordinal)) ||
+               (!string.IsNullOrEmpty(entry.Alias) && entry.Alias.Contains(search, StringComparison.Ordinal)) ||
+               (!string.IsNullOrEmpty(entry.SourceApp) && entry.SourceApp.Contains(search, StringComparison.Ordinal)) ||
+               (!string.IsNullOrEmpty(entry.OriginDeviceName) && entry.OriginDeviceName.Contains(search, StringComparison.Ordinal));
     }
 
     private static bool MatchesRegex(Regex regex, ClipboardEntry entry)
@@ -265,6 +338,34 @@ public sealed class SqliteClipboardRepository : IClipboardRepository
         }
     }
 
+    public async Task<IReadOnlyList<string>> GetTopSourceAppsAsync(int maxCount = 12, CancellationToken ct = default)
+    {
+        await using var conn = await _connectionFactory.CreateOpenConnectionAsync(ct).ConfigureAwait(false);
+        await using var cmd = conn.CreateCommand();
+        cmd.CommandText = """
+            SELECT source_app
+            FROM clipboard_entries
+            WHERE source_app IS NOT NULL AND TRIM(source_app) != ''
+            GROUP BY LOWER(TRIM(source_app))
+            ORDER BY COUNT(*) DESC, MAX(last_used_at_utc) DESC
+            LIMIT @limit;
+            """;
+        cmd.Parameters.AddWithValue("@limit", Math.Clamp(maxCount, 1, 50));
+
+        var apps = new List<string>();
+        await using var reader = await cmd.ExecuteReaderAsync(ct).ConfigureAwait(false);
+        while (await reader.ReadAsync(ct).ConfigureAwait(false))
+        {
+            var app = reader.GetString(0).Trim();
+            if (!string.IsNullOrEmpty(app))
+            {
+                apps.Add(app);
+            }
+        }
+
+        return apps;
+    }
+
     public async Task<ClipboardEntry?> GetByIdAsync(long id, CancellationToken ct = default)
     {
         await using var conn = await _connectionFactory.CreateOpenConnectionAsync(ct).ConfigureAwait(false);
@@ -275,6 +376,10 @@ public sealed class SqliteClipboardRepository : IClipboardRepository
     {
         await using var conn = await _connectionFactory.CreateOpenConnectionAsync(ct).ConfigureAwait(false);
         await using var cmd = conn.CreateCommand();
+        var todayStartUtc = new DateTimeOffset(DateTime.Today, TimeZoneInfo.Local.GetUtcOffset(DateTime.Today))
+            .ToUniversalTime()
+            .ToString("O", CultureInfo.InvariantCulture);
+
         cmd.CommandText = """
             SELECT
                 COUNT(*),
@@ -284,9 +389,13 @@ public sealed class SqliteClipboardRepository : IClipboardRepository
                 COALESCE(SUM(CASE WHEN is_pinned = 1 THEN 1 ELSE 0 END), 0),
                 COALESCE(SUM(CASE WHEN semantic_kind IN (1, 2) THEN 1 ELSE 0 END), 0),
                 COALESCE(SUM(CASE WHEN semantic_kind = 3 THEN 1 ELSE 0 END), 0),
-                COALESCE(SUM(CASE WHEN semantic_kind IN (0, 4, 6) THEN 1 ELSE 0 END), 0)
+                COALESCE(SUM(CASE WHEN semantic_kind IN (0, 4, 6) THEN 1 ELSE 0 END), 0),
+                COALESCE(SUM(CASE WHEN created_at_utc >= @today_start THEN 1 ELSE 0 END), 0),
+                COALESCE(SUM(CASE WHEN is_from_lan = 1 THEN 1 ELSE 0 END), 0),
+                COALESCE(SUM(CASE WHEN content_type = 1 THEN byte_size ELSE 0 END), 0)
             FROM clipboard_entries;
             """;
+        cmd.Parameters.AddWithValue("@today_start", todayStartUtc);
 
         await using var reader = await cmd.ExecuteReaderAsync(ct).ConfigureAwait(false);
         if (await reader.ReadAsync(ct).ConfigureAwait(false))
@@ -299,7 +408,10 @@ public sealed class SqliteClipboardRepository : IClipboardRepository
                 reader.GetInt32(4),
                 reader.GetInt32(5),
                 reader.GetInt32(6),
-                reader.GetInt32(7));
+                reader.GetInt32(7),
+                reader.GetInt32(8),
+                reader.GetInt32(9),
+                reader.GetInt64(10));
         }
 
         return new ClipboardStats(0, 0, 0, 0, 0);
@@ -323,6 +435,63 @@ public sealed class SqliteClipboardRepository : IClipboardRepository
         cmd.Parameters.AddWithValue("@never_auto_delete", neverAutoDelete ? 1 : 0);
         cmd.Parameters.AddWithValue("@id", id);
         await cmd.ExecuteNonQueryAsync(ct).ConfigureAwait(false);
+    }
+
+    public async Task SetHotkeyGestureAsync(long id, string? hotkeyGesture, CancellationToken ct = default)
+    {
+        await using var conn = await _connectionFactory.CreateOpenConnectionAsync(ct).ConfigureAwait(false);
+        await using var tx = (SqliteTransaction)await conn.BeginTransactionAsync(ct).ConfigureAwait(false);
+        try
+        {
+            if (!string.IsNullOrWhiteSpace(hotkeyGesture))
+            {
+                // Ensure uniqueness across clip entries: clear the same gesture from any other entry
+                await using var clearCmd = conn.CreateCommand();
+                clearCmd.Transaction = tx;
+                clearCmd.CommandText = "UPDATE clipboard_entries SET hotkey_gesture = NULL WHERE LOWER(hotkey_gesture) = LOWER(@gesture) AND id != @id;";
+                clearCmd.Parameters.AddWithValue("@gesture", hotkeyGesture);
+                clearCmd.Parameters.AddWithValue("@id", id);
+                await clearCmd.ExecuteNonQueryAsync(ct).ConfigureAwait(false);
+            }
+
+            await using (var cmd = conn.CreateCommand())
+            {
+                cmd.Transaction = tx;
+                cmd.CommandText = "UPDATE clipboard_entries SET hotkey_gesture = @gesture WHERE id = @id;";
+                cmd.Parameters.AddWithValue("@gesture", string.IsNullOrWhiteSpace(hotkeyGesture) ? DBNull.Value : hotkeyGesture);
+                cmd.Parameters.AddWithValue("@id", id);
+                await cmd.ExecuteNonQueryAsync(ct).ConfigureAwait(false);
+            }
+
+            await tx.CommitAsync(ct).ConfigureAwait(false);
+        }
+        catch
+        {
+            await tx.RollbackAsync(ct).ConfigureAwait(false);
+            throw;
+        }
+    }
+
+    public async Task<IReadOnlyList<ClipboardEntry>> GetEntriesWithHotkeysAsync(CancellationToken ct = default)
+    {
+        await using var conn = await _connectionFactory.CreateOpenConnectionAsync(ct).ConfigureAwait(false);
+        await using var cmd = conn.CreateCommand();
+        cmd.CommandText = $"""
+            SELECT {EntryColumns}
+            FROM clipboard_entries e
+            LEFT JOIN clip_groups g ON g.id = e.group_id
+            WHERE e.hotkey_gesture IS NOT NULL AND e.hotkey_gesture != ''
+            ORDER BY e.id ASC;
+            """;
+
+        var list = new List<ClipboardEntry>();
+        await using var reader = await cmd.ExecuteReaderAsync(ct).ConfigureAwait(false);
+        while (await reader.ReadAsync(ct).ConfigureAwait(false))
+        {
+            list.Add(ReadEntry(reader));
+        }
+
+        return list;
     }
 
     public async Task SetGroupAsync(long id, long? groupId, CancellationToken ct = default)
@@ -485,6 +654,48 @@ public sealed class SqliteClipboardRepository : IClipboardRepository
         return await GetByIdInternalAsync(conn, null, id, ct).ConfigureAwait(false);
     }
 
+    public async Task SetAliasAsync(long id, string? alias, CancellationToken ct = default)
+    {
+        await using var conn = await _connectionFactory.CreateOpenConnectionAsync(ct).ConfigureAwait(false);
+        await using var cmd = conn.CreateCommand();
+        cmd.CommandText = "UPDATE clipboard_entries SET alias = @alias WHERE id = @id;";
+        cmd.Parameters.AddWithValue("@alias", string.IsNullOrWhiteSpace(alias) ? DBNull.Value : alias.Trim());
+        cmd.Parameters.AddWithValue("@id", id);
+        await cmd.ExecuteNonQueryAsync(ct).ConfigureAwait(false);
+    }
+
+    public async Task<ClipboardEntry?> UpdateFilePathsAsync(
+        long id,
+        IReadOnlyList<string> filePaths,
+        string newPreviewText,
+        string newContentHash,
+        long newByteSize,
+        CancellationToken ct = default)
+    {
+        await using var conn = await _connectionFactory.CreateOpenConnectionAsync(ct).ConfigureAwait(false);
+        await using var cmd = conn.CreateCommand();
+        var filePathsJson = filePaths.Count > 0 ? JsonSerializer.Serialize(filePaths) : null;
+        var textContent = string.Join('\n', filePaths);
+        cmd.CommandText = """
+            UPDATE clipboard_entries
+            SET file_paths_json = @file_paths_json,
+                text_content = @text_content,
+                preview_text = @preview_text,
+                content_hash = @content_hash,
+                byte_size = @byte_size
+            WHERE id = @id;
+            """;
+        cmd.Parameters.AddWithValue("@file_paths_json", (object?)filePathsJson ?? DBNull.Value);
+        cmd.Parameters.AddWithValue("@text_content", textContent);
+        cmd.Parameters.AddWithValue("@preview_text", newPreviewText);
+        cmd.Parameters.AddWithValue("@content_hash", newContentHash);
+        cmd.Parameters.AddWithValue("@byte_size", newByteSize);
+        cmd.Parameters.AddWithValue("@id", id);
+        await cmd.ExecuteNonQueryAsync(ct).ConfigureAwait(false);
+
+        return await GetByIdInternalAsync(conn, null, id, ct).ConfigureAwait(false);
+    }
+
     public async Task<string?> DeleteAsync(long id, CancellationToken ct = default)
     {
         await using var conn = await _connectionFactory.CreateOpenConnectionAsync(ct).ConfigureAwait(false);
@@ -493,6 +704,143 @@ public sealed class SqliteClipboardRepository : IClipboardRepository
         cmd.Parameters.AddWithValue("@id", id);
         var result = await cmd.ExecuteScalarAsync(ct).ConfigureAwait(false);
         return result is DBNull or null ? null : (string)result;
+    }
+
+    public async Task<ClipboardEntry> RestoreAsync(
+        ClipboardEntry entry,
+        IReadOnlyList<ClipboardFormatData> formats,
+        CancellationToken ct = default)
+    {
+        await using var conn = await _connectionFactory.CreateOpenConnectionAsync(ct).ConfigureAwait(false);
+        await using var tx = (SqliteTransaction)await conn.BeginTransactionAsync(ct).ConfigureAwait(false);
+        try
+        {
+            long? effectiveGroupId = entry.GroupId;
+            if (effectiveGroupId.HasValue)
+            {
+                await using var grpCmd = conn.CreateCommand();
+                grpCmd.Transaction = tx;
+                grpCmd.CommandText = "SELECT EXISTS(SELECT 1 FROM clip_groups WHERE id = @gid);";
+                grpCmd.Parameters.AddWithValue("@gid", effectiveGroupId.Value);
+                var exists = await grpCmd.ExecuteScalarAsync(ct).ConfigureAwait(false);
+                if (exists is not long v || v == 0)
+                {
+                    effectiveGroupId = null;
+                }
+            }
+
+            if (!string.IsNullOrWhiteSpace(entry.HotkeyGesture))
+            {
+                await using var clearHotkeyCmd = conn.CreateCommand();
+                clearHotkeyCmd.Transaction = tx;
+                clearHotkeyCmd.CommandText = "UPDATE clipboard_entries SET hotkey_gesture = NULL WHERE LOWER(hotkey_gesture) = LOWER(@gesture);";
+                clearHotkeyCmd.Parameters.AddWithValue("@gesture", entry.HotkeyGesture);
+                await clearHotkeyCmd.ExecuteNonQueryAsync(ct).ConfigureAwait(false);
+            }
+
+            var filePathsJson = entry.FilePaths.Count > 0
+                ? JsonSerializer.Serialize(entry.FilePaths)
+                : null;
+
+            long restoredId;
+            await using (var cmd = conn.CreateCommand())
+            {
+                cmd.Transaction = tx;
+                cmd.CommandText = """
+                    INSERT INTO clipboard_entries (
+                        content_type, semantic_kind, content_hash, text_content, preview_text,
+                        image_path, image_width, image_height, file_paths_json,
+                        byte_size, source_app, is_pinned, never_auto_delete, hotkey_gesture, paste_count, group_id, created_at_utc, last_used_at_utc
+                    )
+                    VALUES (
+                        @content_type, @semantic_kind, @content_hash, @text_content, @preview_text,
+                        @image_path, @image_width, @image_height, @file_paths_json,
+                        @byte_size, @source_app, @is_pinned, @never_auto_delete, @hotkey_gesture, @paste_count, @group_id, @created_at_utc, @last_used_at_utc
+                    )
+                    ON CONFLICT(content_hash) DO UPDATE SET
+                        preview_text = excluded.preview_text,
+                        image_path = COALESCE(excluded.image_path, clipboard_entries.image_path),
+                        source_app = COALESCE(excluded.source_app, clipboard_entries.source_app),
+                        is_pinned = CASE WHEN excluded.is_pinned = 1 THEN 1 ELSE clipboard_entries.is_pinned END,
+                        never_auto_delete = CASE WHEN excluded.never_auto_delete = 1 THEN 1 ELSE clipboard_entries.never_auto_delete END,
+                        hotkey_gesture = COALESCE(excluded.hotkey_gesture, clipboard_entries.hotkey_gesture),
+                        paste_count = MAX(clipboard_entries.paste_count, excluded.paste_count),
+                        group_id = COALESCE(excluded.group_id, clipboard_entries.group_id),
+                        last_used_at_utc = excluded.last_used_at_utc
+                    RETURNING id;
+                    """;
+
+                cmd.Parameters.AddWithValue("@content_type", (int)entry.ContentType);
+                cmd.Parameters.AddWithValue("@semantic_kind", (int)entry.SemanticKind);
+                cmd.Parameters.AddWithValue("@content_hash", entry.ContentHash);
+                cmd.Parameters.AddWithValue("@text_content", (object?)entry.TextContent ?? DBNull.Value);
+                cmd.Parameters.AddWithValue("@preview_text", entry.PreviewText);
+                cmd.Parameters.AddWithValue("@image_path", (object?)entry.ImagePath ?? DBNull.Value);
+                cmd.Parameters.AddWithValue("@image_width", (object?)entry.ImageWidth ?? DBNull.Value);
+                cmd.Parameters.AddWithValue("@image_height", (object?)entry.ImageHeight ?? DBNull.Value);
+                cmd.Parameters.AddWithValue("@file_paths_json", (object?)filePathsJson ?? DBNull.Value);
+                cmd.Parameters.AddWithValue("@byte_size", entry.ByteSize);
+                cmd.Parameters.AddWithValue("@source_app", (object?)entry.SourceApp ?? DBNull.Value);
+                cmd.Parameters.AddWithValue("@is_pinned", entry.IsPinned ? 1 : 0);
+                cmd.Parameters.AddWithValue("@never_auto_delete", entry.NeverAutoDelete ? 1 : 0);
+                cmd.Parameters.AddWithValue("@hotkey_gesture", (object?)entry.HotkeyGesture ?? DBNull.Value);
+                cmd.Parameters.AddWithValue("@paste_count", entry.PasteCount);
+                cmd.Parameters.AddWithValue("@group_id", (object?)effectiveGroupId ?? DBNull.Value);
+                cmd.Parameters.AddWithValue("@created_at_utc", entry.CreatedAtUtc.ToString("O", CultureInfo.InvariantCulture));
+                cmd.Parameters.AddWithValue("@last_used_at_utc", entry.LastUsedAtUtc.ToString("O", CultureInfo.InvariantCulture));
+
+                var scalar = await cmd.ExecuteScalarAsync(ct).ConfigureAwait(false);
+                if (scalar is not long id)
+                {
+                    throw new InvalidOperationException("Failed to restore clipboard entry.");
+                }
+
+                restoredId = id;
+            }
+
+            if (formats.Count > 0)
+            {
+                foreach (var format in formats)
+                {
+                    if (string.IsNullOrWhiteSpace(format.FormatName) || format.Data.Length == 0)
+                    {
+                        continue;
+                    }
+
+                    await using var fmtCmd = conn.CreateCommand();
+                    fmtCmd.Transaction = tx;
+                    fmtCmd.CommandText = """
+                        INSERT INTO clipboard_formats (entry_id, format_name, data_blob)
+                        VALUES (@entry_id, @format_name, @data_blob)
+                        ON CONFLICT(entry_id, format_name) DO UPDATE SET
+                            data_blob = excluded.data_blob;
+                        """;
+                    fmtCmd.Parameters.AddWithValue("@entry_id", restoredId);
+                    fmtCmd.Parameters.AddWithValue("@format_name", format.FormatName);
+                    fmtCmd.Parameters.AddWithValue("@data_blob", format.Data);
+                    await fmtCmd.ExecuteNonQueryAsync(ct).ConfigureAwait(false);
+                }
+            }
+
+            var restored = (await GetByIdInternalAsync(conn, tx, restoredId, ct).ConfigureAwait(false))
+                           ?? throw new InvalidOperationException("Restored clipboard entry could not be loaded.");
+            await tx.CommitAsync(ct).ConfigureAwait(false);
+            return restored;
+        }
+        catch
+        {
+            await tx.RollbackAsync(ct).ConfigureAwait(false);
+            throw;
+        }
+    }
+
+    public async Task<int> GetUnprotectedCountAsync(CancellationToken ct = default)
+    {
+        await using var conn = await _connectionFactory.CreateOpenConnectionAsync(ct).ConfigureAwait(false);
+        await using var cmd = conn.CreateCommand();
+        cmd.CommandText = $"SELECT COUNT(*) FROM clipboard_entries WHERE {UnprotectedWhereClause};";
+        var scalar = await cmd.ExecuteScalarAsync(ct).ConfigureAwait(false);
+        return scalar is long count ? (int)count : 0;
     }
 
     public async Task<(int DeletedCount, IReadOnlyList<string> RemovedImagePaths)> ClearUnpinnedAsync(CancellationToken ct = default)
@@ -505,10 +853,10 @@ public sealed class SqliteClipboardRepository : IClipboardRepository
             await using (var selectCmd = conn.CreateCommand())
             {
                 selectCmd.Transaction = tx;
-                selectCmd.CommandText = """
+                selectCmd.CommandText = $"""
                     SELECT image_path
                     FROM clipboard_entries
-                    WHERE is_pinned = 0 AND group_id IS NULL AND never_auto_delete = 0 AND image_path IS NOT NULL;
+                    WHERE {UnprotectedWhereClause} AND image_path IS NOT NULL;
                     """;
                 await using var reader = await selectCmd.ExecuteReaderAsync(ct).ConfigureAwait(false);
                 while (await reader.ReadAsync(ct).ConfigureAwait(false))
@@ -521,10 +869,56 @@ public sealed class SqliteClipboardRepository : IClipboardRepository
             await using (var deleteCmd = conn.CreateCommand())
             {
                 deleteCmd.Transaction = tx;
-                deleteCmd.CommandText = """
+                deleteCmd.CommandText = $"""
                     DELETE FROM clipboard_entries
-                    WHERE is_pinned = 0 AND group_id IS NULL AND never_auto_delete = 0;
+                    WHERE {UnprotectedWhereClause};
                     """;
+                deletedCount = await deleteCmd.ExecuteNonQueryAsync(ct).ConfigureAwait(false);
+            }
+
+            await tx.CommitAsync(ct).ConfigureAwait(false);
+            return (deletedCount, imagePaths);
+        }
+        catch
+        {
+            await tx.RollbackAsync(ct).ConfigureAwait(false);
+            throw;
+        }
+    }
+
+    public async Task<(int DeletedCount, IReadOnlyList<string> RemovedImagePaths)> PruneExpiredAsync(DateTimeOffset olderThanUtc, CancellationToken ct = default)
+    {
+        await using var conn = await _connectionFactory.CreateOpenConnectionAsync(ct).ConfigureAwait(false);
+        await using var tx = (SqliteTransaction)await conn.BeginTransactionAsync(ct).ConfigureAwait(false);
+        try
+        {
+            var cutoff = olderThanUtc.ToString("O", CultureInfo.InvariantCulture);
+            var imagePaths = new List<string>();
+            await using (var selectCmd = conn.CreateCommand())
+            {
+                selectCmd.Transaction = tx;
+                selectCmd.CommandText = $"""
+                    SELECT image_path
+                    FROM clipboard_entries
+                    WHERE {UnprotectedWhereClause} AND last_used_at_utc < @cutoff AND image_path IS NOT NULL;
+                    """;
+                selectCmd.Parameters.AddWithValue("@cutoff", cutoff);
+                await using var reader = await selectCmd.ExecuteReaderAsync(ct).ConfigureAwait(false);
+                while (await reader.ReadAsync(ct).ConfigureAwait(false))
+                {
+                    imagePaths.Add(reader.GetString(0));
+                }
+            }
+
+            int deletedCount;
+            await using (var deleteCmd = conn.CreateCommand())
+            {
+                deleteCmd.Transaction = tx;
+                deleteCmd.CommandText = $"""
+                    DELETE FROM clipboard_entries
+                    WHERE {UnprotectedWhereClause} AND last_used_at_utc < @cutoff;
+                    """;
+                deleteCmd.Parameters.AddWithValue("@cutoff", cutoff);
                 deletedCount = await deleteCmd.ExecuteNonQueryAsync(ct).ConfigureAwait(false);
             }
 
@@ -550,10 +944,10 @@ public sealed class SqliteClipboardRepository : IClipboardRepository
             await using (var selectCmd = conn.CreateCommand())
             {
                 selectCmd.Transaction = tx;
-                selectCmd.CommandText = """
+                selectCmd.CommandText = $"""
                     SELECT id, image_path
                     FROM clipboard_entries
-                    WHERE is_pinned = 0 AND group_id IS NULL AND never_auto_delete = 0
+                    WHERE {UnprotectedWhereClause}
                     ORDER BY last_used_at_utc DESC, id DESC
                     LIMIT -1 OFFSET @keep;
                     """;
@@ -603,6 +997,122 @@ public sealed class SqliteClipboardRepository : IClipboardRepository
         cmd.Parameters.AddWithValue("@path", imagePath);
         var result = await cmd.ExecuteScalarAsync(ct).ConfigureAwait(false);
         return result is long v && v != 0;
+    }
+
+    public async Task<IReadOnlySet<string>> GetReferencedImagePathsAsync(CancellationToken ct = default)
+    {
+        await using var conn = await _connectionFactory.CreateOpenConnectionAsync(ct).ConfigureAwait(false);
+        await using var cmd = conn.CreateCommand();
+        cmd.CommandText = "SELECT DISTINCT image_path FROM clipboard_entries WHERE image_path IS NOT NULL AND image_path != '';";
+
+        var set = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        await using var reader = await cmd.ExecuteReaderAsync(ct).ConfigureAwait(false);
+        while (await reader.ReadAsync(ct).ConfigureAwait(false))
+        {
+            var raw = reader.GetString(0);
+            var fileName = Path.GetFileName(raw);
+            if (!string.IsNullOrWhiteSpace(fileName))
+            {
+                set.Add(fileName);
+            }
+        }
+
+        return set;
+    }
+
+    public async Task<IReadOnlyList<CopyBufferItem>> GetCopyBuffersAsync(CancellationToken ct = default)
+    {
+        await using var conn = await _connectionFactory.CreateOpenConnectionAsync(ct).ConfigureAwait(false);
+        await using var cmd = conn.CreateCommand();
+        cmd.CommandText = "SELECT slot, text_content, preview_text, updated_at_utc FROM copy_buffers ORDER BY slot ASC;";
+
+        var bySlot = new Dictionary<int, CopyBufferItem>();
+        await using var reader = await cmd.ExecuteReaderAsync(ct).ConfigureAwait(false);
+        while (await reader.ReadAsync(ct).ConfigureAwait(false))
+        {
+            var slot = reader.GetInt32(0);
+            bySlot[slot] = new CopyBufferItem
+            {
+                Slot = slot,
+                TextContent = reader.GetString(1),
+                PreviewText = reader.GetString(2),
+                UpdatedAtUtc = DateTimeOffset.Parse(reader.GetString(3), CultureInfo.InvariantCulture, DateTimeStyles.RoundtripKind)
+            };
+        }
+
+        var result = new List<CopyBufferItem>(3);
+        for (var slot = 1; slot <= 3; slot++)
+        {
+            result.Add(bySlot.TryGetValue(slot, out var existing)
+                ? existing
+                : new CopyBufferItem { Slot = slot });
+        }
+
+        return result;
+    }
+
+    public async Task<CopyBufferItem> SaveCopyBufferAsync(int slot, string textContent, string previewText, DateTimeOffset updatedAtUtc, CancellationToken ct = default)
+    {
+        await using var conn = await _connectionFactory.CreateOpenConnectionAsync(ct).ConfigureAwait(false);
+        await using var cmd = conn.CreateCommand();
+        cmd.CommandText = """
+            INSERT INTO copy_buffers (slot, text_content, preview_text, updated_at_utc)
+            VALUES (@slot, @text_content, @preview_text, @updated_at_utc)
+            ON CONFLICT(slot) DO UPDATE SET
+                text_content = excluded.text_content,
+                preview_text = excluded.preview_text,
+                updated_at_utc = excluded.updated_at_utc;
+            """;
+        cmd.Parameters.AddWithValue("@slot", slot);
+        cmd.Parameters.AddWithValue("@text_content", textContent);
+        cmd.Parameters.AddWithValue("@preview_text", previewText);
+        cmd.Parameters.AddWithValue("@updated_at_utc", updatedAtUtc.ToString("O", CultureInfo.InvariantCulture));
+        await cmd.ExecuteNonQueryAsync(ct).ConfigureAwait(false);
+
+        return new CopyBufferItem
+        {
+            Slot = slot,
+            TextContent = textContent,
+            PreviewText = previewText,
+            UpdatedAtUtc = updatedAtUtc
+        };
+    }
+
+    public async Task ClearCopyBufferAsync(int slot, CancellationToken ct = default)
+    {
+        await using var conn = await _connectionFactory.CreateOpenConnectionAsync(ct).ConfigureAwait(false);
+        await using var cmd = conn.CreateCommand();
+        cmd.CommandText = "DELETE FROM copy_buffers WHERE slot = @slot;";
+        cmd.Parameters.AddWithValue("@slot", slot);
+        await cmd.ExecuteNonQueryAsync(ct).ConfigureAwait(false);
+    }
+
+    public async Task<DatabaseMaintenanceResult> VacuumAsync(CancellationToken ct = default)
+    {
+        var before = await GetDatabaseSizeBytesAsync(ct).ConfigureAwait(false);
+        await using (var conn = await _connectionFactory.CreateOpenConnectionAsync(ct).ConfigureAwait(false))
+        {
+            await using var cmd = conn.CreateCommand();
+            cmd.CommandText = """
+                PRAGMA wal_checkpoint(TRUNCATE);
+                VACUUM;
+                PRAGMA wal_checkpoint(TRUNCATE);
+                """;
+            await cmd.ExecuteNonQueryAsync(ct).ConfigureAwait(false);
+        }
+
+        var after = await GetDatabaseSizeBytesAsync(ct).ConfigureAwait(false);
+        return new DatabaseMaintenanceResult(before, after);
+    }
+
+    public Task<long> GetDatabaseSizeBytesAsync(CancellationToken ct = default)
+    {
+        long total = 0;
+        var basePath = _connectionFactory.DatabasePath;
+        if (File.Exists(basePath)) total += new FileInfo(basePath).Length;
+        if (File.Exists(basePath + "-wal")) total += new FileInfo(basePath + "-wal").Length;
+        if (File.Exists(basePath + "-shm")) total += new FileInfo(basePath + "-shm").Length;
+        return Task.FromResult(total);
     }
 
     public async Task SaveFormatsAsync(long entryId, IReadOnlyList<ClipboardFormatData> formats, CancellationToken ct = default)
@@ -873,7 +1383,12 @@ public sealed class SqliteClipboardRepository : IClipboardRepository
             PasteCount = reader.GetInt32(15),
             GroupId = reader.IsDBNull(16) ? null : reader.GetInt64(16),
             GroupName = reader.IsDBNull(17) ? null : reader.GetString(17),
-            NeverAutoDelete = reader.GetInt32(18) != 0
+            NeverAutoDelete = reader.GetInt32(18) != 0,
+            HotkeyGesture = reader.IsDBNull(20) ? null : reader.GetString(20),
+            Alias = reader.IsDBNull(21) ? null : reader.GetString(21),
+            IsFromLan = reader.GetInt32(22) != 0,
+            OriginDeviceName = reader.IsDBNull(23) ? null : reader.GetString(23),
+            OriginDeviceIp = reader.IsDBNull(24) ? null : reader.GetString(24)
         };
     }
 

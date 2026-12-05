@@ -4,69 +4,69 @@
         xmlns:views="using:NetClip.App.Views"
         x:Class="NetClip.App.Views.MainWindow"
         x:DataType="vm:MainWindowViewModel"
-        Title="NetClip"
-        Width="660"
-        Height="540"
-        MinWidth="520"
-        MinHeight="400"
+        Title="NetClip 工作台"
+        Width="1240"
+        Height="800"
+        MinWidth="920"
+        MinHeight="600"
         CanResize="True"
-        Topmost="True"
-        ShowInTaskbar="False"
+        Topmost="False"
+        ShowInTaskbar="True"
         WindowDecorations="None"
-        TransparencyLevelHint="Transparent"
+        TransparencyLevelHint="Mica"
         Background="Transparent">
 
-  <!-- Crisp Rounded Per-Pixel Transparent Shell: Zero Shadow, Zero Square-Corner Bleed, High-Contrast Dual Border -->
-  <Border BorderBrush="{DynamicResource WindowOuterFrameBrush}"
-          BorderThickness="1.5"
-          CornerRadius="20"
+  <Border BorderBrush="{DynamicResource OutlineVariantBrush}"
+          BorderThickness="1"
+          CornerRadius="8"
+          Background="{DynamicResource SurfaceBrush}"
           ClipToBounds="True"
           PointerMoved="OnWindowEdgePointerMoved"
           PointerPressed="OnWindowEdgePointerPressed">
-    <Border Background="{DynamicResource GlassWindowBrush}"
-            BorderBrush="{DynamicResource WindowInnerHighlightBrush}"
-            BorderThickness="1"
-            CornerRadius="18.5"
-            ClipToBounds="True"
-            Opacity="{Binding WindowGlassOpacity}"
-            Padding="15"
-            PointerPressed="OnOuterSurfacePointerPressed">
-      <Panel>
-      <!-- Screen 1: glassclip_2 (Compact Ditto-Style Quick Paste Popup) -->
-      <views:QuickPasteView x:Name="QuickPasteControl"
-                            IsVisible="{Binding IsQuickPasteMode}" />
+    <Panel>
+      <views:WorkbenchView x:Name="WorkbenchControl" />
 
-      <!-- Screen 2: glassclip_1 (Three-Pane Liquid Glass Clipboard Workbench) -->
-      <views:WorkbenchView x:Name="WorkbenchControl"
-                           IsVisible="{Binding IsWorkbenchMode}" />
-
-      <!-- Screen 3: _1 (Detail & Edit Two-Column View) -->
-      <views:DetailEditView x:Name="DetailEditControl"
-                            IsVisible="{Binding IsDetailEditMode}" />
-
-      <!-- Screen 4: _2 (Custom Groups & Auto-Classification Rules) -->
-      <views:GroupsRulesView x:Name="GroupsRulesControl"
-                             IsVisible="{Binding IsGroupsRulesMode}" />
-
-      <!-- Screen 5: _3 (Two-Column Preferences & Shortcuts) -->
-      <views:PreferencesView x:Name="PreferencesControl"
-                             IsVisible="{Binding IsPreferencesMode}" />
-
-      <!-- Subtle Floating Toast (for QuickPaste / Groups / Preferences actions) -->
-      <Border IsVisible="{Binding HasStatusMessage}"
+      <!-- Floating Status Toast -->
+      <Border IsVisible="{Binding ShowStatusToast}"
               VerticalAlignment="Bottom"
               HorizontalAlignment="Center"
-              Margin="0,0,0,8"
-              Padding="14,6"
-              CornerRadius="999"
-              Background="{DynamicResource AccentStrongBrush}"
+              Margin="0,0,0,16"
+              Padding="14,7"
+              CornerRadius="6"
+              Background="{DynamicResource InverseSurfaceBrush}"
               IsHitTestVisible="False">
         <TextBlock Text="{Binding StatusMessage}"
                    FontSize="12"
-                   FontWeight="SemiBold"
-                   Foreground="White" />
+                   FontWeight="Medium"
+                   Foreground="{DynamicResource InverseOnSurfaceBrush}" />
+      </Border>
+
+      <!-- 5-Second Floating Undo Deletion Bar -->
+      <Border IsVisible="{Binding HasUndoableDeletion}"
+              VerticalAlignment="Bottom"
+              HorizontalAlignment="Center"
+              Margin="0,0,0,16"
+              Padding="14,6,8,6"
+              CornerRadius="6"
+              Background="{DynamicResource SurfaceContainerLowestBrush}"
+              BorderBrush="{DynamicResource PrimaryBrush}"
+              BorderThickness="1">
+        <StackPanel Orientation="Horizontal" Spacing="10" VerticalAlignment="Center">
+          <TextBlock Text="{Binding UndoBannerMessage}"
+                     Classes="LabelMd"
+                     VerticalAlignment="Center" />
+          <Button Classes="BtnPrimary"
+                  Padding="10,4"
+                  FontSize="11"
+                  Content="撤销 (Ctrl+Z)"
+                  Command="{Binding UndoLastDeletionCommand}" />
+          <Button Classes="BtnRowIcon"
+                  ToolTip.Tip="关闭提示"
+                  Command="{Binding DismissUndoBannerCommand}">
+            <PathIcon Data="{StaticResource IconClose}" Width="12" Height="12" />
+          </Button>
+        </StackPanel>
       </Border>
     </Panel>
-    </Border>
   </Border>
 </Window>

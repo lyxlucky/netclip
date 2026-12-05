@@ -17,6 +17,7 @@ public sealed record ClipboardEntry
     public string ContentHash { get; init; } = string.Empty;
     public string? TextContent { get; init; }
     public string PreviewText { get; init; } = string.Empty;
+    public string? Alias { get; init; }
     public string? ImagePath { get; init; }
     public int? ImageWidth { get; init; }
     public int? ImageHeight { get; init; }
@@ -24,15 +25,20 @@ public sealed record ClipboardEntry
     public IReadOnlyList<string> AvailableFormats { get; init; } = Array.Empty<string>();
     public long ByteSize { get; init; }
     public string? SourceApp { get; init; }
+    public bool IsFromLan { get; init; }
+    public string? OriginDeviceName { get; init; }
+    public string? OriginDeviceIp { get; init; }
     public bool IsPinned { get; init; }
     public bool NeverAutoDelete { get; init; }
+    public string? HotkeyGesture { get; init; }
     public int PasteCount { get; init; }
     public long? GroupId { get; init; }
     public string? GroupName { get; init; }
     public DateTimeOffset CreatedAtUtc { get; init; }
     public DateTimeOffset LastUsedAtUtc { get; init; }
 
-    public bool IsCleanupProtected => IsPinned || GroupId.HasValue || NeverAutoDelete;
+    public bool HasHotkey => !string.IsNullOrWhiteSpace(HotkeyGesture);
+    public bool IsCleanupProtected => IsPinned || GroupId.HasValue || NeverAutoDelete || HasHotkey;
     public bool HasRichFormats => AvailableFormats.Any(f =>
         string.Equals(f, ClipboardFormatNames.Html, StringComparison.OrdinalIgnoreCase) ||
         string.Equals(f, ClipboardFormatNames.Rtf, StringComparison.OrdinalIgnoreCase));

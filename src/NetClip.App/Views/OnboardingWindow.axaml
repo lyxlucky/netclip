@@ -1,0 +1,183 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:vm="using:NetClip.App.ViewModels"
+        x:Class="NetClip.App.Views.OnboardingWindow"
+        x:DataType="vm:OnboardingViewModel"
+        Title="欢迎使用 NetClip"
+        Width="840"
+        Height="530"
+        CanResize="False"
+        WindowStartupLocation="CenterScreen"
+        WindowDecorations="None"
+        TransparencyLevelHint="Mica"
+        Background="Transparent">
+
+  <Border Background="{DynamicResource SurfaceContainerLowestBrush}"
+          BorderBrush="{DynamicResource OutlineVariantBrush}"
+          BorderThickness="1"
+          CornerRadius="12"
+          ClipToBounds="True">
+    <Grid RowDefinitions="Auto,*,Auto">
+
+      <!-- 1. Brand Welcome Header (Screen 19 / 26) -->
+      <Border Grid.Row="0"
+              Background="{DynamicResource SurfaceContainerLowBrush}"
+              BorderBrush="{DynamicResource OutlineVariantBrush}"
+              BorderThickness="0,0,0,1"
+              Padding="24,18"
+              PointerPressed="OnHeaderPointerPressed">
+        <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="14">
+          <Border Grid.Column="0" Width="48" Height="48" CornerRadius="8" ClipToBounds="True"
+                  BorderBrush="{DynamicResource OutlineVariantBrush}" BorderThickness="1">
+            <Image Source="avares://NetClip/Assets/netclip-logo.png" Stretch="UniformToFill" />
+          </Border>
+
+          <StackPanel Grid.Column="1" Spacing="2" VerticalAlignment="Center">
+            <TextBlock Text="欢迎使用 NetClip" Classes="HeadlineMd" />
+            <TextBlock Text="Windows 11 高性能开发者剪贴板工作台 · 本地 SQLite + 局域网加密同步"
+                       Classes="BodySm" />
+          </StackPanel>
+
+          <Border Grid.Column="2" Background="{DynamicResource SurfaceContainerBrush}"
+                  BorderBrush="{DynamicResource OutlineVariantBrush}" BorderThickness="1"
+                  CornerRadius="4" Padding="10,4" VerticalAlignment="Center">
+            <TextBlock Text="v2.4 · Win11" Classes="MonoSm" Foreground="{DynamicResource OnSurfaceVariantBrush}" />
+          </Border>
+        </Grid>
+      </Border>
+
+      <!-- 2. 3-Column Feature & Initialization Grid + Shortcut Strip -->
+      <Grid Grid.Row="1" RowDefinitions="*,Auto,Auto" Margin="24,20" RowSpacing="16">
+        <Grid Grid.Row="0" ColumnDefinitions="*,*,*" ColumnSpacing="14">
+
+          <!-- Card 1: Global Quick Paste -->
+          <Border Grid.Column="0" CornerRadius="8" Padding="16"
+                  Background="{DynamicResource SurfaceContainerLowBrush}"
+                  BorderBrush="{DynamicResource OutlineVariantBrush}" BorderThickness="1">
+            <Grid RowDefinitions="Auto,*,Auto" RowSpacing="10">
+              <Grid Grid.Row="0" ColumnDefinitions="*,Auto">
+                <Border Width="34" Height="34" CornerRadius="6"
+                        Background="{DynamicResource SecondaryContainerBrush}">
+                  <PathIcon Data="{StaticResource IconKeyboard}" Width="18" Height="18"
+                            Foreground="{DynamicResource OnSecondaryContainerBrush}" />
+                </Border>
+                <Border Grid.Column="1" Classes="Keycap" VerticalAlignment="Center">
+                  <TextBlock Text="Ctrl + ~" Classes="MonoSm" />
+                </Border>
+              </Grid>
+
+              <StackPanel Grid.Row="1" Spacing="6">
+                <TextBlock Text="全局快捷粘贴" Classes="TitleMd" />
+                <TextBlock Text="在任意编辑器或终端内按下热键，光标处即时呼出弹窗并用数字键直贴。"
+                           Classes="BodySm" TextWrapping="Wrap" />
+              </StackPanel>
+
+              <CheckBox Grid.Row="2" IsChecked="{Binding LaunchAtStartup}">
+                <TextBlock Text="开机自动驻留托盘" Classes="LabelMd" />
+              </CheckBox>
+            </Grid>
+          </Border>
+
+          <!-- Card 2: Password Manager Isolation -->
+          <Border Grid.Column="1" CornerRadius="8" Padding="16"
+                  Background="{DynamicResource SurfaceContainerLowBrush}"
+                  BorderBrush="{DynamicResource OutlineVariantBrush}" BorderThickness="1">
+            <Grid RowDefinitions="Auto,*,Auto" RowSpacing="10">
+              <Grid Grid.Row="0" ColumnDefinitions="*,Auto">
+                <Border Width="34" Height="34" CornerRadius="6"
+                        Background="{DynamicResource PrimaryContainerBrush}">
+                  <PathIcon Data="{StaticResource IconShieldLock}" Width="18" Height="18"
+                            Foreground="{DynamicResource OnPrimaryContainerBrush}" />
+                </Border>
+                <Border Grid.Column="1" Background="{DynamicResource SurfaceContainerBrush}"
+                        BorderBrush="{DynamicResource OutlineVariantBrush}" BorderThickness="1"
+                        CornerRadius="4" Padding="6,2" VerticalAlignment="Center">
+                  <TextBlock Text="已预设 3 项" Classes="MonoSm" Foreground="{DynamicResource OnSurfaceVariantBrush}" />
+                </Border>
+              </Grid>
+
+              <StackPanel Grid.Row="1" Spacing="6">
+                <TextBlock Text="密码管理器隔离" Classes="TitleMd" />
+                <TextBlock Text="自动跳过 1Password、KeePassXC 与 Bitwarden 剪贴板捕获，杜绝明文落盘。"
+                           Classes="BodySm" TextWrapping="Wrap" />
+              </StackPanel>
+
+              <CheckBox Grid.Row="2" IsChecked="{Binding EnablePasswordManagerShield}">
+                <TextBlock Text="启用敏感进程屏蔽" Classes="LabelMd" />
+              </CheckBox>
+            </Grid>
+          </Border>
+
+          <!-- Card 3: LAN E2E Sync -->
+          <Border Grid.Column="2" CornerRadius="8" Padding="16"
+                  Background="{DynamicResource SurfaceContainerLowBrush}"
+                  BorderBrush="{DynamicResource OutlineVariantBrush}" BorderThickness="1">
+            <Grid RowDefinitions="Auto,*,Auto" RowSpacing="10">
+              <Grid Grid.Row="0" ColumnDefinitions="*,Auto">
+                <Border Width="34" Height="34" CornerRadius="6"
+                        Background="{DynamicResource TertiaryContainerBrush}">
+                  <PathIcon Data="{StaticResource IconLan}" Width="18" Height="18"
+                            Foreground="{DynamicResource OnTertiaryContainerBrush}" />
+                </Border>
+                <Border Grid.Column="1" Background="{DynamicResource SurfaceContainerLowestBrush}"
+                        BorderBrush="{DynamicResource SuccessBrush}" BorderThickness="1"
+                        CornerRadius="4" Padding="6,2" VerticalAlignment="Center">
+                  <TextBlock Text="AES-256" Classes="MonoSm" Foreground="{DynamicResource SuccessBrush}" />
+                </Border>
+              </Grid>
+
+              <StackPanel Grid.Row="1" Spacing="6">
+                <TextBlock Text="局域网端到端同步" Classes="TitleMd" />
+                <TextBlock Text="无需云端账号，在同一局域网内与多台 Windows 开发机安全共享剪辑历史。"
+                           Classes="BodySm" TextWrapping="Wrap" />
+              </StackPanel>
+
+              <CheckBox Grid.Row="2" IsChecked="{Binding EnableLanDiscovery}">
+                <TextBlock Text="开启局域网发现 (:23443)" Classes="LabelMd" />
+              </CheckBox>
+            </Grid>
+          </Border>
+        </Grid>
+
+        <!-- Shortcut Quick-Reference Strip -->
+        <Border Grid.Row="1" CornerRadius="8" Padding="14,10"
+                Background="{DynamicResource SurfaceContainerLowBrush}"
+                BorderBrush="{DynamicResource OutlineVariantBrush}" BorderThickness="1">
+          <Grid ColumnDefinitions="Auto,*" ColumnSpacing="16">
+            <TextBlock Grid.Column="0" Text="常用快捷键速览" Classes="LabelMd" VerticalAlignment="Center" />
+            <WrapPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
+              <Border Classes="Keycap" Margin="0,0,8,0"><TextBlock Text="Ctrl+1..6 直贴" Classes="MonoSm" /></Border>
+              <Border Classes="Keycap" Margin="0,0,8,0"><TextBlock Text="Shift+Enter 纯文本" Classes="MonoSm" /></Border>
+              <Border Classes="Keycap" Margin="0,0,8,0"><TextBlock Text="Space 图片大图" Classes="MonoSm" /></Border>
+              <Border Classes="Keycap"><TextBlock Text="Ctrl+M 合并粘贴" Classes="MonoSm" /></Border>
+            </WrapPanel>
+          </Grid>
+        </Border>
+
+        <TextBlock Grid.Row="2" Text="{Binding ImportStatusText}" Classes="BodySm"
+                   Foreground="{DynamicResource SuccessBrush}"
+                   IsVisible="{Binding ImportStatusText, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+      </Grid>
+
+      <!-- 3. Bottom Action Footer -->
+      <Border Grid.Row="2"
+              Background="{DynamicResource SurfaceContainerBrush}"
+              BorderBrush="{DynamicResource OutlineVariantBrush}"
+              BorderThickness="0,1,0,0"
+              Padding="24,12">
+        <Grid ColumnDefinitions="*,Auto">
+          <Button Grid.Column="0" HorizontalAlignment="Left" Classes="BtnTertiary"
+                  Content="跳过引导并最小化到托盘"
+                  Command="{Binding SkipAndMinimizeToTrayCommand}" />
+
+          <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8">
+            <Button Classes="BtnSecondary" Content="从 Ditto 导入数据"
+                    Click="OnImportDittoClicked" />
+            <Button Classes="BtnPrimary" Content="开始使用 NetClip" Padding="18,6"
+                    Command="{Binding StartUsingNetClipCommand}" />
+          </StackPanel>
+        </Grid>
+      </Border>
+    </Grid>
+  </Border>
+</Window>

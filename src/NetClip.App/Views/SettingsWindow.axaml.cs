@@ -1,0 +1,152 @@
+using Avalonia.Controls;
+using Avalonia.Input;
+using Avalonia.Interactivity;
+using Avalonia.Platform.Storage;
+using NetClip.App.Controls;
+using NetClip.App.Services;
+using NetClip.App.ViewModels;
+
+namespace NetClip.App.Views;
+
+public partial class SettingsWindow : Window
+{
+    public SettingsWindow()
+    {
+        InitializeComponent();
+        AddHandler(KeyDownEvent, OnSettingsKeyDown, RoutingStrategies.Tunnel);
+    }
+
+    public SettingsWindow(SettingsViewModel vm) : this()
+    {
+        DataContext = vm;
+        Icon = AppIconFactory.CreateWindowIcon();
+        vm.RequestClose += (_, _) => Close();
+        Opened += async (_, _) => await vm.RefreshDynamicMetricsAsync();
+    }
+
+    private void OnHeaderPointerPressed(object? sender, PointerPressedEventArgs e)
+    {
+        if (e.GetCurrentPoint(this).Properties.IsLeftButtonPressed && e.Source is not Button)
+        {
+            BeginMoveDrag(e);
+        }
+    }
+
+    private void OnSettingsKeyDown(object? sender, KeyEventArgs e)
+    {
+        if (DataContext is not SettingsViewModel vm) return;
+
+        // Interactive inline hotkey recording (Screen 20 / 21)
+        if (!string.IsNullOrEmpty(vm.RecordingActionKey))
+        {
+            if (e.Key == Key.Escape)
+            {
+                vm.CancelRecordingHotkeyCommand.Execute(null);
+                e.Handled = true;
+                return;
+            }
+
+            if (HotkeyRecorderBox.TryBuildGestureFromKey(e.Key, e.KeyModifiers, out var mods, out _, out var formatted))
+            {
+                if (mods.HasFlag(NetClip.Core.Models.HotkeyModifiers.Win) && !vm.AllowWinKeyModifier)
+                {
+                    vm.StatusBannerText = "请在下方开启「允许将 Windows 徽标键 (Win) 作为全局热键修饰符」后再录制 Win 组合键。";
+                    e.Handled = true;
+                    return;
+                }
+
+                vm.CommitRecordedHotkey(formatted);
+                e.Handled = true;
+            }
+
+            return;
+        }
+
+        if (e.Key == Key.Escape)
+        {
+            vm.CancelCommand.Execute(null);
+            e.Handled = true;
+        }
+    }
+
+    private async void OnExportNcbakClicked(object? sender, RoutedEventArgs e)
+    {
+        if (DataContext is not SettingsViewModel vm) return;
+        var file = await StorageProvider.SaveFilePickerAsync(new FilePickerSaveOptions
+        {
+            Title = "导出 NetClip 全量备份 (.ncbak)",
+            SuggestedFileName = $"netclip_backup_{DateTime.Now:yyyyMMdd}.ncbak",
+            DefaultExtension = "ncbak",
+            FileTypeChoices = [new FilePickerFileType("NetClip 备份包") { Patterns = ["*.ncbak", "*.zip"] }]
+        });
+        var path = file?.TryGetLocalPath();
+        if (!string.IsNullOrWhiteSpace(path))
+        {
+            await vm.ExportBackupNcbakAsync(path);
+        }
+    }
+
+    private async void OnRestoreNcbakClicked(object? sender, RoutedEventArgs e)
+    {
+        if (DataContext is not SettingsViewModel vm) return;
+        var files = await StorageProvider.OpenFilePickerAsync(new FilePickerOpenOptions
+        {
+            Title = "从 NetClip 备份恢复 (.ncbak / .zip / .json)",
+            AllowMultiple = false,
+            FileTypeFilter = [new FilePickerFileType("NetClip 备份") { Patterns = ["*.ncbak", "*.zip", "*.json"] }]
+        });
+        var path = files.FirstOrDefault()?.TryGetLocalPath();
+        if (!string.IsNullOrWhiteSpace(path))
+        {
+            await vm.RestoreBackupAsync(path);
+        }
+    }
+
+    private async void OnExportConfigJsonClicked(object? sender, RoutedEventArgs e)
+    {
+        if (DataContext is not SettingsViewModel vm) return;
+        var file = await StorageProvider.SaveFilePickerAsync(new FilePickerSaveOptions
+        {
+            Title = "导出配置 JSON",
+            SuggestedFileName = "netclip_config.json",
+            DefaultExtension = "json",
+            FileTypeChoices = [new FilePickerFileType("JSON 配置") { Patterns = ["*.json"] }]
+        });
+        var path = file?.TryGetLocalPath();
+        if (!string.IsNullOrWhiteSpace(path))
+        {
+            await vm.ExportConfigJsonAsync(path);
+        }
+    }
+
+    private async void OnImportConfigJsonClicked(object? sender, RoutedEventArgs e)
+    {
+        if (DataContext is not SettingsViewModel vm) return;
+        var files = await StorageProvider.OpenFilePickerAsync(new FilePickerOpenOptions
+        {
+            Title = "导入配置 JSON",
+            AllowMultiple = false,
+            FileTypeFilter = [new FilePickerFileType("JSON 配置") { Patterns = ["*.json"] }]
+        });
+        var path = files.FirstOrDefault()?.TryGetLocalPath();
+        if (!string.IsNullOrWhiteSpace(path))
+        {
+            await vm.ImportConfigJsonAsync(path);
+        }
+    }
+
+    private async void OnMigrateDbPathClicked(object? sender, RoutedEventArgs e)
+    {
+        if (DataContext is not SettingsViewModel vm) return;
+        var folders = await StorageProvider.OpenFolderPickerAsync(new FolderPickerOpenOptions
+        {
+            Title = "选择新的数据库存放目录",
+            AllowMultiple = false
+        });
+        var dir = folders.FirstOrDefault()?.TryGetLocalPath();
+        if (!string.IsNullOrWhiteSpace(dir))
+        {
+            await vm.MigrateDatabasePathAsync(dir);
+        }
+    }
+}

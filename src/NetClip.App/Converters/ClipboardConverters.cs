@@ -8,6 +8,24 @@ namespace NetClip.App.Converters;
 
 public static class ClipboardConverters
 {
+    public static readonly IValueConverter BoolToWrap =
+        new FuncValueConverter<bool, TextWrapping>(wrap => wrap ? TextWrapping.Wrap : TextWrapping.NoWrap);
+
+    public static readonly IValueConverter HexToBrush =
+        new FuncValueConverter<string?, IBrush>(hex =>
+        {
+            if (!string.IsNullOrWhiteSpace(hex) && Color.TryParse(hex.Trim(), out var c))
+            {
+                return new SolidColorBrush(c);
+            }
+
+            return new SolidColorBrush(Color.Parse("#146C2E"));
+        });
+
+    public static readonly IValueConverter IconKeyToGeometry =
+        new FuncValueConverter<string?, StreamGeometry?>(key =>
+            string.IsNullOrWhiteSpace(key) ? null : ResolveGeometry(key));
+
     public static readonly IValueConverter SemanticKindToIcon =
         new FuncValueConverter<SemanticClipKind, StreamGeometry?>(kind =>
         {

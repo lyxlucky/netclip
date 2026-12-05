@@ -1,77 +1,176 @@
 <UserControl xmlns="https://github.com/avaloniaui"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:vm="using:NetClip.App.ViewModels"
+             xmlns:models="using:NetClip.Core.Models"
+             xmlns:svc="using:NetClip.App.Services"
              xmlns:conv="using:NetClip.App.Converters"
-             xmlns:ctrl="using:NetClip.App.Controls"
              x:Class="NetClip.App.Views.WorkbenchView"
              x:DataType="vm:MainWindowViewModel">
 
-  <!-- Exact Stitch glassclip_1: Three-Pane Apple Liquid Glass Clipboard Workbench -->
-  <Grid RowDefinitions="Auto,*" RowSpacing="12">
+  <Grid RowDefinitions="Auto,Auto,*" Background="{DynamicResource SurfaceBrush}">
 
-    <!-- Top Floating Window Chrome (Draggable) -->
-    <Grid Grid.Row="0"
-          ColumnDefinitions="Auto,*,Auto"
-          Background="Transparent"
-          PointerPressed="OnChromePointerPressed">
-      <StackPanel Grid.Column="0" Orientation="Horizontal" Spacing="10" VerticalAlignment="Center">
-        <!-- Windows-style Close / Hide Button (Top-Left) -->
-        <Button Classes="WinCloseBtn"
-                Click="OnHideClicked"
-                ToolTip.Tip="关闭 / 隐藏到托盘 (Esc)">
-          <PathIcon Data="{StaticResource IconClose}" Width="12" Height="12" />
-        </Button>
+    <!-- ===================================================================== -->
+    <!-- 1. Windows 11 Avalonia Fluent Custom TitleBar (Screen 02 / 09)        -->
+    <!-- ===================================================================== -->
+    <Border Grid.Row="0"
+            Background="{DynamicResource SurfaceContainerLowBrush}"
+            BorderBrush="{DynamicResource OutlineVariantBrush}"
+            BorderThickness="0,0,0,1"
+            Padding="16,8"
+            PointerPressed="OnTitleBarPointerPressed">
+      <Grid ColumnDefinitions="*,Auto">
+        <StackPanel Grid.Column="0" Orientation="Horizontal" Spacing="12" VerticalAlignment="Center">
+          <StackPanel Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+            <Border Width="24" Height="24" CornerRadius="4" ClipToBounds="True"
+                    BorderBrush="{DynamicResource OutlineVariantBrush}" BorderThickness="1">
+              <Image Source="avares://NetClip/Assets/netclip-logo.png" Stretch="UniformToFill" />
+            </Border>
+            <TextBlock Text="NetClip 工作台" Classes="HeadlineSm" VerticalAlignment="Center" />
+          </StackPanel>
 
-        <StackPanel Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
-          <TextBlock Text="剪贴板工作台" FontSize="17" FontWeight="SemiBold" VerticalAlignment="Center" />
-          <Border Background="{DynamicResource SurfaceCardBrush}"
-                  BorderBrush="{DynamicResource DividerBrush}"
+          <Border Background="{DynamicResource SurfaceContainerBrush}"
+                  BorderBrush="{DynamicResource OutlineVariantBrush}"
                   BorderThickness="1"
-                  CornerRadius="999"
-                  Padding="9,3"
+                  CornerRadius="4"
+                  Padding="8,2"
                   VerticalAlignment="Center">
-            <TextBlock Text="{Binding TotalRecordsBadge}"
-                       FontFamily="{DynamicResource MonoFontFamily}"
-                       FontSize="11"
-                       Foreground="{DynamicResource SecondaryTextBrush}" />
+            <TextBlock Text="{Binding WorkbenchSubtitlePill}" Classes="BodySm" VerticalAlignment="Center" />
           </Border>
         </StackPanel>
-      </StackPanel>
 
-      <!-- Right Action Controls: QuickPaste Mode + Groups/Rules + Settings -->
-      <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
-        <Button Classes="GlassIconCircle"
-                Command="{Binding OpenQuickPasteCommand}"
-                ToolTip.Tip="切换紧凑快捷悬浮窗">
-          <PathIcon Data="{StaticResource IconBolt}" Width="16" Height="16" />
-        </Button>
+        <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+          <!-- Listening status toggle pill -->
+          <Button Classes="BtnSecondary"
+                  Padding="10,4"
+                  CornerRadius="4"
+                  Command="{Binding ToggleMonitoringCaptureCommand}">
+            <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+              <Ellipse Width="8" Height="8" Fill="{DynamicResource SuccessBrush}"
+                       IsVisible="{Binding IsActivelyListening}" />
+              <Ellipse Width="8" Height="8" Fill="{DynamicResource WarningBrush}"
+                       IsVisible="{Binding !IsActivelyListening}" />
+              <TextBlock Text="{Binding MonitoringToggleLabel}" Classes="LabelMd" VerticalAlignment="Center" />
+            </StackPanel>
+          </Button>
 
-        <Button Classes="GlassCapsuleBtn"
-                Command="{Binding OpenGroupsRulesCommand}">
-          <StackPanel Orientation="Horizontal" Spacing="6">
-            <PathIcon Data="{StaticResource IconNewFolder}" Width="15" Height="15"
-                      Foreground="{DynamicResource AccentBrush}" />
-            <TextBlock Text="分组与规则" VerticalAlignment="Center" />
+          <!-- Global Settings Icon Button -->
+          <Button Classes="BtnIcon"
+                  ToolTip.Tip="全局设置 (Ctrl+,)"
+                  Command="{Binding RequestOpenSettingsWindowCommand}"
+                  CommandParameter="general">
+            <PathIcon Data="{StaticResource IconSettings}" Width="16" Height="16" />
+          </Button>
+
+          <!-- Win11 Window Control Three-Keys -->
+          <Border BorderBrush="{DynamicResource OutlineVariantBrush}"
+                  BorderThickness="1,0,0,0"
+                  Padding="8,0,0,0">
+            <StackPanel Orientation="Horizontal" Spacing="4">
+              <Button Classes="BtnIcon" ToolTip.Tip="最小化" Click="OnMinimizeClicked">
+                <PathIcon Data="{StaticResource IconMinimize}" Width="14" Height="14" />
+              </Button>
+              <Button Classes="BtnIcon" ToolTip.Tip="最大化 / 还原" Click="OnMaximizeRestoreClicked">
+                <PathIcon Data="{StaticResource IconCropSquare}" Width="13" Height="13" />
+              </Button>
+              <Button Classes="BtnIconClose" ToolTip.Tip="关闭到托盘" Click="OnCloseClicked">
+                <PathIcon Data="{StaticResource IconClose}" Width="14" Height="14" />
+              </Button>
+            </StackPanel>
+          </Border>
+        </StackPanel>
+      </Grid>
+    </Border>
+
+    <!-- ===================================================================== -->
+    <!-- 2. Unified Command Toolbar (Toolbar-First Shell - Screen 02 / 09)     -->
+    <!-- ===================================================================== -->
+    <Border Grid.Row="1"
+            Background="{DynamicResource SurfaceContainerLowestBrush}"
+            BorderBrush="{DynamicResource OutlineVariantBrush}"
+            BorderThickness="0,0,0,1"
+            Padding="16,8">
+      <Grid ColumnDefinitions="*,Auto">
+        <WrapPanel Grid.Column="0" Orientation="Horizontal" ItemHeight="30">
+          <Button Classes="BtnPrimary" Margin="0,0,6,0" Command="{Binding RequestNewClipEditorCommand}">
+            <StackPanel Orientation="Horizontal" Spacing="5" VerticalAlignment="Center">
+              <PathIcon Data="{StaticResource IconAdd}" Width="14" Height="14" Foreground="{DynamicResource OnPrimaryBrush}" />
+              <TextBlock Text="新建剪辑" Classes="LabelMd" Foreground="{DynamicResource OnPrimaryBrush}" />
+            </StackPanel>
+          </Button>
+
+          <Button Classes="BtnSecondary" Margin="0,0,6,0" Command="{Binding MergePasteCheckedCommand}">
+            <StackPanel Orientation="Horizontal" Spacing="5" VerticalAlignment="Center">
+              <PathIcon Data="{StaticResource IconMergeType}" Width="14" Height="14" Foreground="{DynamicResource SecondaryBrush}" />
+              <TextBlock Text="合并粘贴" Classes="LabelMd" />
+            </StackPanel>
+          </Button>
+
+          <Button Classes="BtnSecondary" Margin="0,0,6,0" Command="{Binding CopyPlainSelectedCommand}">
+            <StackPanel Orientation="Horizontal" Spacing="5" VerticalAlignment="Center">
+              <PathIcon Data="{StaticResource IconTextFields}" Width="14" Height="14" Foreground="{DynamicResource SecondaryBrush}" />
+              <TextBlock Text="纯文本粘贴" Classes="LabelMd" />
+            </StackPanel>
+          </Button>
+
+          <Button Classes="BtnSecondary" Margin="0,0,6,0"
+                  Command="{Binding TogglePinCommand}" CommandParameter="{Binding SelectedEntry}">
+            <StackPanel Orientation="Horizontal" Spacing="5" VerticalAlignment="Center">
+              <PathIcon Data="{StaticResource IconKeep}" Width="14" Height="14" Foreground="{DynamicResource PrimaryBrush}" />
+              <TextBlock Text="置顶/取消" Classes="LabelMd" />
+            </StackPanel>
+          </Button>
+
+          <Button x:Name="MoveToGroupToolbarButton" Classes="BtnSecondary" Margin="0,0,6,0" Click="OnMoveToGroupToolbarClicked">
+            <StackPanel Orientation="Horizontal" Spacing="5" VerticalAlignment="Center">
+              <PathIcon Data="{StaticResource IconDriveFileMove}" Width="14" Height="14" Foreground="{DynamicResource SecondaryBrush}" />
+              <TextBlock Text="移入分组" Classes="LabelMd" />
+            </StackPanel>
+          </Button>
+
+          <Button Classes="BtnSecondary" Margin="0,0,6,0" Command="{Binding ExportCheckedOrSelectedCommand}">
+            <StackPanel Orientation="Horizontal" Spacing="5" VerticalAlignment="Center">
+              <PathIcon Data="{StaticResource IconDownload}" Width="14" Height="14" Foreground="{DynamicResource SecondaryBrush}" />
+              <TextBlock Text="导出选中" Classes="LabelMd" />
+            </StackPanel>
+          </Button>
+        </WrapPanel>
+
+        <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+          <Button Classes="BtnDestructive" Command="{Binding DeleteCheckedOrSelectedCommand}">
+            <StackPanel Orientation="Horizontal" Spacing="5" VerticalAlignment="Center">
+              <PathIcon Data="{StaticResource IconDelete}" Width="14" Height="14" />
+              <TextBlock Text="{Binding DeleteSelectedButtonLabel}" Classes="LabelMd" />
+            </StackPanel>
+          </Button>
+
+          <Button Classes="BtnTertiary"
+                  IsVisible="{Binding !IsConfirmingClearHistory}"
+                  Command="{Binding RequestClearUnpinnedCommand}">
+            <StackPanel Orientation="Horizontal" Spacing="5" VerticalAlignment="Center">
+              <PathIcon Data="{StaticResource IconCleaningServices}" Width="14" Height="14" />
+              <TextBlock Text="清空非置顶" Classes="LabelMd" />
+            </StackPanel>
+          </Button>
+
+          <StackPanel Orientation="Horizontal" Spacing="4" IsVisible="{Binding IsConfirmingClearHistory}">
+            <Button Classes="BtnDestructive" Content="{Binding ClearHistoryConfirmText}"
+                    Command="{Binding ClearUnpinnedCommand}" />
+            <Button Classes="BtnTertiary" Content="取消" Command="{Binding CancelClearUnpinnedCommand}" />
           </StackPanel>
-        </Button>
+        </StackPanel>
+      </Grid>
+    </Border>
 
-        <Button Classes="GlassIconCircle"
-                Command="{Binding OpenPreferencesCommand}"
-                ToolTip.Tip="偏好设置与快捷键">
-          <PathIcon Data="{StaticResource IconSettings}" Width="17" Height="17" />
-        </Button>
-      </StackPanel>
-    </Grid>
+    <!-- ===================================================================== -->
+    <!-- 3. Three-Column Workspace (220px Sidebar | 1* List | 1.35* Inspector) -->
+    <!-- ===================================================================== -->
+    <Grid Grid.Row="2" ColumnDefinitions="220,1*,1.35*">
 
-    <!-- Three-Pane Liquid Glass Grid: Left Sidebar (220px) | Center List (330px) | Right Preview (*) -->
-    <Grid Grid.Row="1" ColumnDefinitions="220,330,*" ColumnSpacing="12">
-
-      <!-- LEFT PANE: Smart Views, Content Types & Custom Groups (20px Frosted Glass Pane) -->
+      <!-- LEFT COLUMN: Smart Views, Custom Groups, Format Filter, LAN Peers -->
       <Border Grid.Column="0"
-              Background="{DynamicResource GlassPaneWellBrush}"
-              BorderBrush="{DynamicResource GlassPaneRimBrush}"
-              BorderThickness="1"
-              CornerRadius="20"
+              Background="{DynamicResource SurfaceContainerLowBrush}"
+              BorderBrush="{DynamicResource OutlineVariantBrush}"
+              BorderThickness="0,0,1,0"
               Padding="12">
         <Grid RowDefinitions="*,Auto">
           <ScrollViewer Grid.Row="0" VerticalScrollBarVisibility="Auto">
@@ -79,487 +178,942 @@
 
               <!-- Smart Views -->
               <StackPanel Spacing="4">
-                <TextBlock Text="智能视图" FontSize="11" FontWeight="Medium"
-                           Foreground="{DynamicResource SecondaryTextBrush}" Margin="10,0,0,2" />
+                <TextBlock Text="智能视图" Classes="LabelSm" Margin="8,0,0,2" />
 
-                <ToggleButton Classes="SidebarNavBtn"
-                              IsChecked="{Binding IsNavAll, Mode=OneWay}"
-                              Command="{Binding SelectNavCommand}"
-                              CommandParameter="all">
-                  <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="8">
-                    <PathIcon Data="{StaticResource IconInbox}" Width="16" Height="16" />
-                    <TextBlock Grid.Column="1" Text="全部历史" VerticalAlignment="Center" />
-                    <TextBlock Grid.Column="2" Text="{Binding AllCount}" FontFamily="{DynamicResource MonoFontFamily}"
-                               FontSize="11" Opacity="0.85" VerticalAlignment="Center" />
+                <Button Classes="NavItem" Classes.active="{Binding IsNavAll}"
+                        Command="{Binding SelectNavCommand}" CommandParameter="all">
+                  <Grid ColumnDefinitions="*,Auto">
+                    <StackPanel Orientation="Horizontal" Spacing="8">
+                      <PathIcon Data="{StaticResource IconInventory2}" Width="15" Height="15" />
+                      <TextBlock Text="全部剪辑" Classes="LabelLg" />
+                    </StackPanel>
+                    <TextBlock Grid.Column="1" Text="{Binding AllCount, StringFormat={}{0:N0}}"
+                               Classes="MonoSm" VerticalAlignment="Center" />
                   </Grid>
-                </ToggleButton>
+                </Button>
 
-                <ToggleButton Classes="SidebarNavBtn"
-                              IsChecked="{Binding IsNavPinned, Mode=OneWay}"
-                              Command="{Binding SelectNavCommand}"
-                              CommandParameter="pinned">
-                  <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="8">
-                    <PathIcon Data="{StaticResource IconKeep}" Width="16" Height="16" />
-                    <TextBlock Grid.Column="1" Text="已固定" VerticalAlignment="Center" />
-                    <TextBlock Grid.Column="2" Text="{Binding PinnedCount}" FontFamily="{DynamicResource MonoFontFamily}"
-                               FontSize="11" Opacity="0.8" VerticalAlignment="Center" />
+                <Button Classes="NavItem" Classes.active="{Binding IsNavPinned}"
+                        Command="{Binding SelectNavCommand}" CommandParameter="pinned">
+                  <Grid ColumnDefinitions="*,Auto">
+                    <StackPanel Orientation="Horizontal" Spacing="8">
+                      <PathIcon Data="{StaticResource IconKeep}" Width="15" Height="15" Foreground="{DynamicResource PrimaryBrush}" />
+                      <TextBlock Text="置顶常驻" Classes="LabelLg" />
+                    </StackPanel>
+                    <TextBlock Grid.Column="1" Text="{Binding PinnedCount, StringFormat={}{0:N0}}"
+                               Classes="MonoSm" VerticalAlignment="Center" />
                   </Grid>
-                </ToggleButton>
+                </Button>
+
+                <Button Classes="NavItem" Classes.active="{Binding IsNavToday}"
+                        Command="{Binding SelectNavCommand}" CommandParameter="today">
+                  <Grid ColumnDefinitions="*,Auto">
+                    <StackPanel Orientation="Horizontal" Spacing="8">
+                      <PathIcon Data="{StaticResource IconToday}" Width="15" Height="15" />
+                      <TextBlock Text="今日新增" Classes="LabelLg" />
+                    </StackPanel>
+                    <TextBlock Grid.Column="1" Text="{Binding TodayCount, StringFormat={}{0:N0}}"
+                               Classes="MonoSm" VerticalAlignment="Center" />
+                  </Grid>
+                </Button>
+
+                <Button Classes="NavItem" Classes.active="{Binding IsNavLan}"
+                        Command="{Binding SelectNavCommand}" CommandParameter="lan">
+                  <Grid ColumnDefinitions="*,Auto">
+                    <StackPanel Orientation="Horizontal" Spacing="8">
+                      <PathIcon Data="{StaticResource IconLan}" Width="15" Height="15" Foreground="{DynamicResource InfoBrush}" />
+                      <TextBlock Text="局域网接收" Classes="LabelLg" />
+                    </StackPanel>
+                    <TextBlock Grid.Column="1" Text="{Binding LanReceivedCount, StringFormat={}{0:N0}}"
+                               Classes="MonoSm" VerticalAlignment="Center" />
+                  </Grid>
+                </Button>
               </StackPanel>
 
-              <!-- Content Types -->
+              <!-- Custom Groups (Ditto Groups) -->
               <StackPanel Spacing="4">
-                <TextBlock Text="内容类型" FontSize="11" FontWeight="Medium"
-                           Foreground="{DynamicResource SecondaryTextBrush}" Margin="10,0,0,2" />
+                <Grid ColumnDefinitions="*,Auto" Margin="8,0,0,2">
+                  <TextBlock Text="自定义分组" Classes="LabelSm" VerticalAlignment="Center" />
+                  <Button Grid.Column="1" Classes="BtnIcon" Width="24" Height="24"
+                          ToolTip.Tip="新建分组" Command="{Binding ToggleSidebarNewGroupCommand}">
+                    <PathIcon Data="{StaticResource IconCreateNewFolder}" Width="14" Height="14" />
+                  </Button>
+                </Grid>
 
-                <ToggleButton Classes="SidebarNavBtn"
-                              IsChecked="{Binding IsNavCode, Mode=OneWay}"
-                              Command="{Binding SelectNavCommand}"
-                              CommandParameter="code">
-                  <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="8">
-                    <PathIcon Data="{StaticResource IconCode}" Width="16" Height="16" />
-                    <TextBlock Grid.Column="1" Text="代码与 JSON" VerticalAlignment="Center" />
-                    <TextBlock Grid.Column="2" Text="{Binding CodeJsonCount}" FontFamily="{DynamicResource MonoFontFamily}"
-                               FontSize="11" Opacity="0.8" VerticalAlignment="Center" />
-                  </Grid>
-                </ToggleButton>
+                <!-- Inline New Group Input -->
+                <Border IsVisible="{Binding IsSidebarNewGroupOpen}"
+                        Background="{DynamicResource SurfaceContainerLowestBrush}"
+                        BorderBrush="{DynamicResource OutlineVariantBrush}"
+                        BorderThickness="1"
+                        CornerRadius="6"
+                        Padding="6"
+                        Margin="0,0,0,4">
+                  <StackPanel Spacing="6">
+                    <TextBox Classes="FluentInput" PlaceholderText="输入分组名称..."
+                             Text="{Binding SidebarNewGroupName}" MinHeight="28" FontSize="12" />
+                    <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Spacing="4">
+                      <Button Classes="BtnTertiary" Content="取消" Padding="8,3"
+                              Command="{Binding ToggleSidebarNewGroupCommand}" />
+                      <Button Classes="BtnPrimary" Content="创建" Padding="10,3"
+                              Command="{Binding CreateSidebarGroupCommand}" />
+                    </StackPanel>
+                  </StackPanel>
+                </Border>
 
-                <ToggleButton Classes="SidebarNavBtn"
-                              IsChecked="{Binding IsNavCli, Mode=OneWay}"
-                              Command="{Binding SelectNavCommand}"
-                              CommandParameter="cli">
-                  <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="8">
-                    <PathIcon Data="{StaticResource IconTerminal}" Width="16" Height="16" />
-                    <TextBlock Grid.Column="1" Text="命令行" VerticalAlignment="Center" />
-                    <TextBlock Grid.Column="2" Text="{Binding CliCount}" FontFamily="{DynamicResource MonoFontFamily}"
-                               FontSize="11" Opacity="0.8" VerticalAlignment="Center" />
-                  </Grid>
-                </ToggleButton>
-
-                <ToggleButton Classes="SidebarNavBtn"
-                              IsChecked="{Binding IsNavImage, Mode=OneWay}"
-                              Command="{Binding SelectNavCommand}"
-                              CommandParameter="image">
-                  <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="8">
-                    <PathIcon Data="{StaticResource IconImage}" Width="16" Height="16" />
-                    <TextBlock Grid.Column="1" Text="图片与截图" VerticalAlignment="Center" />
-                    <TextBlock Grid.Column="2" Text="{Binding ImageCount}" FontFamily="{DynamicResource MonoFontFamily}"
-                               FontSize="11" Opacity="0.8" VerticalAlignment="Center" />
-                  </Grid>
-                </ToggleButton>
-
-                <ToggleButton Classes="SidebarNavBtn"
-                              IsChecked="{Binding IsNavText, Mode=OneWay}"
-                              Command="{Binding SelectNavCommand}"
-                              CommandParameter="text">
-                  <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="8">
-                    <PathIcon Data="{StaticResource IconDescription}" Width="16" Height="16" />
-                    <TextBlock Grid.Column="1" Text="文本与链接" VerticalAlignment="Center" />
-                    <TextBlock Grid.Column="2" Text="{Binding TextLinkCount}" FontFamily="{DynamicResource MonoFontFamily}"
-                               FontSize="11" Opacity="0.8" VerticalAlignment="Center" />
-                  </Grid>
-                </ToggleButton>
-              </StackPanel>
-
-              <!-- Custom Folders -->
-              <StackPanel Spacing="4">
-                <TextBlock Text="自定义分组" FontSize="11" FontWeight="Medium"
-                           Foreground="{DynamicResource SecondaryTextBrush}" Margin="10,0,0,2" />
                 <ItemsControl ItemsSource="{Binding Groups}">
                   <ItemsControl.ItemTemplate>
                     <DataTemplate x:DataType="vm:ClipGroupViewModel">
-                      <ToggleButton Classes="SidebarNavBtn"
-                                    IsChecked="{Binding IsSelected, Mode=OneWay}"
-                                    Command="{Binding $parent[Window].((vm:MainWindowViewModel)DataContext).SelectGroupCommand}"
-                                    CommandParameter="{Binding}">
-                        <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="8">
-                          <PathIcon Data="{StaticResource IconFolder}" Width="16" Height="16" />
-                          <TextBlock Grid.Column="1" Text="{Binding Name}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
-                          <TextBlock Grid.Column="2" Text="{Binding EntryCount}" FontFamily="{DynamicResource MonoFontFamily}"
-                                     FontSize="11" Opacity="0.8" VerticalAlignment="Center" />
+                      <Button Classes="NavItem"
+                              Classes.active="{Binding IsSelected}"
+                              Margin="0,1"
+                              DragDrop.AllowDrop="True"
+                              DragDrop.DragOver="OnGroupButtonDragOver"
+                              DragDrop.DragLeave="OnGroupButtonDragLeave"
+                              DragDrop.Drop="OnGroupButtonDrop"
+                              Command="{Binding $parent[UserControl].((vm:MainWindowViewModel)DataContext).SelectGroupCommand}"
+                              CommandParameter="{Binding}">
+                        <Grid ColumnDefinitions="*,Auto">
+                          <StackPanel Orientation="Horizontal" Spacing="8">
+                            <PathIcon Data="{StaticResource IconFolder}" Width="15" Height="15"
+                                      Foreground="{DynamicResource SecondaryBrush}" />
+                            <TextBlock Text="{Binding Name}" Classes="BodyMd" TextTrimming="CharacterEllipsis" />
+                          </StackPanel>
+                          <TextBlock Grid.Column="1" Text="{Binding EntryCount}" Classes="MonoSm"
+                                     Foreground="{DynamicResource OnSurfaceVariantBrush}" VerticalAlignment="Center" />
                         </Grid>
-                      </ToggleButton>
+                      </Button>
                     </DataTemplate>
                   </ItemsControl.ItemTemplate>
                 </ItemsControl>
               </StackPanel>
+
+              <!-- Content Format Chips -->
+              <StackPanel Spacing="6">
+                <TextBlock Text="内容格式" Classes="LabelSm" Margin="8,0,0,0" />
+                <WrapPanel Margin="4,0,0,0">
+                  <Button Classes="ChipFilter" Classes.active="{Binding IsNavText}" Margin="0,0,4,4" Padding="8,3"
+                          Content="纯文本" Command="{Binding SelectNavCommand}" CommandParameter="text" />
+                  <Button Classes="ChipFilter" Classes.active="{Binding IsNavCode}" Margin="0,0,4,4" Padding="8,3"
+                          Content="代码/JSON" Command="{Binding SelectNavCommand}" CommandParameter="code" />
+                  <Button Classes="ChipFilter" Classes.active="{Binding IsNavImage}" Margin="0,0,4,4" Padding="8,3"
+                          Content="图片 PNG" Command="{Binding SelectNavCommand}" CommandParameter="image" />
+                  <Button Classes="ChipFilter" Classes.active="{Binding IsNavFiles}" Margin="0,0,4,4" Padding="8,3"
+                          Content="文件列表" Command="{Binding SelectNavCommand}" CommandParameter="files" />
+                </WrapPanel>
+              </StackPanel>
+
             </StackPanel>
           </ScrollViewer>
 
-          <!-- Sidebar Footer -->
-          <Border Grid.Row="1" Padding="8,10,8,0" Margin="0,8,0,0"
-                  BorderBrush="{DynamicResource DividerBrush}" BorderThickness="0,1,0,0">
-            <Grid ColumnDefinitions="*,Auto">
-              <TextBlock Text="本地 SQLite 存储" FontSize="11.5" Foreground="{DynamicResource SecondaryTextBrush}" />
-              <TextBlock Grid.Column="1" Text="{Binding RecordCapacitySummary}"
-                         FontFamily="{DynamicResource MonoFontFamily}"
-                         FontSize="11" Foreground="{DynamicResource SecondaryTextBrush}" />
-            </Grid>
+          <!-- Bottom LAN Sync Nodes Status Card (Screen 02 / 09) -->
+          <Border Grid.Row="1"
+                  Margin="0,12,0,0"
+                  Padding="10"
+                  CornerRadius="8"
+                  Background="{DynamicResource SurfaceContainerLowestBrush}"
+                  BorderBrush="{DynamicResource OutlineVariantBrush}"
+                  BorderThickness="1">
+            <StackPanel Spacing="6">
+              <Grid ColumnDefinitions="*,Auto">
+                <TextBlock Text="局域网同步节点" Classes="LabelSm" VerticalAlignment="Center" />
+                <TextBlock Grid.Column="1" Text="AES-256" Classes="MonoSm"
+                           Foreground="{DynamicResource SuccessBrush}" VerticalAlignment="Center" />
+              </Grid>
+
+              <ItemsControl ItemsSource="{Binding LanPeers}" IsVisible="{Binding HasAnyLanPeers}">
+                <ItemsControl.ItemTemplate>
+                  <DataTemplate x:DataType="models:LanPeer">
+                    <Grid ColumnDefinitions="*,Auto" Margin="0,2">
+                      <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+                        <Ellipse Width="6" Height="6" Fill="{DynamicResource SuccessBrush}" IsVisible="{Binding IsOnline}" />
+                        <Ellipse Width="6" Height="6" Fill="{DynamicResource ErrorBrush}" IsVisible="{Binding HasError}" />
+                        <Ellipse Width="6" Height="6" Fill="{DynamicResource OutlineBrush}" IsVisible="{Binding !IsOnline}" />
+                        <TextBlock Text="{Binding DeviceName}" Classes="MonoSm" TextTrimming="CharacterEllipsis" />
+                      </StackPanel>
+                      <TextBlock Grid.Column="1" Text="{Binding LastOctetHint}" Classes="MonoSm"
+                                 Foreground="{DynamicResource OnSurfaceVariantBrush}" />
+                    </Grid>
+                  </DataTemplate>
+                </ItemsControl.ItemTemplate>
+              </ItemsControl>
+
+              <Button Classes="BtnTertiary" Padding="4,3" HorizontalAlignment="Left"
+                      IsVisible="{Binding !HasAnyLanPeers}"
+                      Command="{Binding RequestOpenLanPairingCommand}">
+                <TextBlock Text="+ 配对局域网设备" Classes="LabelSm" Foreground="{DynamicResource SecondaryBrush}" />
+              </Button>
+            </StackPanel>
           </Border>
         </Grid>
       </Border>
 
-      <!-- CENTER PANE: Search Bar, Filter Chips & Ditto History Cards (20px Frosted Glass Pane) -->
+      <!-- MIDDLE COLUMN: Search, Sort, Multi-Select Checkbox Clip List -->
       <Border Grid.Column="1"
-              Background="{DynamicResource GlassPaneWellBrush}"
-              BorderBrush="{DynamicResource GlassPaneRimBrush}"
-              BorderThickness="1"
-              CornerRadius="20"
-              Padding="12">
-        <Grid RowDefinitions="Auto,Auto,*" RowSpacing="10">
-          <!-- Capsule Search Input + Wildcard (*?) & Regex (.*) Mode Toggles -->
-          <StackPanel Grid.Row="0" Spacing="4">
-            <Grid>
-              <TextBox x:Name="WorkbenchSearchBox"
-                       Classes="SearchInput"
-                       Padding="36,8,108,8"
-                       Text="{Binding SearchText, Mode=TwoWay}"
-                       PlaceholderText="搜索关键词、*? 通配符或 .* 正则..." />
-              <PathIcon Data="{StaticResource IconSearch}"
-                        Width="15" Height="15"
-                        HorizontalAlignment="Left" VerticalAlignment="Center"
-                        Margin="13,0,0,0" IsHitTestVisible="False"
-                        Foreground="{DynamicResource SecondaryTextBrush}" />
-              <StackPanel HorizontalAlignment="Right"
-                          VerticalAlignment="Center"
-                          Orientation="Horizontal"
-                          Spacing="4"
-                          Margin="0,0,7,0">
-                <Button IsVisible="{Binding HasSearchText}"
-                        Command="{Binding ClearSearchCommand}"
-                        Background="Transparent" BorderThickness="0" Padding="4" Cursor="Hand"
-                        ToolTip.Tip="清空搜索">
-                  <PathIcon Data="{StaticResource IconClose}" Width="11" Height="11" Foreground="{DynamicResource MutedTextBrush}" />
+              Background="{DynamicResource SurfaceContainerLowestBrush}"
+              BorderBrush="{DynamicResource OutlineVariantBrush}"
+              BorderThickness="0,0,1,0">
+        <Grid RowDefinitions="Auto,*">
+          <!-- Search & Batch/Sort Header -->
+          <Border Grid.Row="0"
+                  Background="{DynamicResource SurfaceContainerLowBrush}"
+                  BorderBrush="{DynamicResource OutlineVariantBrush}"
+                  BorderThickness="0,0,0,1"
+                  Padding="12">
+            <StackPanel Spacing="8">
+              <Grid ColumnDefinitions="*,Auto,Auto">
+                <Border Grid.Column="0"
+                        Background="{DynamicResource SurfaceContainerLowestBrush}"
+                        BorderBrush="{DynamicResource OutlineVariantBrush}"
+                        BorderThickness="1"
+                        CornerRadius="8"
+                        Padding="10,4"
+                        Margin="0,0,6,0">
+                  <Grid ColumnDefinitions="Auto,*,Auto">
+                    <PathIcon Data="{StaticResource IconSearch}" Width="14" Height="14"
+                              Foreground="{DynamicResource OnSurfaceVariantBrush}" Margin="0,0,6,0" />
+                    <TextBox x:Name="WorkbenchSearchBox" Grid.Column="1" Classes="SearchInner"
+                             PlaceholderText="搜索内容、进程名或 /regex..."
+                             Text="{Binding SearchText}" />
+                    <Button Grid.Column="2" Classes="BtnIcon" Width="22" Height="22"
+                            IsVisible="{Binding HasSearchText}"
+                            Command="{Binding ClearSearchInputCommand}">
+                      <PathIcon Data="{StaticResource IconBackspace}" Width="12" Height="12" />
+                    </Button>
+                  </Grid>
+                </Border>
+
+                <Button Grid.Column="1" Classes="ChipFilter" Classes.active="{Binding IsRegexSearch}"
+                        ToolTip.Tip="正则表达式 (Alt+R)" Padding="8,4" Margin="0,0,4,0"
+                        Command="{Binding ToggleRegexSearchCommand}">
+                  <TextBlock Text=".*" Classes="MonoSm" />
                 </Button>
-                <ToggleButton Classes="SearchModeToggle"
-                              Content="*?"
-                              IsChecked="{Binding IsWildcardSearch, Mode=OneWay}"
-                              Command="{Binding ToggleWildcardSearchCommand}"
-                              ToolTip.Tip="通配符模式 (* / ?)" />
-                <ToggleButton Classes="SearchModeToggle"
-                              Content=".*"
-                              IsChecked="{Binding IsRegexSearch, Mode=OneWay}"
-                              Command="{Binding ToggleRegexSearchCommand}"
-                              ToolTip.Tip="正则表达式模式" />
-              </StackPanel>
-            </Grid>
-            <TextBlock IsVisible="{Binding HasInvalidRegex}"
-                       Text="正则表达式语法无效"
-                       FontSize="11"
-                       FontWeight="SemiBold"
-                       Foreground="{DynamicResource DangerBrush}"
-                       Margin="10,0,0,0" />
-          </StackPanel>
 
-          <!-- Filter Chips Row -->
-          <StackPanel Grid.Row="1" Orientation="Horizontal" Spacing="5">
-            <ToggleButton Classes="FilterPill" Padding="10,4" Content="全部"
-                          IsChecked="{Binding IsChipAll, Mode=OneWay}"
-                          Command="{Binding SelectQuickChipCommand}" CommandParameter="all" />
-            <ToggleButton Classes="FilterPill" Padding="10,4" Content="代码/JSON"
-                          IsChecked="{Binding IsChipCode, Mode=OneWay}"
-                          Command="{Binding SelectQuickChipCommand}" CommandParameter="code" />
-            <ToggleButton Classes="FilterPill" Padding="10,4" Content="命令"
-                          IsChecked="{Binding IsChipCli, Mode=OneWay}"
-                          Command="{Binding SelectQuickChipCommand}" CommandParameter="cli" />
-            <ToggleButton Classes="FilterPill" Padding="10,4" Content="图片"
-                          IsChecked="{Binding IsChipImage, Mode=OneWay}"
-                          Command="{Binding SelectQuickChipCommand}" CommandParameter="image" />
-          </StackPanel>
+                <Button Grid.Column="2" Classes="ChipFilter" Classes.active="{Binding IsCaseSensitiveSearch}"
+                        ToolTip.Tip="区分大小写 (Alt+C)" Padding="8,4"
+                        Command="{Binding ToggleCaseSensitiveSearchCommand}">
+                  <TextBlock Text="Aa" Classes="MonoSm" />
+                </Button>
+              </Grid>
 
-          <!-- History Cards List -->
-          <Grid Grid.Row="2">
-            <ListBox x:Name="WorkbenchListBox"
-                     Classes="HistoryList"
+              <Grid ColumnDefinitions="*,Auto">
+                <CheckBox Grid.Column="0"
+                          IsChecked="{Binding IsAllChecked, Mode=OneWay}"
+                          Command="{Binding ToggleAllCheckedCommand}"
+                          VerticalAlignment="Center">
+                  <TextBlock Text="{Binding CheckedCountLabel}" Classes="LabelMd" />
+                </CheckBox>
+
+                <Button Grid.Column="1" Classes="BtnTertiary" Padding="8,3"
+                        Command="{Binding CycleSortOrderCommand}">
+                  <StackPanel Orientation="Horizontal" Spacing="4" VerticalAlignment="Center">
+                    <PathIcon Data="{StaticResource IconSort}" Width="14" Height="14" />
+                    <TextBlock Text="{Binding CurrentSortLabel}" Classes="LabelMd" />
+                  </StackPanel>
+                </Button>
+              </Grid>
+            </StackPanel>
+          </Border>
+
+          <!-- Clip List / Empty & Search No-Match States -->
+          <Panel Grid.Row="1">
+            <ListBox x:Name="WorkbenchClipList"
+                     Classes="ClipList"
                      ItemsSource="{Binding Entries}"
-                     SelectedItem="{Binding SelectedEntry, Mode=TwoWay}"
-                     DoubleTapped="OnEntryDoubleTapped"
-                     PointerPressed="OnListPointerPressed"
-                     ContextRequested="OnListContextRequested"
+                     SelectedItem="{Binding SelectedEntry}"
+                     IsVisible="{Binding !IsEmpty}"
+                     DoubleTapped="OnListDoubleTapped"
                      ScrollViewer.HorizontalScrollBarVisibility="Disabled">
               <ListBox.ItemTemplate>
                 <DataTemplate x:DataType="vm:ClipboardEntryViewModel">
-                  <Grid Margin="11,9">
-                    <!-- Image Row Layout (48x48 rounded thumb left) -->
-                    <Grid IsVisible="{Binding IsImage}" ColumnDefinitions="Auto,*" ColumnSpacing="10">
-                      <Border Grid.Column="0" Width="46" Height="46" CornerRadius="9" ClipToBounds="True"
-                              BorderBrush="{DynamicResource DividerBrush}" BorderThickness="1">
-                        <Image Source="{Binding Thumbnail}" Stretch="UniformToFill" />
-                      </Border>
-                      <StackPanel Grid.Column="1" Spacing="4" VerticalAlignment="Center">
-                        <Grid ColumnDefinitions="*,Auto" ColumnSpacing="6">
-                          <TextBlock Text="{Binding TitleLine}" FontSize="13.5" FontWeight="SemiBold"
-                                     TextTrimming="CharacterEllipsis" />
-                          <TextBlock Grid.Column="1" Text="{Binding CompactShortcutLabel}"
-                                     IsVisible="{Binding HasQuickIndex}"
-                                     FontFamily="{DynamicResource MonoFontFamily}" FontSize="11"
-                                     Foreground="{DynamicResource AccentBrush}" />
-                        </Grid>
+                  <Grid ColumnDefinitions="4,*">
+                    <Border Grid.Column="0" Classes="ActiveLeftIndicator" />
+                    <Grid Grid.Column="1" ColumnDefinitions="Auto,*"
+                          Margin="{DynamicResource DynamicWorkbenchRowPadding}"
+                          Background="Transparent"
+                          ContextRequested="OnEntryContextRequested">
+                      <CheckBox Grid.Column="0"
+                                IsChecked="{Binding IsChecked}"
+                                Click="OnRowCheckboxClicked"
+                                VerticalAlignment="Top"
+                                Margin="0,2,8,0" />
+
+                      <StackPanel Grid.Column="1" Spacing="4">
                         <Grid ColumnDefinitions="*,Auto">
-                          <TextBlock Text="{Binding SourceAndKindLine}" FontSize="11.5"
-                                     Foreground="{DynamicResource SecondaryTextBrush}" TextTrimming="CharacterEllipsis" />
-                          <TextBlock Grid.Column="1" Text="{Binding RelativeTime}" FontSize="11.5"
-                                     Foreground="{DynamicResource SecondaryTextBrush}" />
+                          <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+                            <Border CornerRadius="4" Padding="5,1"
+                                    IsVisible="{Binding !IsSelectedInList}"
+                                    Background="{DynamicResource SecondaryContainerBrush}">
+                              <TextBlock Text="{Binding ShortFormatBadge}" Classes="MonoSm"
+                                         Foreground="{DynamicResource OnSecondaryContainerBrush}" />
+                            </Border>
+                            <Border CornerRadius="4" Padding="5,1"
+                                    IsVisible="{Binding IsSelectedInList}"
+                                    Background="{DynamicResource PrimaryBrush}">
+                              <TextBlock Text="{Binding ShortFormatBadge}" Classes="MonoSm"
+                                         Foreground="{DynamicResource OnPrimaryBrush}" />
+                            </Border>
+                            <TextBlock Text="{Binding WorkbenchDisplayTitle}"
+                                       FontSize="{DynamicResource DynamicListFontSize}"
+                                       FontWeight="SemiBold"
+                                       TextTrimming="CharacterEllipsis"
+                                       MaxLines="1" />
+                          </StackPanel>
+
+                          <PathIcon Grid.Column="1" Data="{StaticResource IconKeep}" Width="14" Height="14"
+                                    Foreground="{DynamicResource PrimaryBrush}"
+                                    IsVisible="{Binding IsPinned}" Margin="6,0,0,0" />
+                        </Grid>
+
+                        <TextBlock Text="{Binding SingleLineSummary}"
+                                   FontFamily="{DynamicResource MonoFontFamily}"
+                                   FontSize="{DynamicResource DynamicListSubFontSize}"
+                                   Foreground="{DynamicResource OnSurfaceVariantBrush}"
+                                   TextTrimming="CharacterEllipsis"
+                                   MaxLines="1" />
+
+                        <Grid ColumnDefinitions="*,Auto">
+                          <TextBlock Grid.Column="0" Text="{Binding WorkbenchMetaLeft}"
+                                     Classes="BodySm" TextTrimming="CharacterEllipsis" />
+                          <TextBlock Grid.Column="1" Text="{Binding WorkbenchMetaRight}"
+                                     Classes="BodySm" Margin="8,0,0,0" />
                         </Grid>
                       </StackPanel>
                     </Grid>
-
-                    <!-- Text / Code / Link / Files Row Layout -->
-                    <StackPanel IsVisible="{Binding !IsImage}" Spacing="4">
-                      <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="6">
-                        <PathIcon Grid.Column="0" IsVisible="{Binding IsPinned}"
-                                  Data="{StaticResource IconKeep}" Width="14" Height="14"
-                                  Foreground="{DynamicResource AccentBrush}" />
-                        <PathIcon Grid.Column="0" IsVisible="{Binding !IsPinned}"
-                                  Data="{Binding SemanticKind, Converter={x:Static conv:ClipboardConverters.SemanticKindToIcon}}"
-                                  Width="14" Height="14" Foreground="{DynamicResource SecondaryBrush}" />
-                        <TextBlock Grid.Column="1"
-                                   ctrl:SearchHighlight.SourceText="{Binding TitleLine}"
-                                   ctrl:SearchHighlight.Query="{Binding $parent[UserControl].((vm:MainWindowViewModel)DataContext).SearchText}"
-                                   ctrl:SearchHighlight.MatchMode="{Binding $parent[UserControl].((vm:MainWindowViewModel)DataContext).SearchMatchMode}"
-                                   FontSize="13.5" FontWeight="SemiBold"
-                                   TextTrimming="CharacterEllipsis" />
-                        <TextBlock Grid.Column="2" Text="{Binding CompactShortcutLabel}"
-                                   IsVisible="{Binding HasQuickIndex}"
-                                   FontFamily="{DynamicResource MonoFontFamily}" FontSize="11"
-                                   Foreground="{DynamicResource AccentBrush}" />
-                      </Grid>
-
-                      <TextBlock ctrl:SearchHighlight.SourceText="{Binding SubtitleLine}"
-                                 ctrl:SearchHighlight.Query="{Binding $parent[UserControl].((vm:MainWindowViewModel)DataContext).SearchText}"
-                                 ctrl:SearchHighlight.MatchMode="{Binding $parent[UserControl].((vm:MainWindowViewModel)DataContext).SearchMatchMode}"
-                                 IsVisible="{Binding IsLink}"
-                                 FontFamily="{DynamicResource MonoFontFamily}"
-                                 FontSize="11.5"
-                                 Foreground="{DynamicResource AccentBrush}"
-                                 TextTrimming="CharacterEllipsis" />
-                      <TextBlock ctrl:SearchHighlight.SourceText="{Binding SubtitleLine}"
-                                 ctrl:SearchHighlight.Query="{Binding $parent[UserControl].((vm:MainWindowViewModel)DataContext).SearchText}"
-                                 ctrl:SearchHighlight.MatchMode="{Binding $parent[UserControl].((vm:MainWindowViewModel)DataContext).SearchMatchMode}"
-                                 IsVisible="{Binding !IsLink}"
-                                 FontFamily="{DynamicResource MonoFontFamily}"
-                                 FontSize="11.5"
-                                 Foreground="{DynamicResource SecondaryTextBrush}"
-                                 TextTrimming="CharacterEllipsis" />
-
-                      <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="6">
-                        <TextBlock Text="{Binding SourceAndKindLine}" FontSize="11.5"
-                                   Foreground="{DynamicResource MutedTextBrush}" TextTrimming="CharacterEllipsis" />
-                        <Border Grid.Column="1" IsVisible="{Binding HasRichFormats}"
-                                Background="{DynamicResource SecondaryContainerBrush}"
-                                CornerRadius="5" Padding="4,1" VerticalAlignment="Center">
-                          <TextBlock Text="{Binding RichFormatBadgeLabel}"
-                                     FontFamily="{DynamicResource MonoFontFamily}" FontSize="9" FontWeight="SemiBold"
-                                     Foreground="{DynamicResource OnSecondaryContainerBrush}" />
-                        </Border>
-                        <TextBlock Grid.Column="2" Text="{Binding RelativeTime}" FontSize="11.5"
-                                   Foreground="{DynamicResource MutedTextBrush}" />
-                      </Grid>
-                    </StackPanel>
                   </Grid>
                 </DataTemplate>
               </ListBox.ItemTemplate>
             </ListBox>
 
-            <TextBlock IsVisible="{Binding IsEmpty}"
-                       Text="未找到匹配的剪贴板记录"
-                       FontSize="13.5"
-                       Foreground="{DynamicResource SecondaryTextBrush}"
-                       HorizontalAlignment="Center" VerticalAlignment="Center" />
-          </Grid>
+            <!-- Scenario A: Search No Match Card (Screen 17 / 18) -->
+            <Border IsVisible="{Binding ShowSearchNoMatchState}"
+                    Margin="16"
+                    VerticalAlignment="Center"
+                    CornerRadius="8"
+                    Background="{DynamicResource SurfaceContainerLowestBrush}"
+                    BorderBrush="{DynamicResource OutlineVariantBrush}"
+                    BorderThickness="1">
+              <Grid RowDefinitions="Auto,*,Auto">
+                <Border Grid.Row="0" Background="{DynamicResource SurfaceContainerLowBrush}"
+                        BorderBrush="{DynamicResource OutlineVariantBrush}" BorderThickness="0,0,0,1"
+                        Padding="14,10" CornerRadius="8,8,0,0">
+                  <Grid ColumnDefinitions="*,Auto">
+                    <TextBlock Text="场景 A · 搜索无匹配" Classes="LabelMd" Foreground="{DynamicResource OnSurfaceVariantBrush}" />
+                    <Border Grid.Column="1" Background="{DynamicResource SurfaceContainerBrush}"
+                            BorderBrush="{DynamicResource OutlineVariantBrush}" BorderThickness="1"
+                            CornerRadius="4" Padding="6,2">
+                      <TextBlock Text="REGEX / FILTER" Classes="MonoSm" Foreground="{DynamicResource SecondaryBrush}" />
+                    </Border>
+                  </Grid>
+                </Border>
+
+                <StackPanel Grid.Row="1" Spacing="10" HorizontalAlignment="Center" Margin="20,24">
+                  <Border Width="48" Height="48" CornerRadius="8" HorizontalAlignment="Center"
+                          Background="{DynamicResource SurfaceContainerBrush}"
+                          BorderBrush="{DynamicResource OutlineVariantBrush}" BorderThickness="1">
+                    <PathIcon Data="{StaticResource IconSearchOff}" Width="22" Height="22"
+                              Foreground="{DynamicResource SecondaryBrush}" />
+                  </Border>
+                  <TextBlock Text="未找到匹配的剪辑记录" Classes="HeadlineSm" HorizontalAlignment="Center" />
+                  <TextBlock Text="当前筛选条件或关键词未命中任何剪辑记录，可切换至全部历史或清空筛选条件。"
+                             Classes="BodySm" TextWrapping="Wrap" TextAlignment="Center" MaxWidth="300" />
+                  <Border Background="{DynamicResource SurfaceContainerLowBrush}"
+                          BorderBrush="{DynamicResource OutlineVariantBrush}" BorderThickness="1"
+                          CornerRadius="6" Padding="10,6">
+                    <TextBlock Text="{Binding SearchNoMatchDiagnostic}" Classes="MonoSm"
+                               Foreground="{DynamicResource OnSurfaceVariantBrush}" TextWrapping="Wrap" />
+                  </Border>
+                </StackPanel>
+
+                <Border Grid.Row="2" Background="{DynamicResource SurfaceContainerLowBrush}"
+                        BorderBrush="{DynamicResource OutlineVariantBrush}" BorderThickness="0,1,0,0"
+                        Padding="14,10" CornerRadius="0,0,8,8">
+                  <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Spacing="8">
+                    <Button Classes="BtnSecondary" Content="搜索全部历史"
+                            Command="{Binding SearchAllHistoryFromEmptyStateCommand}" />
+                    <Button Classes="BtnPrimary" Content="清空筛选条件"
+                            Command="{Binding ClearAllFiltersFromEmptyStateCommand}" />
+                  </StackPanel>
+                </Border>
+              </Grid>
+            </Border>
+
+            <!-- Empty Library Welcome State -->
+            <StackPanel IsVisible="{Binding ShowEmptyLibraryState}"
+                        VerticalAlignment="Center" HorizontalAlignment="Center" Spacing="10" Margin="24">
+              <Border Width="48" Height="48" CornerRadius="8" HorizontalAlignment="Center"
+                      Background="{DynamicResource SurfaceContainerBrush}"
+                      BorderBrush="{DynamicResource OutlineVariantBrush}" BorderThickness="1">
+                <PathIcon Data="{StaticResource IconContentPaste}" Width="22" Height="22"
+                          Foreground="{DynamicResource SecondaryBrush}" />
+              </Border>
+              <TextBlock Text="本地剪贴板历史为空" Classes="HeadlineSm" HorizontalAlignment="Center" />
+              <TextBlock Text="复制任意文本、代码、截图或文件即可自动归档，也可点击下方立即新建。"
+                         Classes="BodySm" TextWrapping="Wrap" TextAlignment="Center" MaxWidth="260" />
+              <Button Classes="BtnPrimary" Content="新建剪辑" HorizontalAlignment="Center"
+                      Command="{Binding RequestNewClipEditorCommand}" />
+            </StackPanel>
+          </Panel>
         </Grid>
       </Border>
 
-      <!-- RIGHT PANE: Live Preview & Action Inspector (20px Frosted Glass Pane) -->
-      <Border Grid.Column="2"
-              Background="{DynamicResource SurfaceCardBrush}"
-              BorderBrush="{DynamicResource GlassPaneRimBrush}"
-              BorderThickness="1"
-              CornerRadius="20"
-              Padding="16">
-        <Grid RowDefinitions="Auto,*,Auto,Auto" RowSpacing="12">
+      <!-- =================================================================== -->
+      <!-- RIGHT COLUMN: Multi-Format Inspector (Text / PNG / HDROP / Error)   -->
+      <!-- =================================================================== -->
+      <Grid Grid.Column="2" RowDefinitions="Auto,*" Background="{DynamicResource SurfaceContainerLowBrush}">
 
-          <!-- Inspector Header -->
-          <Border Grid.Row="0" Padding="0,0,0,12" BorderBrush="{DynamicResource DividerBrush}" BorderThickness="0,0,0,1">
-            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="10">
-              <StackPanel Grid.Column="0" Spacing="5">
-                <StackPanel Orientation="Horizontal" Spacing="8">
-                  <Border Background="{DynamicResource SecondaryContainerBrush}"
-                          CornerRadius="999" Padding="9,2">
-                    <TextBlock Text="{Binding SelectedEntry.SemanticBadgeLabel, FallbackValue='暂无选中'}"
-                               FontSize="11" FontWeight="Medium"
-                               Foreground="{DynamicResource OnSecondaryContainerBrush}" />
-                  </Border>
-                  <TextBlock Text="{Binding SelectedEntry.InspectorMetaLine}"
-                             FontSize="12"
-                             Foreground="{DynamicResource SecondaryTextBrush}"
-                             VerticalAlignment="Center"
-                             TextTrimming="CharacterEllipsis" />
+        <!-- Scenario C: LAN Sync Failure Alert Card (Screen 17 / 18) when error active -->
+        <Border Grid.Row="0"
+                IsVisible="{Binding HasLanSyncError}"
+                Margin="16,12,16,0"
+                CornerRadius="8"
+                Background="{DynamicResource SurfaceContainerLowestBrush}"
+                BorderBrush="{DynamicResource ErrorBrush}"
+                BorderThickness="1">
+          <Grid RowDefinitions="Auto,Auto,Auto">
+            <Border Grid.Row="0" Background="{DynamicResource ErrorContainerBrush}"
+                    Padding="12,6" CornerRadius="7,7,0,0">
+              <Grid ColumnDefinitions="*,Auto">
+                <StackPanel Orientation="Horizontal" Spacing="6">
+                  <PathIcon Data="{StaticResource IconSyncProblem}" Width="14" Height="14"
+                            Foreground="{DynamicResource OnErrorContainerBrush}" />
+                  <TextBlock Text="无法与对端节点建立加密通道" Classes="LabelMd"
+                             Foreground="{DynamicResource OnErrorContainerBrush}" />
                 </StackPanel>
-                <TextBlock Text="{Binding SelectedEntry.TitleLine, FallbackValue='选择左侧记录预览详情'}"
-                           FontSize="17" FontWeight="SemiBold"
-                           TextTrimming="CharacterEllipsis" />
+                <TextBlock Grid.Column="1" Text="{Binding LanListenPortBadge}" Classes="MonoSm"
+                           Foreground="{DynamicResource OnErrorContainerBrush}" />
+              </Grid>
+            </Border>
+            <StackPanel Grid.Row="1" Margin="12,8" Spacing="4">
+              <TextBlock Text="{Binding ActiveLanSyncError.ErrorMessage}" Classes="BodySm" TextWrapping="Wrap" />
+              <TextBlock Classes="MonoSm" Foreground="{DynamicResource ErrorBrush}">
+                <Run Text="对端: " />
+                <Run Text="{Binding ActiveLanSyncError.Endpoint}" />
+                <Run Text=" · 状态: " />
+                <Run Text="{Binding ActiveLanSyncError.ErrorCode}" />
+              </TextBlock>
+            </StackPanel>
+            <StackPanel Grid.Row="2" Orientation="Horizontal" HorizontalAlignment="Right" Spacing="8" Margin="12,0,12,10">
+              <Button Classes="BtnSecondary" Content="核对同步密钥" Padding="10,4"
+                      Command="{Binding RequestOpenSettingsWindowCommand}" CommandParameter="lan" />
+              <Button Classes="BtnPrimary" Content="立即重试连接" Padding="10,4"
+                      Command="{Binding RetryActiveLanErrorCommand}" />
+            </StackPanel>
+          </Grid>
+        </Border>
+
+        <Panel Grid.Row="1">
+
+          <!-- =============================================================== -->
+          <!-- INSPECTOR A: Text / Code / JSON / SQL Inspector (Screen 02 / 09)-->
+          <!-- =============================================================== -->
+          <Grid RowDefinitions="*,Auto" IsVisible="{Binding IsSelectedEntryText}">
+            <Grid Grid.Row="0" RowDefinitions="Auto,*,Auto" Margin="16" RowSpacing="12">
+              <!-- Inspector Tabs & Right Actions -->
+              <Grid Grid.Row="0" ColumnDefinitions="*,Auto">
+                <Border Background="{DynamicResource SurfaceContainerBrush}"
+                        BorderBrush="{DynamicResource OutlineVariantBrush}"
+                        BorderThickness="1" CornerRadius="6" Padding="2" HorizontalAlignment="Left">
+                  <StackPanel Orientation="Horizontal" Spacing="2">
+                    <Button Classes="TabBtn" Classes.active="{Binding IsInspectorTabPreview}" Content="预览"
+                            Command="{Binding SelectInspectorTabCommand}" CommandParameter="preview" />
+                    <Button Classes="TabBtn" Classes.active="{Binding IsInspectorTabSource}" Content="源码"
+                            Command="{Binding SelectInspectorTabCommand}" CommandParameter="source" />
+                    <Button Classes="TabBtn" Classes.active="{Binding IsInspectorTabHex}" Content="Hex"
+                            Command="{Binding SelectInspectorTabCommand}" CommandParameter="hex" />
+                    <Button Classes="TabBtn" Classes.active="{Binding IsInspectorTabFormats}" Content="格式列表"
+                            Command="{Binding SelectInspectorTabCommand}" CommandParameter="formats" />
+                  </StackPanel>
+                </Border>
+
+                <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="6">
+                  <Button Classes="ChipFilter" Classes.active="{Binding IsInspectorWordWrap}"
+                          Padding="8,4" Command="{Binding ToggleInspectorWordWrapCommand}">
+                    <StackPanel Orientation="Horizontal" Spacing="4">
+                      <PathIcon Data="{StaticResource IconWrapText}" Width="13" Height="13" />
+                      <TextBlock Text="换行" Classes="LabelSm" />
+                    </StackPanel>
+                  </Button>
+                  <Button Classes="BtnSecondary" Padding="8,4" Command="{Binding CopyInspectorTextCommand}">
+                    <StackPanel Orientation="Horizontal" Spacing="4">
+                      <PathIcon Data="{StaticResource IconContentCopy}" Width="13" Height="13" />
+                      <TextBlock Text="复制" Classes="LabelSm" />
+                    </StackPanel>
+                  </Button>
+                </StackPanel>
+              </Grid>
+
+              <!-- Code / Source / Hex / Formats Viewer Card -->
+              <Border Grid.Row="1"
+                      CornerRadius="8"
+                      Background="{DynamicResource SurfaceContainerLowestBrush}"
+                      BorderBrush="{DynamicResource OutlineVariantBrush}"
+                      BorderThickness="1"
+                      ClipToBounds="True">
+                <Grid RowDefinitions="Auto,*">
+                  <Border Grid.Row="0"
+                          Background="{DynamicResource SurfaceContainerBrush}"
+                          BorderBrush="{DynamicResource OutlineVariantBrush}"
+                          BorderThickness="0,0,0,1"
+                          Padding="12,6">
+                    <Grid ColumnDefinitions="*,Auto">
+                      <TextBlock Text="{Binding SelectedEntry.InspectorCodeSubHeader}" Classes="MonoSm"
+                                 Foreground="{DynamicResource OnSurfaceVariantBrush}" VerticalAlignment="Center" />
+                      <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="4">
+                        <Button Classes="BtnTertiary" Padding="8,2" Command="{Binding InspectorMinifyJsonCommand}">
+                          <TextBlock Text="压缩" Classes="LabelSm" Foreground="{DynamicResource SecondaryBrush}" />
+                        </Button>
+                        <Button Classes="BtnTertiary" Padding="8,2" Command="{Binding InspectorEscapeTextCommand}">
+                          <TextBlock Text="转义" Classes="LabelSm" Foreground="{DynamicResource SecondaryBrush}" />
+                        </Button>
+                      </StackPanel>
+                    </Grid>
+                  </Border>
+
+                  <!-- Preview / Source / Hex Text Area -->
+                  <ScrollViewer Grid.Row="1"
+                                IsVisible="{Binding !IsInspectorTabFormats}"
+                                HorizontalScrollBarVisibility="Auto"
+                                VerticalScrollBarVisibility="Auto"
+                                Padding="12">
+                    <SelectableTextBlock Text="{Binding InspectorMainCodeText}"
+                                         FontFamily="{DynamicResource MonoFontFamily}"
+                                         FontSize="12"
+                                         LineHeight="18"
+                                         TextWrapping="{Binding IsInspectorWordWrap, Converter={x:Static conv:ClipboardConverters.BoolToWrap}}" />
+                  </ScrollViewer>
+
+                  <!-- Formats List Tab -->
+                  <ScrollViewer Grid.Row="1" IsVisible="{Binding IsInspectorTabFormats}" Padding="12">
+                    <ItemsControl ItemsSource="{Binding InspectorFormatsList}">
+                      <ItemsControl.ItemTemplate>
+                        <DataTemplate x:DataType="svc:FormatListRow">
+                          <Border Padding="10,8" Margin="0,0,0,6" CornerRadius="6"
+                                  Background="{DynamicResource SurfaceContainerLowBrush}"
+                                  BorderBrush="{DynamicResource OutlineVariantBrush}" BorderThickness="1">
+                            <Grid ColumnDefinitions="*,Auto">
+                              <StackPanel Spacing="2">
+                                <TextBlock Text="{Binding FormatName}" Classes="MonoMd" FontWeight="SemiBold" />
+                                <TextBlock Text="{Binding Description}" Classes="BodySm" />
+                              </StackPanel>
+                              <TextBlock Grid.Column="1" Text="{Binding ByteSizeText}" Classes="MonoSm"
+                                         Foreground="{DynamicResource SecondaryBrush}" VerticalAlignment="Center" />
+                            </Grid>
+                          </Border>
+                        </DataTemplate>
+                      </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                  </ScrollViewer>
+                </Grid>
+              </Border>
+
+              <!-- 3-Column Metadata Property Card -->
+              <Border Grid.Row="2"
+                      CornerRadius="8"
+                      Background="{DynamicResource SurfaceContainerLowestBrush}"
+                      BorderBrush="{DynamicResource OutlineVariantBrush}"
+                      BorderThickness="1"
+                      Padding="12">
+                <Grid ColumnDefinitions="*,*,*" RowDefinitions="Auto,Auto" RowSpacing="10" ColumnSpacing="10">
+                  <StackPanel Grid.Row="0" Grid.Column="0" Spacing="2">
+                    <TextBlock Text="来源进程" Classes="LabelSm" />
+                    <TextBlock Text="{Binding SelectedEntry.SourceApp}" Classes="MonoSm" TextTrimming="CharacterEllipsis" />
+                  </StackPanel>
+                  <StackPanel Grid.Row="0" Grid.Column="1" Spacing="2">
+                    <TextBlock Text="捕获时间" Classes="LabelSm" />
+                    <TextBlock Text="{Binding SelectedEntry.ExactTimestampDisplay}" Classes="MonoSm" />
+                  </StackPanel>
+                  <StackPanel Grid.Row="0" Grid.Column="2" Spacing="2">
+                    <TextBlock Text="体积 / 粘贴次数" Classes="LabelSm" />
+                    <TextBlock Text="{Binding SelectedEntry.SizeAndPasteCount}" Classes="MonoSm" />
+                  </StackPanel>
+
+                  <StackPanel Grid.Row="1" Grid.Column="0" Spacing="2">
+                    <TextBlock Text="所属分组" Classes="LabelSm" />
+                    <TextBlock Text="{Binding SelectedEntry.GroupName, TargetNullValue=未分组}" Classes="BodySm"
+                               Foreground="{DynamicResource SecondaryBrush}" />
+                  </StackPanel>
+                  <StackPanel Grid.Row="1" Grid.Column="1" Grid.ColumnSpan="2" Spacing="2">
+                    <TextBlock Text="SHA-256 校验摘要" Classes="LabelSm" />
+                    <TextBlock Text="{Binding SelectedEntry.Sha256Summary}" Classes="MonoSm" TextTrimming="CharacterEllipsis" />
+                  </StackPanel>
+                </Grid>
+              </Border>
+            </Grid>
+
+            <!-- Inspector Bottom Action Footer -->
+            <Border Grid.Row="1"
+                    Background="{DynamicResource SurfaceContainerBrush}"
+                    BorderBrush="{DynamicResource OutlineVariantBrush}"
+                    BorderThickness="0,1,0,0"
+                    Padding="16,10">
+              <Grid ColumnDefinitions="*,Auto">
+                <Button x:Name="SpecialPasteFlyoutButton" Grid.Column="0" HorizontalAlignment="Left"
+                        Classes="BtnSecondary" Click="OnSpecialPasteFlyoutClicked">
+                  <StackPanel Orientation="Horizontal" Spacing="6">
+                    <PathIcon Data="{StaticResource IconAutoFixHigh}" Width="14" Height="14"
+                              Foreground="{DynamicResource PrimaryBrush}" />
+                    <TextBlock Text="特殊粘贴 ▾" Classes="LabelMd" />
+                  </StackPanel>
+                </Button>
+
+                <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8">
+                  <Button Classes="BtnSecondary" Content="纯文本粘贴" Command="{Binding CopyPlainSelectedCommand}" />
+                  <Button Classes="BtnPrimary" Content="立即粘贴 (Enter)" Padding="16,6"
+                          Command="{Binding PasteSelectedCommand}" />
+                </StackPanel>
+              </Grid>
+            </Border>
+          </Grid>
+
+          <!-- =============================================================== -->
+          <!-- INSPECTOR B: PNG Image Inspector (Screen 08 / 16)               -->
+          <!-- =============================================================== -->
+          <Grid RowDefinitions="Auto,Auto,*,Auto" IsVisible="{Binding IsSelectedEntryImage}">
+            <!-- PNG Header -->
+            <Border Grid.Row="0" Background="{DynamicResource SurfaceContainerBrush}"
+                    BorderBrush="{DynamicResource OutlineVariantBrush}" BorderThickness="0,0,0,1"
+                    Padding="16,10">
+              <Grid ColumnDefinitions="*,Auto">
+                <StackPanel Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+                  <Border Background="{DynamicResource SecondaryContainerBrush}" CornerRadius="4" Padding="6,2">
+                    <TextBlock Text="PNG" Classes="MonoSm" Foreground="{DynamicResource OnSecondaryContainerBrush}" />
+                  </Border>
+                  <TextBlock Text="图片截图检视器" Classes="TitleMd" VerticalAlignment="Center" />
+                </StackPanel>
+                <TextBlock Grid.Column="1" Text="{Binding SelectedEntry.CharOrSizeLabel}" Classes="MonoSm"
+                           Foreground="{DynamicResource OnSurfaceVariantBrush}" VerticalAlignment="Center" />
+              </Grid>
+            </Border>
+
+            <!-- PNG Specialized Toolbar -->
+            <Border Grid.Row="1" Background="{DynamicResource SurfaceContainerLowestBrush}"
+                    BorderBrush="{DynamicResource OutlineVariantBrush}" BorderThickness="0,0,0,1"
+                    Padding="16,8">
+              <Grid ColumnDefinitions="*,Auto">
+                <WrapPanel Orientation="Horizontal" ItemHeight="28">
+                  <Button Classes="ChipFilter" Classes.active="{Binding IsImageOcrPanelActive}"
+                          Margin="0,0,6,0" Padding="8,3" Command="{Binding ToggleImageOcrPanelCommand}">
+                    <StackPanel Orientation="Horizontal" Spacing="4">
+                      <PathIcon Data="{StaticResource IconDocumentScanner}" Width="14" Height="14" />
+                      <TextBlock Text="OCR 提取文字" Classes="LabelSm" />
+                    </StackPanel>
+                  </Button>
+                  <Button Classes="ChipFilter" Classes.active="{Binding IsEyedropperActive}"
+                          Margin="0,0,6,0" Padding="8,3" Command="{Binding ToggleImageEyedropperCommand}">
+                    <StackPanel Orientation="Horizontal" Spacing="4">
+                      <PathIcon Data="{StaticResource IconColorize}" Width="14" Height="14" />
+                      <TextBlock Text="像素取色" Classes="LabelSm" />
+                    </StackPanel>
+                  </Button>
+                  <Button Classes="BtnSecondary" Margin="0,0,6,0" Padding="8,3"
+                          Command="{Binding RequestSaveImageAsCommand}" CommandParameter="{Binding SelectedEntry}">
+                    <StackPanel Orientation="Horizontal" Spacing="4">
+                      <PathIcon Data="{StaticResource IconSaveAlt}" Width="14" Height="14" />
+                      <TextBlock Text="另存为 PNG" Classes="LabelSm" />
+                    </StackPanel>
+                  </Button>
+                </WrapPanel>
+
+                <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="4" VerticalAlignment="Center">
+                  <Button Classes="BtnSecondary" Content="适应" Padding="8,3" FontSize="11"
+                          Command="{Binding InspectorImageFitCommand}" />
+                  <Button Classes="BtnSecondary" Content="-" Width="26" Padding="0,3"
+                          Command="{Binding InspectorImageZoomOutCommand}" />
+                  <Button Classes="ChipFilter" Content="{Binding InspectorZoomLabel}" Padding="8,3"
+                          Command="{Binding InspectorImageZoom100Command}" />
+                  <Button Classes="BtnSecondary" Content="+" Width="26" Padding="0,3"
+                          Command="{Binding InspectorImageZoomInCommand}" />
+                  <Button Classes="BtnIcon" Width="28" Height="28" ToolTip.Tip="大图预览 (Space)"
+                          Command="{Binding RequestOpenLightboxCommand}" CommandParameter="{Binding SelectedEntry}">
+                    <PathIcon Data="{StaticResource IconOpenInFull}" Width="14" Height="14" />
+                  </Button>
+                </StackPanel>
+              </Grid>
+            </Border>
+
+            <!-- PNG Canvas + OCR / Eyedropper Output + 4-Col Metadata -->
+            <ScrollViewer Grid.Row="2" Padding="16">
+              <StackPanel Spacing="12">
+                <!-- Interactive Image Canvas with Real Pixel Eyedropper -->
+                <Border CornerRadius="8"
+                        Background="{DynamicResource SurfaceContainerBrush}"
+                        BorderBrush="{DynamicResource OutlineVariantBrush}"
+                        BorderThickness="1"
+                        Height="260"
+                        ClipToBounds="True">
+                  <ScrollViewer HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Auto">
+                    <Image x:Name="InspectorPreviewImage"
+                           Source="{Binding SelectedEntry.FullImage}"
+                           Stretch="Uniform"
+                           HorizontalAlignment="Center"
+                           VerticalAlignment="Center"
+                           Cursor="Cross"
+                           PointerPressed="OnInspectorImagePointerPressed"
+                           PointerMoved="OnInspectorImagePointerMoved">
+                      <Image.RenderTransform>
+                        <ScaleTransform ScaleX="{Binding InspectorImageZoom}" ScaleY="{Binding InspectorImageZoom}" />
+                      </Image.RenderTransform>
+                    </Image>
+                  </ScrollViewer>
+                </Border>
+
+                <!-- 2-Column Live Tool Output: OCR (1.5*) + Color Picker (1*) -->
+                <Grid ColumnDefinitions="1.5*,1*" ColumnSpacing="10">
+                  <Border Grid.Column="0" CornerRadius="8" Padding="10"
+                          IsVisible="{Binding IsImageOcrPanelActive}"
+                          Background="{DynamicResource SurfaceContainerLowestBrush}"
+                          BorderBrush="{DynamicResource OutlineVariantBrush}" BorderThickness="1">
+                    <StackPanel Spacing="6">
+                      <Grid ColumnDefinitions="*,Auto">
+                        <TextBlock Text="OCR 识别文本 (IOcrService)" Classes="LabelSm" />
+                        <Button Grid.Column="1" Classes="BtnTertiary" Padding="4,1"
+                                Command="{Binding CopyInspectorOcrTextCommand}">
+                          <TextBlock Text="复制文本" Classes="LabelSm" Foreground="{DynamicResource SecondaryBrush}" />
+                        </Button>
+                      </Grid>
+                      <Border Background="{DynamicResource SurfaceContainerLowBrush}"
+                              CornerRadius="4" Padding="8,6">
+                        <SelectableTextBlock Text="{Binding InspectorOcrText}" Classes="MonoSm"
+                                             TextWrapping="Wrap" />
+                      </Border>
+                    </StackPanel>
+                  </Border>
+
+                  <Border Grid.Column="1" CornerRadius="8" Padding="10"
+                          Background="{DynamicResource SurfaceContainerLowestBrush}"
+                          BorderBrush="{DynamicResource OutlineVariantBrush}" BorderThickness="1">
+                    <StackPanel Spacing="8">
+                      <TextBlock Text="取色结果" Classes="LabelSm" />
+                      <Grid ColumnDefinitions="Auto,*,Auto" VerticalAlignment="Center">
+                        <Border Grid.Column="0" Width="28" Height="28" CornerRadius="4"
+                                Background="{Binding PickedColorHex, Converter={x:Static conv:ClipboardConverters.HexToBrush}}"
+                                BorderBrush="{DynamicResource OutlineVariantBrush}" BorderThickness="1"
+                                Margin="0,0,8,0" />
+                        <TextBlock Grid.Column="1" Text="{Binding PickedColorHex}" Classes="MonoMd"
+                                   FontWeight="SemiBold" VerticalAlignment="Center" />
+                        <Button Grid.Column="2" Classes="BtnSecondary" Content="复制" Padding="8,3" FontSize="11"
+                                Command="{Binding CopyPickedColorHexCommand}" />
+                      </Grid>
+                    </StackPanel>
+                  </Border>
+                </Grid>
+
+                <!-- 4-Column Image Metadata -->
+                <Border CornerRadius="8" Padding="12"
+                        Background="{DynamicResource SurfaceContainerLowestBrush}"
+                        BorderBrush="{DynamicResource OutlineVariantBrush}" BorderThickness="1">
+                  <Grid ColumnDefinitions="*,*,*,*" ColumnSpacing="8">
+                    <StackPanel Grid.Column="0" Spacing="2">
+                      <TextBlock Text="来源进程" Classes="LabelSm" />
+                      <TextBlock Text="{Binding SelectedEntry.SourceApp}" Classes="MonoSm" TextTrimming="CharacterEllipsis" />
+                    </StackPanel>
+                    <StackPanel Grid.Column="1" Spacing="2">
+                      <TextBlock Text="色彩空间" Classes="LabelSm" />
+                      <TextBlock Text="32-bit RGBA" Classes="MonoSm" />
+                    </StackPanel>
+                    <StackPanel Grid.Column="2" Spacing="2">
+                      <TextBlock Text="捕获时间" Classes="LabelSm" />
+                      <TextBlock Text="{Binding SelectedEntry.TimeOnlyDisplay}" Classes="MonoSm" />
+                    </StackPanel>
+                    <StackPanel Grid.Column="3" Spacing="2">
+                      <TextBlock Text="存储压缩" Classes="LabelSm" />
+                      <TextBlock Text="{Binding ImageCompressionStatusLabel}" Classes="MonoSm"
+                                 Foreground="{DynamicResource SuccessBrush}" />
+                    </StackPanel>
+                  </Grid>
+                </Border>
+              </StackPanel>
+            </ScrollViewer>
+
+            <!-- PNG Footer -->
+            <Border Grid.Row="3" Background="{DynamicResource SurfaceContainerBrush}"
+                    BorderBrush="{DynamicResource OutlineVariantBrush}" BorderThickness="0,1,0,0"
+                    Padding="16,10">
+              <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Spacing="8">
+                <Button Classes="BtnSecondary" Content="复制图片到剪贴板"
+                        Command="{Binding CopySelectedImageToClipboardCommand}" />
+                <Button Classes="BtnPrimary" Content="立即粘贴图片 (Enter)" Padding="16,6"
+                        Command="{Binding PasteSelectedCommand}" />
+              </StackPanel>
+            </Border>
+          </Grid>
+
+          <!-- =============================================================== -->
+          <!-- INSPECTOR C: HDROP File List Inspector (Screen 08 / 16)         -->
+          <!-- =============================================================== -->
+          <Grid RowDefinitions="Auto,Auto,*,Auto" IsVisible="{Binding ShowHealthyFileInspector}">
+            <Border Grid.Row="0" Background="{DynamicResource SurfaceContainerBrush}"
+                    BorderBrush="{DynamicResource OutlineVariantBrush}" BorderThickness="0,0,0,1"
+                    Padding="16,10">
+              <Grid ColumnDefinitions="*,Auto">
+                <StackPanel Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+                  <Border Background="{DynamicResource TertiaryContainerBrush}" CornerRadius="4" Padding="6,2">
+                    <TextBlock Text="HDROP" Classes="MonoSm" Foreground="{DynamicResource OnTertiaryContainerBrush}" />
+                  </Border>
+                  <TextBlock Text="文件列表检视器" Classes="TitleMd" VerticalAlignment="Center" />
+                </StackPanel>
+                <TextBlock Grid.Column="1" Text="{Binding FileTotalSizeLabel}" Classes="MonoSm"
+                           Foreground="{DynamicResource OnSurfaceVariantBrush}" VerticalAlignment="Center" />
+              </Grid>
+            </Border>
+
+            <Border Grid.Row="1" Background="{DynamicResource SurfaceContainerLowestBrush}"
+                    BorderBrush="{DynamicResource OutlineVariantBrush}" BorderThickness="0,0,0,1"
+                    Padding="16,8">
+              <Grid ColumnDefinitions="*,Auto">
+                <StackPanel Orientation="Horizontal" Spacing="6">
+                  <Button Classes="BtnSecondary" Padding="8,4" Command="{Binding CopyAllInspectedFilePathsCommand}">
+                    <StackPanel Orientation="Horizontal" Spacing="4">
+                      <PathIcon Data="{StaticResource IconContentCopy}" Width="14" Height="14" />
+                      <TextBlock Text="复制全部路径" Classes="LabelSm" />
+                    </StackPanel>
+                  </Button>
+                  <Button Classes="BtnSecondary" Padding="8,4" Command="{Binding OpenSelectedFilesParentFolderCommand}">
+                    <StackPanel Orientation="Horizontal" Spacing="4">
+                      <PathIcon Data="{StaticResource IconFolderOpen}" Width="14" Height="14" />
+                      <TextBlock Text="打开所在目录" Classes="LabelSm" />
+                    </StackPanel>
+                  </Button>
+                </StackPanel>
+
+                <TextBlock Grid.Column="1" Text="{Binding FileValidityBadge}" Classes="MonoSm"
+                           Foreground="{DynamicResource SuccessBrush}" VerticalAlignment="Center" />
+              </Grid>
+            </Border>
+
+            <ScrollViewer Grid.Row="2" Padding="16">
+              <StackPanel Spacing="12">
+                <!-- Inspected Files List -->
+                <Border CornerRadius="8" Background="{DynamicResource SurfaceContainerLowestBrush}"
+                        BorderBrush="{DynamicResource OutlineVariantBrush}" BorderThickness="1" ClipToBounds="True">
+                  <ItemsControl ItemsSource="{Binding InspectedFiles}">
+                    <ItemsControl.ItemTemplate>
+                      <DataTemplate x:DataType="svc:FileInspectItem">
+                        <Border BorderBrush="{DynamicResource OutlineVariantBrush}" BorderThickness="0,0,0,1"
+                                Padding="12,8">
+                          <Grid ColumnDefinitions="Auto,*,Auto,Auto" ColumnSpacing="8">
+                            <PathIcon Grid.Column="0"
+                                      Data="{Binding IconKey, Converter={x:Static conv:ClipboardConverters.IconKeyToGeometry}}"
+                                      Width="16" Height="16"
+                                      Foreground="{DynamicResource SecondaryBrush}" VerticalAlignment="Center" />
+                            <StackPanel Grid.Column="1" Spacing="2">
+                              <TextBlock Text="{Binding FileName}" Classes="LabelMd" TextTrimming="CharacterEllipsis" />
+                              <TextBlock Text="{Binding FullPath}" Classes="MonoSm"
+                                         Foreground="{DynamicResource OnSurfaceVariantBrush}"
+                                         TextTrimming="CharacterEllipsis" />
+                            </StackPanel>
+                            <TextBlock Grid.Column="2" Text="{Binding FormattedSize}" Classes="MonoSm"
+                                       Foreground="{DynamicResource OnSurfaceVariantBrush}" VerticalAlignment="Center" />
+                            <Button Grid.Column="3" Classes="BtnRowIcon" ToolTip.Tip="复制此路径"
+                                    Command="{Binding $parent[UserControl].((vm:MainWindowViewModel)DataContext).CopySingleFilePathCommand}"
+                                    CommandParameter="{Binding FullPath}">
+                              <PathIcon Data="{StaticResource IconContentCopy}" Width="13" Height="13" />
+                            </Button>
+                          </Grid>
+                        </Border>
+                      </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                  </ItemsControl>
+                </Border>
+
+                <!-- Path Format Converter Preview Card -->
+                <Border CornerRadius="8" Background="{DynamicResource SurfaceContainerLowestBrush}"
+                        BorderBrush="{DynamicResource OutlineVariantBrush}" BorderThickness="1" Padding="12">
+                  <StackPanel Spacing="8">
+                    <Grid ColumnDefinitions="*,Auto">
+                      <TextBlock Text="纯文本路径粘贴格式" Classes="LabelMd" VerticalAlignment="Center" />
+                      <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="4">
+                        <Button Classes="ChipFilter" Classes.active="{Binding IsPathFormatWin}" Content="Win \" Padding="8,2"
+                                Command="{Binding SetFilePathFormatModeCommand}" CommandParameter="win" />
+                        <Button Classes="ChipFilter" Classes.active="{Binding IsPathFormatUnix}" Content="Unix /" Padding="8,2"
+                                Command="{Binding SetFilePathFormatModeCommand}" CommandParameter="unix" />
+                        <Button Classes="ChipFilter" Classes.active="{Binding IsPathFormatQuoted}" Content="&quot;引号&quot;" Padding="8,2"
+                                Command="{Binding SetFilePathFormatModeCommand}" CommandParameter="quoted" />
+                      </StackPanel>
+                    </Grid>
+                    <Border Background="{DynamicResource SurfaceContainerLowBrush}" CornerRadius="6" Padding="10,8">
+                      <SelectableTextBlock Text="{Binding FormattedFilePathsPreview}" Classes="MonoSm"
+                                           TextWrapping="Wrap" />
+                    </Border>
+                  </StackPanel>
+                </Border>
+              </StackPanel>
+            </ScrollViewer>
+
+            <Border Grid.Row="3" Background="{DynamicResource SurfaceContainerBrush}"
+                    BorderBrush="{DynamicResource OutlineVariantBrush}" BorderThickness="0,1,0,0"
+                    Padding="16,10">
+              <Grid ColumnDefinitions="*,Auto">
+                <TextBlock Grid.Column="0" VerticalAlignment="Center" Classes="BodySm">
+                  <Run Text="来源: " />
+                  <Run Text="{Binding SelectedEntry.SourceApp}" />
+                </TextBlock>
+                <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8">
+                  <Button Classes="BtnSecondary" Content="仅粘贴文件路径" Command="{Binding PasteFilePathsOnlyCommand}" />
+                  <Button Classes="BtnPrimary" Content="粘贴文件 (Ctrl+V)" Padding="16,6"
+                          Command="{Binding PasteSelectedCommand}" />
+                </StackPanel>
+              </Grid>
+            </Border>
+          </Grid>
+
+          <!-- =============================================================== -->
+          <!-- INSPECTOR D: Scenario B Broken File Path Error (Screen 17 / 18) -->
+          <!-- =============================================================== -->
+          <Border IsVisible="{Binding ShowBrokenFileState}"
+                  Margin="24"
+                  VerticalAlignment="Center"
+                  CornerRadius="8"
+                  Background="{DynamicResource SurfaceContainerLowestBrush}"
+                  BorderBrush="{DynamicResource OutlineVariantBrush}"
+                  BorderThickness="1">
+            <Grid RowDefinitions="Auto,*,Auto">
+              <Border Grid.Row="0" Background="{DynamicResource SurfaceContainerLowBrush}"
+                      BorderBrush="{DynamicResource OutlineVariantBrush}" BorderThickness="0,0,0,1"
+                      Padding="14,10" CornerRadius="8,8,0,0">
+                <Grid ColumnDefinitions="*,Auto">
+                  <TextBlock Text="场景 B · 文件路径失效" Classes="LabelMd" Foreground="{DynamicResource OnSurfaceVariantBrush}" />
+                  <Border Grid.Column="1" Background="{DynamicResource ErrorContainerBrush}" CornerRadius="4" Padding="6,2">
+                    <TextBlock Text="CF_HDROP" Classes="MonoSm" Foreground="{DynamicResource OnErrorContainerBrush}" />
+                  </Border>
+                </Grid>
+              </Border>
+
+              <StackPanel Grid.Row="1" Spacing="10" HorizontalAlignment="Center" Margin="24,28">
+                <Border Width="48" Height="48" CornerRadius="8" HorizontalAlignment="Center"
+                        Background="{DynamicResource ErrorContainerBrush}">
+                  <PathIcon Data="{StaticResource IconFolderOff}" Width="22" Height="22"
+                            Foreground="{DynamicResource OnErrorContainerBrush}" />
+                </Border>
+                <TextBlock Text="源文件已被移动或删除" Classes="HeadlineSm" HorizontalAlignment="Center" />
+                <TextBlock Text="剪贴板仅保存 Windows 文件引用路径，以下目标当前在磁盘上不可访问。"
+                           Classes="BodySm" TextWrapping="Wrap" TextAlignment="Center" MaxWidth="340" />
+                <Border Background="{DynamicResource SurfaceContainerLowBrush}"
+                        BorderBrush="{DynamicResource ErrorBrush}" BorderThickness="1"
+                        CornerRadius="6" Padding="12,8">
+                  <StackPanel Spacing="4">
+                    <TextBlock Text="{Binding FirstMissingFilePath}" Classes="MonoSm"
+                               Foreground="{DynamicResource ErrorBrush}" TextWrapping="Wrap" />
+                    <TextBlock Text="错误码: ERROR_FILE_NOT_FOUND (0x02)" Classes="MonoSm"
+                               Foreground="{DynamicResource OnSurfaceVariantBrush}" />
+                  </StackPanel>
+                </Border>
               </StackPanel>
 
-              <!-- Circular Action Icons: Pin, Edit Detail, Delete -->
-              <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="6" VerticalAlignment="Top">
-                <Button Classes="GlassIconCircle" Width="32" Height="32"
-                        Command="{Binding TogglePinCommand}"
-                        CommandParameter="{Binding SelectedEntry}"
-                        ToolTip.Tip="固定到顶部 (Ctrl+P)">
-                  <PathIcon Data="{StaticResource IconKeep}" Width="16" Height="16"
-                            Foreground="{DynamicResource AccentBrush}" />
-                </Button>
-                <Button Classes="GlassIconCircle" Width="32" Height="32"
-                        Command="{Binding OpenDetailEditCommand}"
-                        CommandParameter="{Binding SelectedEntry}"
-                        ToolTip.Tip="详情与编辑 (Ctrl+E)">
-                  <PathIcon Data="{StaticResource IconEdit}" Width="15" Height="15" />
-                </Button>
-                <Button Classes="GlassIconCircleDanger"
-                        Command="{Binding DeleteEntryCommand}"
-                        CommandParameter="{Binding SelectedEntry}"
-                        ToolTip.Tip="删除此记录 (Del)">
-                  <PathIcon Data="{StaticResource IconTrash}" Width="15" Height="15" />
-                </Button>
-              </StackPanel>
+              <Border Grid.Row="2" Background="{DynamicResource SurfaceContainerLowBrush}"
+                      BorderBrush="{DynamicResource OutlineVariantBrush}" BorderThickness="0,1,0,0"
+                      Padding="14,10" CornerRadius="0,0,8,8">
+                <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Spacing="8">
+                  <Button Classes="BtnDestructive" Content="移除失效记录"
+                          Command="{Binding DeleteEntryCommand}" CommandParameter="{Binding SelectedEntry}" />
+                  <Button Classes="BtnPrimary" Content="重新定位文件"
+                          Command="{Binding RequestRelocateBrokenFileCommand}" />
+                </StackPanel>
+              </Border>
             </Grid>
           </Border>
 
-          <!-- Dynamic Content Preview Well (14px Inset Well) with Search Highlight & Context Menu -->
-          <Border x:Name="PreviewWellBorder"
-                  Grid.Row="1"
-                  Background="{DynamicResource SurfaceWellBrush}"
-                  BorderBrush="{DynamicResource DividerBrush}"
-                  BorderThickness="1"
-                  CornerRadius="14"
-                  Padding="14"
-                  ContextRequested="OnPreviewContextRequested">
-            <ScrollViewer VerticalScrollBarVisibility="Auto">
-              <Panel>
-                <!-- Code / JSON / CLI Monospace Preview -->
-                <SelectableTextBlock IsVisible="{Binding SelectedEntry.IsCodeOrCli, FallbackValue=False}"
-                                     ctrl:SearchHighlight.SourceText="{Binding SelectedEntry.FullText}"
-                                     ctrl:SearchHighlight.Query="{Binding SearchText}"
-                                     ctrl:SearchHighlight.MatchMode="{Binding SearchMatchMode}"
-                                     FontFamily="{DynamicResource MonoFontFamily}"
-                                     FontSize="13"
-                                     LineHeight="20"
-                                     TextWrapping="Wrap"
-                                     Foreground="{DynamicResource PrimaryTextBrush}" />
-
-                <!-- Plain Text / Link Preview -->
-                <SelectableTextBlock IsVisible="{Binding SelectedEntry.IsPlainTextBody, FallbackValue=False}"
-                                     ctrl:SearchHighlight.SourceText="{Binding SelectedEntry.FullText}"
-                                     ctrl:SearchHighlight.Query="{Binding SearchText}"
-                                     ctrl:SearchHighlight.MatchMode="{Binding SearchMatchMode}"
-                                     FontSize="13.5"
-                                     LineHeight="21"
-                                     TextWrapping="Wrap"
-                                     Foreground="{DynamicResource PrimaryTextBrush}" />
-
-                <!-- Image Preview -->
-                <StackPanel IsVisible="{Binding SelectedEntry.IsImage, FallbackValue=False}" Spacing="10">
-                  <Border CornerRadius="10" ClipToBounds="True"
-                          BorderBrush="{DynamicResource DividerBrush}" BorderThickness="1">
-                    <Image Source="{Binding SelectedEntry.FullImage}" Stretch="Uniform" MaxHeight="280" />
-                  </Border>
-                  <TextBlock Text="{Binding SelectedEntry.CharOrSizeLabel}"
-                             FontSize="12" Foreground="{DynamicResource SecondaryTextBrush}" />
-                </StackPanel>
-
-                <!-- Files Preview -->
-                <ItemsControl IsVisible="{Binding SelectedEntry.IsFiles, FallbackValue=False}"
-                              ItemsSource="{Binding SelectedEntry.FilePaths}">
-                  <ItemsControl.ItemTemplate>
-                    <DataTemplate>
-                      <Border Background="{DynamicResource SurfaceCardBrush}"
-                              BorderBrush="{DynamicResource DividerBrush}"
-                              BorderThickness="1" CornerRadius="8" Padding="9,6" Margin="0,0,0,6">
-                        <TextBlock Text="{Binding}" FontFamily="{DynamicResource MonoFontFamily}"
-                                   FontSize="12" TextWrapping="Wrap" />
-                      </Border>
-                    </DataTemplate>
-                  </ItemsControl.ItemTemplate>
-                </ItemsControl>
-              </Panel>
-            </ScrollViewer>
-          </Border>
-
-          <!-- Group Tag Chip + Quick Shortcut Indicator -->
-          <Grid Grid.Row="2" ColumnDefinitions="*,Auto">
-            <StackPanel Grid.Column="0" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
-              <Border IsVisible="{Binding SelectedEntry.HasGroup, FallbackValue=False}"
-                      Background="{DynamicResource SecondaryContainerBrush}"
-                      BorderBrush="{DynamicResource DividerBrush}"
-                      BorderThickness="1"
-                      CornerRadius="999"
-                      Padding="10,3,6,3">
-                <StackPanel Orientation="Horizontal" Spacing="5">
-                  <TextBlock Text="{Binding SelectedEntry.GroupName}"
-                             FontSize="11.5" FontWeight="Medium"
-                             Foreground="{DynamicResource OnSecondaryContainerBrush}"
-                             VerticalAlignment="Center" />
-                  <Button Background="Transparent" BorderThickness="0" Padding="2" Cursor="Hand"
-                          Command="{Binding RemoveEntryGroupCommand}"
-                          CommandParameter="{Binding SelectedEntry}"
-                          ToolTip.Tip="移出分组">
-                    <PathIcon Data="{StaticResource IconClose}" Width="11" Height="11"
-                              Foreground="{DynamicResource OnSecondaryContainerBrush}" />
-                  </Button>
-                </StackPanel>
-              </Border>
-
-              <Button Classes="ToolChipBtn"
-                      Padding="10,3"
-                      Command="{Binding OpenDetailEditCommand}"
-                      CommandParameter="{Binding SelectedEntry}">
-                <TextBlock Text="编辑与分组..." FontSize="11" />
-              </Button>
-            </StackPanel>
-
-            <TextBlock Grid.Column="1"
-                       Text="{Binding SelectedEntry.QuickIndexLabel, StringFormat='快捷键 {0}'}"
-                       IsVisible="{Binding SelectedEntry.HasQuickIndex, FallbackValue=False}"
-                       FontFamily="{DynamicResource MonoFontFamily}"
-                       FontSize="11"
-                       Foreground="{DynamicResource MutedTextBrush}"
-                       VerticalAlignment="Center" />
-          </Grid>
-
-          <!-- Inspector Action Footer -->
-          <Border Grid.Row="3" Padding="0,12,0,0" BorderBrush="{DynamicResource DividerBrush}" BorderThickness="0,1,0,0">
-            <StackPanel Spacing="10">
-              <Grid ColumnDefinitions="Auto,*,Auto">
-                <Button Grid.Column="0" Classes="GlassCapsuleBtn" Command="{Binding CopyPlainSelectedCommand}">
-                  <StackPanel Orientation="Horizontal" Spacing="6">
-                    <PathIcon Data="{StaticResource IconPastePlain}" Width="15" Height="15"
-                              Foreground="{DynamicResource AccentBrush}" />
-                    <TextBlock Text="纯文本粘贴" VerticalAlignment="Center" />
-                  </StackPanel>
-                </Button>
-
-                <Button Grid.Column="2" Classes="PrimaryBtn" Command="{Binding PasteSelectedCommand}">
-                  <StackPanel Orientation="Horizontal" Spacing="6">
-                    <PathIcon Data="{StaticResource IconReturn}" Width="16" Height="16" Foreground="White" />
-                    <TextBlock Text="立即粘贴" VerticalAlignment="Center" />
-                  </StackPanel>
-                </Button>
-              </Grid>
-
-              <Grid ColumnDefinitions="*,Auto">
-                <TextBlock Text="↑↓ 切换记录 · ↩ 粘贴到当前应用 · Ctrl+E 详情编辑"
-                           FontSize="11.5" Foreground="{DynamicResource MutedTextBrush}" />
-                <TextBlock Grid.Column="1"
-                           IsVisible="{Binding HasStatusMessage}"
-                           Text="{Binding StatusMessage}"
-                           FontSize="11.5" FontWeight="SemiBold"
-                           Foreground="{DynamicResource SuccessBrush}" />
-              </Grid>
-            </StackPanel>
-          </Border>
-        </Grid>
-      </Border>
+        </Panel>
+      </Grid>
     </Grid>
   </Grid>
 </UserControl>

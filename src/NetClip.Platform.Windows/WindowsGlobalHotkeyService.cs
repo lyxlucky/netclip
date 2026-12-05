@@ -1,19 +1,28 @@
 using System.Runtime.InteropServices;
 using NetClip.Core.Abstractions;
 using NetClip.Core.Models;
+using NetClip.Core.Services;
 using NetClip.Platform.Windows.Native;
 
 namespace NetClip.Platform.Windows;
 
+/// <summary>
+/// Multi-hotkey Win32 global hotkey manager supporting primary QuickPaste, Workbench,
+/// Plain-Text Paste, Copy Buffers (1-3), and per-clip dedicated hotkeys concurrently.
+/// </summary>
 public sealed class WindowsGlobalHotkeyService : IGlobalHotkeyService
 {
-    private const int HotkeyId = 0x4E43; // "NC"
+    private const int PrimaryHotkeyId = 0x4E43; // "NC"
 
     private readonly WindowsMessageWindow _messageWindow;
-    private bool _registered;
+    private readonly object _lock = new();
+    private readonly Dictionary<string, int> _actionToId = new(StringComparer.Ordinal);
+    private readonly Dictionary<int, string> _idToAction = new();
+    private int _nextHotkeyId = PrimaryHotkeyId + 1;
     private bool _disposed;
 
     public event EventHandler? HotkeyPressed;
+    public event EventHandler<HotkeyPressedEventArgs>? NamedHotkeyPressed;
 
     public WindowsGlobalHotkeyService(WindowsMessageWindow messageWindow)
     {
@@ -22,10 +31,18 @@ public sealed class WindowsGlobalHotkeyService : IGlobalHotkeyService
     }
 
     public HotkeyRegistrationResult Register(HotkeyModifiers modifiers, string key)
+        => RegisterNamed(HotkeyActionIds.QuickPaste, modifiers, key);
+
+    public HotkeyRegistrationResult RegisterNamed(string actionId, HotkeyModifiers modifiers, string key)
     {
         if (_disposed)
         {
             return new HotkeyRegistrationResult(false, "热键服务已释放。");
+        }
+
+        if (string.IsNullOrWhiteSpace(actionId))
+        {
+            return new HotkeyRegistrationResult(false, "热键标识不能为空。");
         }
 
         if (modifiers == HotkeyModifiers.None)
@@ -46,15 +63,32 @@ public sealed class WindowsGlobalHotkeyService : IGlobalHotkeyService
 
         return _messageWindow.Invoke(hwnd =>
         {
-            if (_registered)
+            int targetId;
+            lock (_lock)
             {
-                Win32Api.UnregisterHotKey(hwnd, HotkeyId);
-                _registered = false;
+                if (_actionToId.TryGetValue(actionId, out var existingId))
+                {
+                    Win32Api.UnregisterHotKey(hwnd, existingId);
+                    _actionToId.Remove(actionId);
+                    _idToAction.Remove(existingId);
+                    targetId = existingId;
+                }
+                else
+                {
+                    targetId = string.Equals(actionId, HotkeyActionIds.QuickPaste, StringComparison.Ordinal)
+                        ? PrimaryHotkeyId
+                        : _nextHotkeyId++;
+                }
             }
 
-            if (Win32Api.RegisterHotKey(hwnd, HotkeyId, nativeModifiers, vk))
+            if (Win32Api.RegisterHotKey(hwnd, targetId, nativeModifiers, vk))
             {
-                _registered = true;
+                lock (_lock)
+                {
+                    _actionToId[actionId] = targetId;
+                    _idToAction[targetId] = actionId;
+                }
+
                 return new HotkeyRegistrationResult(true);
             }
 
@@ -66,17 +100,91 @@ public sealed class WindowsGlobalHotkeyService : IGlobalHotkeyService
         });
     }
 
-    public void Unregister()
+    public void Unregister() => UnregisterNamed(HotkeyActionIds.QuickPaste);
+
+    public void UnregisterNamed(string actionId)
     {
-        if (!_registered)
+        int existingId;
+        lock (_lock)
         {
-            return;
+            if (!_actionToId.TryGetValue(actionId, out existingId))
+            {
+                return;
+            }
+
+            _actionToId.Remove(actionId);
+            _idToAction.Remove(existingId);
         }
 
-        _registered = false;
         try
         {
-            _messageWindow.Invoke(hwnd => Win32Api.UnregisterHotKey(hwnd, HotkeyId));
+            _messageWindow.Invoke(hwnd => Win32Api.UnregisterHotKey(hwnd, existingId));
+        }
+        catch (ObjectDisposedException)
+        {
+        }
+    }
+
+    public void UnregisterByPrefix(string prefix)
+    {
+        List<int> idsToUnregister;
+        lock (_lock)
+        {
+            var keys = _actionToId.Keys.Where(k => k.StartsWith(prefix, StringComparison.Ordinal)).ToList();
+            if (keys.Count == 0)
+            {
+                return;
+            }
+
+            idsToUnregister = new List<int>(keys.Count);
+            foreach (var key in keys)
+            {
+                var id = _actionToId[key];
+                idsToUnregister.Add(id);
+                _actionToId.Remove(key);
+                _idToAction.Remove(id);
+            }
+        }
+
+        try
+        {
+            _messageWindow.Invoke(hwnd =>
+            {
+                foreach (var id in idsToUnregister)
+                {
+                    Win32Api.UnregisterHotKey(hwnd, id);
+                }
+            });
+        }
+        catch (ObjectDisposedException)
+        {
+        }
+    }
+
+    public void UnregisterAll()
+    {
+        List<int> ids;
+        lock (_lock)
+        {
+            if (_actionToId.Count == 0)
+            {
+                return;
+            }
+
+            ids = _actionToId.Values.ToList();
+            _actionToId.Clear();
+            _idToAction.Clear();
+        }
+
+        try
+        {
+            _messageWindow.Invoke(hwnd =>
+            {
+                foreach (var id in ids)
+                {
+                    Win32Api.UnregisterHotKey(hwnd, id);
+                }
+            });
         }
         catch (ObjectDisposedException)
         {
@@ -85,10 +193,23 @@ public sealed class WindowsGlobalHotkeyService : IGlobalHotkeyService
 
     private void OnHotkeyTriggered(object? sender, int id)
     {
-        if (id == HotkeyId)
+        string? actionId;
+        lock (_lock)
+        {
+            _idToAction.TryGetValue(id, out actionId);
+        }
+
+        if (string.IsNullOrEmpty(actionId))
+        {
+            return;
+        }
+
+        if (string.Equals(actionId, HotkeyActionIds.QuickPaste, StringComparison.Ordinal))
         {
             HotkeyPressed?.Invoke(this, EventArgs.Empty);
         }
+
+        NamedHotkeyPressed?.Invoke(this, new HotkeyPressedEventArgs(actionId));
     }
 
     public static bool TryMapVirtualKey(string key, out uint virtualKey)
@@ -122,7 +243,7 @@ public sealed class WindowsGlobalHotkeyService : IGlobalHotkeyService
             "INSERT" => 0x2D,
             "HOME" => 0x24,
             "END" => 0x23,
-            "OEM3" or "`" => 0xC0,
+            "OEM3" or "OEMTILDE" or "TILDE" or "`" or "~" => 0xC0,
             _ => 0
         };
 
@@ -138,6 +259,6 @@ public sealed class WindowsGlobalHotkeyService : IGlobalHotkeyService
 
         _disposed = true;
         _messageWindow.HotkeyTriggered -= OnHotkeyTriggered;
-        Unregister();
+        UnregisterAll();
     }
 }

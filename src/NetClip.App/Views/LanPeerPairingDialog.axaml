@@ -1,0 +1,168 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:vm="using:NetClip.App.ViewModels"
+        xmlns:models="using:NetClip.Core.Models"
+        x:Class="NetClip.App.Views.LanPeerPairingDialog"
+        x:DataType="vm:LanPeerPairingViewModel"
+        Title="配对局域网同步设备 — NetClip"
+        Width="640"
+        Height="590"
+        MinWidth="560"
+        MinHeight="520"
+        CanResize="False"
+        WindowStartupLocation="CenterOwner"
+        WindowDecorations="None"
+        TransparencyLevelHint="Mica"
+        Background="Transparent">
+
+  <Border Background="{DynamicResource SurfaceContainerLowestBrush}"
+          BorderBrush="{DynamicResource OutlineVariantBrush}"
+          BorderThickness="1"
+          CornerRadius="12"
+          ClipToBounds="True">
+    <Grid RowDefinitions="Auto,*,Auto">
+
+      <!-- Modal TitleBar (Screen 24 / 25) -->
+      <Border Grid.Row="0"
+              Background="{DynamicResource SurfaceContainerLowBrush}"
+              BorderBrush="{DynamicResource OutlineVariantBrush}"
+              BorderThickness="0,0,0,1"
+              Padding="16,12"
+              PointerPressed="OnHeaderPointerPressed">
+        <Grid ColumnDefinitions="*,Auto">
+          <StackPanel Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+            <PathIcon Data="{StaticResource IconLan}" Width="16" Height="16"
+                      Foreground="{DynamicResource SecondaryBrush}" />
+            <TextBlock Text="配对局域网同步设备 (Ditto Friends)" Classes="HeadlineSm" VerticalAlignment="Center" />
+          </StackPanel>
+          <Button Grid.Column="1" Classes="BtnIconClose" ToolTip.Tip="关闭 (Esc)" Command="{Binding CancelCommand}">
+            <PathIcon Data="{StaticResource IconClose}" Width="15" Height="15" />
+          </Button>
+        </Grid>
+      </Border>
+
+      <!-- 4-Section Form Body -->
+      <ScrollViewer Grid.Row="1" Padding="20,16" VerticalScrollBarVisibility="Auto">
+        <StackPanel Spacing="16">
+
+          <!-- 1. Auto-Discovered LAN Nodes -->
+          <StackPanel Spacing="8">
+            <Grid ColumnDefinitions="*,Auto">
+              <TextBlock Text="局域网自动发现的在线节点" Classes="TitleMd" VerticalAlignment="Center" />
+              <Button Grid.Column="1" Classes="BtnSecondary" Padding="10,4" Command="{Binding RescanCommand}">
+                <StackPanel Orientation="Horizontal" Spacing="4">
+                  <PathIcon Data="{StaticResource IconRefresh}" Width="14" Height="14" />
+                  <TextBlock Text="重新扫描" Classes="LabelSm" />
+                </StackPanel>
+              </Button>
+            </Grid>
+
+            <Border CornerRadius="8" Background="{DynamicResource SurfaceContainerLowBrush}"
+                    BorderBrush="{DynamicResource OutlineVariantBrush}" BorderThickness="1" Padding="10">
+              <StackPanel Spacing="6">
+                <TextBlock Text="{Binding ScanStatusText}" Classes="BodySm" />
+                <ItemsControl ItemsSource="{Binding DiscoveredPeers}">
+                  <ItemsControl.ItemTemplate>
+                    <DataTemplate x:DataType="vm:DiscoveredPeerItemViewModel">
+                      <Border Margin="0,2" Padding="10,8" CornerRadius="6"
+                              Background="{DynamicResource SurfaceContainerLowestBrush}"
+                              BorderBrush="{DynamicResource OutlineVariantBrush}" BorderThickness="1">
+                        <Grid ColumnDefinitions="*,Auto">
+                          <StackPanel Spacing="2">
+                            <TextBlock Classes="MonoMd" FontWeight="SemiBold">
+                              <Run Text="{Binding DeviceName}" />
+                              <Run Text=" (" />
+                              <Run Text="{Binding Host}" />
+                              <Run Text=":" />
+                              <Run Text="{Binding Port}" />
+                              <Run Text=")" />
+                            </TextBlock>
+                            <TextBlock Classes="BodySm">
+                              <Run Text="{Binding OsVersion}" />
+                              <Run Text=" · " />
+                              <Run Text="{Binding AppVersion}" />
+                              <Run Text=" · 延迟 " />
+                              <Run Text="{Binding LatencyMs}" />
+                              <Run Text="ms" />
+                            </TextBlock>
+                          </StackPanel>
+                          <Button Grid.Column="1" Classes="ChipFilter" Classes.active="{Binding IsSelected}"
+                                  Content="{Binding SelectButtonLabel}" Padding="10,4"
+                                  Command="{Binding $parent[Window].((vm:LanPeerPairingViewModel)DataContext).SelectDiscoveredPeerCommand}"
+                                  CommandParameter="{Binding}" />
+                        </Grid>
+                      </Border>
+                    </DataTemplate>
+                  </ItemsControl.ItemTemplate>
+                </ItemsControl>
+              </StackPanel>
+            </Border>
+          </StackPanel>
+
+          <!-- 2. Manual Host / Port Inputs (2:1 grid) -->
+          <Grid ColumnDefinitions="2*,1*" ColumnSpacing="12">
+            <StackPanel Grid.Column="0" Spacing="4">
+              <TextBlock Text="目标主机 IP 或计算机名" Classes="LabelMd" />
+              <TextBox Classes="FluentInput" FontFamily="{DynamicResource MonoFontFamily}"
+                       PlaceholderText="如 192.168.1.65 或 WORKSTATION-02"
+                       Text="{Binding TargetHost}" />
+            </StackPanel>
+            <StackPanel Grid.Column="1" Spacing="4">
+              <TextBlock Text="TCP 端口" Classes="LabelMd" />
+              <NumericUpDown Minimum="1" Maximum="65535" Value="{Binding TargetPort}" />
+            </StackPanel>
+          </Grid>
+
+          <!-- 3. AES-256-GCM Shared Key & Test Handshake -->
+          <StackPanel Spacing="6">
+            <Grid ColumnDefinitions="*,Auto">
+              <TextBlock Text="AES-256-GCM 共享配对密钥" Classes="LabelMd" />
+              <TextBlock Grid.Column="1" Text="{Binding FingerprintStatusText}" Classes="MonoSm"
+                         Foreground="{DynamicResource SuccessBrush}" />
+            </Grid>
+            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+              <TextBox Grid.Column="0" Classes="FluentInput" FontFamily="{DynamicResource MonoFontFamily}"
+                       PasswordChar="•" RevealPassword="False"
+                       Text="{Binding SharedKey}" />
+              <Button Grid.Column="1" Classes="BtnSecondary" Content="测试握手" Padding="14,6"
+                      Command="{Binding TestHandshakeCommand}" />
+            </Grid>
+            <TextBlock Text="{Binding HandshakeFeedback}" Classes="BodySm"
+                       Foreground="{DynamicResource SecondaryBrush}"
+                       IsVisible="{Binding HandshakeFeedback, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+          </StackPanel>
+
+          <!-- 4. 3-Way Sync Direction Policy -->
+          <StackPanel Spacing="6">
+            <TextBlock Text="同步方向策略" Classes="LabelMd" />
+            <Grid ColumnDefinitions="*,*,*" ColumnSpacing="8">
+              <Button Grid.Column="0" Classes="ChipFilter" Classes.active="{Binding IsBidirectional}"
+                      Content="双向同步" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center" Padding="8,8"
+                      Command="{Binding SetDirectionCommand}" CommandParameter="bidirectional" />
+              <Button Grid.Column="1" Classes="ChipFilter" Classes.active="{Binding IsSendOnly}"
+                      Content="仅发送给对端" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center" Padding="8,8"
+                      Command="{Binding SetDirectionCommand}" CommandParameter="send" />
+              <Button Grid.Column="2" Classes="ChipFilter" Classes.active="{Binding IsReceiveOnly}"
+                      Content="仅接收对端" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center" Padding="8,8"
+                      Command="{Binding SetDirectionCommand}" CommandParameter="receive" />
+            </Grid>
+          </StackPanel>
+
+        </StackPanel>
+      </ScrollViewer>
+
+      <!-- Footer Actions -->
+      <Border Grid.Row="2"
+              Background="{DynamicResource SurfaceContainerBrush}"
+              BorderBrush="{DynamicResource OutlineVariantBrush}"
+              BorderThickness="0,1,0,0"
+              Padding="16,10">
+        <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Spacing="8">
+          <Button Classes="BtnSecondary" Content="取消" Command="{Binding CancelCommand}" />
+          <Button Classes="BtnPrimary" Content="添加并信任节点" Padding="16,6"
+                  Command="{Binding AddAndTrustPeerCommand}" />
+        </StackPanel>
+      </Border>
+    </Grid>
+  </Border>
+</Window>

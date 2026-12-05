@@ -1,0 +1,913 @@
+using System.Collections.ObjectModel;
+using Avalonia.Media.Imaging;
+using CommunityToolkit.Mvvm.ComponentModel;
+using CommunityToolkit.Mvvm.Input;
+using NetClip.App.Services;
+using NetClip.Core.Abstractions;
+using NetClip.Core.Models;
+using NetClip.Core.Services;
+
+namespace NetClip.App.ViewModels;
+
+/// <summary>
+/// Fluent Design System v2 partial extension for MainWindowViewModel:
+/// Powers QuickPaste (01/10), Main Manager Workbench (02/09), Media/File Inspectors (08/16),
+/// Empty/Error States (17/18), Tray Menu + LAN Peers (07/15), and multi-window coordination.
+/// </summary>
+public sealed partial class MainWindowViewModel
+{
+    private ILanSyncService? _lanSyncService;
+    private IOcrService _ocrService = PluggablePlaceholderOcrService.Instance;
+    private WriteableBitmap? _eyedropperBitmap;
+
+    // Multi-window / modal request events wired by App.axaml.cs
+    public event EventHandler? OpenWorkbenchWindowRequested;
+    public event EventHandler? OpenQuickPasteWindowRequested;
+    public event EventHandler<string?>? OpenSettingsWindowRequested;
+    public event EventHandler<ClipboardEntry?>? OpenClipEditorRequested;
+    public event EventHandler<ClipboardEntryViewModel>? OpenLightboxRequested;
+    public event EventHandler? OpenLanPairingRequested;
+    public event EventHandler? OpenOnboardingRequested;
+    public event EventHandler? OpenAboutRequested;
+    public event EventHandler<IReadOnlyList<long>>? ExportSelectedRequested;
+    public event EventHandler<ClipboardEntryViewModel>? RelocateBrokenFileRequested;
+
+    // --- Fluent Smart Views, Search & Sorting (01 / 02) ---
+    [ObservableProperty] private int _todayCount;
+    [ObservableProperty] private int _lanReceivedCount;
+    [ObservableProperty] private bool _isCaseSensitiveSearch;
+    [ObservableProperty] private bool _isQuickPinnedToggle;
+    [ObservableProperty] private int _selectedSortOrderIndex; // 0=RecentUsed, 1=CreatedNewest, 2=MostPasted
+    [ObservableProperty] private string _selectedQuickGroupLabel = "分组: 全部剪辑";
+    [ObservableProperty] private long? _selectedQuickGroupId;
+    [ObservableProperty] private bool _isQuickPreviewVisible = true;
+    [ObservableProperty] private ClipboardEntryViewModel? _quickPreviewImageEntry;
+
+    public IReadOnlyList<string> SortOrderOptions { get; } =
+    [
+        "按最近使用",
+        "按捕获时间",
+        "按粘贴次数"
+    ];
+
+    public string CurrentSortLabel => SortOrderOptions[Math.Clamp(SelectedSortOrderIndex, 0, SortOrderOptions.Count - 1)];
+
+    // --- Workbench Checkbox Multi-Selection (02 / 09) ---
+    [ObservableProperty] private bool _isAllChecked;
+    [ObservableProperty] private int _checkedCount;
+    public string CheckedCountLabel => CheckedCount > 0 ? $"已选 {CheckedCount} 项" : "全选";
+    public string DeleteSelectedButtonLabel => CheckedCount > 0 ? $"删除选中 ({CheckedCount})" : "删除选中";
+    public bool HasCheckedItems => CheckedCount > 0;
+
+    // --- Workbench Smart View Active States (02 / 09) ---
+    public bool IsNavToday => ActiveNavKey == "today";
+    public bool IsNavLan => ActiveNavKey == "lan";
+    public bool IsNavFiles => ActiveNavKey == "files";
+    public bool IsChipFiles => QuickChipFilter == "files";
+
+    // --- QuickPaste & Workbench Header Summaries (01 / 02 / 07) ---
+    public string QuickPasteTitleHotkey => AppSettings.FormatHotkey(
+        _historyService.CurrentSettings.HotkeyModifiers,
+        _historyService.CurrentSettings.HotkeyKey,
+        spaced: true);
+
+    public string WorkbenchSubtitlePill => $"本地库: {AllCount:N0} 条 · 局域网在线: {OnlineLanPeerCount} 台";
+    public string MonitoringToggleLabel => IsActivelyListening ? "监听中 (点击暂停)" : "已暂停 (点击恢复)";
+    public string TrayStatusHeaderTitle => IsActivelyListening ? "NetClip 正在监听" : "NetClip 已暂停监听";
+    public string TrayStatusHeaderSubtitle => $"今日 {TodayCount:N0} 条 · 共 {AllCount:N0} 条";
+    public string TrayPauseButtonLabel => IsActivelyListening ? "暂停" : "恢复";
+    public string TrayLanMenuLabel => $"局域网同步节点 ({OnlineLanPeerCount} 在线)";
+    public string QuickPasteAllChipLabel => $"全部 ({AllCount:N0})";
+    public string QuickPastePinnedChipLabel => $"置顶常驻 ({PinnedCount:N0})";
+    public string QuickPasteMatchHint => $"匹配 {Entries.Count:N0} 条 · ↑↓ 移动 · Enter 粘贴";
+    public string QuickPasteFooterStatus => IsActivelyListening
+        ? "剪贴板监听中 · SQLite 本地已加密"
+        : "剪贴板监听已暂停 · 点击恢复监听";
+    public string QuickPasteTextPreviewTitle => SelectedEntry is not null
+        ? $"文本实时预览 · 第 {Math.Max(1, Entries.IndexOf(SelectedEntry) + 1)} 项 ({SelectedEntry.ShortFormatBadge})"
+        : "文本实时预览";
+    public string QuickPasteImagePreviewTitle => QuickPreviewImageEntry is not null
+        ? $"图片快捷预览 · 第 {Math.Max(1, Entries.IndexOf(QuickPreviewImageEntry) + 1)} 项 (PNG)"
+        : "图片快捷预览";
+    public bool HasQuickPreviewImage => QuickPreviewImageEntry is not null;
+
+    // --- Right Inspector Tabs & State (02 / 08 / 16) ---
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(IsInspectorTabPreview))]
+    [NotifyPropertyChangedFor(nameof(IsInspectorTabSource))]
+    [NotifyPropertyChangedFor(nameof(IsInspectorTabHex))]
+    [NotifyPropertyChangedFor(nameof(IsInspectorTabFormats))]
+    [NotifyPropertyChangedFor(nameof(InspectorMainCodeText))]
+    private string _inspectorTab = "preview"; // preview, source, hex, formats
+
+    public bool IsInspectorTabPreview => InspectorTab == "preview";
+    public bool IsInspectorTabSource => InspectorTab == "source";
+    public bool IsInspectorTabHex => InspectorTab == "hex";
+    public bool IsInspectorTabFormats => InspectorTab == "formats";
+
+    [ObservableProperty] private bool _isInspectorWordWrap = true;
+    [ObservableProperty] private string _inspectorHexText = string.Empty;
+    [ObservableProperty] private string _inspectorNumberedCode = string.Empty;
+    [ObservableProperty] private string _inspectorRawSourceText = string.Empty;
+    public ObservableCollection<FormatListRow> InspectorFormatsList { get; } = new();
+
+    public string InspectorMainCodeText => InspectorTab switch
+    {
+        "source" => InspectorRawSourceText,
+        "hex" => InspectorHexText,
+        _ => InspectorNumberedCode
+    };
+
+    // --- PNG Image Inspector State (08 / 16) ---
+    [ObservableProperty] private bool _isImageOcrPanelActive = true;
+    [ObservableProperty] private bool _isEyedropperActive;
+    [ObservableProperty] private double _inspectorImageZoom = 1.0;
+    [ObservableProperty] private bool _isInspectorImageFit = true;
+    [ObservableProperty] private string _inspectorOcrText = "已预留 IOcrService 可插拔接口，当前未挂载第三方离线 OCR 引擎。";
+    [ObservableProperty] private bool _hasInspectorOcrText;
+    [ObservableProperty] private string _pickedColorHex = "#146C2E";
+    public string InspectorZoomLabel => $"{(int)Math.Round(InspectorImageZoom * 100)}%";
+    public string ImageCompressionStatusLabel => _historyService.CurrentSettings.AutoCompressLargeImages
+        ? "PNG 无损"
+        : "原始位图";
+
+    // --- HDROP File List Inspector State (08 / 16 + 17 Scenario B) ---
+    public ObservableCollection<FileInspectItem> InspectedFiles { get; } = new();
+    [ObservableProperty] private string _fileValidityBadge = "0/0 路径有效";
+    [ObservableProperty] private string _fileTotalSizeLabel = "共 0 项 · 0 B";
+    [ObservableProperty] private string _filePathFormatMode = "win"; // win, unix, quoted
+    [ObservableProperty] private string _formattedFilePathsPreview = string.Empty;
+    [ObservableProperty] private bool _hasBrokenFilePaths;
+    [ObservableProperty] private string _firstMissingFilePath = string.Empty;
+
+    public bool IsPathFormatWin => FilePathFormatMode == "win";
+    public bool IsPathFormatUnix => FilePathFormatMode == "unix";
+    public bool IsPathFormatQuoted => FilePathFormatMode == "quoted";
+
+    // --- Empty & Error States (17 / 18) ---
+    public bool HasActiveFiltersOrSearch =>
+        !string.IsNullOrWhiteSpace(SearchText) ||
+        ActiveNavKey != "all" ||
+        QuickChipFilter != "all" ||
+        IsQuickPinnedToggle ||
+        SelectedQuickGroupId.HasValue;
+
+    public bool ShowSearchNoMatchState => Entries.Count == 0 && HasActiveFiltersOrSearch;
+    public bool ShowEmptyLibraryState => Entries.Count == 0 && !HasActiveFiltersOrSearch;
+
+    public string SearchNoMatchDiagnostic
+    {
+        get
+        {
+            var q = string.IsNullOrWhiteSpace(SearchText) ? "(无关键词)" : SearchText.Trim();
+            var scope = ActiveNavKey.StartsWith("group:", StringComparison.Ordinal)
+                ? (Groups.FirstOrDefault(g => $"group:{g.Id}" == ActiveNavKey)?.Name ?? "分组")
+                : ActiveNavKey;
+            return $"查询: {q} · 视图: {scope} · 0 条命中";
+        }
+    }
+
+    public bool ShowBrokenFileState => IsSelectedEntryFiles && HasBrokenFilePaths;
+    public bool ShowHealthyFileInspector => IsSelectedEntryFiles && !HasBrokenFilePaths;
+
+    // --- LAN Sync Peers & Error State C (02 / 07 / 17) ---
+    public ObservableCollection<LanPeer> LanPeers { get; } = new();
+    [ObservableProperty] private int _onlineLanPeerCount;
+    [ObservableProperty] private LanSyncErrorState? _activeLanSyncError;
+    public bool HasLanSyncError => ActiveLanSyncError is not null;
+    public string LanListenPortBadge => $"端口 {_historyService.CurrentSettings.LanSyncPort}";
+    public bool HasAnyLanPeers => LanPeers.Count > 0;
+
+    // --- Inline New Group Creator inside Workbench Sidebar (02) ---
+    [ObservableProperty] private bool _isSidebarNewGroupOpen;
+    [ObservableProperty] private string _sidebarNewGroupName = string.Empty;
+
+    public void AttachFluentServices(ILanSyncService lanSyncService, IOcrService? ocrService = null)
+    {
+        _lanSyncService = lanSyncService;
+        if (ocrService is not null)
+        {
+            _ocrService = ocrService;
+        }
+
+        _lanSyncService.PeersChanged += (_, _) => _ = RefreshLanPeersAsync();
+        _lanSyncService.SyncErrorOccurred += (_, err) => _uiPost(() =>
+        {
+            ActiveLanSyncError = err;
+            OnPropertyChanged(nameof(HasLanSyncError));
+            ShowTransientStatus($"局域网同步异常 ({err.ErrorCode}): {err.PeerName}");
+        });
+        _lanSyncService.ClipReceivedFromPeer += (_, entry) => _uiPost(() =>
+        {
+            ShowTransientStatus($"收到来自 {entry.OriginDeviceName ?? "局域网节点"} 的加密剪辑");
+        });
+
+        _ = RefreshLanPeersAsync();
+    }
+
+    public async Task RefreshLanPeersAsync()
+    {
+        if (_lanSyncService is null) return;
+        var peers = await _lanSyncService.GetPeersAsync().ConfigureAwait(false);
+        _uiPost(() =>
+        {
+            LanPeers.Clear();
+            foreach (var p in peers)
+            {
+                LanPeers.Add(p);
+            }
+
+            OnlineLanPeerCount = peers.Count(p => p.IsOnline);
+            ActiveLanSyncError = _lanSyncService.LastError;
+            OnPropertyChanged(nameof(HasLanSyncError));
+            OnPropertyChanged(nameof(HasAnyLanPeers));
+            OnPropertyChanged(nameof(WorkbenchSubtitlePill));
+            OnPropertyChanged(nameof(TrayLanMenuLabel));
+            OnPropertyChanged(nameof(LanListenPortBadge));
+        });
+    }
+
+    partial void OnIsCaseSensitiveSearchChanged(bool value)
+    {
+        _ = RefreshAsync();
+    }
+
+    partial void OnIsQuickPinnedToggleChanged(bool value)
+    {
+        _ = RefreshAsync();
+    }
+
+    partial void OnSelectedSortOrderIndexChanged(int value)
+    {
+        OnPropertyChanged(nameof(CurrentSortLabel));
+        _ = RefreshAsync();
+    }
+
+    partial void OnFilePathFormatModeChanged(string value)
+    {
+        OnPropertyChanged(nameof(IsPathFormatWin));
+        OnPropertyChanged(nameof(IsPathFormatUnix));
+        OnPropertyChanged(nameof(IsPathFormatQuoted));
+        if (SelectedEntry is not null && SelectedEntry.IsFiles)
+        {
+            FormattedFilePathsPreview = ImageInspectionHelper.FormatFilePaths(SelectedEntry.FilePaths, value);
+        }
+    }
+
+    partial void OnInspectorImageZoomChanged(double value)
+    {
+        OnPropertyChanged(nameof(InspectorZoomLabel));
+    }
+
+    private void SyncFluentInspectorForEntry(ClipboardEntryViewModel? entry)
+    {
+        // Sync IsSelectedInList across entries
+        foreach (var item in Entries)
+        {
+            item.IsSelectedInList = ReferenceEquals(item, entry);
+        }
+
+        _eyedropperBitmap?.Dispose();
+        _eyedropperBitmap = null;
+        InspectedFiles.Clear();
+        InspectorFormatsList.Clear();
+        HasBrokenFilePaths = false;
+        FirstMissingFilePath = string.Empty;
+        InspectorImageZoom = 1.0;
+        IsInspectorImageFit = true;
+
+        if (entry is null)
+        {
+            InspectorNumberedCode = string.Empty;
+            InspectorRawSourceText = string.Empty;
+            InspectorHexText = string.Empty;
+            FormattedFilePathsPreview = string.Empty;
+            NotifyFluentInspectorChanged();
+            return;
+        }
+
+        if (entry.IsText)
+        {
+            InspectorNumberedCode = ImageInspectionHelper.BuildNumberedCode(entry.FullText);
+            InspectorRawSourceText = entry.FullText;
+            InspectorHexText = ImageInspectionHelper.BuildHexDump(entry.FullText);
+
+            InspectorFormatsList.Add(new FormatListRow("CF_UNICODETEXT", "UTF-16 / UTF-8 纯文本内容", entry.SizeLabel));
+            foreach (var fmt in entry.Model.AvailableFormats)
+            {
+                InspectorFormatsList.Add(new FormatListRow(fmt, "富文本剪贴板原始载荷", "已缓存"));
+            }
+        }
+        else if (entry.IsImage)
+        {
+            _eyedropperBitmap = ImageInspectionHelper.LoadWriteableBitmap(entry.FullImagePath);
+            QuickPreviewImageEntry = entry;
+            InspectorFormatsList.Add(new FormatListRow("PNG / CF_DIB", $"{entry.ImageDimensionsLabel ?? "位图"} · 32-bit RGBA", entry.SizeLabel));
+            _ = RunInspectorOcrAsync(entry);
+        }
+        else if (entry.IsFiles)
+        {
+            var inspected = ImageInspectionHelper.InspectFiles(entry.FilePaths);
+            long totalSize = 0;
+            var validCount = 0;
+            foreach (var fi in inspected)
+            {
+                InspectedFiles.Add(fi);
+                totalSize += fi.SizeBytes;
+                if (fi.Exists) validCount++;
+                else if (string.IsNullOrEmpty(FirstMissingFilePath)) FirstMissingFilePath = fi.FullPath;
+            }
+
+            FileValidityBadge = $"{validCount}/{inspected.Count} 路径有效";
+            FileTotalSizeLabel = $"共 {inspected.Count} 项 · {ImageInspectionHelper.FormatBytes(totalSize)}";
+            HasBrokenFilePaths = inspected.Count > 0 && validCount < inspected.Count;
+            FormattedFilePathsPreview = ImageInspectionHelper.FormatFilePaths(entry.FilePaths, FilePathFormatMode);
+            InspectorFormatsList.Add(new FormatListRow("CF_HDROP", $"{inspected.Count} 个 Windows 文件路径引用", FileTotalSizeLabel));
+        }
+
+        // Update QuickPaste image preview to latest image entry if current isn't image
+        if (!entry.IsImage)
+        {
+            QuickPreviewImageEntry = Entries.FirstOrDefault(e => e.IsImage);
+        }
+
+        NotifyFluentInspectorChanged();
+    }
+
+    private void NotifyFluentInspectorChanged()
+    {
+        OnPropertyChanged(nameof(InspectorMainCodeText));
+        OnPropertyChanged(nameof(ShowBrokenFileState));
+        OnPropertyChanged(nameof(ShowHealthyFileInspector));
+        OnPropertyChanged(nameof(QuickPasteTextPreviewTitle));
+        OnPropertyChanged(nameof(QuickPasteImagePreviewTitle));
+        OnPropertyChanged(nameof(HasQuickPreviewImage));
+        OnPropertyChanged(nameof(ImageCompressionStatusLabel));
+    }
+
+    private async Task RunInspectorOcrAsync(ClipboardEntryViewModel entry)
+    {
+        if (string.IsNullOrWhiteSpace(entry.FullImagePath) || !File.Exists(entry.FullImagePath))
+        {
+            InspectorOcrText = "未找到本地截图文件。";
+            HasInspectorOcrText = false;
+            return;
+        }
+
+        try
+        {
+            var bytes = await File.ReadAllBytesAsync(entry.FullImagePath).ConfigureAwait(false);
+            var res = await _ocrService.RecognizeAsync(bytes).ConfigureAwait(false);
+            _uiPost(() =>
+            {
+                if (res.IsConfigured && res.Succeeded)
+                {
+                    InspectorOcrText = res.ExtractedText;
+                    HasInspectorOcrText = !string.IsNullOrWhiteSpace(res.ExtractedText);
+                }
+                else
+                {
+                    InspectorOcrText = res.NoticeMessage ?? "已预留 IOcrService 可插拔接口，当前未挂载第三方离线 OCR 引擎。";
+                    HasInspectorOcrText = false;
+                }
+            });
+        }
+        catch
+        {
+            // Ignore transient decode failure
+        }
+    }
+
+    public bool TryPickInspectorPixel(double normalizedX, double normalizedY)
+    {
+        if (_eyedropperBitmap is null) return false;
+        if (ImageInspectionHelper.TryPickPixelHex(_eyedropperBitmap, normalizedX, normalizedY, out var hex))
+        {
+            PickedColorHex = hex;
+            return true;
+        }
+
+        return false;
+    }
+
+    public void UpdateCheckedStats()
+    {
+        var count = Entries.Count(e => e.IsChecked);
+        CheckedCount = count;
+        IsAllChecked = Entries.Count > 0 && count == Entries.Count;
+        OnPropertyChanged(nameof(CheckedCountLabel));
+        OnPropertyChanged(nameof(DeleteSelectedButtonLabel));
+        OnPropertyChanged(nameof(HasCheckedItems));
+    }
+
+    // --- Fluent Commands ---
+
+    [RelayCommand]
+    private void ToggleCaseSensitiveSearch() => IsCaseSensitiveSearch = !IsCaseSensitiveSearch;
+
+    [RelayCommand]
+    private void ToggleQuickPinned() => IsQuickPinnedToggle = !IsQuickPinnedToggle;
+
+    [RelayCommand]
+    private void ClearSearchInput() => SearchText = string.Empty;
+
+    [RelayCommand]
+    private void ToggleQuickPreviewStrip() => IsQuickPreviewVisible = !IsQuickPreviewVisible;
+
+    [RelayCommand]
+    private void SelectQuickGroup(ClipGroupViewModel? group)
+    {
+        if (group is null)
+        {
+            SelectedQuickGroupId = null;
+            SelectedQuickGroupLabel = "分组: 全部剪辑";
+        }
+        else
+        {
+            SelectedQuickGroupId = group.Id;
+            SelectedQuickGroupLabel = $"分组: {group.Name}";
+        }
+
+        _ = RefreshAsync();
+    }
+
+    [RelayCommand]
+    private void CycleSortOrder()
+    {
+        SelectedSortOrderIndex = (SelectedSortOrderIndex + 1) % SortOrderOptions.Count;
+    }
+
+    [RelayCommand]
+    private void SelectSortOrder(string indexStr)
+    {
+        if (int.TryParse(indexStr, out var idx))
+        {
+            SelectedSortOrderIndex = Math.Clamp(idx, 0, SortOrderOptions.Count - 1);
+        }
+    }
+
+    [RelayCommand]
+    private void ToggleAllChecked()
+    {
+        var target = !IsAllChecked;
+        foreach (var e in Entries)
+        {
+            e.IsChecked = target;
+        }
+
+        UpdateCheckedStats();
+    }
+
+    [RelayCommand]
+    private void SelectInspectorTab(string tab)
+    {
+        InspectorTab = tab;
+    }
+
+    [RelayCommand]
+    private void ToggleInspectorWordWrap() => IsInspectorWordWrap = !IsInspectorWordWrap;
+
+    [RelayCommand]
+    private async Task CopyInspectorTextAsync()
+    {
+        if (SelectedEntry is null) return;
+        await _historyService.CopyTransientTextAsync(SelectedEntry.FullText);
+        ShowTransientStatus("已复制到系统剪贴板");
+    }
+
+    [RelayCommand]
+    private async Task InspectorMinifyJsonAsync()
+    {
+        if (SelectedEntry is null || !SelectedEntry.IsText) return;
+        var minified = SpecialPasteTransformer.Transform(SelectedEntry.FullText, SpecialPasteTransform.RemoveLineFeeds);
+        try
+        {
+            using var doc = System.Text.Json.JsonDocument.Parse(SelectedEntry.FullText);
+            minified = System.Text.Json.JsonSerializer.Serialize(doc.RootElement);
+        }
+        catch { }
+
+        await _historyService.CopyTransientTextAsync(minified);
+        ShowTransientStatus("已复制压缩后的文本/JSON");
+    }
+
+    [RelayCommand]
+    private async Task InspectorEscapeTextAsync()
+    {
+        if (SelectedEntry is null || !SelectedEntry.IsText) return;
+        var escaped = System.Text.Json.JsonSerializer.Serialize(SelectedEntry.FullText);
+        await _historyService.CopyTransientTextAsync(escaped);
+        ShowTransientStatus("已复制转义后的字符串");
+    }
+
+    [RelayCommand]
+    private void ToggleImageOcrPanel() => IsImageOcrPanelActive = !IsImageOcrPanelActive;
+
+    [RelayCommand]
+    private void ToggleImageEyedropper()
+    {
+        IsEyedropperActive = !IsEyedropperActive;
+        if (IsEyedropperActive)
+        {
+            ShowTransientStatus("像素取色已开启：点击或悬停截图任意位置获取 HEX 色值");
+        }
+    }
+
+    [RelayCommand]
+    private void InspectorImageFit()
+    {
+        IsInspectorImageFit = true;
+        InspectorImageZoom = 1.0;
+    }
+
+    [RelayCommand]
+    private void InspectorImageZoom100()
+    {
+        IsInspectorImageFit = false;
+        InspectorImageZoom = 1.0;
+    }
+
+    [RelayCommand]
+    private void InspectorImageZoomIn()
+    {
+        IsInspectorImageFit = false;
+        InspectorImageZoom = Math.Min(4.0, Math.Round(InspectorImageZoom + 0.25, 2));
+    }
+
+    [RelayCommand]
+    private void InspectorImageZoomOut()
+    {
+        IsInspectorImageFit = false;
+        InspectorImageZoom = Math.Max(0.25, Math.Round(InspectorImageZoom - 0.25, 2));
+    }
+
+    [RelayCommand]
+    private async Task CopyInspectorOcrTextAsync()
+    {
+        if (!HasInspectorOcrText || string.IsNullOrWhiteSpace(InspectorOcrText))
+        {
+            ShowTransientStatus("暂无可复制的 OCR 文本（未配置离线 OCR 插件）");
+            return;
+        }
+
+        await _historyService.CopyTransientTextAsync(InspectorOcrText);
+        ShowTransientStatus("已复制 OCR 识别文本");
+    }
+
+    [RelayCommand]
+    private async Task CopyPickedColorHexAsync()
+    {
+        await _historyService.CopyTransientTextAsync(PickedColorHex);
+        ShowTransientStatus($"已复制取色结果 {PickedColorHex}");
+    }
+
+    [RelayCommand]
+    private async Task CopySelectedImageToClipboardAsync()
+    {
+        if (SelectedEntry is null || !SelectedEntry.IsImage) return;
+        await _historyService.CopyToClipboardAsync(SelectedEntry.Model, countAsPaste: false);
+        ShowTransientStatus("已复制图片到系统剪贴板");
+    }
+
+    [RelayCommand]
+    private void SetFilePathFormatMode(string mode) => FilePathFormatMode = mode;
+
+    [RelayCommand]
+    private async Task CopyAllInspectedFilePathsAsync()
+    {
+        if (SelectedEntry is null || !SelectedEntry.IsFiles) return;
+        var text = ImageInspectionHelper.FormatFilePaths(SelectedEntry.FilePaths, FilePathFormatMode);
+        await _historyService.CopyTransientTextAsync(text);
+        ShowTransientStatus($"已复制 {SelectedEntry.FilePaths.Count} 条文件路径");
+    }
+
+    [RelayCommand]
+    private async Task CopySingleFilePathAsync(string? path)
+    {
+        if (string.IsNullOrWhiteSpace(path)) return;
+        var formatted = FilePathFormatMode switch
+        {
+            "unix" => path.Replace('\\', '/'),
+            "quoted" => $"\"{path}\"",
+            _ => path
+        };
+        await _historyService.CopyTransientTextAsync(formatted);
+        ShowTransientStatus("已复制文件路径");
+    }
+
+    [RelayCommand]
+    private async Task PasteFilePathsOnlyAsync()
+    {
+        if (SelectedEntry is null || !SelectedEntry.IsFiles) return;
+        var text = ImageInspectionHelper.FormatFilePaths(SelectedEntry.FilePaths, FilePathFormatMode);
+        await _historyService.CopyTransientTextAsync(text);
+        HideAndPasteRequested?.Invoke(this, new PasteActionRequestedEventArgs(AutoPasteOnSelect));
+    }
+
+    [RelayCommand]
+    private void OpenSelectedFilesParentFolder()
+    {
+        if (SelectedEntry is null || SelectedEntry.FilePaths.Count == 0) return;
+        ShellFileHelper.RevealInExplorer(SelectedEntry.FilePaths[0]);
+    }
+
+    [RelayCommand]
+    private void RequestRelocateBrokenFile()
+    {
+        if (SelectedEntry is not null)
+        {
+            RelocateBrokenFileRequested?.Invoke(this, SelectedEntry);
+        }
+    }
+
+    public async Task RelocateSelectedBrokenFileAsync(string newFilePath)
+    {
+        if (SelectedEntry is null || string.IsNullOrWhiteSpace(newFilePath)) return;
+        var updatedPaths = SelectedEntry.FilePaths.Select(p =>
+            string.Equals(p, FirstMissingFilePath, StringComparison.OrdinalIgnoreCase) ? newFilePath : p).ToArray();
+        await _historyService.UpdateEntryFilePathsAsync(SelectedEntry.Id, updatedPaths);
+        await RefreshAsync(preferredSelectedId: SelectedEntry.Id);
+        ShowTransientStatus("已更新文件路径引用");
+    }
+
+    [RelayCommand]
+    private void SearchAllHistoryFromEmptyState()
+    {
+        ActiveNavKey = "all";
+        QuickChipFilter = "all";
+        IsQuickPinnedToggle = false;
+        SelectedQuickGroupId = null;
+        SelectedQuickGroupLabel = "分组: 全部剪辑";
+        NotifyNavProperties();
+        _ = RefreshAsync();
+    }
+
+    [RelayCommand]
+    private void ClearAllFiltersFromEmptyState()
+    {
+        SearchText = string.Empty;
+        SearchMatchMode = SearchMatchMode.Contains;
+        IsCaseSensitiveSearch = false;
+        IsQuickPinnedToggle = false;
+        ActiveNavKey = "all";
+        QuickChipFilter = "all";
+        SelectedQuickGroupId = null;
+        SelectedQuickGroupLabel = "分组: 全部剪辑";
+        NotifyNavProperties();
+        _ = RefreshAsync();
+    }
+
+    [RelayCommand]
+    private void ToggleMonitoringCapture()
+    {
+        if (IsTemporarilyPaused)
+        {
+            _historyService.ResumeTemporaryPause();
+            IsTemporarilyPaused = false;
+            IsCaptureEnabled = true;
+            ShowTransientStatus("已恢复剪贴板监听");
+        }
+        else
+        {
+            IsCaptureEnabled = !IsCaptureEnabled;
+            ShowTransientStatus(IsCaptureEnabled ? "已开启剪贴板监听" : "已暂停剪贴板监听");
+        }
+
+        OnPropertyChanged(nameof(MonitoringToggleLabel));
+        OnPropertyChanged(nameof(TrayStatusHeaderTitle));
+        OnPropertyChanged(nameof(TrayPauseButtonLabel));
+        OnPropertyChanged(nameof(QuickPasteFooterStatus));
+    }
+
+    [RelayCommand]
+    private async Task MergePasteCheckedAsync()
+    {
+        var targets = GetEffectiveBatchTargets();
+        if (targets.Count == 0)
+        {
+            ShowTransientStatus("请先勾选或选中要合并粘贴的剪辑");
+            return;
+        }
+
+        var merged = string.Join(Environment.NewLine, targets.Select(e => e.FullText));
+        await _historyService.CopyTransientTextAsync(merged);
+        HideAndPasteRequested?.Invoke(this, new PasteActionRequestedEventArgs(AutoPasteOnSelect));
+        ShowTransientStatus($"已合并 {targets.Count} 条剪辑并粘贴");
+    }
+
+    [RelayCommand]
+    private async Task DeleteCheckedOrSelectedAsync()
+    {
+        var targets = GetEffectiveBatchTargets();
+        if (targets.Count == 0) return;
+        var ids = targets.Select(e => e.Id).ToArray();
+        var snapshots = await _historyService.BatchDeleteWithUndoAsync(ids);
+        if (snapshots.Count > 0)
+        {
+            ShowUndoBanner(snapshots, $"已删除 {snapshots.Count} 条记录");
+        }
+
+        await RefreshAsync();
+    }
+
+    [RelayCommand]
+    private async Task AssignCheckedToGroupAsync(ClipGroupViewModel? group)
+    {
+        var targets = GetEffectiveBatchTargets();
+        if (targets.Count == 0) return;
+        await _historyService.BatchAssignGroupAsync(targets.Select(t => t.Id), group?.Id);
+        await RefreshAsync(preferredSelectedId: SelectedEntry?.Id);
+        ShowTransientStatus(group is null
+            ? $"已将 {targets.Count} 条移出分组"
+            : $"已将 {targets.Count} 条移入「{group.Name}」");
+    }
+
+    [RelayCommand]
+    private void ExportCheckedOrSelected()
+    {
+        var targets = GetEffectiveBatchTargets();
+        if (targets.Count == 0) return;
+        ExportSelectedRequested?.Invoke(this, targets.Select(t => t.Id).ToArray());
+    }
+
+    [RelayCommand]
+    private async Task ClearUnpinnedDirectAsync()
+    {
+        var deleted = await _historyService.ClearUnpinnedAsync();
+        await RefreshAsync();
+        ShowTransientStatus($"已清空 {deleted} 条非置顶历史");
+    }
+
+    [RelayCommand]
+    private void ToggleSidebarNewGroup()
+    {
+        IsSidebarNewGroupOpen = !IsSidebarNewGroupOpen;
+        SidebarNewGroupName = string.Empty;
+    }
+
+    [RelayCommand]
+    private async Task CreateSidebarGroupAsync()
+    {
+        var name = SidebarNewGroupName?.Trim();
+        if (string.IsNullOrWhiteSpace(name)) return;
+        var created = await _historyService.CreateGroupAsync(name, "自定义分组");
+        SidebarNewGroupName = string.Empty;
+        IsSidebarNewGroupOpen = false;
+        await RefreshAsync();
+        ShowTransientStatus($"已创建分组「{created.Name}」");
+    }
+
+    [RelayCommand]
+    private async Task SendEntryToLanPeerAsync(LanPeer? peer)
+    {
+        if (peer is null || SelectedEntry is null || _lanSyncService is null) return;
+        var (ok, errCode, errMsg) = await _lanSyncService.SendClipToPeerAsync(peer, SelectedEntry.Model);
+        ShowTransientStatus(ok
+            ? $"已加密发送至 {peer.DeviceName}"
+            : $"发送失败 ({errCode}): {errMsg}");
+    }
+
+    [RelayCommand]
+    private async Task BroadcastLatestClipToAllPeersAsync()
+    {
+        if (_lanSyncService is null) return;
+        var target = SelectedEntry ?? Entries.FirstOrDefault();
+        if (target is null)
+        {
+            ShowTransientStatus("暂无可广播的本地剪辑");
+            return;
+        }
+
+        var (sent, failed) = await _lanSyncService.BroadcastClipAsync(target.Model);
+        ShowTransientStatus(sent > 0
+            ? $"已广播至 {sent} 台局域网设备" + (failed > 0 ? $"（{failed} 台失败）" : "")
+            : "未发送到任何设备（请先在设置中配对双向/发送节点）");
+    }
+
+    [RelayCommand]
+    private async Task RetryActiveLanErrorAsync()
+    {
+        if (_lanSyncService is null || ActiveLanSyncError is null) return;
+        var peer = LanPeers.FirstOrDefault(p => p.Id == ActiveLanSyncError.PeerId);
+        if (peer is null) return;
+        var res = await _lanSyncService.TestHandshakeAsync(peer.Host, peer.Port, peer.SharedKey);
+        if (res.Success)
+        {
+            await _lanSyncService.AddOrUpdatePeerAsync(peer with
+            {
+                IsOnline = true,
+                LatencyMs = res.LatencyMs,
+                LastErrorCode = null,
+                LastErrorMessage = null,
+                LastAttemptUtc = DateTimeOffset.UtcNow
+            });
+            ActiveLanSyncError = null;
+            OnPropertyChanged(nameof(HasLanSyncError));
+            ShowTransientStatus($"已恢复与 {peer.DeviceName} 的加密连接");
+        }
+        else
+        {
+            ShowTransientStatus($"重连失败 ({res.ErrorCode}): {res.ErrorMessage}");
+        }
+    }
+
+    // --- Window / Modal Dispatch Commands ---
+
+    [RelayCommand]
+    private void RequestOpenWorkbenchWindow() => OpenWorkbenchWindowRequested?.Invoke(this, EventArgs.Empty);
+
+    [RelayCommand]
+    private void RequestOpenQuickPasteWindow() => OpenQuickPasteWindowRequested?.Invoke(this, EventArgs.Empty);
+
+    [RelayCommand]
+    private void RequestOpenSettingsWindow(string? tabKey = null) => OpenSettingsWindowRequested?.Invoke(this, tabKey);
+
+    [RelayCommand]
+    private void RequestNewClipEditor() => OpenClipEditorRequested?.Invoke(this, null);
+
+    [RelayCommand]
+    private void RequestEditClipModal(ClipboardEntryViewModel? entry)
+    {
+        var target = entry ?? SelectedEntry;
+        if (target is null) return;
+        OpenClipEditorRequested?.Invoke(this, target.Model);
+    }
+
+    [RelayCommand]
+    private void RequestOpenLightbox(ClipboardEntryViewModel? entry)
+    {
+        var target = entry ?? (SelectedEntry is { IsImage: true } ? SelectedEntry : QuickPreviewImageEntry);
+        if (target is null || !target.IsImage) return;
+        OpenLightboxRequested?.Invoke(this, target);
+    }
+
+    [RelayCommand]
+    private void RequestOpenLanPairing() => OpenLanPairingRequested?.Invoke(this, EventArgs.Empty);
+
+    [RelayCommand]
+    private void RequestOpenOnboarding() => OpenOnboardingRequested?.Invoke(this, EventArgs.Empty);
+
+    [RelayCommand]
+    private void RequestOpenAbout() => OpenAboutRequested?.Invoke(this, EventArgs.Empty);
+
+    [RelayCommand]
+    private async Task PasteLatestPlainTextAsync()
+    {
+        var latest = Entries.FirstOrDefault() ?? RecentTop4Entries.FirstOrDefault();
+        if (latest is null) return;
+        SelectedEntry = latest;
+        await CopyPlainSelectedCommand.ExecuteAsync(null);
+    }
+
+    [RelayCommand]
+    private async Task PasteAndMoveToTopAsync(ClipboardEntryViewModel? entry)
+    {
+        var target = entry ?? SelectedEntry;
+        if (target is null) return;
+        SelectedEntry = target;
+        await PasteSelectedCommand.ExecuteAsync(null);
+    }
+
+    [RelayCommand]
+    private async Task PasteWithTrailingNewlineAsync(ClipboardEntryViewModel? entry)
+    {
+        var target = entry ?? SelectedEntry;
+        if (target is null) return;
+        SelectedEntry = target;
+        await SpecialPasteCommand.ExecuteAsync(SpecialPasteTransform.AppendOneLineFeed.ToString());
+    }
+
+    private List<ClipboardEntryViewModel> GetEffectiveBatchTargets()
+    {
+        var checkedItems = Entries.Where(e => e.IsChecked).ToList();
+        if (checkedItems.Count > 0) return checkedItems;
+        if (SelectedEntries.Count > 0) return SelectedEntries.ToList();
+        if (SelectedEntry is not null) return [SelectedEntry];
+        return new List<ClipboardEntryViewModel>();
+    }
+
+    private void NotifyFluentAfterRefresh(ClipboardStats stats)
+    {
+        TodayCount = stats.TodayCount;
+        LanReceivedCount = stats.LanReceivedCount;
+        UpdateCheckedStats();
+        QuickPreviewImageEntry = SelectedEntry is { IsImage: true }
+            ? SelectedEntry
+            : Entries.FirstOrDefault(e => e.IsImage);
+
+        OnPropertyChanged(nameof(WorkbenchSubtitlePill));
+        OnPropertyChanged(nameof(TrayStatusHeaderTitle));
+        OnPropertyChanged(nameof(TrayStatusHeaderSubtitle));
+        OnPropertyChanged(nameof(QuickPasteAllChipLabel));
+        OnPropertyChanged(nameof(QuickPastePinnedChipLabel));
+        OnPropertyChanged(nameof(QuickPasteMatchHint));
+        OnPropertyChanged(nameof(QuickPasteTitleHotkey));
+        OnPropertyChanged(nameof(ShowSearchNoMatchState));
+        OnPropertyChanged(nameof(ShowEmptyLibraryState));
+        OnPropertyChanged(nameof(SearchNoMatchDiagnostic));
+        OnPropertyChanged(nameof(IsNavToday));
+        OnPropertyChanged(nameof(IsNavLan));
+        OnPropertyChanged(nameof(IsNavFiles));
+        OnPropertyChanged(nameof(IsChipFiles));
+    }
+}

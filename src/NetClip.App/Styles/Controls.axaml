@@ -1,371 +1,483 @@
 <Styles xmlns="https://github.com/avaloniaui"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
 
+  <!-- Base Typography Defaults -->
   <Style Selector="Window">
     <Setter Property="FontFamily" Value="{DynamicResource AppFontFamily}" />
-    <Setter Property="Foreground" Value="{DynamicResource PrimaryTextBrush}" />
+    <Setter Property="FontSize" Value="13" />
+    <Setter Property="Foreground" Value="{DynamicResource OnSurfaceBrush}" />
   </Style>
 
-  <!-- Windows-style Top-Left Close Button -->
-  <Style Selector="Button.WinCloseBtn">
-    <Setter Property="Background" Value="Transparent" />
+  <Style Selector="TextBlock">
+    <Setter Property="FontFamily" Value="{DynamicResource AppFontFamily}" />
+    <Setter Property="Foreground" Value="{DynamicResource OnSurfaceBrush}" />
+  </Style>
+
+  <!-- Typography Scale Classes matching netclip_fluent_design_system.md -->
+  <Style Selector="TextBlock.HeadlineLg">
+    <Setter Property="FontFamily" Value="{DynamicResource HeadlineFontFamily}" />
+    <Setter Property="FontSize" Value="28" />
+    <Setter Property="FontWeight" Value="Bold" />
+    <Setter Property="LineHeight" Value="34" />
+  </Style>
+  <Style Selector="TextBlock.HeadlineMd">
+    <Setter Property="FontFamily" Value="{DynamicResource HeadlineFontFamily}" />
+    <Setter Property="FontSize" Value="20" />
+    <Setter Property="FontWeight" Value="SemiBold" />
+    <Setter Property="LineHeight" Value="26" />
+  </Style>
+  <Style Selector="TextBlock.HeadlineSm">
+    <Setter Property="FontFamily" Value="{DynamicResource HeadlineFontFamily}" />
+    <Setter Property="FontSize" Value="16" />
+    <Setter Property="FontWeight" Value="SemiBold" />
+    <Setter Property="LineHeight" Value="22" />
+  </Style>
+  <Style Selector="TextBlock.TitleMd">
+    <Setter Property="FontFamily" Value="{DynamicResource AppFontFamily}" />
+    <Setter Property="FontSize" Value="14" />
+    <Setter Property="FontWeight" Value="SemiBold" />
+    <Setter Property="LineHeight" Value="20" />
+  </Style>
+  <Style Selector="TextBlock.BodyMd">
+    <Setter Property="FontSize" Value="13" />
+    <Setter Property="FontWeight" Value="Normal" />
+    <Setter Property="LineHeight" Value="19" />
+  </Style>
+  <Style Selector="TextBlock.BodySm">
+    <Setter Property="FontSize" Value="12" />
+    <Setter Property="FontWeight" Value="Normal" />
+    <Setter Property="LineHeight" Value="17" />
+    <Setter Property="Foreground" Value="{DynamicResource OnSurfaceVariantBrush}" />
+  </Style>
+  <Style Selector="TextBlock.LabelLg">
+    <Setter Property="FontSize" Value="13" />
+    <Setter Property="FontWeight" Value="Medium" />
+    <Setter Property="LineHeight" Value="18" />
+  </Style>
+  <Style Selector="TextBlock.LabelMd">
+    <Setter Property="FontSize" Value="12" />
+    <Setter Property="FontWeight" Value="Medium" />
+    <Setter Property="LineHeight" Value="16" />
+  </Style>
+  <Style Selector="TextBlock.LabelSm">
+    <Setter Property="FontSize" Value="11" />
+    <Setter Property="FontWeight" Value="Medium" />
+    <Setter Property="LineHeight" Value="14" />
+    <Setter Property="Foreground" Value="{DynamicResource OnSurfaceVariantBrush}" />
+  </Style>
+  <Style Selector="TextBlock.MonoMd">
+    <Setter Property="FontFamily" Value="{DynamicResource MonoFontFamily}" />
+    <Setter Property="FontSize" Value="12" />
+    <Setter Property="LineHeight" Value="18" />
+  </Style>
+  <Style Selector="TextBlock.MonoSm">
+    <Setter Property="FontFamily" Value="{DynamicResource MonoFontFamily}" />
+    <Setter Property="FontSize" Value="11" />
+    <Setter Property="FontWeight" Value="Medium" />
+    <Setter Property="LineHeight" Value="14" />
+  </Style>
+
+  <!-- Primary CTA Button (Crimson #900708 / Dark #FFB4AA) -->
+  <Style Selector="Button.BtnPrimary">
+    <Setter Property="Background" Value="{DynamicResource PrimaryBrush}" />
+    <Setter Property="Foreground" Value="{DynamicResource OnPrimaryBrush}" />
     <Setter Property="BorderThickness" Value="0" />
-    <Setter Property="Width" Value="32" />
-    <Setter Property="Height" Value="30" />
-    <Setter Property="Padding" Value="0" />
-    <Setter Property="CornerRadius" Value="4" />
+    <Setter Property="CornerRadius" Value="6" />
+    <Setter Property="Padding" Value="12,6" />
+    <Setter Property="FontSize" Value="12" />
+    <Setter Property="FontWeight" Value="Medium" />
     <Setter Property="Cursor" Value="Hand" />
-    <Setter Property="Foreground" Value="{DynamicResource SecondaryTextBrush}" />
-    <Setter Property="Transitions">
-      <Transitions>
-        <BrushTransition Property="Background" Duration="0:0:0.1" />
-      </Transitions>
-    </Setter>
+    <Setter Property="VerticalContentAlignment" Value="Center" />
+    <Setter Property="HorizontalContentAlignment" Value="Center" />
   </Style>
-  <Style Selector="Button.WinCloseBtn:pointerover /template/ ContentPresenter">
-    <Setter Property="Background" Value="#E81123" />
-    <Setter Property="Foreground" Value="White" />
+  <Style Selector="Button.BtnPrimary:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+    <Setter Property="Background" Value="{DynamicResource PrimaryBrush}" />
+    <Setter Property="Opacity" Value="0.9" />
+  </Style>
+  <Style Selector="Button.BtnPrimary:pressed /template/ ContentPresenter#PART_ContentPresenter">
+    <Setter Property="Background" Value="{DynamicResource PrimaryBrush}" />
+    <Setter Property="Opacity" Value="0.82" />
   </Style>
 
-  <!-- Circular 36x36 / 32x32 Liquid Glass Icon Button (Matches Stitch button-icon) -->
-  <Style Selector="Button.GlassIconCircle">
-    <Setter Property="Background" Value="{DynamicResource SurfaceCardBrush}" />
-    <Setter Property="BorderBrush" Value="{DynamicResource OutlineSubtleBrush}" />
+  <!-- Secondary Outlined Surface Button -->
+  <Style Selector="Button.BtnSecondary">
+    <Setter Property="Background" Value="{DynamicResource SurfaceContainerLowestBrush}" />
+    <Setter Property="Foreground" Value="{DynamicResource OnSurfaceBrush}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource OutlineVariantBrush}" />
     <Setter Property="BorderThickness" Value="1" />
-    <Setter Property="Width" Value="34" />
-    <Setter Property="Height" Value="34" />
-    <Setter Property="Padding" Value="0" />
-    <Setter Property="CornerRadius" Value="999" />
+    <Setter Property="CornerRadius" Value="6" />
+    <Setter Property="Padding" Value="12,6" />
+    <Setter Property="FontSize" Value="12" />
+    <Setter Property="FontWeight" Value="Medium" />
     <Setter Property="Cursor" Value="Hand" />
-    <Setter Property="Foreground" Value="{DynamicResource SecondaryTextBrush}" />
-    <Setter Property="Transitions">
-      <Transitions>
-        <BrushTransition Property="Background" Duration="0:0:0.1" />
-        <BrushTransition Property="BorderBrush" Duration="0:0:0.1" />
-      </Transitions>
-    </Setter>
+    <Setter Property="VerticalContentAlignment" Value="Center" />
+    <Setter Property="HorizontalContentAlignment" Value="Center" />
   </Style>
-  <Style Selector="Button.GlassIconCircle:pointerover /template/ ContentPresenter">
-    <Setter Property="Background" Value="{DynamicResource SurfaceCardHoverBrush}" />
-    <Setter Property="BorderBrush" Value="{DynamicResource AccentBrush}" />
-    <Setter Property="Foreground" Value="{DynamicResource AccentBrush}" />
+  <Style Selector="Button.BtnSecondary:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+    <Setter Property="Background" Value="{DynamicResource SurfaceContainerLowBrush}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource OutlineVariantBrush}" />
+  </Style>
+  <Style Selector="Button.BtnSecondary:pressed /template/ ContentPresenter#PART_ContentPresenter">
+    <Setter Property="Background" Value="{DynamicResource SurfaceContainerHighBrush}" />
   </Style>
 
-  <Style Selector="Button.GlassIconCircleDanger">
-    <Setter Property="Background" Value="{DynamicResource SurfaceCardBrush}" />
-    <Setter Property="BorderBrush" Value="{DynamicResource OutlineSubtleBrush}" />
+  <!-- Tertiary Ghost Button -->
+  <Style Selector="Button.BtnTertiary">
+    <Setter Property="Background" Value="Transparent" />
+    <Setter Property="Foreground" Value="{DynamicResource OnSurfaceVariantBrush}" />
+    <Setter Property="BorderThickness" Value="0" />
+    <Setter Property="CornerRadius" Value="6" />
+    <Setter Property="Padding" Value="10,6" />
+    <Setter Property="FontSize" Value="12" />
+    <Setter Property="FontWeight" Value="Medium" />
+    <Setter Property="Cursor" Value="Hand" />
+    <Setter Property="VerticalContentAlignment" Value="Center" />
+  </Style>
+  <Style Selector="Button.BtnTertiary:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+    <Setter Property="Background" Value="{DynamicResource SurfaceContainerHighBrush}" />
+    <Setter Property="Foreground" Value="{DynamicResource OnSurfaceBrush}" />
+  </Style>
+
+  <!-- Destructive Button (Error Container -> Solid Error on Hover) -->
+  <Style Selector="Button.BtnDestructive">
+    <Setter Property="Background" Value="{DynamicResource ErrorContainerBrush}" />
+    <Setter Property="Foreground" Value="{DynamicResource OnErrorContainerBrush}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource OutlineVariantBrush}" />
     <Setter Property="BorderThickness" Value="1" />
+    <Setter Property="CornerRadius" Value="6" />
+    <Setter Property="Padding" Value="12,6" />
+    <Setter Property="FontSize" Value="12" />
+    <Setter Property="FontWeight" Value="Medium" />
+    <Setter Property="Cursor" Value="Hand" />
+    <Setter Property="VerticalContentAlignment" Value="Center" />
+  </Style>
+  <Style Selector="Button.BtnDestructive:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+    <Setter Property="Background" Value="{DynamicResource ErrorBrush}" />
+    <Setter Property="Foreground" Value="{DynamicResource OnErrorBrush}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource ErrorBrush}" />
+  </Style>
+
+  <!-- Compact Toolbar / Header Icon Button (32x32, radius 4px) -->
+  <Style Selector="Button.BtnIcon">
     <Setter Property="Width" Value="32" />
     <Setter Property="Height" Value="32" />
     <Setter Property="Padding" Value="0" />
-    <Setter Property="CornerRadius" Value="999" />
-    <Setter Property="Cursor" Value="Hand" />
-    <Setter Property="Foreground" Value="{DynamicResource SecondaryTextBrush}" />
-  </Style>
-  <Style Selector="Button.GlassIconCircleDanger:pointerover /template/ ContentPresenter">
-    <Setter Property="Background" Value="{DynamicResource DangerSoftBrush}" />
-    <Setter Property="BorderBrush" Value="{DynamicResource DangerBrush}" />
-    <Setter Property="Foreground" Value="{DynamicResource DangerBrush}" />
-  </Style>
-
-  <!-- Liquid Glass Capsule Button with Icon (Matches Stitch button-with-icon) -->
-  <Style Selector="Button.GlassCapsuleBtn">
-    <Setter Property="Background" Value="{DynamicResource SurfaceCardBrush}" />
-    <Setter Property="BorderBrush" Value="{DynamicResource OutlineSubtleBrush}" />
-    <Setter Property="BorderThickness" Value="1" />
-    <Setter Property="CornerRadius" Value="999" />
-    <Setter Property="Padding" Value="12,7" />
-    <Setter Property="FontSize" Value="12.5" />
-    <Setter Property="FontWeight" Value="SemiBold" />
-    <Setter Property="Cursor" Value="Hand" />
-    <Setter Property="Foreground" Value="{DynamicResource PrimaryTextBrush}" />
-    <Setter Property="Transitions">
-      <Transitions>
-        <BrushTransition Property="Background" Duration="0:0:0.1" />
-      </Transitions>
-    </Setter>
-  </Style>
-  <Style Selector="Button.GlassCapsuleBtn:pointerover /template/ ContentPresenter">
-    <Setter Property="Background" Value="{DynamicResource SurfaceCardHoverBrush}" />
-    <Setter Property="BorderBrush" Value="{DynamicResource AccentBrush}" />
-    <Setter Property="Foreground" Value="{DynamicResource AccentBrush}" />
-  </Style>
-
-  <!-- Primary Solid Apple Blue Capsule CTA (Matches Stitch button-primary) -->
-  <Style Selector="Button.PrimaryBtn">
-    <Setter Property="Background" Value="{DynamicResource AccentStrongBrush}" />
-    <Setter Property="Foreground" Value="White" />
-    <Setter Property="CornerRadius" Value="999" />
-    <Setter Property="Padding" Value="18,8" />
-    <Setter Property="FontSize" Value="12.5" />
-    <Setter Property="FontWeight" Value="SemiBold" />
-    <Setter Property="Cursor" Value="Hand" />
-    <Setter Property="Transitions">
-      <Transitions>
-        <BrushTransition Property="Background" Duration="0:0:0.1" />
-      </Transitions>
-    </Setter>
-  </Style>
-  <Style Selector="Button.PrimaryBtn:pointerover /template/ ContentPresenter">
-    <Setter Property="Background" Value="{DynamicResource AccentHoverBrush}" />
-  </Style>
-
-  <!-- Danger Capsule Button (Matches Stitch _3 清空历史) -->
-  <Style Selector="Button.DangerCapsuleBtn">
-    <Setter Property="Background" Value="{DynamicResource DangerSoftBrush}" />
-    <Setter Property="Foreground" Value="{DynamicResource OnDangerSoftBrush}" />
-    <Setter Property="CornerRadius" Value="999" />
-    <Setter Property="Padding" Value="13,6" />
-    <Setter Property="FontSize" Value="12" />
-    <Setter Property="FontWeight" Value="SemiBold" />
-    <Setter Property="Cursor" Value="Hand" />
-  </Style>
-
-  <!-- Sidebar Capsule Navigation Button (Matches Stitch glassclip_1 group-nav-btn) -->
-  <Style Selector="ToggleButton.SidebarNavBtn">
     <Setter Property="Background" Value="Transparent" />
+    <Setter Property="Foreground" Value="{DynamicResource OnSurfaceVariantBrush}" />
     <Setter Property="BorderThickness" Value="0" />
-    <Setter Property="Foreground" Value="{DynamicResource SecondaryTextBrush}" />
-    <Setter Property="Padding" Value="12,8" />
-    <Setter Property="CornerRadius" Value="999" />
-    <Setter Property="HorizontalAlignment" Value="Stretch" />
-    <Setter Property="HorizontalContentAlignment" Value="Stretch" />
-    <Setter Property="FontSize" Value="13" />
-    <Setter Property="FontWeight" Value="SemiBold" />
+    <Setter Property="CornerRadius" Value="4" />
     <Setter Property="Cursor" Value="Hand" />
-    <Setter Property="Transitions">
-      <Transitions>
-        <BrushTransition Property="Background" Duration="0:0:0.1" />
-      </Transitions>
-    </Setter>
+    <Setter Property="HorizontalContentAlignment" Value="Center" />
+    <Setter Property="VerticalContentAlignment" Value="Center" />
   </Style>
-  <Style Selector="ToggleButton.SidebarNavBtn:pointerover /template/ ContentPresenter">
-    <Setter Property="Background" Value="{DynamicResource SurfaceCardBrush}" />
-    <Setter Property="Foreground" Value="{DynamicResource PrimaryTextBrush}" />
-  </Style>
-  <Style Selector="ToggleButton.SidebarNavBtn:checked /template/ ContentPresenter">
-    <Setter Property="Background" Value="{DynamicResource AccentStrongBrush}" />
-    <Setter Property="Foreground" Value="White" />
+  <Style Selector="Button.BtnIcon:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+    <Setter Property="Background" Value="{DynamicResource SurfaceContainerHighBrush}" />
+    <Setter Property="Foreground" Value="{DynamicResource OnSurfaceBrush}" />
   </Style>
 
-  <!-- Filter Chip Capsule (Matches Stitch chip-filter-active / chip-action) -->
-  <Style Selector="ToggleButton.FilterPill">
-    <Setter Property="Background" Value="{DynamicResource SurfaceCardBrush}" />
+  <Style Selector="Button.BtnIcon.active">
+    <Setter Property="Background" Value="{DynamicResource PrimaryContainerBrush}" />
+    <Setter Property="Foreground" Value="{DynamicResource OnPrimaryContainerBrush}" />
+  </Style>
+
+  <Style Selector="Button.BtnIconClose">
+    <Setter Property="Width" Value="32" />
+    <Setter Property="Height" Value="32" />
+    <Setter Property="Padding" Value="0" />
+    <Setter Property="Background" Value="Transparent" />
+    <Setter Property="Foreground" Value="{DynamicResource OnSurfaceVariantBrush}" />
+    <Setter Property="BorderThickness" Value="0" />
+    <Setter Property="CornerRadius" Value="4" />
+    <Setter Property="Cursor" Value="Hand" />
+    <Setter Property="HorizontalContentAlignment" Value="Center" />
+    <Setter Property="VerticalContentAlignment" Value="Center" />
+  </Style>
+  <Style Selector="Button.BtnIconClose:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+    <Setter Property="Background" Value="{DynamicResource ErrorBrush}" />
+    <Setter Property="Foreground" Value="{DynamicResource OnErrorBrush}" />
+  </Style>
+
+  <!-- Small Row Action Icon Button (28x28) -->
+  <Style Selector="Button.BtnRowIcon">
+    <Setter Property="Width" Value="28" />
+    <Setter Property="Height" Value="28" />
+    <Setter Property="Padding" Value="0" />
+    <Setter Property="Background" Value="Transparent" />
+    <Setter Property="Foreground" Value="{DynamicResource OnSurfaceVariantBrush}" />
+    <Setter Property="BorderThickness" Value="0" />
+    <Setter Property="CornerRadius" Value="4" />
+    <Setter Property="Cursor" Value="Hand" />
+    <Setter Property="HorizontalContentAlignment" Value="Center" />
+    <Setter Property="VerticalContentAlignment" Value="Center" />
+  </Style>
+  <Style Selector="Button.BtnRowIcon:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+    <Setter Property="Background" Value="{DynamicResource SurfaceContainerHighBrush}" />
+    <Setter Property="Foreground" Value="{DynamicResource OnSurfaceBrush}" />
+  </Style>
+  <Style Selector="Button.BtnRowIconDanger:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+    <Setter Property="Background" Value="{DynamicResource ErrorContainerBrush}" />
+    <Setter Property="Foreground" Value="{DynamicResource OnErrorContainerBrush}" />
+  </Style>
+
+  <!-- Filter Chips & Toggle Pills (radius 4px) -->
+  <Style Selector="Button.ChipFilter">
+    <Setter Property="Background" Value="{DynamicResource SurfaceContainerLowestBrush}" />
+    <Setter Property="Foreground" Value="{DynamicResource OnSurfaceVariantBrush}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource OutlineVariantBrush}" />
     <Setter Property="BorderThickness" Value="1" />
-    <Setter Property="BorderBrush" Value="{DynamicResource OutlineSubtleBrush}" />
-    <Setter Property="Foreground" Value="{DynamicResource SecondaryTextBrush}" />
-    <Setter Property="Padding" Value="12,5" />
-    <Setter Property="CornerRadius" Value="999" />
-    <Setter Property="FontSize" Value="11.5" />
+    <Setter Property="CornerRadius" Value="4" />
+    <Setter Property="Padding" Value="10,4" />
+    <Setter Property="FontSize" Value="12" />
     <Setter Property="FontWeight" Value="Medium" />
     <Setter Property="Cursor" Value="Hand" />
   </Style>
-  <Style Selector="ToggleButton.FilterPill:pointerover /template/ ContentPresenter">
-    <Setter Property="Background" Value="{DynamicResource SurfaceCardHoverBrush}" />
-    <Setter Property="Foreground" Value="{DynamicResource PrimaryTextBrush}" />
+  <Style Selector="Button.ChipFilter:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+    <Setter Property="Background" Value="{DynamicResource SurfaceContainerHighBrush}" />
+    <Setter Property="Foreground" Value="{DynamicResource OnSurfaceBrush}" />
   </Style>
-  <Style Selector="ToggleButton.FilterPill:checked /template/ ContentPresenter">
-    <Setter Property="Background" Value="{DynamicResource AccentStrongBrush}" />
-    <Setter Property="BorderBrush" Value="{DynamicResource AccentStrongBrush}" />
-    <Setter Property="Foreground" Value="White" />
+  <Style Selector="Button.ChipFilter.active">
+    <Setter Property="Background" Value="{DynamicResource SecondaryContainerBrush}" />
+    <Setter Property="Foreground" Value="{DynamicResource OnSecondaryContainerBrush}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource SecondaryBrush}" />
+  </Style>
+  <Style Selector="Button.ChipFilter.active:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+    <Setter Property="Background" Value="{DynamicResource SecondaryContainerBrush}" />
+    <Setter Property="Foreground" Value="{DynamicResource OnSecondaryContainerBrush}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource SecondaryBrush}" />
   </Style>
 
-  <!-- Tray Row Button (Matches Stitch glassclip_3) -->
-  <Style Selector="Button.TrayRowBtn">
+  <!-- Segmented Toggle Button (.*, Aa, Tabs) -->
+  <Style Selector="Button.SegBtn">
     <Setter Property="Background" Value="Transparent" />
+    <Setter Property="Foreground" Value="{DynamicResource OnSurfaceVariantBrush}" />
     <Setter Property="BorderThickness" Value="0" />
-    <Setter Property="CornerRadius" Value="12" />
-    <Setter Property="Padding" Value="10,8" />
-    <Setter Property="HorizontalAlignment" Value="Stretch" />
-    <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+    <Setter Property="CornerRadius" Value="4" />
+    <Setter Property="Padding" Value="8,4" />
+    <Setter Property="FontSize" Value="12" />
+    <Setter Property="FontWeight" Value="Medium" />
     <Setter Property="Cursor" Value="Hand" />
-    <Setter Property="Foreground" Value="{DynamicResource PrimaryTextBrush}" />
   </Style>
-  <Style Selector="Button.TrayRowBtn:pointerover /template/ ContentPresenter">
-    <Setter Property="Background" Value="{DynamicResource SurfaceCardHoverBrush}" />
+  <Style Selector="Button.SegBtn:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+    <Setter Property="Background" Value="{DynamicResource SurfaceContainerHighBrush}" />
+    <Setter Property="Foreground" Value="{DynamicResource OnSurfaceBrush}" />
+  </Style>
+  <Style Selector="Button.SegBtn.active">
+    <Setter Property="Background" Value="{DynamicResource SecondaryBrush}" />
+    <Setter Property="Foreground" Value="{DynamicResource OnSecondaryBrush}" />
+  </Style>
+  <Style Selector="Button.SegBtn.active:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+    <Setter Property="Background" Value="{DynamicResource SecondaryBrush}" />
+    <Setter Property="Foreground" Value="{DynamicResource OnSecondaryBrush}" />
   </Style>
 
-  <Style Selector="Button.TrayClipBtn">
-    <Setter Property="Background" Value="{DynamicResource SurfaceCardBrush}" />
-    <Setter Property="BorderBrush" Value="{DynamicResource DividerBrush}" />
-    <Setter Property="BorderThickness" Value="1" />
-    <Setter Property="CornerRadius" Value="12" />
+  <!-- Tab Switcher Button (Preview / Source / Hex / Formats) -->
+  <Style Selector="Button.TabBtn">
+    <Setter Property="Background" Value="Transparent" />
+    <Setter Property="Foreground" Value="{DynamicResource OnSurfaceVariantBrush}" />
+    <Setter Property="BorderThickness" Value="0" />
+    <Setter Property="CornerRadius" Value="4" />
+    <Setter Property="Padding" Value="10,4" />
+    <Setter Property="FontSize" Value="12" />
+    <Setter Property="FontWeight" Value="Medium" />
+    <Setter Property="Cursor" Value="Hand" />
+  </Style>
+  <Style Selector="Button.TabBtn:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+    <Setter Property="Foreground" Value="{DynamicResource OnSurfaceBrush}" />
+  </Style>
+  <Style Selector="Button.TabBtn.active">
+    <Setter Property="Background" Value="{DynamicResource SurfaceContainerLowestBrush}" />
+    <Setter Property="Foreground" Value="{DynamicResource OnSurfaceBrush}" />
+  </Style>
+  <Style Selector="Button.TabBtn.active:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+    <Setter Property="Background" Value="{DynamicResource SurfaceContainerLowestBrush}" />
+    <Setter Property="Foreground" Value="{DynamicResource OnSurfaceBrush}" />
+  </Style>
+
+  <!-- Sidebar Navigation Item (02 Workbench & 03 Settings) -->
+  <Style Selector="Button.NavItem">
+    <Setter Property="Background" Value="Transparent" />
+    <Setter Property="Foreground" Value="{DynamicResource OnSurfaceVariantBrush}" />
+    <Setter Property="BorderThickness" Value="0" />
+    <Setter Property="CornerRadius" Value="6" />
     <Setter Property="Padding" Value="10,7" />
     <Setter Property="HorizontalAlignment" Value="Stretch" />
     <Setter Property="HorizontalContentAlignment" Value="Stretch" />
     <Setter Property="Cursor" Value="Hand" />
-    <Setter Property="Foreground" Value="{DynamicResource PrimaryTextBrush}" />
   </Style>
-  <Style Selector="Button.TrayClipBtn:pointerover /template/ ContentPresenter">
-    <Setter Property="Background" Value="{DynamicResource SurfaceCardHoverBrush}" />
-    <Setter Property="BorderBrush" Value="{DynamicResource AccentBrush}" />
+  <Style Selector="Button.NavItem:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+    <Setter Property="Background" Value="{DynamicResource SurfaceContainerHighBrush}" />
+    <Setter Property="Foreground" Value="{DynamicResource OnSurfaceBrush}" />
+  </Style>
+  <Style Selector="Button.NavItem.active">
+    <Setter Property="Background" Value="{DynamicResource SecondaryContainerBrush}" />
+    <Setter Property="Foreground" Value="{DynamicResource OnSecondaryContainerBrush}" />
+  </Style>
+  <Style Selector="Button.NavItem.active:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+    <Setter Property="Background" Value="{DynamicResource SecondaryContainerBrush}" />
+    <Setter Property="Foreground" Value="{DynamicResource OnSecondaryContainerBrush}" />
   </Style>
 
-  <!-- History ListBox & 14px Concentric Cards (Matches Stitch clip-row & qp-row) -->
-  <Style Selector="ListBox.HistoryList">
+  <!-- Keycap / Shortcut Badge -->
+  <Style Selector="Border.Keycap">
+    <Setter Property="Background" Value="{DynamicResource SurfaceContainerBrush}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource OutlineVariantBrush}" />
+    <Setter Property="BorderThickness" Value="1" />
+    <Setter Property="CornerRadius" Value="4" />
+    <Setter Property="Padding" Value="6,2" />
+  </Style>
+  <Style Selector="Border.KeycapPrimary">
+    <Setter Property="Background" Value="{DynamicResource PrimaryBrush}" />
+    <Setter Property="BorderThickness" Value="0" />
+    <Setter Property="CornerRadius" Value="4" />
+    <Setter Property="Padding" Value="6,2" />
+  </Style>
+
+  <!-- Fluent Input TextBox -->
+  <Style Selector="TextBox.FluentInput">
+    <Setter Property="Background" Value="{DynamicResource SurfaceContainerLowestBrush}" />
+    <Setter Property="Foreground" Value="{DynamicResource OnSurfaceBrush}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource OutlineVariantBrush}" />
+    <Setter Property="BorderThickness" Value="1" />
+    <Setter Property="CornerRadius" Value="6" />
+    <Setter Property="Padding" Value="10,6" />
+    <Setter Property="FontSize" Value="13" />
+    <Setter Property="MinHeight" Value="32" />
+    <Setter Property="VerticalContentAlignment" Value="Center" />
+  </Style>
+  <Style Selector="TextBox.FluentInput:focus /template/ Border#PART_BorderElement">
+    <Setter Property="BorderBrush" Value="{DynamicResource PrimaryBrush}" />
+    <Setter Property="BorderThickness" Value="1.5" />
+    <Setter Property="Background" Value="{DynamicResource SurfaceContainerLowestBrush}" />
+  </Style>
+
+  <!-- Borderless Search TextBox inside Search Container -->
+  <Style Selector="TextBox.SearchInner">
+    <Setter Property="Background" Value="Transparent" />
+    <Setter Property="BorderThickness" Value="0" />
+    <Setter Property="Padding" Value="0" />
+    <Setter Property="MinHeight" Value="24" />
+    <Setter Property="FontSize" Value="13" />
+    <Setter Property="Foreground" Value="{DynamicResource OnSurfaceBrush}" />
+    <Setter Property="VerticalContentAlignment" Value="Center" />
+  </Style>
+  <Style Selector="TextBox.SearchInner:focus /template/ Border#PART_BorderElement">
+    <Setter Property="Background" Value="Transparent" />
+    <Setter Property="BorderThickness" Value="0" />
+  </Style>
+  <Style Selector="TextBox.SearchInner:pointerover /template/ Border#PART_BorderElement">
+    <Setter Property="Background" Value="Transparent" />
+    <Setter Property="BorderThickness" Value="0" />
+  </Style>
+
+  <!-- Fluent ComboBox -->
+  <Style Selector="ComboBox.FluentCombo">
+    <Setter Property="Background" Value="{DynamicResource SurfaceContainerLowestBrush}" />
+    <Setter Property="Foreground" Value="{DynamicResource OnSurfaceBrush}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource OutlineVariantBrush}" />
+    <Setter Property="BorderThickness" Value="1" />
+    <Setter Property="CornerRadius" Value="6" />
+    <Setter Property="Padding" Value="10,5" />
+    <Setter Property="FontSize" Value="12" />
+    <Setter Property="MinHeight" Value="32" />
+  </Style>
+
+  <!-- Clean ListBox & ListBoxItem (Exact 4px Primary Left Bar + Secondary Container Active Row) -->
+  <Style Selector="ListBox.ClipList">
     <Setter Property="Background" Value="Transparent" />
     <Setter Property="BorderThickness" Value="0" />
     <Setter Property="Padding" Value="0" />
   </Style>
-
-  <Style Selector="ListBox.HistoryList ListBoxItem">
+  <Style Selector="ListBox.ClipList ListBoxItem">
     <Setter Property="Padding" Value="0" />
-    <Setter Property="Margin" Value="0,3" />
-    <Setter Property="CornerRadius" Value="14" />
-    <Setter Property="Background" Value="{DynamicResource SurfaceCardBrush}" />
-    <Setter Property="BorderThickness" Value="1" />
-    <Setter Property="BorderBrush" Value="{DynamicResource DividerBrush}" />
-    <Setter Property="Cursor" Value="Hand" />
-    <Setter Property="HorizontalContentAlignment" Value="Stretch" />
-    <Setter Property="Transitions">
-      <Transitions>
-        <BrushTransition Property="Background" Duration="0:0:0.1" />
-        <BrushTransition Property="BorderBrush" Duration="0:0:0.1" />
-      </Transitions>
-    </Setter>
-  </Style>
-
-  <Style Selector="ListBox.HistoryList ListBoxItem:pointerover /template/ ContentPresenter">
-    <Setter Property="Background" Value="{DynamicResource SurfaceCardHoverBrush}" />
-    <Setter Property="BorderBrush" Value="{DynamicResource AccentBrush}" />
-  </Style>
-
-  <Style Selector="ListBox.HistoryList ListBoxItem:selected /template/ ContentPresenter">
-    <Setter Property="Background" Value="{DynamicResource SurfaceCardSelectedBrush}" />
-    <Setter Property="BorderBrush" Value="{DynamicResource AccentBrush}" />
-    <Setter Property="BorderThickness" Value="1.5" />
-  </Style>
-
-  <!-- Monospace Shortcut Badge -->
-  <Style Selector="Border.KbdBadge">
-    <Setter Property="Background" Value="{DynamicResource SurfaceSubtleBrush}" />
-    <Setter Property="CornerRadius" Value="8" />
-    <Setter Property="Padding" Value="7,2" />
-  </Style>
-
-  <!-- Full-Capsule Search Bar (Matches Stitch searchbar-standard) -->
-  <Style Selector="TextBox.SearchInput">
-    <Setter Property="Background" Value="{DynamicResource SurfaceInputBrush}" />
-    <Setter Property="BorderBrush" Value="{DynamicResource OutlineSubtleBrush}" />
-    <Setter Property="BorderThickness" Value="1" />
-    <Setter Property="CornerRadius" Value="999" />
-    <Setter Property="Padding" Value="36,8,48,8" />
-    <Setter Property="FontSize" Value="13.5" />
-    <Setter Property="Foreground" Value="{DynamicResource PrimaryTextBrush}" />
-    <Setter Property="CaretBrush" Value="{DynamicResource AccentBrush}" />
-  </Style>
-  <Style Selector="TextBox.SearchInput:focus /template/ Border#PART_BorderElement">
-    <Setter Property="BorderBrush" Value="{DynamicResource AccentBrush}" />
-    <Setter Property="BorderThickness" Value="1.5" />
-  </Style>
-
-  <!-- Editor Transform Chips -->
-  <Style Selector="Button.ToolChipPrimary">
-    <Setter Property="Background" Value="{DynamicResource AccentStrongBrush}" />
-    <Setter Property="Foreground" Value="White" />
-    <Setter Property="CornerRadius" Value="999" />
-    <Setter Property="Padding" Value="12,5" />
-    <Setter Property="FontSize" Value="11.5" />
-    <Setter Property="FontWeight" Value="SemiBold" />
-    <Setter Property="Cursor" Value="Hand" />
-  </Style>
-  <Style Selector="Button.ToolChipPrimary:pointerover /template/ ContentPresenter">
-    <Setter Property="Background" Value="{DynamicResource AccentHoverBrush}" />
-  </Style>
-
-  <Style Selector="Button.ToolChipBtn">
-    <Setter Property="Background" Value="{DynamicResource SurfaceWellBrush}" />
-    <Setter Property="BorderBrush" Value="{DynamicResource OutlineSubtleBrush}" />
-    <Setter Property="BorderThickness" Value="1" />
-    <Setter Property="Foreground" Value="{DynamicResource SecondaryTextBrush}" />
-    <Setter Property="CornerRadius" Value="999" />
-    <Setter Property="Padding" Value="12,5" />
-    <Setter Property="FontSize" Value="11.5" />
-    <Setter Property="FontWeight" Value="Medium" />
-    <Setter Property="Cursor" Value="Hand" />
-  </Style>
-  <Style Selector="Button.ToolChipBtn:pointerover /template/ ContentPresenter">
-    <Setter Property="Background" Value="{DynamicResource SurfaceCardHoverBrush}" />
-    <Setter Property="Foreground" Value="{DynamicResource PrimaryTextBrush}" />
-  </Style>
-
-  <!-- Auto-Rule Status Pill Button (Matches Stitch _2: Blue when enabled, Neutral gray when paused) -->
-  <Style Selector="Button.RuleStatusBtn">
-    <Setter Property="Background" Value="{DynamicResource SurfaceSubtleBrush}" />
-    <Setter Property="BorderBrush" Value="{DynamicResource OutlineSubtleBrush}" />
-    <Setter Property="BorderThickness" Value="1" />
-    <Setter Property="Foreground" Value="{DynamicResource SecondaryTextBrush}" />
-    <Setter Property="CornerRadius" Value="999" />
-    <Setter Property="Padding" Value="12,5" />
-    <Setter Property="FontSize" Value="11.5" />
-    <Setter Property="FontWeight" Value="SemiBold" />
-    <Setter Property="Cursor" Value="Hand" />
-    <Setter Property="Transitions">
-      <Transitions>
-        <BrushTransition Property="Background" Duration="0:0:0.1" />
-        <BrushTransition Property="BorderBrush" Duration="0:0:0.1" />
-      </Transitions>
-    </Setter>
-  </Style>
-  <Style Selector="Button.RuleStatusBtn:pointerover /template/ ContentPresenter">
-    <Setter Property="Background" Value="{DynamicResource SurfaceCardHoverBrush}" />
-    <Setter Property="BorderBrush" Value="{DynamicResource AccentBrush}" />
-    <Setter Property="Foreground" Value="{DynamicResource PrimaryTextBrush}" />
-  </Style>
-  <Style Selector="Button.RuleStatusBtn.enabled">
-    <Setter Property="Background" Value="{DynamicResource AccentStrongBrush}" />
-    <Setter Property="BorderBrush" Value="{DynamicResource AccentStrongBrush}" />
-    <Setter Property="Foreground" Value="White" />
-  </Style>
-  <Style Selector="Button.RuleStatusBtn.enabled:pointerover /template/ ContentPresenter">
-    <Setter Property="Background" Value="{DynamicResource AccentHoverBrush}" />
-    <Setter Property="BorderBrush" Value="{DynamicResource AccentHoverBrush}" />
-    <Setter Property="Foreground" Value="White" />
-  </Style>
-
-  <!-- Compact Search Mode Toggle (*? Wildcard / .* Regex) -->
-  <Style Selector="ToggleButton.SearchModeToggle">
+    <Setter Property="Margin" Value="0" />
     <Setter Property="Background" Value="Transparent" />
-    <Setter Property="BorderBrush" Value="{DynamicResource OutlineSubtleBrush}" />
-    <Setter Property="BorderThickness" Value="1" />
-    <Setter Property="Foreground" Value="{DynamicResource SecondaryTextBrush}" />
-    <Setter Property="CornerRadius" Value="8" />
-    <Setter Property="Padding" Value="6,2" />
-    <Setter Property="FontFamily" Value="{DynamicResource MonoFontFamily}" />
-    <Setter Property="FontSize" Value="10.5" />
-    <Setter Property="FontWeight" Value="SemiBold" />
-    <Setter Property="Cursor" Value="Hand" />
+    <Setter Property="BorderBrush" Value="{DynamicResource OutlineVariantBrush}" />
+    <Setter Property="BorderThickness" Value="0,0,0,1" />
   </Style>
-  <Style Selector="ToggleButton.SearchModeToggle:pointerover /template/ ContentPresenter">
-    <Setter Property="Background" Value="{DynamicResource SurfaceCardHoverBrush}" />
-    <Setter Property="Foreground" Value="{DynamicResource PrimaryTextBrush}" />
+  <Style Selector="ListBox.ClipList ListBoxItem:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+    <Setter Property="Background" Value="{DynamicResource SurfaceContainerLowBrush}" />
   </Style>
-  <Style Selector="ToggleButton.SearchModeToggle:checked /template/ ContentPresenter">
-    <Setter Property="Background" Value="{DynamicResource AccentStrongBrush}" />
-    <Setter Property="BorderBrush" Value="{DynamicResource AccentStrongBrush}" />
-    <Setter Property="Foreground" Value="White" />
+  <Style Selector="ListBox.ClipList ListBoxItem:selected /template/ ContentPresenter#PART_ContentPresenter">
+    <Setter Property="Background" Value="{DynamicResource SecondaryContainerBrush}" />
+  </Style>
+  <Style Selector="ListBox.ClipList ListBoxItem:selected:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+    <Setter Property="Background" Value="{DynamicResource SecondaryContainerBrush}" />
+  </Style>
+  <Style Selector="ListBox.ClipList ListBoxItem Border.ActiveLeftIndicator">
+    <Setter Property="Background" Value="Transparent" />
+  </Style>
+  <Style Selector="ListBox.ClipList ListBoxItem:selected Border.ActiveLeftIndicator">
+    <Setter Property="Background" Value="{DynamicResource PrimaryBrush}" />
   </Style>
 
-  <!-- Circular Glass Icon Toggle (e.g. Ctrl+Space Keep-Open Lock) -->
-  <Style Selector="ToggleButton.GlassIconCircleToggle">
-    <Setter Property="Background" Value="{DynamicResource SurfaceCardBrush}" />
-    <Setter Property="BorderBrush" Value="{DynamicResource OutlineSubtleBrush}" />
+  <!-- Settings & Modal Card Surface -->
+  <Style Selector="Border.SectionCard">
+    <Setter Property="Background" Value="{DynamicResource SurfaceContainerLowestBrush}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource OutlineVariantBrush}" />
     <Setter Property="BorderThickness" Value="1" />
-    <Setter Property="Width" Value="36" />
-    <Setter Property="Height" Value="36" />
-    <Setter Property="Padding" Value="0" />
-    <Setter Property="CornerRadius" Value="999" />
+    <Setter Property="CornerRadius" Value="8" />
+    <Setter Property="Padding" Value="20" />
+  </Style>
+
+  <!-- Fluent Pill ToggleSwitch -->
+  <Style Selector="ToggleSwitch.FluentSwitch">
+    <Setter Property="OnContent" Value="" />
+    <Setter Property="OffContent" Value="" />
+    <Setter Property="MinWidth" Value="40" />
+  </Style>
+
+  <!-- Context Menu & Tray Menu Item Buttons -->
+  <Style Selector="Button.MenuItemBtn">
+    <Setter Property="Background" Value="Transparent" />
+    <Setter Property="Foreground" Value="{DynamicResource OnSurfaceBrush}" />
+    <Setter Property="BorderThickness" Value="0" />
+    <Setter Property="CornerRadius" Value="4" />
+    <Setter Property="Padding" Value="10,7" />
+    <Setter Property="HorizontalAlignment" Value="Stretch" />
+    <Setter Property="HorizontalContentAlignment" Value="Stretch" />
     <Setter Property="Cursor" Value="Hand" />
-    <Setter Property="Foreground" Value="{DynamicResource SecondaryTextBrush}" />
   </Style>
-  <Style Selector="ToggleButton.GlassIconCircleToggle:pointerover /template/ ContentPresenter">
-    <Setter Property="Background" Value="{DynamicResource SurfaceCardHoverBrush}" />
-    <Setter Property="BorderBrush" Value="{DynamicResource AccentBrush}" />
-    <Setter Property="Foreground" Value="{DynamicResource AccentBrush}" />
+  <Style Selector="Button.MenuItemBtn:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+    <Setter Property="Background" Value="{DynamicResource SurfaceContainerHighBrush}" />
   </Style>
-  <Style Selector="ToggleButton.GlassIconCircleToggle:checked /template/ ContentPresenter">
-    <Setter Property="Background" Value="{DynamicResource AccentStrongBrush}" />
-    <Setter Property="BorderBrush" Value="{DynamicResource AccentStrongBrush}" />
-    <Setter Property="Foreground" Value="White" />
+  <Style Selector="Button.MenuItemBtn.active">
+    <Setter Property="Background" Value="{DynamicResource SecondaryContainerBrush}" />
+    <Setter Property="Foreground" Value="{DynamicResource OnSecondaryContainerBrush}" />
+  </Style>
+  <Style Selector="Button.MenuItemDanger">
+    <Setter Property="Background" Value="Transparent" />
+    <Setter Property="Foreground" Value="{DynamicResource ErrorBrush}" />
+    <Setter Property="BorderThickness" Value="0" />
+    <Setter Property="CornerRadius" Value="4" />
+    <Setter Property="Padding" Value="10,7" />
+    <Setter Property="HorizontalAlignment" Value="Stretch" />
+    <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+    <Setter Property="Cursor" Value="Hand" />
+  </Style>
+  <Style Selector="Button.MenuItemDanger:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+    <Setter Property="Background" Value="{DynamicResource ErrorContainerBrush}" />
+    <Setter Property="Foreground" Value="{DynamicResource OnErrorContainerBrush}" />
+  </Style>
+
+  <!-- HotkeyRecorderBox Fluent Styling -->
+  <Style Selector="Border.HotkeyRecorderShell">
+    <Setter Property="Background" Value="{DynamicResource SurfaceContainerLowestBrush}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource OutlineVariantBrush}" />
+    <Setter Property="BorderThickness" Value="1" />
+    <Setter Property="CornerRadius" Value="6" />
+    <Setter Property="Padding" Value="10,5" />
+    <Setter Property="MinHeight" Value="32" />
+  </Style>
+
+  <!-- Slim ScrollBars -->
+  <Style Selector="ScrollBar">
+    <Setter Property="AllowAutoHide" Value="True" />
+  </Style>
+
+  <!-- Drop-Target Highlight for Custom Groups -->
+  <Style Selector="Button.NavItem.drop-target">
+    <Setter Property="Background" Value="{DynamicResource PrimaryContainerBrush}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource PrimaryBrush}" />
+    <Setter Property="BorderThickness" Value="1.5" />
   </Style>
 </Styles>

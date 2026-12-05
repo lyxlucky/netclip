@@ -5,8 +5,8 @@ using NetClip.Core.Services;
 namespace NetClip.App.Services;
 
 /// <summary>
-/// Builds the Ditto-style context menu with Special Paste (15+ transforms),
-/// plain-text paste, pin, never-auto-delete protection, edit, and delete actions.
+/// Builds the exact Screen 04/12 NetClip Fluent Context Menu and Ditto Special Paste submenu:
+/// 立即粘贴, 纯文本粘贴, 特殊粘贴 ▸ (8 transforms), 置顶 / 永久保留, 加入分组 ▸, 编辑剪辑内容, 发送到局域网设备 ▸, 删除此条记录.
 /// </summary>
 public static class ClipboardContextMenuFactory
 {
@@ -18,66 +18,111 @@ public static class ClipboardContextMenuFactory
         var menu = new ContextMenu();
         var items = new List<object>();
 
-        items.Add(CreateItem("立即粘贴 (Enter)", vm.PasteSelectedCommand, null, isEnabled: hasEntry));
-        items.Add(CreateItem("纯文本粘贴 (Shift+Enter)", vm.CopyPlainSelectedCommand, null, isEnabled: hasEntry));
-        items.Add(CreateItem("仅复制到剪贴板", vm.CopyOnlySelectedCommand, target, isEnabled: hasEntry));
+        items.Add(CreateItem("立即粘贴    Enter", vm.PasteSelectedCommand, null, isEnabled: hasEntry));
+        items.Add(CreateItem("纯文本粘贴    Shift+Enter", vm.CopyPlainSelectedCommand, null, isEnabled: hasEntry));
 
-        // Special Paste Submenu
-        var specialMenu = new MenuItem
+        // Exact 04_special_paste_editor Special Paste Submenu
+        items.Add(new MenuItem
         {
-            Header = "特殊粘贴 (Special Paste)",
-            ItemsSource = BuildSpecialPasteItems(vm, hasEntry)
-        };
-        items.Add(specialMenu);
+            Header = "特殊粘贴",
+            ItemsSource = BuildSpecialPasteItems(vm, target, hasEntry)
+        });
 
         items.Add(new Separator());
 
-        var pinLabel = target?.IsPinned == true ? "取消固定 (Ctrl+P)" : "固定到顶部 (Ctrl+P)";
+        var pinLabel = target?.IsPinned == true ? "取消置顶    Ctrl+P" : "置顶 / 永久保留    Ctrl+P";
         items.Add(CreateItem(pinLabel, vm.TogglePinCommand, target, isEnabled: hasEntry));
 
-        var protectLabel = target?.NeverAutoDelete == true ? "取消永不自动删除保护" : "设为永不自动删除";
-        items.Add(CreateItem(protectLabel, vm.ToggleNeverAutoDeleteCommand, target, isEnabled: hasEntry));
+        // Assign to Group Submenu
+        var groupSubItems = new List<object>();
+        foreach (var group in vm.Groups)
+        {
+            groupSubItems.Add(CreateItem(group.Name, vm.AssignCheckedToGroupCommand, group, isEnabled: hasEntry));
+        }
 
-        items.Add(CreateItem("详情与编辑 (Ctrl+E)", vm.OpenDetailEditCommand, target, isEnabled: hasEntry));
+        if (groupSubItems.Count > 0)
+        {
+            groupSubItems.Add(new Separator());
+        }
+
+        groupSubItems.Add(CreateItem("移出当前分组", vm.AssignCheckedToGroupCommand, null, isEnabled: hasEntry));
+        items.Add(new MenuItem
+        {
+            Header = "加入分组",
+            ItemsSource = groupSubItems
+        });
+
+        items.Add(CreateItem("编辑剪辑内容    Ctrl+E", vm.RequestEditClipModalCommand, target, isEnabled: hasEntry));
+
+        // Send to LAN Peers Submenu
+        var lanItems = new List<object>();
+        foreach (var peer in vm.LanPeers)
+        {
+            lanItems.Add(CreateItem($"{peer.DeviceName} ({peer.Host})", vm.SendEntryToLanPeerCommand, peer, isEnabled: hasEntry));
+        }
+
+        if (lanItems.Count == 0)
+        {
+            lanItems.Add(CreateItem("尚未配对局域网设备...", vm.RequestOpenLanPairingCommand, null, isEnabled: true));
+        }
+
+        items.Add(new MenuItem
+        {
+            Header = "发送到局域网设备",
+            ItemsSource = lanItems
+        });
 
         items.Add(new Separator());
-        items.Add(CreateItem("删除记录 (Del)", vm.DeleteEntryCommand, target, isEnabled: hasEntry));
+        items.Add(CreateItem("删除此条记录    Del", vm.DeleteEntryCommand, target, isEnabled: hasEntry));
 
         menu.ItemsSource = items;
         return menu;
     }
 
-    private static IReadOnlyList<object> BuildSpecialPasteItems(MainWindowViewModel vm, bool hasEntry)
+    public static MenuFlyout BuildSpecialPasteFlyout(MainWindowViewModel vm)
     {
-        var list = new List<object>
+        var target = vm.SelectedEntry;
+        var hasEntry = target is not null;
+        var flyout = new MenuFlyout();
+        foreach (var item in BuildSpecialPasteItems(vm, target, hasEntry))
         {
-            CreateSpecialItem(vm, SpecialPasteTransform.UpperCase, hasEntry),
-            CreateSpecialItem(vm, SpecialPasteTransform.LowerCase, hasEntry),
-            CreateSpecialItem(vm, SpecialPasteTransform.CapitalizeWords, hasEntry),
-            CreateSpecialItem(vm, SpecialPasteTransform.SentenceCase, hasEntry),
-            CreateSpecialItem(vm, SpecialPasteTransform.InvertCase, hasEntry),
-            CreateSpecialItem(vm, SpecialPasteTransform.CamelCase, hasEntry),
-            new Separator(),
-            CreateSpecialItem(vm, SpecialPasteTransform.TrimWhitespace, hasEntry),
-            CreateSpecialItem(vm, SpecialPasteTransform.RemoveLineFeeds, hasEntry),
-            CreateSpecialItem(vm, SpecialPasteTransform.AppendOneLineFeed, hasEntry),
-            CreateSpecialItem(vm, SpecialPasteTransform.AppendTwoLineFeeds, hasEntry),
-            new Separator(),
-            CreateSpecialItem(vm, SpecialPasteTransform.PosixifyPaths, hasEntry),
-            CreateSpecialItem(vm, SpecialPasteTransform.Slugify, hasEntry),
-            CreateSpecialItem(vm, SpecialPasteTransform.AsciiOnly, hasEntry),
-            new Separator(),
-            CreateSpecialItem(vm, SpecialPasteTransform.NewGuid, isEnabled: true),
-            CreateSpecialItem(vm, SpecialPasteTransform.CurrentDateTime, isEnabled: true)
-        };
-        return list;
+            if (item is Control c)
+            {
+                flyout.Items.Add(c);
+            }
+        }
+
+        return flyout;
     }
 
-    private static MenuItem CreateSpecialItem(MainWindowViewModel vm, SpecialPasteTransform transform, bool isEnabled)
+    public static IReadOnlyList<object> BuildSpecialPasteItems(
+        MainWindowViewModel vm,
+        ClipboardEntryViewModel? target,
+        bool hasEntry)
+    {
+        return
+        [
+            CreateSpecialItem(vm, "转为全大写 (UPPERCASE)", SpecialPasteTransform.UpperCase, hasEntry),
+            CreateSpecialItem(vm, "转为全小写 (lowercase)", SpecialPasteTransform.LowerCase, hasEntry),
+            CreateSpecialItem(vm, "首字母大写 (Title Case)", SpecialPasteTransform.CapitalizeWords, hasEntry),
+            CreateSpecialItem(vm, "去除首尾空白与空行 (Trim)", SpecialPasteTransform.TrimWhitespace, hasEntry),
+            CreateSpecialItem(vm, "合并多行为单行 (Join)", SpecialPasteTransform.RemoveLineFeeds, hasEntry),
+            CreateSpecialItem(vm, "格式化 JSON / SQL", SpecialPasteTransform.FormatJsonOrSql, hasEntry),
+            new Separator(),
+            CreateItem("粘贴并移至列表顶部", vm.PasteAndMoveToTopCommand, target, hasEntry),
+            CreateItem("粘贴后自动追加换行", vm.PasteWithTrailingNewlineCommand, target, hasEntry)
+        ];
+    }
+
+    private static MenuItem CreateSpecialItem(
+        MainWindowViewModel vm,
+        string label,
+        SpecialPasteTransform transform,
+        bool isEnabled)
     {
         return new MenuItem
         {
-            Header = SpecialPasteTransformer.GetDisplayName(transform),
+            Header = label,
             Command = vm.SpecialPasteCommand,
             CommandParameter = transform.ToString(),
             IsEnabled = isEnabled

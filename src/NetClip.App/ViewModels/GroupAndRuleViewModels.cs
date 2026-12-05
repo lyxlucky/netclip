@@ -84,3 +84,23 @@ public sealed class AppPasteRuleViewModel
         _ => "Ctrl+V"
     };
 }
+
+public sealed class CopyBufferViewModel
+{
+    public CopyBufferItem Model { get; }
+    public int Slot => Model.Slot;
+    public bool IsEmpty => Model.IsEmpty;
+    public bool HasContent => !Model.IsEmpty;
+    public string SlotBadge => $"B{Model.Slot}";
+    public string DisplayText => Model.IsEmpty ? "（空缓冲区）" : Model.PreviewText;
+    public string CompactTrayText => Model.IsEmpty ? "空" : Model.PreviewText;
+    public string HotkeyTooltip => $"存入 Ctrl+Alt+{Model.Slot} · 粘贴 Ctrl+Shift+Alt+{Model.Slot}";
+    public string TrayTooltip => Model.IsEmpty
+        ? $"独立缓冲区 B{Model.Slot}（空）· {HotkeyTooltip}"
+        : $"点击立即粘贴 B{Model.Slot}：{Model.PreviewText}\n{HotkeyTooltip}";
+
+    public CopyBufferViewModel(CopyBufferItem model)
+    {
+        Model = model;
+    }
+}

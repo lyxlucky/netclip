@@ -21,7 +21,10 @@ public enum SpecialPasteTransform
     Slugify = 12,
     AsciiOnly = 13,
     NewGuid = 14,
-    CurrentDateTime = 15
+    CurrentDateTime = 15,
+    FormatJsonOrSql = 16,
+    RemoveEmptyLines = 17,
+    Base64Toggle = 18
 }
 
 /// <summary>
@@ -60,6 +63,9 @@ public static partial class SpecialPasteTransformer
         SpecialPasteTransform.AsciiOnly => "ASCII Only (仅保留 ASCII)",
         SpecialPasteTransform.NewGuid => "粘贴新 GUID",
         SpecialPasteTransform.CurrentDateTime => "粘贴当前日期时间",
+        SpecialPasteTransform.FormatJsonOrSql => "格式化 JSON / SQL",
+        SpecialPasteTransform.RemoveEmptyLines => "去除空行",
+        SpecialPasteTransform.Base64Toggle => "Base64 编解码",
         _ => transform.ToString()
     };
 
@@ -97,8 +103,93 @@ public static partial class SpecialPasteTransformer
             SpecialPasteTransform.PosixifyPaths => text.Replace('\\', '/'),
             SpecialPasteTransform.Slugify => ToSlug(text),
             SpecialPasteTransform.AsciiOnly => ToAsciiOnly(text),
+            SpecialPasteTransform.FormatJsonOrSql => FormatJsonOrSql(text),
+            SpecialPasteTransform.RemoveEmptyLines => RemoveEmptyLines(text),
+            SpecialPasteTransform.Base64Toggle => ToggleBase64(text),
             _ => text
         };
+    }
+
+    public static string FormatJsonOrSql(string input)
+    {
+        if (string.IsNullOrWhiteSpace(input)) return input;
+        var trimmed = input.Trim();
+        if (trimmed.StartsWith('{') || trimmed.StartsWith('['))
+        {
+            try
+            {
+                using var doc = System.Text.Json.JsonDocument.Parse(trimmed);
+                return System.Text.Json.JsonSerializer.Serialize(
+                    doc.RootElement,
+                    new System.Text.Json.JsonSerializerOptions
+                    {
+                        WriteIndented = true,
+                        Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping
+                    });
+            }
+            catch
+            {
+                // Fall through to SQL formatting
+            }
+        }
+
+        return FormatSql(trimmed);
+    }
+
+    public static string FormatSql(string input)
+    {
+        if (string.IsNullOrWhiteSpace(input)) return input;
+        var normalized = Regex.Replace(input.Trim(), @"\s+", " ");
+        string[] breakKeywords =
+        [
+            "SELECT", "FROM", "WHERE", "INNER JOIN", "LEFT JOIN", "RIGHT JOIN", "FULL JOIN", "JOIN",
+            "GROUP BY", "ORDER BY", "HAVING", "LIMIT", "OFFSET", "UNION ALL", "UNION",
+            "INSERT INTO", "VALUES", "UPDATE", "SET", "DELETE FROM"
+        ];
+
+        foreach (var kw in breakKeywords)
+        {
+            normalized = Regex.Replace(
+                normalized,
+                $@"\b{Regex.Escape(kw)}\b",
+                $"\n{kw}",
+                RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
+        }
+
+        normalized = Regex.Replace(normalized, @"\b(AND|OR)\b", "\n  $1", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
+        return normalized.Trim();
+    }
+
+    public static string RemoveEmptyLines(string input)
+    {
+        if (string.IsNullOrEmpty(input)) return input;
+        var lines = input.Replace("\r\n", "\n").Split('\n')
+            .Where(line => !string.IsNullOrWhiteSpace(line));
+        return string.Join(Environment.NewLine, lines);
+    }
+
+    public static string ToggleBase64(string input)
+    {
+        if (string.IsNullOrWhiteSpace(input)) return input;
+        var trimmed = input.Trim();
+        if (trimmed.Length >= 4 && trimmed.Length % 4 == 0 && Regex.IsMatch(trimmed, @"^[A-Za-z0-9+/]*={0,2}$"))
+        {
+            try
+            {
+                var decodedBytes = Convert.FromBase64String(trimmed);
+                var decoded = Encoding.UTF8.GetString(decodedBytes);
+                if (!decoded.Contains('\0'))
+                {
+                    return decoded;
+                }
+            }
+            catch
+            {
+                // Encode instead
+            }
+        }
+
+        return Convert.ToBase64String(Encoding.UTF8.GetBytes(input));
     }
 
     private static string ToCapitalizeWords(string input)

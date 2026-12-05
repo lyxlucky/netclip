@@ -114,6 +114,25 @@ public sealed class WindowsForegroundWindowService : IForegroundWindowService
             : null;
     }
 
+    public async Task SendCopyShortcutAsync(CancellationToken ct = default)
+    {
+        var inputs = new List<Win32Api.INPUT>(10);
+        ReleaseIfPressed(inputs, Win32Api.VK_MENU);
+        ReleaseIfPressed(inputs, Win32Api.VK_SHIFT);
+        ReleaseIfPressed(inputs, Win32Api.VK_CONTROL);
+        ReleaseIfPressed(inputs, Win32Api.VK_LWIN);
+        ReleaseIfPressed(inputs, Win32Api.VK_RWIN);
+
+        inputs.Add(CreateKeyInput(Win32Api.VK_CONTROL, keyUp: false));
+        inputs.Add(CreateKeyInput(Win32Api.VK_C, keyUp: false));
+        inputs.Add(CreateKeyInput(Win32Api.VK_C, keyUp: true));
+        inputs.Add(CreateKeyInput(Win32Api.VK_CONTROL, keyUp: true));
+
+        var arr = inputs.ToArray();
+        Win32Api.SendInput((uint)arr.Length, arr, Marshal.SizeOf<Win32Api.INPUT>());
+        await Task.Delay(90, ct).ConfigureAwait(false);
+    }
+
     public async Task RestoreAndPasteAsync(nint targetWindowHandle, CancellationToken ct = default)
     {
         _ = await RestoreAndPasteAsync(targetWindowHandle, PasteShortcutStyle.CtrlV, AppSettings.DefaultPasteDelayMs, ct)

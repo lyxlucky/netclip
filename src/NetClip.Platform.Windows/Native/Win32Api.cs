@@ -34,6 +34,7 @@ internal static class Win32Api
     public const ushort VK_INSERT = 0x2D;
     public const ushort VK_LWIN = 0x5B;
     public const ushort VK_RWIN = 0x5C;
+    public const ushort VK_C = 0x43;
     public const ushort VK_V = 0x56;
 
     public const uint CF_UNICODETEXT = 13;
