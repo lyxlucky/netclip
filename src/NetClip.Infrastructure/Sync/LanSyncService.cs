@@ -2,6 +2,7 @@ using System.Buffers.Binary;
 using System.Collections.Concurrent;
 using System.Diagnostics;
 using System.Net;
+using System.Net.NetworkInformation;
 using System.Net.Sockets;
 using System.Security.Cryptography;
 using System.Text;
@@ -22,18 +23,21 @@ public sealed class LanSyncService : ILanSyncService
 {
     private const string LogCategory = nameof(LanSyncService);
     private const string MagicHeader = "NCLP";
+    private const string BinaryMagicHeader = "NCLB";
     private const string ErrorMagicHeader = "NCER";
     private const string DiscoveryProbe = "NETCLIP_DISCOVER_V1";
     private const string DiscoveryReplyPrefix = "NETCLIP_HERE_V1|";
     private const int MaxPacketBytes = 64 * 1024 * 1024;
     private const int MaxErrorPacketBytes = 4096;
     private const int MaxConcurrentConnections = 16;
+    private const int MaxBroadcastConcurrency = 4;
     private const int MaxReplayCacheEntries = 4096;
     private static readonly TimeSpan MaxClockSkew = TimeSpan.FromSeconds(60);
     private static readonly TimeSpan IncomingHeaderTimeout = TimeSpan.FromSeconds(5);
     private static readonly TimeSpan IncomingBodyTimeout = TimeSpan.FromSeconds(30);
 
     private static readonly byte[] RequestAad = Encoding.ASCII.GetBytes("NCLP|v2|REQ");
+    private static readonly byte[] BinaryRequestAad = Encoding.ASCII.GetBytes("NCLB|v2|REQ");
     private static readonly byte[] ResponseAad = Encoding.ASCII.GetBytes("NCLP|v2|ACK");
 
     private static readonly Dictionary<string, string> SafeRemoteErrorMessages = new(StringComparer.Ordinal)
@@ -218,7 +222,19 @@ public sealed class LanSyncService : ILanSyncService
             var probeBytes = Encoding.UTF8.GetBytes(DiscoveryProbe);
             var sw = Stopwatch.StartNew();
 
-            await udp.SendAsync(probeBytes, new IPEndPoint(IPAddress.Broadcast, discoveryPort), ct).ConfigureAwait(false);
+            // Send UDP discovery to both limited broadcast and each active IPv4 NIC's directed subnet broadcast
+            var broadcastTargets = GetDirectedBroadcastAddresses();
+            foreach (var addr in broadcastTargets)
+            {
+                try
+                {
+                    await udp.SendAsync(probeBytes, new IPEndPoint(addr, discoveryPort), ct).ConfigureAwait(false);
+                }
+                catch
+                {
+                    // Ignore unreachable virtual/VPN interfaces
+                }
+            }
 
             using var deadlineCts = CancellationTokenSource.CreateLinkedTokenSource(ct);
             deadlineCts.CancelAfter(timeout);
@@ -418,13 +434,13 @@ public sealed class LanSyncService : ILanSyncService
         var sw = Stopwatch.StartNew();
         try
         {
-            string? imageBase64 = null;
+            byte[]? rawImageBytes = null;
             if (entry.ContentType == ClipboardContentType.Image && !string.IsNullOrWhiteSpace(entry.ImagePath))
             {
                 var bytes = await _imageStorage.ReadPngAsync(entry.ImagePath, ct).ConfigureAwait(false);
                 if (bytes is { Length: > 0 })
                 {
-                    imageBase64 = Convert.ToBase64String(bytes);
+                    rawImageBytes = bytes;
                 }
             }
 
@@ -446,14 +462,22 @@ public sealed class LanSyncService : ILanSyncService
                 TimestampUtc = now,
                 ContentType = (int)entry.ContentType,
                 TextContent = entry.TextContent,
-                ImageBase64 = imageBase64,
+                ImageBase64 = null,
                 ImageWidth = entry.ImageWidth,
                 ImageHeight = entry.ImageHeight,
                 SourceApp = entry.SourceApp,
                 Formats = wireFormats
             };
 
-            await WriteEncryptedFrameAsync(stream, envelope, effectiveKey, RequestAad, timeoutCts.Token).ConfigureAwait(false);
+            if (rawImageBytes is { Length: > 0 })
+            {
+                // LAN 2.0 binary frame (NCLB): zero Base64 33% bloat for PNG images
+                await WriteEncryptedBinaryFrameAsync(stream, envelope, rawImageBytes, effectiveKey, BinaryRequestAad, timeoutCts.Token).ConfigureAwait(false);
+            }
+            else
+            {
+                await WriteEncryptedFrameAsync(stream, envelope, effectiveKey, RequestAad, timeoutCts.Token).ConfigureAwait(false);
+            }
             var (ack, errorCode, errorMessage) = await ReadEncryptedFrameAsync(stream, effectiveKey, ResponseAad, timeoutCts.Token).ConfigureAwait(false);
             sw.Stop();
 
@@ -500,7 +524,19 @@ public sealed class LanSyncService : ILanSyncService
             return (0, 0);
         }
 
-        var tasks = targets.Select(p => SendClipToPeerAsync(p, entry, ct)).ToArray();
+        using var throttle = new SemaphoreSlim(MaxBroadcastConcurrency, MaxBroadcastConcurrency);
+        var tasks = targets.Select(async p =>
+        {
+            await throttle.WaitAsync(ct).ConfigureAwait(false);
+            try
+            {
+                return await SendClipToPeerAsync(p, entry, ct).ConfigureAwait(false);
+            }
+            finally
+            {
+                throttle.Release();
+            }
+        }).ToArray();
         var results = await Task.WhenAll(tasks).ConfigureAwait(false);
         var sent = results.Count(r => r.Succeeded);
         return (sent, results.Length - sent);
@@ -569,11 +605,14 @@ public sealed class LanSyncService : ILanSyncService
                 var remoteIp = (client.Client.RemoteEndPoint as IPEndPoint)?.Address.ToString() ?? "unknown";
                 await using var stream = client.GetStream();
 
-                var rawFrame = await ReadRawFrameWithTimeoutsAsync(stream, ct).ConfigureAwait(false);
-                if (rawFrame is null)
+                var frameRead = await ReadRawFrameWithTimeoutsAsync(stream, ct).ConfigureAwait(false);
+                if (frameRead is null)
                 {
                     return;
                 }
+
+                var (magic, rawFrame) = frameRead.Value;
+                var isBinaryFrame = string.Equals(magic, BinaryMagicHeader, StringComparison.Ordinal);
 
                 // Extract 12-byte GCM nonce for replay detection
                 if (rawFrame.Length < LanCryptoHelper.NonceSize + LanCryptoHelper.TagSize)
@@ -586,10 +625,12 @@ public sealed class LanSyncService : ILanSyncService
 
                 var peers = await _peerRepository.GetAllAsync(ioCts.Token).ConfigureAwait(false);
                 WireEnvelope? envelope = null;
+                byte[]? binaryAttachment = null;
                 var matchedKey = string.Empty;
                 LanPeer? matchedPeer = null;
 
-                if (TryDecryptEnvelope(rawFrame, _sharedKey, RequestAad, out envelope))
+                var requestAad = isBinaryFrame ? BinaryRequestAad : RequestAad;
+                if (TryDecryptIncomingFrame(rawFrame, _sharedKey, requestAad, isBinaryFrame, out envelope, out binaryAttachment))
                 {
                     matchedKey = _sharedKey;
                     matchedPeer = peers.FirstOrDefault(p =>
@@ -600,7 +641,7 @@ public sealed class LanSyncService : ILanSyncService
                     foreach (var p in peers)
                     {
                         if (!string.IsNullOrWhiteSpace(p.SharedKey) &&
-                            TryDecryptEnvelope(rawFrame, p.SharedKey, RequestAad, out envelope))
+                            TryDecryptIncomingFrame(rawFrame, p.SharedKey, requestAad, isBinaryFrame, out envelope, out binaryAttachment))
                         {
                             matchedKey = p.SharedKey;
                             matchedPeer = p;
@@ -660,8 +701,8 @@ public sealed class LanSyncService : ILanSyncService
                         return;
                     }
 
-                    byte[]? imageBytes = null;
-                    if (contentType == ClipboardContentType.Image && !string.IsNullOrWhiteSpace(envelope.ImageBase64))
+                    byte[]? imageBytes = binaryAttachment is { Length: > 0 } ? binaryAttachment : null;
+                    if (imageBytes is null && contentType == ClipboardContentType.Image && !string.IsNullOrWhiteSpace(envelope.ImageBase64))
                     {
                         try
                         {
@@ -799,9 +840,59 @@ public sealed class LanSyncService : ILanSyncService
         }
     }
 
-    private static bool TryDecryptEnvelope(byte[] encryptedFrame, string sharedKey, ReadOnlySpan<byte> aad, out WireEnvelope? envelope)
+    private static IReadOnlyList<IPAddress> GetDirectedBroadcastAddresses()
+    {
+        var results = new HashSet<IPAddress> { IPAddress.Broadcast };
+        try
+        {
+            foreach (var nic in NetworkInterface.GetAllNetworkInterfaces())
+            {
+                if (nic.OperationalStatus != OperationalStatus.Up ||
+                    nic.NetworkInterfaceType == NetworkInterfaceType.Loopback)
+                {
+                    continue;
+                }
+
+                foreach (var unicast in nic.GetIPProperties().UnicastAddresses)
+                {
+                    if (unicast.Address.AddressFamily != AddressFamily.InterNetwork || unicast.IPv4Mask is null)
+                    {
+                        continue;
+                    }
+
+                    var ipBytes = unicast.Address.GetAddressBytes();
+                    var maskBytes = unicast.IPv4Mask.GetAddressBytes();
+                    if (ipBytes.Length == 4 && maskBytes.Length == 4)
+                    {
+                        var broadcastBytes = new byte[4];
+                        for (var i = 0; i < 4; i++)
+                        {
+                            broadcastBytes[i] = (byte)(ipBytes[i] | ~maskBytes[i]);
+                        }
+
+                        results.Add(new IPAddress(broadcastBytes));
+                    }
+                }
+            }
+        }
+        catch
+        {
+            // Fallback to IPAddress.Broadcast only
+        }
+
+        return results.ToList();
+    }
+
+    private static bool TryDecryptIncomingFrame(
+        byte[] encryptedFrame,
+        string sharedKey,
+        ReadOnlySpan<byte> aad,
+        bool isBinaryFrame,
+        out WireEnvelope? envelope,
+        out byte[]? binaryAttachment)
     {
         envelope = null;
+        binaryAttachment = null;
         if (string.IsNullOrWhiteSpace(sharedKey) || sharedKey.Trim().Length < LanCryptoHelper.MinSharedKeyLength)
         {
             return false;
@@ -810,13 +901,66 @@ public sealed class LanSyncService : ILanSyncService
         try
         {
             var plain = LanCryptoHelper.Decrypt(encryptedFrame, sharedKey, aad);
-            envelope = JsonSerializer.Deserialize<WireEnvelope>(plain, JsonOptions);
-            return envelope is not null;
+            if (!isBinaryFrame)
+            {
+                envelope = JsonSerializer.Deserialize<WireEnvelope>(plain, JsonOptions);
+                return envelope is not null;
+            }
+
+            // Binary v2 payload layout: [4-byte big-endian metaLen][UTF-8 WireEnvelope JSON][raw binary bytes]
+            if (plain.Length < 4)
+            {
+                return false;
+            }
+
+            var metaLen = BinaryPrimitives.ReadInt32BigEndian(plain.AsSpan(0, 4));
+            if (metaLen <= 0 || 4 + metaLen > plain.Length)
+            {
+                return false;
+            }
+
+            envelope = JsonSerializer.Deserialize<WireEnvelope>(plain.AsSpan(4, metaLen), JsonOptions);
+            if (envelope is null)
+            {
+                return false;
+            }
+
+            var attachLen = plain.Length - 4 - metaLen;
+            if (attachLen > 0)
+            {
+                binaryAttachment = new byte[attachLen];
+                Buffer.BlockCopy(plain, 4 + metaLen, binaryAttachment, 0, attachLen);
+            }
+
+            return true;
         }
         catch
         {
             return false;
         }
+    }
+
+    private static async Task WriteEncryptedBinaryFrameAsync(
+        NetworkStream stream,
+        WireEnvelope envelope,
+        byte[] binaryPayload,
+        string sharedKey,
+        ReadOnlyMemory<byte> aad,
+        CancellationToken ct)
+    {
+        var jsonBytes = JsonSerializer.SerializeToUtf8Bytes(envelope, JsonOptions);
+        var combined = new byte[4 + jsonBytes.Length + binaryPayload.Length];
+        BinaryPrimitives.WriteInt32BigEndian(combined.AsSpan(0, 4), jsonBytes.Length);
+        Buffer.BlockCopy(jsonBytes, 0, combined, 4, jsonBytes.Length);
+        Buffer.BlockCopy(binaryPayload, 0, combined, 4 + jsonBytes.Length, binaryPayload.Length);
+
+        var encrypted = LanCryptoHelper.Encrypt(combined, sharedKey, aad.Span);
+        var header = new byte[8];
+        Encoding.ASCII.GetBytes(BinaryMagicHeader, header);
+        BinaryPrimitives.WriteInt32BigEndian(header.AsSpan(4, 4), encrypted.Length);
+        await stream.WriteAsync(header, ct).ConfigureAwait(false);
+        await stream.WriteAsync(encrypted, ct).ConfigureAwait(false);
+        await stream.FlushAsync(ct).ConfigureAwait(false);
     }
 
     private static async Task WriteEncryptedFrameAsync(
@@ -847,7 +991,7 @@ public sealed class LanSyncService : ILanSyncService
         await stream.FlushAsync(ct).ConfigureAwait(false);
     }
 
-    private static async Task<byte[]?> ReadRawFrameWithTimeoutsAsync(NetworkStream stream, CancellationToken ct)
+    private static async Task<(string Magic, byte[] Payload)?> ReadRawFrameWithTimeoutsAsync(NetworkStream stream, CancellationToken ct)
     {
         var header = new byte[8];
         using (var headerCts = CancellationTokenSource.CreateLinkedTokenSource(ct))
@@ -861,7 +1005,8 @@ public sealed class LanSyncService : ILanSyncService
 
         // Validate magic BEFORE allocating any payload buffer to prevent unauthenticated OOM DoS
         var magic = Encoding.ASCII.GetString(header, 0, 4);
-        if (!string.Equals(magic, MagicHeader, StringComparison.Ordinal))
+        if (!string.Equals(magic, MagicHeader, StringComparison.Ordinal) &&
+            !string.Equals(magic, BinaryMagicHeader, StringComparison.Ordinal))
         {
             return null;
         }
@@ -882,7 +1027,7 @@ public sealed class LanSyncService : ILanSyncService
             }
         }
 
-        return payload;
+        return (magic, payload);
     }
 
     private static async Task<(WireEnvelope? Envelope, string? ErrorCode, string? ErrorMessage)> ReadEncryptedFrameAsync(

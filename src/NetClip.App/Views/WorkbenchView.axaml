@@ -4,6 +4,7 @@
              xmlns:models="using:NetClip.Core.Models"
              xmlns:svc="using:NetClip.App.Services"
              xmlns:conv="using:NetClip.App.Converters"
+             xmlns:ctrl="using:NetClip.App.Controls"
              x:Class="NetClip.App.Views.WorkbenchView"
              x:DataType="vm:MainWindowViewModel">
 
@@ -103,6 +104,27 @@
             <StackPanel Orientation="Horizontal" Spacing="5" VerticalAlignment="Center">
               <PathIcon Data="{StaticResource IconMergeType}" Width="14" Height="14" Foreground="{DynamicResource SecondaryBrush}" />
               <TextBlock Text="合并粘贴" Classes="LabelMd" />
+            </StackPanel>
+          </Button>
+
+          <Button Classes="BtnSecondary" Margin="0,0,6,0" ToolTip.Tip="将勾选条目加入顺序粘贴队列"
+                  Command="{Binding EnqueueCheckedToPasteQueueCommand}">
+            <StackPanel Orientation="Horizontal" Spacing="5" VerticalAlignment="Center">
+              <PathIcon Data="{StaticResource IconBolt}" Width="14" Height="14" Foreground="{DynamicResource SecondaryBrush}" />
+              <TextBlock Text="顺序队列" Classes="LabelMd" />
+            </StackPanel>
+          </Button>
+
+          <Button Classes="BtnPrimary" Margin="0,0,6,0" IsVisible="{Binding HasActivePasteQueue}"
+                  Command="{Binding PasteNextFromQueueCommand}">
+            <TextBlock Text="{Binding PasteQueueButtonLabel}" Classes="LabelMd" Foreground="{DynamicResource OnPrimaryBrush}" />
+          </Button>
+
+          <Button Classes="BtnSecondary" Margin="0,0,6,0" ToolTip.Tip="对比勾选的两条文本（或当前项与最近一条）"
+                  Command="{Binding CompareSelectedClipsCommand}">
+            <StackPanel Orientation="Horizontal" Spacing="5" VerticalAlignment="Center">
+              <PathIcon Data="{StaticResource IconCode}" Width="14" Height="14" Foreground="{DynamicResource SecondaryBrush}" />
+              <TextBlock Text="差异对比" Classes="LabelMd" />
             </StackPanel>
           </Button>
 
@@ -686,9 +708,23 @@
                           BorderThickness="0,0,0,1"
                           Padding="12,6">
                     <Grid ColumnDefinitions="*,Auto">
-                      <TextBlock Text="{Binding SelectedEntry.InspectorCodeSubHeader}" Classes="MonoSm"
-                                 Foreground="{DynamicResource OnSurfaceVariantBrush}" VerticalAlignment="Center" />
+                      <StackPanel Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+                        <TextBlock Text="{Binding SelectedEntry.InspectorCodeSubHeader}" Classes="MonoSm"
+                                   IsVisible="{Binding !IsInspectorDiffActive}"
+                                   Foreground="{DynamicResource OnSurfaceVariantBrush}" VerticalAlignment="Center" />
+                        <TextBlock Text="{Binding InspectorDiffSummary}" Classes="MonoSm"
+                                   IsVisible="{Binding IsInspectorDiffActive}"
+                                   Foreground="{DynamicResource SecondaryBrush}" VerticalAlignment="Center" />
+                      </StackPanel>
                       <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="4">
+                        <Button Classes="BtnTertiary" Padding="8,2" IsVisible="{Binding IsInspectorDiffActive}"
+                                Command="{Binding CloseInspectorDiffCommand}">
+                          <TextBlock Text="返回原文" Classes="LabelSm" Foreground="{DynamicResource PrimaryBrush}" />
+                        </Button>
+                        <Button Classes="BtnTertiary" Padding="8,2" Command="{Binding InspectorExpandTemplateCommand}"
+                                ToolTip.Tip="展开 {{date}} / {{uuid}} / {{clipboard}} 等动态模板变量">
+                          <TextBlock Text="展开模板" Classes="LabelSm" Foreground="{DynamicResource SecondaryBrush}" />
+                        </Button>
                         <Button Classes="BtnTertiary" Padding="8,2" Command="{Binding InspectorMinifyJsonCommand}">
                           <TextBlock Text="压缩" Classes="LabelSm" Foreground="{DynamicResource SecondaryBrush}" />
                         </Button>
@@ -699,17 +735,20 @@
                     </Grid>
                   </Border>
 
-                  <!-- Preview / Source / Hex Text Area -->
+                  <!-- Preview / Source / Hex / Diff Syntax-Highlighted Area -->
                   <ScrollViewer Grid.Row="1"
                                 IsVisible="{Binding !IsInspectorTabFormats}"
                                 HorizontalScrollBarVisibility="Auto"
                                 VerticalScrollBarVisibility="Auto"
                                 Padding="12">
-                    <SelectableTextBlock Text="{Binding InspectorMainCodeText}"
-                                         FontFamily="{DynamicResource MonoFontFamily}"
-                                         FontSize="12"
-                                         LineHeight="18"
-                                         TextWrapping="{Binding IsInspectorWordWrap, Converter={x:Static conv:ClipboardConverters.BoolToWrap}}" />
+                    <ctrl:SyntaxHighlightedTextBlock CodeText="{Binding InspectorMainCodeText}"
+                                                     LanguageKind="{Binding SelectedEntrySemanticKind}"
+                                                     IsDiffMode="{Binding IsInspectorDiffActive}"
+                                                     IsSyntaxHighlightingEnabled="{Binding !IsInspectorTabHex}"
+                                                     FontFamily="{DynamicResource MonoFontFamily}"
+                                                     FontSize="12"
+                                                     LineHeight="18"
+                                                     TextWrapping="{Binding IsInspectorWordWrap, Converter={x:Static conv:ClipboardConverters.BoolToWrap}}" />
                   </ScrollViewer>
 
                   <!-- Formats List Tab -->

@@ -15,6 +15,7 @@ public sealed partial class OnboardingViewModel : ObservableObject
     private readonly IStartupRegistrationService _startupService;
     private readonly ILanSyncService _lanSyncService;
     private readonly IDataTransferService _dataTransferService;
+    private readonly IUpdateCheckService? _updateCheckService;
 
     public event EventHandler<bool>? Completed; // bool minimizeToTray
     public event EventHandler? RequestPickDittoDatabase;
@@ -23,17 +24,24 @@ public sealed partial class OnboardingViewModel : ObservableObject
     [ObservableProperty] private bool _enablePasswordManagerShield = true;
     [ObservableProperty] private bool _enableLanDiscovery = true;
     [ObservableProperty] private string _importStatusText = string.Empty;
+    [ObservableProperty] private bool _isCheckingUpdates;
+    [ObservableProperty] private string _updateStatusText = string.Empty;
+    [ObservableProperty] private string? _latestReleaseUrl;
+
+    public string CurrentVersionLabel => $"v{_updateCheckService?.CurrentVersion ?? "1.0.0"} · Win11";
 
     public OnboardingViewModel(
         IClipboardHistoryService historyService,
         IStartupRegistrationService startupService,
         ILanSyncService lanSyncService,
-        IDataTransferService dataTransferService)
+        IDataTransferService dataTransferService,
+        IUpdateCheckService? updateCheckService = null)
     {
         _historyService = historyService;
         _startupService = startupService;
         _lanSyncService = lanSyncService;
         _dataTransferService = dataTransferService;
+        _updateCheckService = updateCheckService;
     }
 
     public async Task ImportDittoDatabaseAsync(string dittoDbPath)
@@ -46,6 +54,24 @@ public sealed partial class OnboardingViewModel : ObservableObject
         catch (Exception ex)
         {
             ImportStatusText = $"导入失败：{ex.Message}";
+        }
+    }
+
+    [RelayCommand]
+    private async Task CheckForUpdatesAsync()
+    {
+        if (IsCheckingUpdates || _updateCheckService is null) return;
+        IsCheckingUpdates = true;
+        UpdateStatusText = "正在检查 GitHub 最新版本...";
+        try
+        {
+            var res = await _updateCheckService.CheckForUpdatesAsync();
+            UpdateStatusText = res.Message;
+            LatestReleaseUrl = res.HasUpdate ? res.ReleaseUrl : null;
+        }
+        finally
+        {
+            IsCheckingUpdates = false;
         }
     }
 

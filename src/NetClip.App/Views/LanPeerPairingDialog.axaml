@@ -140,6 +140,18 @@
             </Border>
           </StackPanel>
 
+          <!-- 1.5 Quick Short Pairing Code Import (NC2-...) -->
+          <StackPanel Spacing="4">
+            <TextBlock Text="短配对码快速导入（可选）" Classes="LabelMd" />
+            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+              <TextBox Grid.Column="0" Classes="FluentInput" FontFamily="{DynamicResource MonoFontFamily}"
+                       PlaceholderText="粘贴对端分享的 NC2-... 配对码一键填充 IP/端口/密钥"
+                       Text="{Binding PairingCodeInput}" />
+              <Button Grid.Column="1" Classes="BtnSubtle" Content="解析配对码" Padding="10,5"
+                      Command="{Binding ApplyPairingCodeCommand}" />
+            </Grid>
+          </StackPanel>
+
           <!-- 2. Manual Host / Port Inputs (2:1 grid) -->
           <Grid ColumnDefinitions="2*,1*" ColumnSpacing="12">
             <StackPanel Grid.Column="0" Spacing="4">

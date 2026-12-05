@@ -59,6 +59,7 @@ public static class ClipboardContextMenuFactory
         });
 
         items.Add(CreateFluentItem("编辑剪辑内容", "Ctrl+E", "IconEdit", "OnSurfaceVariantBrush", vm.RequestEditClipModalCommand, target, hasEntry));
+        items.Add(CreateFluentItem("加入顺序粘贴队列", null, "IconMergeType", "SecondaryBrush", vm.EnqueueCheckedToPasteQueueCommand, null, hasEntry));
 
         // Send to LAN Peers Submenu
         var lanItems = new List<object>();
@@ -130,7 +131,8 @@ public static class ClipboardContextMenuFactory
             CreateSimpleItem("粘贴并移至列表顶部", vm.PasteAndMoveToTopCommand, target, hasEntry),
             new Separator(),
             CreateSpecialItem(vm, "插入新 GUID", SpecialPasteTransform.NewGuid, true),
-            CreateSpecialItem(vm, "插入当前日期时间", SpecialPasteTransform.CurrentDateTime, true)
+            CreateSpecialItem(vm, "插入当前日期时间", SpecialPasteTransform.CurrentDateTime, true),
+            CreateSpecialItem(vm, "展开模板变量 ({{date}}/{{uuid}})", SpecialPasteTransform.ExpandTemplate, hasEntry)
         ];
     }
 

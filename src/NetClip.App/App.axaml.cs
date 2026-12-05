@@ -15,6 +15,7 @@ using NetClip.Infrastructure.Data;
 using NetClip.Infrastructure.Logging;
 using NetClip.Infrastructure.Storage;
 using NetClip.Infrastructure.Sync;
+using NetClip.Infrastructure.Updates;
 using NetClip.Platform.Windows;
 
 namespace NetClip.App;
@@ -33,6 +34,7 @@ public partial class App : Application
     private IDataTransferService? _dataTransferService;
     private IStartupRegistrationService? _startupService;
     private ILanSyncService? _lanSyncService;
+    private IUpdateCheckService? _updateCheckService;
     private IOcrService _ocrService = PluggablePlaceholderOcrService.Instance;
     private PasteExecutionCoordinator? _pasteCoordinator;
 
@@ -94,6 +96,7 @@ public partial class App : Application
         services.AddSingleton<ILanPeerRepository, SqliteLanPeerRepository>();
         services.AddSingleton<IImageStorageService>(_ => new LocalImageStorageService(_storagePaths.ImagesDirectory));
         services.AddSingleton<IDataTransferService, DataTransferService>();
+        services.AddSingleton<IUpdateCheckService>(_ => new GitHubUpdateCheckService());
 
         if (OperatingSystem.IsWindows())
         {
@@ -153,6 +156,7 @@ public partial class App : Application
         _dataTransferService = _serviceProvider.GetRequiredService<IDataTransferService>();
         _startupService = _serviceProvider.GetRequiredService<IStartupRegistrationService>();
         _lanSyncService = _serviceProvider.GetRequiredService<ILanSyncService>();
+        _updateCheckService = _serviceProvider.GetRequiredService<IUpdateCheckService>();
         _ocrService = _serviceProvider.GetRequiredService<IOcrService>();
         _pasteCoordinator = _serviceProvider.GetRequiredService<PasteExecutionCoordinator>();
         _pasteCoordinator.BlockedByElevation += OnPasteBlockedByElevation;
@@ -425,7 +429,7 @@ public partial class App : Application
             return;
         }
 
-        var vm = new OnboardingViewModel(_historyService, _startupService, _lanSyncService, _dataTransferService);
+        var vm = new OnboardingViewModel(_historyService, _startupService, _lanSyncService, _dataTransferService, _updateCheckService);
         var win = new OnboardingWindow(vm);
         ThemeAppearanceService.RegisterWindow(win, _historyService.CurrentSettings);
 

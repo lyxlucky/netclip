@@ -11,7 +11,7 @@ permissions:
 
 jobs:
   build-and-test:
-    name: Build & Test (Windows .NET 10)
+    name: Build, Audit & Test (Windows .NET 10)
     runs-on: windows-latest
 
     steps:
@@ -26,16 +26,21 @@ jobs:
       - name: Restore dependencies
         run: dotnet restore NetClip.sln
 
-      - name: Build solution (Release)
-        run: dotnet build NetClip.sln --configuration Release --no-restore
+      - name: Audit vulnerable NuGet packages
+        run: dotnet list NetClip.sln package --vulnerable --include-transitive
 
-      - name: Run xUnit tests
-        run: dotnet test NetClip.sln --configuration Release --no-build --verbosity normal --logger "trx;LogFileName=test-results.trx"
+      - name: Build solution (Release, WarningsAsErrors)
+        run: dotnet build NetClip.sln --configuration Release --no-restore -p:TreatWarningsAsErrors=true
 
-      - name: Upload test results
+      - name: Run xUnit tests with coverage
+        run: dotnet test NetClip.sln --configuration Release --no-build --verbosity normal --collect:"XPlat Code Coverage" --logger "trx;LogFileName=test-results.trx"
+
+      - name: Upload test & coverage results
         if: always()
         uses: actions/upload-artifact@v4
         with:
           name: test-results
-          path: '**/TestResults/*.trx'
+          path: |
+            **/TestResults/*.trx
+            **/TestResults/**/coverage.cobertura.xml
           if-no-files-found: ignore

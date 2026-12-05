@@ -24,7 +24,8 @@ public enum SpecialPasteTransform
     CurrentDateTime = 15,
     FormatJsonOrSql = 16,
     RemoveEmptyLines = 17,
-    Base64Toggle = 18
+    Base64Toggle = 18,
+    ExpandTemplate = 19
 }
 
 /// <summary>
@@ -66,6 +67,7 @@ public static partial class SpecialPasteTransformer
         SpecialPasteTransform.FormatJsonOrSql => "格式化 JSON / SQL",
         SpecialPasteTransform.RemoveEmptyLines => "去除空行",
         SpecialPasteTransform.Base64Toggle => "Base64 编解码",
+        SpecialPasteTransform.ExpandTemplate => "展开模板变量 ({{date}}/{{uuid}})",
         _ => transform.ToString()
     };
 
@@ -106,6 +108,7 @@ public static partial class SpecialPasteTransformer
             SpecialPasteTransform.FormatJsonOrSql => FormatJsonOrSql(text),
             SpecialPasteTransform.RemoveEmptyLines => RemoveEmptyLines(text),
             SpecialPasteTransform.Base64Toggle => ToggleBase64(text),
+            SpecialPasteTransform.ExpandTemplate => TemplateExpander.Expand(text, timeProvider: timeProvider, guidFactory: guidFactory),
             _ => text
         };
     }

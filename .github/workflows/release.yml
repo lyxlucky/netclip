@@ -7,7 +7,7 @@ on:
   workflow_dispatch:
     inputs:
       tag:
-        description: 'Release version tag (e.g. v0.1.0)'
+        description: 'Release version tag (e.g. v1.0.0)'
         required: true
         type: string
 
@@ -28,16 +28,31 @@ jobs:
         with:
           dotnet-version: '10.0.x'
 
-      - name: Restore & run tests
+      - name: Resolve release SemVer from Git tag
+        id: ver
+        shell: pwsh
+        run: |
+          $rawTag = "${{ github.event_name == 'workflow_dispatch' && inputs.tag || github.ref_name }}"
+          $semver = $rawTag.TrimStart('v', 'V')
+          if (-not ($semver -match '^\d+\.\d+\.\d+')) { $semver = '1.0.0' }
+          $coreVer = ($semver -split '-')[0]
+          "semver=$semver" | Out-File -FilePath $env:GITHUB_OUTPUT -Append
+          "assembly=$coreVer.0" | Out-File -FilePath $env:GITHUB_OUTPUT -Append
+
+      - name: Restore & run tests (WarningsAsErrors)
         run: |
           dotnet restore NetClip.sln
-          dotnet test NetClip.sln --configuration Release --verbosity normal
+          dotnet build NetClip.sln --configuration Release --no-restore -p:TreatWarningsAsErrors=true
+          dotnet test NetClip.sln --configuration Release --no-build --verbosity normal
 
       - name: Publish framework-dependent single-file (win-x64)
         shell: pwsh
         run: |
           dotnet publish src/NetClip.App/NetClip.App.csproj `
             -c Release -r win-x64 --self-contained false `
+            -p:Version=${{ steps.ver.outputs.semver }} `
+            -p:AssemblyVersion=${{ steps.ver.outputs.assembly }} `
+            -p:FileVersion=${{ steps.ver.outputs.assembly }} `
             -p:PublishSingleFile=true `
             -p:IncludeNativeLibrariesForSelfExtract=true `
             -p:DebugType=none -p:DebugSymbols=false `
@@ -50,6 +65,9 @@ jobs:
         run: |
           dotnet publish src/NetClip.App/NetClip.App.csproj `
             -c Release -r win-x64 --self-contained true `
+            -p:Version=${{ steps.ver.outputs.semver }} `
+            -p:AssemblyVersion=${{ steps.ver.outputs.assembly }} `
+            -p:FileVersion=${{ steps.ver.outputs.assembly }} `
             -p:PublishSingleFile=true `
             -p:IncludeNativeLibrariesForSelfExtract=true `
             -p:DebugType=none -p:DebugSymbols=false `

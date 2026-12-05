@@ -109,14 +109,31 @@ public sealed partial class MainWindowViewModel
     [ObservableProperty] private string _inspectorHexText = string.Empty;
     [ObservableProperty] private string _inspectorNumberedCode = string.Empty;
     [ObservableProperty] private string _inspectorRawSourceText = string.Empty;
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(InspectorMainCodeText))]
+    private bool _isInspectorDiffActive;
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(InspectorMainCodeText))]
+    private string _inspectorDiffText = string.Empty;
+    [ObservableProperty] private string _inspectorDiffSummary = string.Empty;
     public ObservableCollection<FormatListRow> InspectorFormatsList { get; } = new();
 
-    public string InspectorMainCodeText => InspectorTab switch
-    {
-        "source" => InspectorRawSourceText,
-        "hex" => InspectorHexText,
-        _ => InspectorNumberedCode
-    };
+    // --- Sequential Paste Queue (P3) ---
+    private readonly SequentialPasteQueue _pasteQueue = new();
+    public int PasteQueueRemainingCount => _pasteQueue.RemainingCount;
+    public bool HasActivePasteQueue => _pasteQueue.IsActive;
+    public string PasteQueueButtonLabel => $"粘贴队列下一条 ({_pasteQueue.RemainingCount})";
+
+    public SemanticClipKind SelectedEntrySemanticKind => SelectedEntry?.Model.SemanticKind ?? SemanticClipKind.Text;
+
+    public string InspectorMainCodeText => IsInspectorDiffActive
+        ? InspectorDiffText
+        : InspectorTab switch
+        {
+            "source" => InspectorRawSourceText,
+            "hex" => InspectorHexText,
+            _ => InspectorNumberedCode
+        };
 
     // --- PNG Image Inspector State (08 / 16) ---
     [ObservableProperty] private bool _isImageOcrPanelActive = true;
@@ -295,6 +312,9 @@ public sealed partial class MainWindowViewModel
         FirstMissingFilePath = string.Empty;
         InspectorImageZoom = 1.0;
         IsInspectorImageFit = true;
+        IsInspectorDiffActive = false;
+        InspectorDiffText = string.Empty;
+        InspectorDiffSummary = string.Empty;
 
         if (entry is null)
         {
@@ -356,6 +376,7 @@ public sealed partial class MainWindowViewModel
         OnPropertyChanged(nameof(ImageCompressionStatusLabel));
         OnPropertyChanged(nameof(ScaledInspectorImageWidth));
         OnPropertyChanged(nameof(ScaledInspectorImageHeight));
+        OnPropertyChanged(nameof(SelectedEntrySemanticKind));
     }
 
     private async Task InspectSelectedFilesAsync(ClipboardEntryViewModel entry, CancellationToken ct)
@@ -559,6 +580,130 @@ public sealed partial class MainWindowViewModel
         var escaped = System.Text.Json.JsonSerializer.Serialize(SelectedEntry.FullText);
         await _historyService.CopyTransientTextAsync(escaped);
         ShowTransientStatus("已复制转义后的字符串");
+    }
+
+    [RelayCommand]
+    private async Task InspectorExpandTemplateAsync()
+    {
+        if (SelectedEntry is null || !SelectedEntry.IsText) return;
+        var latestClipboardText = Entries.FirstOrDefault(e => e.IsText)?.FullText;
+        var expanded = TemplateExpander.Expand(SelectedEntry.FullText, currentClipboardText: latestClipboardText);
+        await _historyService.CopyTransientTextAsync(expanded);
+        ShowTransientStatus(TemplateExpander.HasPlaceholders(SelectedEntry.FullText)
+            ? "已展开模板变量（{{date}}/{{uuid}}/{{clipboard}} 等）并复制到剪贴板"
+            : "已复制内容（未检测到 {{...}} 模板占位符）");
+    }
+
+    [RelayCommand]
+    private void CompareSelectedClips()
+    {
+        var checkedText = Entries.Where(e => e.IsChecked && e.IsText).ToList();
+        ClipboardEntryViewModel? left;
+        ClipboardEntryViewModel? right;
+
+        if (checkedText.Count >= 2)
+        {
+            left = checkedText[0];
+            right = checkedText[1];
+        }
+        else if (SelectedEntry is { IsText: true })
+        {
+            var other = Entries.FirstOrDefault(e => e.IsText && e.Id != SelectedEntry.Id);
+            if (other is null)
+            {
+                ShowTransientStatus("请至少保留两条文本剪辑（或勾选两条文本）以进行差异对比");
+                return;
+            }
+
+            left = other;
+            right = SelectedEntry;
+        }
+        else
+        {
+            ShowTransientStatus("请选择或勾选两条文本剪辑进行差异对比");
+            return;
+        }
+
+        var diff = TextDiffService.ComputeUnifiedDiff(
+            left.FullText,
+            right.FullText,
+            leftLabel: $"#{left.Id} ({left.SourceApp})",
+            rightLabel: $"#{right.Id} ({right.SourceApp})");
+
+        InspectorDiffText = diff.UnifiedDiffText;
+        InspectorDiffSummary = diff.SummaryLabel;
+        IsInspectorDiffActive = true;
+        InspectorTab = "preview";
+        ShowTransientStatus($"差异对比完成：{diff.SummaryLabel}");
+    }
+
+    [RelayCommand]
+    private void CloseInspectorDiff()
+    {
+        IsInspectorDiffActive = false;
+        InspectorDiffText = string.Empty;
+        InspectorDiffSummary = string.Empty;
+    }
+
+    [RelayCommand]
+    private void EnqueueCheckedToPasteQueue()
+    {
+        var targets = GetEffectiveBatchTargets();
+        if (targets.Count == 0)
+        {
+            ShowTransientStatus("请先勾选或选中要加入顺序粘贴队列的剪辑");
+            return;
+        }
+
+        var added = _pasteQueue.EnqueueRange(targets.Select(t => new QueuedPasteItem(t.Id, t.WorkbenchDisplayTitle)));
+        NotifyPasteQueueChanged();
+        ShowTransientStatus($"已将 {added} 条剪辑加入顺序粘贴队列（剩余 {_pasteQueue.RemainingCount} 条）");
+    }
+
+    [RelayCommand]
+    private async Task PasteNextFromQueueAsync()
+    {
+        var next = _pasteQueue.DequeueNext();
+        NotifyPasteQueueChanged();
+        if (next is null)
+        {
+            ShowTransientStatus("顺序粘贴队列已空");
+            return;
+        }
+
+        var entry = await _historyService.GetByIdAsync(next.EntryId);
+        if (entry is null)
+        {
+            ShowTransientStatus("队列条目已不存在，请继续下一条");
+            return;
+        }
+
+        var ok = await _historyService.CopyToClipboardAsync(entry, countAsPaste: true);
+        if (!ok)
+        {
+            ShowTransientStatus("队列条目写回剪贴板失败，请重试");
+            return;
+        }
+
+        HideAndPasteRequested?.Invoke(this, new PasteActionRequestedEventArgs(AutoPasteOnSelect));
+        ShowTransientStatus(_pasteQueue.RemainingCount > 0
+            ? $"已粘贴队列项「{next.Label}」（剩余 {_pasteQueue.RemainingCount} 条）"
+            : $"已粘贴队列最后一项「{next.Label}」");
+    }
+
+    [RelayCommand]
+    private void ClearPasteQueue()
+    {
+        _pasteQueue.Clear();
+        NotifyPasteQueueChanged();
+        ShowTransientStatus("已清空顺序粘贴队列");
+    }
+
+    private void NotifyPasteQueueChanged()
+    {
+        OnPropertyChanged(nameof(PasteQueueRemainingCount));
+        OnPropertyChanged(nameof(HasActivePasteQueue));
+        OnPropertyChanged(nameof(PasteQueueButtonLabel));
     }
 
     [RelayCommand]

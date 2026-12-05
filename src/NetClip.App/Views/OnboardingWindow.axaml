@@ -39,11 +39,17 @@
                        Classes="BodyMd" Foreground="{DynamicResource OnSurfaceVariantBrush}" />
           </StackPanel>
 
-          <Border Grid.Column="2" Background="{DynamicResource SecondaryContainerBrush}"
-                  CornerRadius="4" Padding="8,2" VerticalAlignment="Center">
-            <TextBlock Text="v1.0 · Win11" Classes="MonoSm"
-                       Foreground="{DynamicResource OnSecondaryContainerBrush}" />
-          </Border>
+          <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+            <Button Classes="BtnSubtle" Padding="8,3" Command="{Binding CheckForUpdatesCommand}"
+                    ToolTip.Tip="检查 GitHub Releases 最新版本">
+              <TextBlock Text="检查更新" Classes="LabelSm" />
+            </Button>
+            <Border Background="{DynamicResource SecondaryContainerBrush}"
+                    CornerRadius="4" Padding="8,2" VerticalAlignment="Center">
+              <TextBlock Text="{Binding CurrentVersionLabel}" Classes="MonoSm"
+                         Foreground="{DynamicResource OnSecondaryContainerBrush}" />
+            </Border>
+          </StackPanel>
         </Grid>
       </Border>
 
@@ -148,9 +154,14 @@
           </Grid>
         </Border>
 
-        <TextBlock Grid.Row="2" Text="{Binding ImportStatusText}" Classes="BodySm"
-                   Foreground="{DynamicResource SuccessTextBrush}"
-                   IsVisible="{Binding ImportStatusText, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+        <StackPanel Grid.Row="2" Spacing="4">
+          <TextBlock Text="{Binding ImportStatusText}" Classes="BodySm"
+                     Foreground="{DynamicResource SuccessTextBrush}"
+                     IsVisible="{Binding ImportStatusText, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+          <TextBlock Text="{Binding UpdateStatusText}" Classes="BodySm"
+                     Foreground="{DynamicResource SecondaryBrush}"
+                     IsVisible="{Binding UpdateStatusText, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+        </StackPanel>
       </Grid>
 
       <!-- 3. Bottom Action Footer (exact SurfaceContainerLowBrush) -->

@@ -169,7 +169,7 @@
             <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="8">
               <PathIcon Grid.Column="0" Data="{StaticResource IconInfo}" Width="15" Height="15" />
               <TextBlock Grid.Column="1" Text="关于 NetClip &amp; 检查更新" Classes="LabelMd" VerticalAlignment="Center" />
-              <TextBlock Grid.Column="2" Text="v2.4.0" Classes="MonoSm"
+              <TextBlock Grid.Column="2" Text="v1.0.0" Classes="MonoSm"
                          Foreground="{DynamicResource OnSurfaceVariantBrush}" VerticalAlignment="Center" />
             </Grid>
           </Button>

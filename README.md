@@ -5,40 +5,50 @@
 [![.NET 10](https://img.shields.io/badge/.NET-10.0-512BD4.svg)](https://dotnet.microsoft.com/)
 [![Avalonia 12](https://img.shields.io/badge/Avalonia-12.1-0D9488.svg)](https://avaloniaui.net/)
 
-一款基于 **Avalonia 12 + SQLite** 构建的轻量、高速、键盘优先的桌面剪贴板历史管理工具。
+**NetClip** 是一款面向 Windows 11 开发者打造的本地优先、键盘驱动、支持局域网端到端加密同步的高性能剪贴板工作台（基于 **Avalonia 12 + .NET 10 + SQLite WAL/FTS5**）。
 
 ---
 
 ## 核心特性
 
-- **多类型剪贴板支持**：自动记录纯文本、图片（本地 PNG 落盘 + 缩略图预览）以及文件/文件夹路径列表。
-- **Windows 原生事件监听**：通过轻量 Win32 `HWND_MESSAGE` 消息窗口监听 `WM_CLIPBOARDUPDATE`，零轮询占用，同步识别来源应用进程名；非 Windows 平台保留跨平台轮询降级实现。
-- **紧凑悬浮面板 & 系统托盘常驻**：默认无边框圆角悬浮窗，失焦自动隐藏，支持单实例互斥保护与深色/浅色主题跟随系统切换。
-- **毫秒级中英文检索**：SQLite WAL 模式持久化，结合 `FTS5 (trigram)` 索引与转义 `LIKE` 双路径策略，支持 1~2 字中文短词、长文本、文件名及来源应用实时搜索。
-- **智能去重与隐私保护**：
-  - 按内容类型隔离的 SHA-256 精确去重，重复复制仅刷新置顶时间而不产生冗余条目；
-  - 自写回防循环抑制机制，自动粘贴不会重复捕获自身写回内容；
-  - 置顶条目受上限清理与“清空未置顶”保护，删除条目同步清理孤儿图片文件；
-  - 内置密码管理器进程黑名单（如 `KeePass`、`KeePassXC`、`1Password`、`Bitwarden`、`Enpass`），可在设置中自由增删。
-- **自动写回并模拟粘贴**：呼出前自动记录前台窗口句柄，选中条目后自动隐藏面板、恢复原窗口焦点并发送 `Ctrl+V`。
+### 1. Windows 11 Fluent v2 多窗口工作流
+- **快捷粘贴弹窗（QuickPaste）**：全局热键呼出，支持 **Win32 `GetGUIThreadInfo` + MSAA `OBJID_CARET`** 精准光标跟随（适配 VS Code / Chrome / Edge / Electron / Office / 终端）、多屏 DPI（`PerMonitorV2`）与坐标记忆；内置数字键直贴、正则/大小写/置顶过滤与缩略图预览。
+- **三栏桌面工作台（Workbench）**：左侧智能分类与自定义分组（支持拖拽归类、重命名、右键菜单），中间无限滚动剪辑流，右侧多模态检视器：
+  - **代码 / JSON / SQL / CLI 检视器**：内置零依赖语法高亮、行号、Hex 十六进制、原始格式列表、一键压缩/转义/展开模板与**双剪辑行级差异对比（Diff）**；
+  - **PNG 截图检视器 & 大图灯箱**：内置 **Windows 10/11 原生 WinRT `Windows.Media.Ocr` 离线中英文识别**、真实可滚动缩放与 `Uniform` 精确坐标像素取色器；
+  - **CF_HDROP 文件列表检视器**：后台异步路径有效性探测（带 UNC 路径超时保护）、Win/Unix/Quoted 路径一键转换与断链重定位。
+- **动态系统托盘菜单 & 6 页全局设置中心**：Light Fluent / Dark Mica / 跟随系统主题、表面画刷级半透明（文字 100% 清晰）、自定义强调色、全局与窗口内快捷键录制、冲突检测与实时版本检查（GitHub Releases）。
+
+### 2. 生产力进阶工具
+- **19 种特殊粘贴转换**：大小写转换、驼峰命名、Trim/去空行/合单行、JSON/SQL 格式化、Base64 安全编解码、Posixify、URL Slug、ASCII 过滤、追加换行、GUID/时间戳生成。
+- **动态模板变量（Snippets）**：支持 `{{date}}`、`{{date:yyyy/MM/dd}}`、`{{time}}`、`{{datetime}}`、`{{iso8601}}`、`{{unix}}`、`{{uuid}}`、`{{random:8}}`、`{{clipboard}}`、`{{machine}}`、`{{user}}` 即时展开粘贴。
+- **顺序粘贴队列（Sequential Paste Queue）**：多选剪辑一键入队，按 FIFO 顺序逐条粘贴并自动推进队列。
+- **剪辑差异对比（Unified Diff）**：一键比对勾选的两条文本剪辑（或当前项与最新剪辑），彩色呈现 `+新增 / -删除` 统计与行级差异。
+
+### 3. 局域网端到端加密同步 2.0（Ditto Friends）
+- **AES-256-GCM + PBKDF2-SHA256 (100,000 次迭代) + AAD 认证**：每次加密使用随机盐与 96-bit Nonce，内建时间戳窗口 + Nonce 缓存防重放、防自反射及未认证大包 OOM 防护。
+- **二进制零膨胀协议（`NCLB` v2）**：截图 PNG 直接以加密二进制帧传输（消除 33% Base64 膨胀），同时向后兼容 `NCLP` v1 帧；并行广播带并发限流。
+- **多网卡定向子网 UDP 发现 & 短配对码（`NC2-...`）**：自动遍历所有活动 IPv4 网卡定向广播，支持一键复制/粘贴短配对码快速完成设备配对；共享密钥落盘使用 **Windows DPAPI** 加密保护。
+
+### 4. 安全、隐私与高性能持久化
+- **原生 Win32 剪贴板网关**：单锁原子化读取 `ExcludeClipboardContentFromMonitorProcessing` / `CanUploadToCloudClipboard` 隐私标记、`GetClipboardSequenceNumber()` 零开销自写回抑制、完整保留 PNG 透明通道与 Office 富文本载荷、UIPI 提权窗口粘贴检测提示。
+- **SQLite WAL + FTS5 (Schema v7)**：三元组中文毫秒级检索、6 项高频索引、流式零 LOH SHA-256 去重、后台 96 项有界 LRU 异步位图缓存、定时过期清理、`Ditto.db` 导入以及带 Zip Slip / Zip Bomb 防护的 `.ncbak` 备份迁移。
 
 ---
 
-## 键盘快捷键
+## 常用快捷键
 
 | 快捷键 | 功能说明 |
 | :--- | :--- |
-| `Alt + V` | 全局呼出 / 隐藏悬浮面板（可在设置中自定义） |
-| `↑` / `↓` | 在历史列表中上下切换选中项 |
-| `Enter` | 写回剪贴板并自动粘贴到原窗口 |
-| `Shift + Enter` | 仅写回剪贴板，不模拟粘贴 |
-| `Ctrl + 1` ~ `Ctrl + 9` | 快速粘贴前 9 条历史记录 |
-| `Ctrl + F` | 聚焦搜索框 |
-| `Ctrl + E` / `F2` | 编辑当前条目文本内容或图片/文件备注（`Ctrl+S` 保存，`Ctrl+Enter` 保存并粘贴） |
-| `Ctrl + Right` / `Space` | 展开或收起右侧详情预览面板 |
-| `Ctrl + P` | 置顶 / 取消置顶当前选中项 |
-| `Delete` | 删除当前选中项 |
-| `Esc` | 有搜索词时清空搜索框，否则隐藏面板 |
+| `Ctrl + ~` / `Alt + V` | 全局呼出快捷粘贴弹窗（可在设置中自定义） |
+| `Ctrl + Alt + V` | 全局呼出完整管理工作台 |
+| `Ctrl + 1` ~ `Ctrl + 9` | 快捷粘贴前 9 条剪辑 |
+| `Enter` / `Shift + Enter` | 立即粘贴 / 纯文本粘贴 |
+| `Space` | 图片大图灯箱与离线 OCR 预览 |
+| `Ctrl + F` | 聚焦搜索框（支持 `/正则/`、`*通配符*`、`type:json`、`app:code`） |
+| `Ctrl + E` / `Ctrl + P` | 编辑剪辑 / 置顶或取消置顶 |
+| `Ctrl + M` / `Ctrl + Z` | 合并粘贴勾选剪辑 / 5 秒内撤销删除 |
+| `Ctrl + ,` / `Esc` | 打开全局设置 / 清空搜索或关闭弹窗 |
 
 ---
 
@@ -49,40 +59,39 @@ netclip/
 ├── Directory.Build.props                # 统一 .NET 10 / Nullable / 确定性构建配置
 ├── NetClip.sln
 ├── src/
-│   ├── NetClip.Core/                    # 领域模型、抽象接口、SHA-256 去重与核心业务编排
-│   ├── NetClip.Infrastructure/          # SQLite WAL + FTS5 持久化、版本迁移与图片存储
-│   ├── NetClip.Platform.Windows/        # Win32 P/Invoke（消息窗口、热键、剪贴板监听、自动粘贴）
-│   └── NetClip.App/                     # Avalonia 12 MVVM 桌面应用、托盘与主题样式
+│   ├── NetClip.Core/                    # 领域模型、流式哈希、语法词法器、模板展开、Diff、顺序队列、配对码
+│   ├── NetClip.Infrastructure/          # SQLite WAL/FTS5 (v7)、LAN 2.0 加密同步、备份迁移、日志、更新检查
+│   ├── NetClip.Platform.Windows/        # Win32 原生剪贴板网关、WinRT OCR、MSAA 光标跟随、DPAPI、热键、UWP 识别
+│   └── NetClip.App/                     # Avalonia 12 Fluent v2 多窗口 UI、异步 LRU 位图缓存、语法高亮控件
 └── tests/
-    └── NetClip.Tests/                   # xUnit 单元测试（核心服务、SQLite 检索、ViewModel）
+    └── NetClip.Tests/                   # 100+ xUnit 单元与端到端回归测试（含 P0/P1/P2/P3 专项套件）
 ```
 
 ---
 
-## 开发与构建
+## 开发、测试与打包
 
 ### 环境要求
-
 - [.NET 10.0 SDK](https://dotnet.microsoft.com/download/dotnet/10.0)
-- Windows 10 / 11 (x64)
+- Windows 10 (1809+) / Windows 11 (x64)
 
-### 本地运行与测试
+### 编译与测试
 
 ```powershell
-# 编译 Release
-dotnet build NetClip.sln --configuration Release
+# Release 编译（严格警告视为错误）
+dotnet build NetClip.sln --configuration Release -p:TreatWarningsAsErrors=true
 
-# 运行全部单元测试
-dotnet test NetClip.sln --configuration Release --verbosity normal
+# 运行全量单元测试
+dotnet test NetClip.sln --configuration Release --no-build --verbosity normal
 
-# 直接运行桌面应用
+# 本地运行
 dotnet run --project src/NetClip.App/NetClip.App.csproj -c Release
 ```
 
-### 发布单文件可执行程序
+### 本地单文件打包
 
 ```powershell
-# 依赖本机 .NET 10 运行时的轻量单文件版（约 31 MB）
+# 依赖本机 .NET 10 运行时的轻量单文件版（约 34 MB）
 dotnet publish src/NetClip.App/NetClip.App.csproj -c Release -r win-x64 `
   --self-contained false `
   -p:PublishSingleFile=true `
@@ -103,10 +112,11 @@ dotnet publish src/NetClip.App/NetClip.App.csproj -c Release -r win-x64 `
 
 ## 本地数据存储
 
-所有剪贴板记录、设置与图片文件均保存在本地，无任何云端上传：
+所有剪贴板历史、配置与截图均保存在本地目录（可在设置中在线迁移路径）：
 
 - 数据库：`%LocalAppData%\NetClip\netclip.db`
-- 图片缓存：`%LocalAppData%\NetClip\images\`
+- 截图存储：`%LocalAppData%\NetClip\images\`
+- 运行日志：`%LocalAppData%\NetClip\logs\`
 
 ---
 

@@ -3,6 +3,7 @@ using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using NetClip.Core.Abstractions;
 using NetClip.Core.Models;
+using NetClip.Core.Services;
 
 namespace NetClip.App.ViewModels;
 
@@ -50,6 +51,7 @@ public sealed partial class LanPeerPairingViewModel : ObservableObject
     [ObservableProperty] private bool _isTestingHandshake;
     [ObservableProperty] private string _handshakeFeedback = string.Empty;
     [ObservableProperty] private int? _verifiedLatencyMs;
+    [ObservableProperty] private string _pairingCodeInput = string.Empty;
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(IsBidirectional))]
@@ -200,6 +202,33 @@ public sealed partial class LanPeerPairingViewModel : ObservableObject
 
         var saved = await _lanSyncService.AddOrUpdatePeerAsync(peer);
         PeerPaired?.Invoke(this, saved);
+    }
+
+    [RelayCommand]
+    private void ApplyPairingCode()
+    {
+        if (!LanPairingCodeHelper.TryDecode(PairingCodeInput, out var parsed) || parsed is null)
+        {
+            HandshakeFeedback = "配对码格式无效或校验失败（应以 NC2- 开头）。";
+            return;
+        }
+
+        TargetHost = parsed.Host;
+        TargetPort = parsed.Port;
+        TargetDeviceName = parsed.DeviceName;
+        SharedKey = parsed.SharedKey;
+        IsHandshakeVerified = false;
+        UpdateFingerprintLabel();
+        HandshakeFeedback = $"已解析配对码：{parsed.DeviceName} ({parsed.Host}:{parsed.Port})，请点击「测试握手」验证连接。";
+    }
+
+    public string BuildLocalPairingCode(string localHost)
+    {
+        return LanPairingCodeHelper.Encode(
+            string.IsNullOrWhiteSpace(localHost) ? Environment.MachineName : localHost,
+            _lanSyncService.ListenPort > 0 ? _lanSyncService.ListenPort : TargetPort,
+            _lanSyncService.LocalDeviceName,
+            SharedKey);
     }
 
     [RelayCommand]
