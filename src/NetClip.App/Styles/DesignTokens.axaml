@@ -13,13 +13,7 @@
   <Thickness x:Key="DynamicListRowPadding">16,8</Thickness>
   <Thickness x:Key="DynamicWorkbenchRowPadding">12,8</Thickness>
 
-  <!-- Semantic Fixed Status Colors (Light & Dark Shared) -->
-  <SolidColorBrush x:Key="SuccessBrush" Color="#146C2E" />
-  <SolidColorBrush x:Key="OnSuccessBrush" Color="#FFFFFF" />
-  <SolidColorBrush x:Key="WarningBrush" Color="#8C5000" />
-  <SolidColorBrush x:Key="OnWarningBrush" Color="#FFFFFF" />
-  <SolidColorBrush x:Key="InfoBrush" Color="#004978" />
-  <SolidColorBrush x:Key="OnInfoBrush" Color="#FFFFFF" />
+  <!-- Semantic Status Colors moved into ThemeDictionaries (Light & Dark WCAG-verified pairs) -->
 
   <!-- ========================================================================= -->
   <!-- Complete 24x24 Material Symbols Outlined Vector Icons (All 13 Screens)    -->
@@ -95,6 +89,13 @@
   <!-- ========================================================================= -->
   <ResourceDictionary.ThemeDictionaries>
     <ResourceDictionary x:Key="Light">
+      <SolidColorBrush x:Key="SuccessBrush" Color="#146C2E" />
+      <SolidColorBrush x:Key="OnSuccessBrush" Color="#FFFFFF" />
+      <SolidColorBrush x:Key="WarningBrush" Color="#8C5000" />
+      <SolidColorBrush x:Key="OnWarningBrush" Color="#FFFFFF" />
+      <SolidColorBrush x:Key="InfoBrush" Color="#004978" />
+      <SolidColorBrush x:Key="OnInfoBrush" Color="#FFFFFF" />
+
       <SolidColorBrush x:Key="PrimaryBrush" Color="#900708" />
       <SolidColorBrush x:Key="OnPrimaryBrush" Color="#FFFFFF" />
       <SolidColorBrush x:Key="PrimaryContainerBrush" Color="#FFDAD5" />
@@ -155,7 +156,7 @@
       <!-- Compatibility aliases for existing controls (HotkeyRecorderBox, SearchHighlight) -->
       <SolidColorBrush x:Key="PrimaryTextBrush" Color="#191C1D" />
       <SolidColorBrush x:Key="SecondaryTextBrush" Color="#454748" />
-      <SolidColorBrush x:Key="MutedTextBrush" Color="#757778" />
+      <SolidColorBrush x:Key="MutedTextBrush" Color="#5E6163" />
       <SolidColorBrush x:Key="AccentBrush" Color="#900708" />
       <SolidColorBrush x:Key="AccentStrongBrush" Color="#900708" />
       <SolidColorBrush x:Key="AccentSoftBrush" Color="#FFDAD5" />
@@ -167,6 +168,14 @@
     </ResourceDictionary>
 
     <ResourceDictionary x:Key="Dark">
+      <!-- WCAG AA/3:1+ Verified Dark Mode Status Tokens -->
+      <SolidColorBrush x:Key="SuccessBrush" Color="#57D17B" />
+      <SolidColorBrush x:Key="OnSuccessBrush" Color="#003915" />
+      <SolidColorBrush x:Key="WarningBrush" Color="#F5B959" />
+      <SolidColorBrush x:Key="OnWarningBrush" Color="#472A00" />
+      <SolidColorBrush x:Key="InfoBrush" Color="#7CC4FF" />
+      <SolidColorBrush x:Key="OnInfoBrush" Color="#003256" />
+
       <SolidColorBrush x:Key="PrimaryBrush" Color="#FFB4AA" />
       <SolidColorBrush x:Key="OnPrimaryBrush" Color="#690003" />
       <SolidColorBrush x:Key="PrimaryContainerBrush" Color="#910809" />
@@ -206,7 +215,7 @@
       <SolidColorBrush x:Key="InverseOnSurfaceBrush" Color="#2E3132" />
 
       <!-- Exact Stitch Light/Dark Elevation, Input & Contrast Tokens -->
-      <SolidColorBrush x:Key="SuccessTextBrush" Color="#9ECBFA" />
+      <SolidColorBrush x:Key="SuccessTextBrush" Color="#7EE787" />
       <SolidColorBrush x:Key="InfoIconBrush" Color="#9BCBFF" />
       <SolidColorBrush x:Key="ElevatedControlBrush" Color="#1D2021" />
       <SolidColorBrush x:Key="ElevatedControlHoverBrush" Color="#282A2B" />

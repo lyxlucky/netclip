@@ -156,6 +156,64 @@ public static class ImageInspectionHelper
         return sb.ToString();
     }
 
+    /// <summary>
+    /// Splits code text into clean copyable body lines and a matching non-selectable line-number gutter
+    /// so selecting and copying code in the inspector never includes line numbers.
+    /// </summary>
+    public static (string CodeBody, string LineNumbers) BuildSeparatedCodeAndLineNumbers(string? text, int maxLines = 200)
+    {
+        if (string.IsNullOrEmpty(text))
+        {
+            return (string.Empty, string.Empty);
+        }
+
+        var span = text.AsSpan();
+        var totalLines = 1;
+        for (var i = 0; i < span.Length; i++)
+        {
+            if (span[i] == '\n') totalLines++;
+        }
+
+        var bodySb = new StringBuilder(Math.Min(text.Length + 64, 32 * 1024));
+        var gutterSb = new StringBuilder(Math.Min(totalLines, maxLines) * 5);
+        var lineIdx = 0;
+        var pos = 0;
+
+        while (pos <= span.Length && lineIdx < maxLines)
+        {
+            var lineEnd = pos;
+            while (lineEnd < span.Length && span[lineEnd] != '\n' && span[lineEnd] != '\r')
+            {
+                lineEnd++;
+            }
+
+            if (lineIdx > 0)
+            {
+                bodySb.Append('\n');
+                gutterSb.Append('\n');
+            }
+
+            bodySb.Append(span.Slice(pos, lineEnd - pos));
+            gutterSb.Append(lineIdx + 1);
+            lineIdx++;
+
+            pos = lineEnd;
+            if (pos < span.Length && span[pos] == '\r') pos++;
+            if (pos < span.Length && span[pos] == '\n') pos++;
+            else if (pos == span.Length) break;
+        }
+
+        if (totalLines > maxLines)
+        {
+            bodySb.Append('\n');
+            bodySb.Append($"... 共 {totalLines:N0} 行（已折叠剩余 {totalLines - maxLines:N0} 行）");
+            gutterSb.Append('\n');
+            gutterSb.Append("…");
+        }
+
+        return (bodySb.ToString(), gutterSb.ToString());
+    }
+
     public static string BuildHexDump(string? text, byte[]? binaryBytes = null, int maxBytes = 1024)
     {
         byte[] bytes;

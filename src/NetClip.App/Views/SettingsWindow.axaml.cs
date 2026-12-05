@@ -73,11 +73,28 @@ public partial class SettingsWindow : Window
             return;
         }
 
+        if (e.KeyModifiers == KeyModifiers.Control && e.Key == Key.S)
+        {
+            vm.SaveAndApplyCommand.Execute(null);
+            e.Handled = true;
+            return;
+        }
+
         if (e.Key == Key.Escape)
         {
             vm.CancelCommand.Execute(null);
             e.Handled = true;
         }
+    }
+
+    protected override void OnClosing(WindowClosingEventArgs e)
+    {
+        if (DataContext is SettingsViewModel vm)
+        {
+            vm.RevertLivePreviewIfUnsaved();
+        }
+
+        base.OnClosing(e);
     }
 
     private async void OnExportNcbakClicked(object? sender, RoutedEventArgs e)

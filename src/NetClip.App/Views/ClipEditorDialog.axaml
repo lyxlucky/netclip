@@ -19,7 +19,6 @@
           BorderBrush="{DynamicResource OutlineVariantBrush}"
           BorderThickness="1"
           CornerRadius="12"
-          BoxShadow="{DynamicResource DialogBoxShadow}"
           ClipToBounds="True">
     <Grid RowDefinitions="Auto,*,Auto">
 
@@ -77,7 +76,7 @@
           </StackPanel>
 
           <CheckBox Grid.Column="1" IsChecked="{Binding NeverAutoDelete}" VerticalAlignment="Center">
-            <TextBlock Text="永久置顶 (永不自动清理)" Classes="LabelMd" />
+            <TextBlock Text="永不自动清理（免过期与容量淘汰）" Classes="LabelMd" />
           </CheckBox>
         </Grid>
 

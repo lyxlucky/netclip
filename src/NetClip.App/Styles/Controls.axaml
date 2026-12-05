@@ -716,6 +716,20 @@
     <Setter Property="BorderBrush" Value="{DynamicResource SecondaryBrush}" />
     <Setter Property="BorderThickness" Value="1.5" />
   </Style>
+
+  <!-- Context-aware summary typography & conditional image eyedropper cursor -->
+  <Style Selector="TextBlock.ClipSummary">
+    <Setter Property="FontFamily" Value="{DynamicResource AppFontFamily}" />
+  </Style>
+  <Style Selector="TextBlock.ClipSummary.mono">
+    <Setter Property="FontFamily" Value="{DynamicResource MonoFontFamily}" />
+  </Style>
+  <Style Selector="Image.EyedropperTarget">
+    <Setter Property="Cursor" Value="Arrow" />
+  </Style>
+  <Style Selector="Image.EyedropperTarget.eyedropper">
+    <Setter Property="Cursor" Value="Cross" />
+  </Style>
 </Styles>
 
 

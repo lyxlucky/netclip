@@ -201,99 +201,32 @@
                 </StackPanel>
               </Border>
 
-              <!-- Card 3: Sensitive Process Exclusion List -->
+              <!-- Card 3: Privacy & LAN Quick Summary (Full editors live in Tab 3 & Tab 4 without duplication) -->
               <Border Classes="SectionCard">
                 <StackPanel Spacing="12">
-                  <StackPanel Spacing="2">
-                    <TextBlock Text="忽略敏感进程名单" Classes="HeadlineSm" />
-                    <TextBlock Text="来自以下进程的复制操作将不会被记录到本地数据库。" Classes="BodySm" />
-                  </StackPanel>
+                  <TextBlock Text="隐私过滤与局域网同步概览" Classes="HeadlineSm" />
 
-                  <ItemsControl ItemsSource="{Binding IgnoredApps}">
-                    <ItemsControl.ItemsPanel>
-                      <ItemsPanelTemplate><WrapPanel /></ItemsPanelTemplate>
-                    </ItemsControl.ItemsPanel>
-                    <ItemsControl.ItemTemplate>
-                      <DataTemplate>
-                        <Border Margin="0,0,6,6" Padding="8,4" CornerRadius="4"
-                                Background="{DynamicResource SurfaceContainerBrush}"
-                                BorderBrush="{DynamicResource OutlineVariantBrush}" BorderThickness="1">
-                          <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
-                            <TextBlock Text="{Binding}" Classes="MonoSm" VerticalAlignment="Center" />
-                            <Button Classes="BtnIcon" Width="18" Height="18"
-                                    Command="{Binding $parent[Window].((vm:SettingsViewModel)DataContext).RemoveIgnoredAppCommand}"
-                                    CommandParameter="{Binding}">
-                              <PathIcon Data="{StaticResource IconClose}" Width="10" Height="10" />
-                            </Button>
-                          </StackPanel>
-                        </Border>
-                      </DataTemplate>
-                    </ItemsControl.ItemTemplate>
-                  </ItemsControl>
+                  <Border BorderBrush="{DynamicResource OutlineVariantBrush}" BorderThickness="1" CornerRadius="6" Padding="12,10">
+                    <Grid ColumnDefinitions="*,Auto" ColumnSpacing="10">
+                      <StackPanel Spacing="2">
+                        <TextBlock Text="忽略敏感进程名单" Classes="TitleMd" />
+                        <TextBlock Text="{Binding IgnoredAppsSummaryText}" Classes="BodySm" TextWrapping="Wrap" />
+                      </StackPanel>
+                      <Button Grid.Column="1" Classes="BtnLinkSecondary" Content="前往管理 →" VerticalAlignment="Center"
+                              Command="{Binding SelectTabCommand}" CommandParameter="privacy" />
+                    </Grid>
+                  </Border>
 
-                  <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
-                    <TextBox Grid.Column="0" Classes="FluentInput" PlaceholderText="输入进程名如 mstsc.exe"
-                             Text="{Binding NewIgnoredAppText}" />
-                    <Button Grid.Column="1" Classes="BtnSecondaryFilled" Content="添加"
-                            Command="{Binding AddIgnoredAppCommand}" />
-                  </Grid>
-                </StackPanel>
-              </Border>
-
-              <!-- Card 4: LAN Sync (Ditto Friends) Summary -->
-              <Border Classes="SectionCard">
-                <StackPanel Spacing="12">
-                  <Grid ColumnDefinitions="*,Auto">
-                    <TextBlock Text="局域网同步 (Ditto Friends)" Classes="HeadlineSm" VerticalAlignment="Center" />
-                    <Border Grid.Column="1" Background="{DynamicResource SecondaryContainerBrush}"
-                            CornerRadius="4" Padding="8,2" VerticalAlignment="Center">
-                      <TextBlock Text="{Binding LanSyncPort, StringFormat=端口 {0}}" Classes="MonoSm"
-                                 Foreground="{DynamicResource OnSecondaryContainerBrush}" />
-                    </Border>
-                  </Grid>
-
-                  <ItemsControl ItemsSource="{Binding LanPeers}">
-                    <ItemsControl.ItemTemplate>
-                      <DataTemplate x:DataType="models:LanPeer">
-                        <Border Margin="0,0,0,6" Padding="12,8" CornerRadius="6"
-                                Background="{DynamicResource SurfaceContainerLowBrush}"
-                                BorderBrush="{DynamicResource OutlineVariantBrush}" BorderThickness="1">
-                          <Grid ColumnDefinitions="*,Auto">
-                            <StackPanel Spacing="2">
-                              <StackPanel Orientation="Horizontal" Spacing="6">
-                                <Ellipse Width="7" Height="7" Fill="{DynamicResource SuccessBrush}" IsVisible="{Binding IsOnline}" />
-                                <Ellipse Width="7" Height="7" Fill="{DynamicResource OutlineBrush}" IsVisible="{Binding !IsOnline}" />
-                                <TextBlock Classes="MonoMd" FontWeight="SemiBold">
-                                  <Run Text="{Binding DeviceName}" />
-                                  <Run Text=" (" />
-                                  <Run Text="{Binding Host}" />
-                                  <Run Text=")" />
-                                </TextBlock>
-                              </StackPanel>
-                              <TextBlock Classes="BodySm">
-                                <Run Text="{Binding DirectionLabel}" />
-                                <Run Text=" · AES-256 指纹: " />
-                                <Run Text="{Binding KeyFingerprint}" />
-                              </TextBlock>
-                            </StackPanel>
-                            <Button Grid.Column="1" Classes="BtnRowIcon BtnRowIconDanger" ToolTip.Tip="移除节点"
-                                    Command="{Binding $parent[Window].((vm:SettingsViewModel)DataContext).RemoveLanPeerCommand}"
-                                    CommandParameter="{Binding}">
-                              <PathIcon Data="{StaticResource IconDelete}" Width="14" Height="14" />
-                            </Button>
-                          </Grid>
-                        </Border>
-                      </DataTemplate>
-                    </ItemsControl.ItemTemplate>
-                  </ItemsControl>
-
-                  <Button Classes="BtnSecondary" HorizontalAlignment="Left"
-                          Command="{Binding OpenLanPairingDialogCommand}">
-                    <StackPanel Orientation="Horizontal" Spacing="6">
-                      <PathIcon Data="{StaticResource IconAdd}" Width="14" Height="14" />
-                      <TextBlock Text="新增局域网同步设备" Classes="LabelMd" />
-                    </StackPanel>
-                  </Button>
+                  <Border BorderBrush="{DynamicResource OutlineVariantBrush}" BorderThickness="1" CornerRadius="6" Padding="12,10">
+                    <Grid ColumnDefinitions="*,Auto" ColumnSpacing="10">
+                      <StackPanel Spacing="2">
+                        <TextBlock Text="局域网同步 (Ditto Friends)" Classes="TitleMd" />
+                        <TextBlock Text="{Binding LanPeersSummaryText}" Classes="BodySm" TextWrapping="Wrap" />
+                      </StackPanel>
+                      <Button Grid.Column="1" Classes="BtnLinkSecondary" Content="前往配置 →" VerticalAlignment="Center"
+                              Command="{Binding SelectTabCommand}" CommandParameter="lan" />
+                    </Grid>
+                  </Border>
                 </StackPanel>
               </Border>
             </StackPanel>
@@ -321,7 +254,10 @@
                             BorderBrush="{DynamicResource OutlineVariantBrush}" BorderThickness="1"
                             CornerRadius="6" Padding="10,6" VerticalAlignment="Center">
                       <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
-                        <Ellipse Width="7" Height="7" Fill="{DynamicResource SuccessBrush}" />
+                        <Ellipse Width="7" Height="7" Fill="{DynamicResource SuccessBrush}"
+                                 IsVisible="{Binding !HasHotkeyConflict}" />
+                        <Ellipse Width="7" Height="7" Fill="{DynamicResource ErrorBrush}"
+                                 IsVisible="{Binding HasHotkeyConflict}" />
                         <TextBlock Text="{Binding HotkeyRegistrationSummary}" Classes="MonoSm" />
                       </StackPanel>
                     </Border>
@@ -483,15 +419,120 @@
                 </StackPanel>
               </Border>
 
-              <!-- Section 2: In-Window Shortcuts -->
+              <!-- Section 2: In-Window Shortcuts (with full recording state feedback matching Global Hotkeys) -->
               <Border Classes="SectionCard">
-                <StackPanel Spacing="8">
-                  <TextBlock Text="窗口内操作与导航快捷键" Classes="HeadlineSm" Margin="0,0,0,4" />
-                  <Grid ColumnDefinitions="*,Auto,Auto" Margin="0,2" ColumnSpacing="8"><TextBlock Text="快速粘贴列表第 1–9 项" Classes="BodyMd" VerticalAlignment="Center" /><Border Grid.Column="1" Classes="Keycap" VerticalAlignment="Center"><TextBlock Text="{Binding InWindowQuickRange}" Classes="MonoSm" /></Border><Button Grid.Column="2" Classes="BtnLinkSecondary" Content="录制" Command="{Binding StartRecordingHotkeyCommand}" CommandParameter="in_quick" /></Grid><Border Height="1" Background="{DynamicResource OutlineVariantBrush}" />
-                  <Grid ColumnDefinitions="*,Auto,Auto" Margin="0,2" ColumnSpacing="8"><TextBlock Text="以纯文本格式粘贴当前选中项" Classes="BodyMd" VerticalAlignment="Center" /><Border Grid.Column="1" Classes="Keycap" VerticalAlignment="Center"><TextBlock Text="{Binding InWindowPlainPaste}" Classes="MonoSm" /></Border><Button Grid.Column="2" Classes="BtnLinkSecondary" Content="录制" Command="{Binding StartRecordingHotkeyCommand}" CommandParameter="in_plain" /></Grid><Border Height="1" Background="{DynamicResource OutlineVariantBrush}" />
-                  <Grid ColumnDefinitions="*,Auto,Auto" Margin="0,2" ColumnSpacing="8"><TextBlock Text="图片大图预览 / 唤起内置 OCR" Classes="BodyMd" VerticalAlignment="Center" /><Border Grid.Column="1" Classes="Keycap" VerticalAlignment="Center"><TextBlock Text="{Binding InWindowLightbox}" Classes="MonoSm" /></Border><Button Grid.Column="2" Classes="BtnLinkSecondary" Content="录制" Command="{Binding StartRecordingHotkeyCommand}" CommandParameter="in_lightbox" /></Grid><Border Height="1" Background="{DynamicResource OutlineVariantBrush}" />
-                  <Grid ColumnDefinitions="*,Auto,Auto" Margin="0,2" ColumnSpacing="8"><TextBlock Text="合并粘贴多选条目" Classes="BodyMd" VerticalAlignment="Center" /><Border Grid.Column="1" Classes="Keycap" VerticalAlignment="Center"><TextBlock Text="{Binding InWindowMergePaste}" Classes="MonoSm" /></Border><Button Grid.Column="2" Classes="BtnLinkSecondary" Content="录制" Command="{Binding StartRecordingHotkeyCommand}" CommandParameter="in_merge" /></Grid><Border Height="1" Background="{DynamicResource OutlineVariantBrush}" />
-                  <Grid ColumnDefinitions="*,Auto,Auto" Margin="0,2" ColumnSpacing="8"><TextBlock Text="置顶 / 取消置顶当前条目" Classes="BodyMd" VerticalAlignment="Center" /><Border Grid.Column="1" Classes="Keycap" VerticalAlignment="Center"><TextBlock Text="{Binding InWindowPin}" Classes="MonoSm" /></Border><Button Grid.Column="2" Classes="BtnLinkSecondary" Content="录制" Command="{Binding StartRecordingHotkeyCommand}" CommandParameter="in_pin" /></Grid>
+                <StackPanel Spacing="10">
+                  <TextBlock Text="窗口内操作与导航快捷键" Classes="HeadlineSm" Margin="0,0,0,2" />
+
+                  <Border Classes="HotkeyRow" Classes.recording="{Binding IsRecordingInQuick}">
+                    <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="8">
+                      <StackPanel Spacing="2" VerticalAlignment="Center">
+                        <TextBlock Text="快速粘贴列表第 1–9 项" Classes="TitleMd" />
+                        <TextBlock Text="正在等待按键输入… 请按下组合键（Esc 取消）" Classes="BodySm"
+                                   Foreground="{DynamicResource OnPrimaryContainerBrush}" IsVisible="{Binding IsRecordingInQuick}" />
+                      </StackPanel>
+                      <Border Grid.Column="1" Classes="Keycap" VerticalAlignment="Center" IsVisible="{Binding !IsRecordingInQuick}">
+                        <TextBlock Text="{Binding InWindowQuickRange}" Classes="MonoSm" />
+                      </Border>
+                      <Border Grid.Column="1" CornerRadius="4" Padding="10,4" VerticalAlignment="Center"
+                              Background="{DynamicResource SurfaceContainerLowestBrush}" BorderBrush="{DynamicResource PrimaryBrush}" BorderThickness="1"
+                              IsVisible="{Binding IsRecordingInQuick}">
+                        <TextBlock Classes="MonoSm" Foreground="{DynamicResource PrimaryBrush}"><Run Text="请按键... (原: " /><Run Text="{Binding RecordingPreviousGesture}" /><Run Text=")" /></TextBlock>
+                      </Border>
+                      <Button Grid.Column="2" Classes="BtnLinkSecondary" Content="录制" IsVisible="{Binding !IsRecordingInQuick}"
+                              Command="{Binding StartRecordingHotkeyCommand}" CommandParameter="in_quick" />
+                      <Button Grid.Column="2" Classes="BtnPrimary" Content="取消" Padding="10,4" IsVisible="{Binding IsRecordingInQuick}"
+                              Command="{Binding CancelRecordingHotkeyCommand}" />
+                    </Grid>
+                  </Border>
+
+                  <Border Classes="HotkeyRow" Classes.recording="{Binding IsRecordingInPlain}">
+                    <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="8">
+                      <StackPanel Spacing="2" VerticalAlignment="Center">
+                        <TextBlock Text="以纯文本格式粘贴当前选中项" Classes="TitleMd" />
+                        <TextBlock Text="正在等待按键输入… 请按下组合键（Esc 取消）" Classes="BodySm"
+                                   Foreground="{DynamicResource OnPrimaryContainerBrush}" IsVisible="{Binding IsRecordingInPlain}" />
+                      </StackPanel>
+                      <Border Grid.Column="1" Classes="Keycap" VerticalAlignment="Center" IsVisible="{Binding !IsRecordingInPlain}">
+                        <TextBlock Text="{Binding InWindowPlainPaste}" Classes="MonoSm" />
+                      </Border>
+                      <Border Grid.Column="1" CornerRadius="4" Padding="10,4" VerticalAlignment="Center"
+                              Background="{DynamicResource SurfaceContainerLowestBrush}" BorderBrush="{DynamicResource PrimaryBrush}" BorderThickness="1"
+                              IsVisible="{Binding IsRecordingInPlain}">
+                        <TextBlock Classes="MonoSm" Foreground="{DynamicResource PrimaryBrush}"><Run Text="请按键... (原: " /><Run Text="{Binding RecordingPreviousGesture}" /><Run Text=")" /></TextBlock>
+                      </Border>
+                      <Button Grid.Column="2" Classes="BtnLinkSecondary" Content="录制" IsVisible="{Binding !IsRecordingInPlain}"
+                              Command="{Binding StartRecordingHotkeyCommand}" CommandParameter="in_plain" />
+                      <Button Grid.Column="2" Classes="BtnPrimary" Content="取消" Padding="10,4" IsVisible="{Binding IsRecordingInPlain}"
+                              Command="{Binding CancelRecordingHotkeyCommand}" />
+                    </Grid>
+                  </Border>
+
+                  <Border Classes="HotkeyRow" Classes.recording="{Binding IsRecordingInLightbox}">
+                    <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="8">
+                      <StackPanel Spacing="2" VerticalAlignment="Center">
+                        <TextBlock Text="图片大图预览 / 唤起内置 OCR" Classes="TitleMd" />
+                        <TextBlock Text="正在等待按键输入… 请按下组合键（Esc 取消）" Classes="BodySm"
+                                   Foreground="{DynamicResource OnPrimaryContainerBrush}" IsVisible="{Binding IsRecordingInLightbox}" />
+                      </StackPanel>
+                      <Border Grid.Column="1" Classes="Keycap" VerticalAlignment="Center" IsVisible="{Binding !IsRecordingInLightbox}">
+                        <TextBlock Text="{Binding InWindowLightbox}" Classes="MonoSm" />
+                      </Border>
+                      <Border Grid.Column="1" CornerRadius="4" Padding="10,4" VerticalAlignment="Center"
+                              Background="{DynamicResource SurfaceContainerLowestBrush}" BorderBrush="{DynamicResource PrimaryBrush}" BorderThickness="1"
+                              IsVisible="{Binding IsRecordingInLightbox}">
+                        <TextBlock Classes="MonoSm" Foreground="{DynamicResource PrimaryBrush}"><Run Text="请按键... (原: " /><Run Text="{Binding RecordingPreviousGesture}" /><Run Text=")" /></TextBlock>
+                      </Border>
+                      <Button Grid.Column="2" Classes="BtnLinkSecondary" Content="录制" IsVisible="{Binding !IsRecordingInLightbox}"
+                              Command="{Binding StartRecordingHotkeyCommand}" CommandParameter="in_lightbox" />
+                      <Button Grid.Column="2" Classes="BtnPrimary" Content="取消" Padding="10,4" IsVisible="{Binding IsRecordingInLightbox}"
+                              Command="{Binding CancelRecordingHotkeyCommand}" />
+                    </Grid>
+                  </Border>
+
+                  <Border Classes="HotkeyRow" Classes.recording="{Binding IsRecordingInMerge}">
+                    <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="8">
+                      <StackPanel Spacing="2" VerticalAlignment="Center">
+                        <TextBlock Text="合并粘贴多选条目" Classes="TitleMd" />
+                        <TextBlock Text="正在等待按键输入… 请按下组合键（Esc 取消）" Classes="BodySm"
+                                   Foreground="{DynamicResource OnPrimaryContainerBrush}" IsVisible="{Binding IsRecordingInMerge}" />
+                      </StackPanel>
+                      <Border Grid.Column="1" Classes="Keycap" VerticalAlignment="Center" IsVisible="{Binding !IsRecordingInMerge}">
+                        <TextBlock Text="{Binding InWindowMergePaste}" Classes="MonoSm" />
+                      </Border>
+                      <Border Grid.Column="1" CornerRadius="4" Padding="10,4" VerticalAlignment="Center"
+                              Background="{DynamicResource SurfaceContainerLowestBrush}" BorderBrush="{DynamicResource PrimaryBrush}" BorderThickness="1"
+                              IsVisible="{Binding IsRecordingInMerge}">
+                        <TextBlock Classes="MonoSm" Foreground="{DynamicResource PrimaryBrush}"><Run Text="请按键... (原: " /><Run Text="{Binding RecordingPreviousGesture}" /><Run Text=")" /></TextBlock>
+                      </Border>
+                      <Button Grid.Column="2" Classes="BtnLinkSecondary" Content="录制" IsVisible="{Binding !IsRecordingInMerge}"
+                              Command="{Binding StartRecordingHotkeyCommand}" CommandParameter="in_merge" />
+                      <Button Grid.Column="2" Classes="BtnPrimary" Content="取消" Padding="10,4" IsVisible="{Binding IsRecordingInMerge}"
+                              Command="{Binding CancelRecordingHotkeyCommand}" />
+                    </Grid>
+                  </Border>
+
+                  <Border Classes="HotkeyRow" Classes.recording="{Binding IsRecordingInPin}">
+                    <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="8">
+                      <StackPanel Spacing="2" VerticalAlignment="Center">
+                        <TextBlock Text="置顶 / 取消置顶当前条目" Classes="TitleMd" />
+                        <TextBlock Text="正在等待按键输入… 请按下组合键（Esc 取消）" Classes="BodySm"
+                                   Foreground="{DynamicResource OnPrimaryContainerBrush}" IsVisible="{Binding IsRecordingInPin}" />
+                      </StackPanel>
+                      <Border Grid.Column="1" Classes="Keycap" VerticalAlignment="Center" IsVisible="{Binding !IsRecordingInPin}">
+                        <TextBlock Text="{Binding InWindowPin}" Classes="MonoSm" />
+                      </Border>
+                      <Border Grid.Column="1" CornerRadius="4" Padding="10,4" VerticalAlignment="Center"
+                              Background="{DynamicResource SurfaceContainerLowestBrush}" BorderBrush="{DynamicResource PrimaryBrush}" BorderThickness="1"
+                              IsVisible="{Binding IsRecordingInPin}">
+                        <TextBlock Classes="MonoSm" Foreground="{DynamicResource PrimaryBrush}"><Run Text="请按键... (原: " /><Run Text="{Binding RecordingPreviousGesture}" /><Run Text=")" /></TextBlock>
+                      </Border>
+                      <Button Grid.Column="2" Classes="BtnLinkSecondary" Content="录制" IsVisible="{Binding !IsRecordingInPin}"
+                              Command="{Binding StartRecordingHotkeyCommand}" CommandParameter="in_pin" />
+                      <Button Grid.Column="2" Classes="BtnPrimary" Content="取消" Padding="10,4" IsVisible="{Binding IsRecordingInPin}"
+                              Command="{Binding CancelRecordingHotkeyCommand}" />
+                    </Grid>
+                  </Border>
                 </StackPanel>
               </Border>
 
@@ -623,11 +664,17 @@
                         <Run Text="{Binding LanKeyFingerprint}" />
                       </TextBlock>
                     </Grid>
-                    <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+                    <Grid ColumnDefinitions="*,Auto,Auto,Auto" ColumnSpacing="8">
                       <TextBox Grid.Column="0" Classes="FluentInput" FontFamily="{DynamicResource MonoFontFamily}"
+                               PasswordChar="•" RevealPassword="{Binding IsLanSharedKeyVisible}"
                                Text="{Binding LanSharedKey}" />
-                      <Button Grid.Column="1" Classes="BtnSubtle" Content="重新生成"
+                      <Button Grid.Column="1" Classes="BtnSubtle" Content="{Binding LanSharedKeyToggleLabel}"
+                              Command="{Binding ToggleLanSharedKeyVisibilityCommand}" />
+                      <Button Grid.Column="2" Classes="BtnSubtle" Content="重新生成"
                               Command="{Binding RegenerateSharedKeyCommand}" />
+                      <Button Grid.Column="3" Classes="BtnSecondaryFilled" Content="复制本机配对码"
+                              ToolTip.Tip="生成 NC2-... 短配对码，在另一台设备的配对弹窗中一键粘贴"
+                              Command="{Binding CopyLocalPairingCodeCommand}" />
                     </Grid>
                   </StackPanel>
                 </StackPanel>
@@ -643,7 +690,7 @@
                   <Border Grid.Row="0" Background="{DynamicResource ErrorContainerBrush}"
                           Padding="14,8" CornerRadius="7,7,0,0">
                     <Grid ColumnDefinitions="*,Auto">
-                      <TextBlock Text="场景 C · 局域网同步异常" Classes="LabelMd" Foreground="{DynamicResource OnErrorContainerBrush}" />
+                      <TextBlock Text="局域网同步连接异常" Classes="LabelMd" Foreground="{DynamicResource OnErrorContainerBrush}" />
                       <TextBlock Grid.Column="1" Text="{Binding LanSyncPort, StringFormat=TCP :{0}}" Classes="MonoSm"
                                  Foreground="{DynamicResource OnErrorContainerBrush}" />
                     </Grid>
@@ -745,37 +792,45 @@
                     <StackPanel Orientation="Horizontal" Spacing="10" VerticalAlignment="Center">
                       <Border CornerRadius="999" Padding="2" BorderThickness="2"
                               BorderBrush="{DynamicResource PrimaryBrush}" IsVisible="{Binding IsAccentCrimson}">
-                        <Button Width="24" Height="24" CornerRadius="999" Background="#900708" ToolTip.Tip="深绯红 (当前)"
+                        <Button Width="24" Height="24" CornerRadius="999" Background="#900708"
+                                AutomationProperties.Name="深绯红强调色" ToolTip.Tip="深绯红"
                                 Command="{Binding SelectAccentPresetCommand}" CommandParameter="#900708" />
                       </Border>
-                      <Button Width="28" Height="28" CornerRadius="999" Background="#900708" ToolTip.Tip="深绯红 (当前)"
+                      <Button Width="28" Height="28" CornerRadius="999" Background="#900708"
+                              AutomationProperties.Name="深绯红强调色" ToolTip.Tip="深绯红"
                               IsVisible="{Binding !IsAccentCrimson}"
                               Command="{Binding SelectAccentPresetCommand}" CommandParameter="#900708" />
 
                       <Border CornerRadius="999" Padding="2" BorderThickness="2"
                               BorderBrush="{DynamicResource PrimaryBrush}" IsVisible="{Binding IsAccentSlate}">
-                        <Button Width="24" Height="24" CornerRadius="999" Background="#33628B" ToolTip.Tip="石板蓝"
+                        <Button Width="24" Height="24" CornerRadius="999" Background="#33628B"
+                                AutomationProperties.Name="石板蓝强调色" ToolTip.Tip="石板蓝"
                                 Command="{Binding SelectAccentPresetCommand}" CommandParameter="#33628B" />
                       </Border>
-                      <Button Width="28" Height="28" CornerRadius="999" Background="#33628B" ToolTip.Tip="石板蓝"
+                      <Button Width="28" Height="28" CornerRadius="999" Background="#33628B"
+                              AutomationProperties.Name="石板蓝强调色" ToolTip.Tip="石板蓝"
                               IsVisible="{Binding !IsAccentSlate}"
                               Command="{Binding SelectAccentPresetCommand}" CommandParameter="#33628B" />
 
                       <Border CornerRadius="999" Padding="2" BorderThickness="2"
                               BorderBrush="{DynamicResource PrimaryBrush}" IsVisible="{Binding IsAccentOcean}">
-                        <Button Width="24" Height="24" CornerRadius="999" Background="#004978" ToolTip.Tip="深海蓝"
+                        <Button Width="24" Height="24" CornerRadius="999" Background="#004978"
+                                AutomationProperties.Name="深海蓝强调色" ToolTip.Tip="深海蓝"
                                 Command="{Binding SelectAccentPresetCommand}" CommandParameter="#004978" />
                       </Border>
-                      <Button Width="28" Height="28" CornerRadius="999" Background="#004978" ToolTip.Tip="深海蓝"
+                      <Button Width="28" Height="28" CornerRadius="999" Background="#004978"
+                              AutomationProperties.Name="深海蓝强调色" ToolTip.Tip="深海蓝"
                               IsVisible="{Binding !IsAccentOcean}"
                               Command="{Binding SelectAccentPresetCommand}" CommandParameter="#004978" />
 
                       <Border CornerRadius="999" Padding="2" BorderThickness="2"
                               BorderBrush="{DynamicResource PrimaryBrush}" IsVisible="{Binding IsAccentForest}">
-                        <Button Width="24" Height="24" CornerRadius="999" Background="#146C2E" ToolTip.Tip="森林绿"
+                        <Button Width="24" Height="24" CornerRadius="999" Background="#146C2E"
+                                AutomationProperties.Name="森林绿强调色" ToolTip.Tip="森林绿"
                                 Command="{Binding SelectAccentPresetCommand}" CommandParameter="#146C2E" />
                       </Border>
-                      <Button Width="28" Height="28" CornerRadius="999" Background="#146C2E" ToolTip.Tip="森林绿"
+                      <Button Width="28" Height="28" CornerRadius="999" Background="#146C2E"
+                              AutomationProperties.Name="森林绿强调色" ToolTip.Tip="森林绿"
                               IsVisible="{Binding !IsAccentForest}"
                               Command="{Binding SelectAccentPresetCommand}" CommandParameter="#146C2E" />
 
@@ -804,8 +859,14 @@
                               ItemsSource="{Binding MaterialOptions}"
                               SelectedIndex="{Binding WindowMaterialIndex}" />
                     <StackPanel Grid.Column="1" Spacing="2">
-                      <TextBlock Text="弹窗透明度" Classes="LabelSm" />
-                      <Slider Minimum="60" Maximum="100" Value="{Binding WindowOpacityPercent}" />
+                      <Grid ColumnDefinitions="*,Auto">
+                        <TextBlock Text="弹窗表面不透明度" Classes="LabelSm" />
+                        <TextBlock Grid.Column="1" Text="纯色模式固定 100%" Classes="LabelSm"
+                                   IsVisible="{Binding !IsOpacitySliderEnabled}" />
+                      </Grid>
+                      <Slider Minimum="60" Maximum="100"
+                              IsEnabled="{Binding IsOpacitySliderEnabled}"
+                              Value="{Binding WindowOpacityPercent}" />
                     </StackPanel>
                   </Grid>
                 </StackPanel>
@@ -891,15 +952,10 @@
 
                   <Grid ColumnDefinitions="*,Auto">
                     <StackPanel Spacing="2">
-                      <TextBlock Text="悬停条目时显示完整内容与图片气泡预览" Classes="TitleMd" />
-                      <TextBlock Text="在快捷弹窗列表右侧浮动展示多行源码或截图缩略图（延迟 250ms 触发）。" Classes="BodySm" />
+                      <TextBlock Text="悬停条目时显示文本气泡预览" Classes="TitleMd" />
+                      <TextBlock Text="鼠标悬停在快捷弹窗条目上时弹出完整文本气泡预览（延迟 250ms 触发）。" Classes="BodySm" />
                     </StackPanel>
                     <ToggleSwitch Grid.Column="1" Classes="FluentSwitch" IsChecked="{Binding HoverBubblePreviewEnabled}" />
-                  </Grid>
-
-                  <Grid ColumnDefinitions="*,Auto">
-                    <TextBlock Text="系统托盘图标显示今日新增剪辑角标与监听提示音" Classes="TitleMd" VerticalAlignment="Center" />
-                    <ToggleSwitch Grid.Column="1" Classes="FluentSwitch" IsChecked="{Binding TrayBadgeAndSoundEnabled}" />
                   </Grid>
                 </StackPanel>
               </Border>
@@ -990,13 +1046,15 @@
 
                   <Border Height="1" Background="{DynamicResource OutlineVariantBrush}" />
 
-                  <Grid ColumnDefinitions="*,Auto">
+                  <Border Background="{DynamicResource SurfaceContainerLowBrush}"
+                          BorderBrush="{DynamicResource OutlineVariantBrush}" BorderThickness="1"
+                          CornerRadius="6" Padding="12,8">
                     <StackPanel Spacing="2">
-                      <TextBlock Text="自动将超过 2 MB 的位图无损压缩为 WebP / PNG 存储" Classes="TitleMd" />
-                      <TextBlock Text="保持粘贴原始清晰度的同时，平均节省约 65% 的本地磁盘空间。" Classes="BodySm" />
+                      <TextBlock Text="无损 PNG 去重存储" Classes="LabelMd" />
+                      <TextBlock Text="所有捕获的截图与位图均自动保留 32-bit RGBA 透明通道并以无损 PNG + SHA-256 哈希去重存储，避免重复落盘。"
+                                 Classes="BodySm" TextWrapping="Wrap" />
                     </StackPanel>
-                    <ToggleSwitch Grid.Column="1" Classes="FluentSwitch" IsChecked="{Binding AutoCompressLargeImages}" />
-                  </Grid>
+                  </Border>
                 </StackPanel>
               </Border>
 
@@ -1069,6 +1127,7 @@
 
           <TextBlock Grid.Column="1" Text="{Binding StatusBannerText}" Classes="BodySm"
                      Foreground="{DynamicResource SecondaryBrush}"
+                     TextTrimming="CharacterEllipsis"
                      HorizontalAlignment="Center" VerticalAlignment="Center" Margin="12,0" />
 
           <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="8">

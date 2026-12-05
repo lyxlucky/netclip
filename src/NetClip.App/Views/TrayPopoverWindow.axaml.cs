@@ -14,8 +14,8 @@ namespace NetClip.App.Views;
 /// </summary>
 public partial class TrayPopoverWindow : Window
 {
-    private const double CollapsedWidth = 320;
-    private const double SubmenuExpansionWidth = 270;
+    private const double CollapsedWidth = 348; // 320px card + 28px horizontal shadow buffer
+    private const double SubmenuExpansionWidth = 270; // 260px submenu + 10px gap
     private const double ExpandedWidth = CollapsedWidth + SubmenuExpansionWidth;
 
     private readonly IForegroundWindowService? _foregroundWindowService;

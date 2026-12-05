@@ -90,8 +90,8 @@ public sealed partial class LightboxViewModel : ObservableObject, IDisposable
         }
         else
         {
-            OcrStatusBadge = "未配置 OCR 插件";
-            OcrExtractedText = result.NoticeMessage ?? "当前未挂载离线 OCR 引擎（已预留 IOcrService 接口）。";
+            OcrStatusBadge = "未检测到 OCR 引擎";
+            OcrExtractedText = result.NoticeMessage ?? "当前系统未启用离线 OCR 引擎（可在 Windows 语言设置中安装对应语言包）。";
             HasOcrText = false;
         }
     }

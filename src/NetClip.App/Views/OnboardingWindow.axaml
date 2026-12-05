@@ -16,7 +16,6 @@
           BorderBrush="{DynamicResource OutlineVariantBrush}"
           BorderThickness="1"
           CornerRadius="12"
-          BoxShadow="{DynamicResource DialogBoxShadow}"
           ClipToBounds="True">
     <Grid RowDefinitions="Auto,*,Auto">
 

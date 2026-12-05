@@ -48,10 +48,15 @@ public sealed partial class LanPeerPairingViewModel : ObservableObject
     [ObservableProperty] private string _sharedKey = string.Empty;
     [ObservableProperty] private string _fingerprintStatusText = "输入共享密钥后自动计算 SHA-256 指纹";
     [ObservableProperty] private bool _isHandshakeVerified;
+    [ObservableProperty] private bool _isHandshakeError;
     [ObservableProperty] private bool _isTestingHandshake;
     [ObservableProperty] private string _handshakeFeedback = string.Empty;
     [ObservableProperty] private int? _verifiedLatencyMs;
     [ObservableProperty] private string _pairingCodeInput = string.Empty;
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(SharedKeyToggleLabel))]
+    private bool _isSharedKeyVisible;
+    public string SharedKeyToggleLabel => IsSharedKeyVisible ? "隐藏" : "显示";
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(IsBidirectional))]
@@ -144,10 +149,14 @@ public sealed partial class LanPeerPairingViewModel : ObservableObject
     }
 
     [RelayCommand]
+    private void ToggleSharedKeyVisibility() => IsSharedKeyVisible = !IsSharedKeyVisible;
+
+    [RelayCommand]
     private async Task TestHandshakeAsync()
     {
         if (IsTestingHandshake) return;
         IsTestingHandshake = true;
+        IsHandshakeError = false;
         HandshakeFeedback = "正在建立 AES-256-GCM 加密握手...";
         try
         {
@@ -155,6 +164,7 @@ public sealed partial class LanPeerPairingViewModel : ObservableObject
             if (result.Success)
             {
                 IsHandshakeVerified = true;
+                IsHandshakeError = false;
                 VerifiedLatencyMs = result.LatencyMs;
                 if (!string.IsNullOrWhiteSpace(result.RemoteDeviceName))
                 {
@@ -167,6 +177,7 @@ public sealed partial class LanPeerPairingViewModel : ObservableObject
             else
             {
                 IsHandshakeVerified = false;
+                IsHandshakeError = true;
                 UpdateFingerprintLabel();
                 HandshakeFeedback = $"{result.ErrorCode}: {result.ErrorMessage}";
             }
@@ -182,6 +193,7 @@ public sealed partial class LanPeerPairingViewModel : ObservableObject
     {
         if (string.IsNullOrWhiteSpace(TargetHost))
         {
+            IsHandshakeError = true;
             HandshakeFeedback = "请输入目标主机 IP 或计算机名";
             return;
         }
@@ -209,6 +221,7 @@ public sealed partial class LanPeerPairingViewModel : ObservableObject
     {
         if (!LanPairingCodeHelper.TryDecode(PairingCodeInput, out var parsed) || parsed is null)
         {
+            IsHandshakeError = true;
             HandshakeFeedback = "配对码格式无效或校验失败（应以 NC2- 开头）。";
             return;
         }
@@ -218,6 +231,7 @@ public sealed partial class LanPeerPairingViewModel : ObservableObject
         TargetDeviceName = parsed.DeviceName;
         SharedKey = parsed.SharedKey;
         IsHandshakeVerified = false;
+        IsHandshakeError = false;
         UpdateFingerprintLabel();
         HandshakeFeedback = $"已解析配对码：{parsed.DeviceName} ({parsed.Host}:{parsed.Port})，请点击「测试握手」验证连接。";
     }

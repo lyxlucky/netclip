@@ -407,6 +407,15 @@ public partial class QuickPasteWindow : Window
             return;
         }
 
+        if (e.KeyModifiers == KeyModifiers.Control && e.Key == Key.Z &&
+            vm.HasUndoableDeletion &&
+            (!isSearchFocused || string.IsNullOrEmpty(vm.SearchText)))
+        {
+            vm.UndoLastDeletionCommand.Execute(null);
+            e.Handled = true;
+            return;
+        }
+
         if (!isSearchFocused && e.Key == Key.Delete)
         {
             vm.DeleteEntryCommand.Execute(vm.SelectedEntry);

@@ -19,12 +19,28 @@ public static class ThemeAppearanceService
 {
     private static readonly List<WeakReference<Window>> TrackedWindows = new();
 
-    public static void RegisterWindow(Window window, AppSettings? currentSettings = null)
+    public static Action<nint>? NativeRoundedShadowHook { get; set; }
+
+    public static void RegisterWindow(Window window, AppSettings? currentSettings = null, bool enableNativeRoundedShadow = true)
     {
         TrackedWindows.RemoveAll(wr => !wr.TryGetTarget(out _));
         if (!TrackedWindows.Any(wr => wr.TryGetTarget(out var w) && ReferenceEquals(w, window)))
         {
             TrackedWindows.Add(new WeakReference<Window>(window));
+            if (enableNativeRoundedShadow)
+            {
+                void ApplyNativeChrome()
+                {
+                    var hwnd = window.TryGetPlatformHandle()?.Handle ?? nint.Zero;
+                    if (hwnd != nint.Zero)
+                    {
+                        NativeRoundedShadowHook?.Invoke(hwnd);
+                    }
+                }
+
+                window.Opened += (_, _) => ApplyNativeChrome();
+                ApplyNativeChrome();
+            }
         }
 
         if (currentSettings is not null)

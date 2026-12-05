@@ -1,4 +1,6 @@
 using System.Collections.ObjectModel;
+using System.Net.NetworkInformation;
+using System.Net.Sockets;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using NetClip.App.Services;
@@ -100,6 +102,11 @@ public sealed partial class SettingsViewModel : ObservableObject
     [NotifyPropertyChangedFor(nameof(IsRecordingWorkbench))]
     [NotifyPropertyChangedFor(nameof(IsRecordingPlainText))]
     [NotifyPropertyChangedFor(nameof(IsRecordingPauseCapture))]
+    [NotifyPropertyChangedFor(nameof(IsRecordingInQuick))]
+    [NotifyPropertyChangedFor(nameof(IsRecordingInPlain))]
+    [NotifyPropertyChangedFor(nameof(IsRecordingInLightbox))]
+    [NotifyPropertyChangedFor(nameof(IsRecordingInMerge))]
+    [NotifyPropertyChangedFor(nameof(IsRecordingInPin))]
     [NotifyPropertyChangedFor(nameof(IsRecordingInWindow))]
     [NotifyPropertyChangedFor(nameof(RecordingPreviousGesture))]
     private string? _recordingActionKey;
@@ -108,6 +115,11 @@ public sealed partial class SettingsViewModel : ObservableObject
     public bool IsRecordingWorkbench => RecordingActionKey == "workbench";
     public bool IsRecordingPlainText => RecordingActionKey == "plain_text";
     public bool IsRecordingPauseCapture => RecordingActionKey == "pause_capture";
+    public bool IsRecordingInQuick => RecordingActionKey == "in_quick";
+    public bool IsRecordingInPlain => RecordingActionKey == "in_plain";
+    public bool IsRecordingInLightbox => RecordingActionKey == "in_lightbox";
+    public bool IsRecordingInMerge => RecordingActionKey == "in_merge";
+    public bool IsRecordingInPin => RecordingActionKey == "in_pin";
     public bool IsRecordingInWindow => RecordingActionKey is "in_quick" or "in_plain" or "in_lightbox" or "in_merge" or "in_pin";
 
     public string RecordingPreviousGesture => RecordingActionKey switch
@@ -132,16 +144,30 @@ public sealed partial class SettingsViewModel : ObservableObject
     // --- Tab 3: Privacy & Ignored Apps (Screen 03 + Dedicated Tab) ---
     public ObservableCollection<string> IgnoredApps { get; } = new();
     [ObservableProperty] private string _newIgnoredAppText = string.Empty;
+    public string IgnoredAppsSummaryText => IgnoredApps.Count > 0
+        ? $"已屏蔽 {IgnoredApps.Count} 个敏感进程（{string.Join("、", IgnoredApps.Take(3))}{(IgnoredApps.Count > 3 ? " 等" : string.Empty)}）"
+        : "当前未配置自定义忽略进程（仍受 Windows 隐私剪贴板格式保护）";
 
     // --- Tab 4: LAN Sync & Encryption (Screen 03 + Dedicated Tab + Error State C) ---
-    [ObservableProperty] private bool _lanSyncEnabled;
-    [ObservableProperty] private int _lanSyncPort = AppSettings.DefaultLanSyncPort;
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(LanPeersSummaryText))]
+    private bool _lanSyncEnabled;
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(LanPeersSummaryText))]
+    private int _lanSyncPort = AppSettings.DefaultLanSyncPort;
     [ObservableProperty] private string _lanDeviceName = Environment.MachineName;
     [ObservableProperty] private string _lanSharedKey = string.Empty;
     [ObservableProperty] private string _lanKeyFingerprint = "UNSET";
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(LanSharedKeyToggleLabel))]
+    private bool _isLanSharedKeyVisible;
+    public string LanSharedKeyToggleLabel => IsLanSharedKeyVisible ? "隐藏" : "显示";
     [ObservableProperty] private LanSyncErrorState? _activeLanError;
     public bool HasActiveLanError => ActiveLanError is not null;
     public ObservableCollection<LanPeer> LanPeers { get; } = new();
+    public string LanPeersSummaryText => LanSyncEnabled
+        ? $"已启用局域网同步（TCP :{LanSyncPort}）· 已配对 {LanPeers.Count} 台信任设备"
+        : $"局域网同步未启用 · 已保存 {LanPeers.Count} 台配对设备";
 
     // --- Tab 5: Appearance & Quick Paste (Screen 05/13) ---
     [ObservableProperty]
@@ -167,13 +193,17 @@ public sealed partial class SettingsViewModel : ObservableObject
     public bool IsAccentForest => string.Equals(AccentColorHex, "#146C2E", StringComparison.OrdinalIgnoreCase);
 
     [ObservableProperty] private bool _syncWindowsAccentColor;
-    [ObservableProperty] private int _windowMaterialIndex; // 0=Mica, 1=Acrylic, 2=Solid
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(IsOpacitySliderEnabled))]
+    private int _windowMaterialIndex; // 0=Mica, 1=Acrylic, 2=Solid
+    public bool IsOpacitySliderEnabled => WindowMaterialIndex != 2;
     [ObservableProperty] private int _windowOpacityPercent = 92;
     [ObservableProperty] private string _uiFontFamily = "Reddit Sans + 微软雅黑 UI";
     [ObservableProperty] private string _monoFontFamily = "Reddit Mono";
     [ObservableProperty] private int _listFontSize = 13;
 
     private bool _suppressLivePreview;
+    private bool _hasSaved;
 
     partial void OnSyncWindowsAccentColorChanged(bool value) { if (!_suppressLivePreview) PreviewAppearanceLive(); }
     partial void OnWindowMaterialIndexChanged(int value) { if (!_suppressLivePreview) PreviewAppearanceLive(); }
@@ -288,6 +318,7 @@ public sealed partial class SettingsViewModel : ObservableObject
 
         ActiveLanError = _lanSyncService.LastError;
         OnPropertyChanged(nameof(HasActiveLanError));
+        OnPropertyChanged(nameof(LanPeersSummaryText));
     }
 
     public void LoadFromSettings(AppSettings s)
@@ -326,6 +357,8 @@ public sealed partial class SettingsViewModel : ObservableObject
         {
             IgnoredApps.Add(app);
         }
+
+        OnPropertyChanged(nameof(IgnoredAppsSummaryText));
 
         LanSyncEnabled = s.LanSyncEnabled;
         LanSyncPort = s.LanSyncPort;
@@ -529,7 +562,8 @@ public sealed partial class SettingsViewModel : ObservableObject
         if (!string.IsNullOrWhiteSpace(WorkbenchHotkey)) count++;
         if (!string.IsNullOrWhiteSpace(PlainTextHotkey)) count++;
         if (!string.IsNullOrWhiteSpace(PauseCaptureHotkey)) count++;
-        HotkeyRegistrationSummary = _activeHotkeyConflictCount > 0
+        HasHotkeyConflict = _activeHotkeyConflictCount > 0;
+        HotkeyRegistrationSummary = HasHotkeyConflict
             ? $"{count} 项热键已配置 · 检测到 {_activeHotkeyConflictCount} 项系统占用冲突"
             : $"{count} 项热键已注册 · 无系统冲突";
     }
@@ -554,6 +588,7 @@ public sealed partial class SettingsViewModel : ObservableObject
         if (!IgnoredApps.Any(a => string.Equals(a, clean, StringComparison.OrdinalIgnoreCase)))
         {
             IgnoredApps.Add(clean);
+            OnPropertyChanged(nameof(IgnoredAppsSummaryText));
         }
 
         NewIgnoredAppText = string.Empty;
@@ -562,7 +597,59 @@ public sealed partial class SettingsViewModel : ObservableObject
     [RelayCommand]
     private void RemoveIgnoredApp(string appName)
     {
-        IgnoredApps.Remove(appName);
+        if (IgnoredApps.Remove(appName))
+        {
+            OnPropertyChanged(nameof(IgnoredAppsSummaryText));
+        }
+    }
+
+    [RelayCommand]
+    private void ToggleLanSharedKeyVisibility() => IsLanSharedKeyVisible = !IsLanSharedKeyVisible;
+
+    [RelayCommand]
+    private async Task CopyLocalPairingCodeAsync()
+    {
+        if (string.IsNullOrWhiteSpace(LanSharedKey))
+        {
+            StatusBannerText = "请先生成或填写有效的 AES-256-GCM 共享密钥。";
+            return;
+        }
+
+        var localHost = ResolvePreferredLanHost();
+        var deviceName = string.IsNullOrWhiteSpace(LanDeviceName) ? Environment.MachineName : LanDeviceName.Trim();
+        var port = Math.Clamp(LanSyncPort, 1024, 65534);
+        var code = LanPairingCodeHelper.Encode(localHost, port, deviceName, LanSharedKey);
+        await _historyService.CopyTransientTextAsync(code);
+        StatusBannerText = $"已复制本机短配对码（{localHost}:{port}），可在另一台设备配对窗口一键粘贴。";
+    }
+
+    private static string ResolvePreferredLanHost()
+    {
+        try
+        {
+            foreach (var ni in NetworkInterface.GetAllNetworkInterfaces())
+            {
+                if (ni.OperationalStatus != OperationalStatus.Up) continue;
+                if (ni.NetworkInterfaceType is NetworkInterfaceType.Loopback or NetworkInterfaceType.Tunnel) continue;
+                foreach (var uni in ni.GetIPProperties().UnicastAddresses)
+                {
+                    if (uni.Address.AddressFamily == AddressFamily.InterNetwork &&
+                        !System.Net.IPAddress.IsLoopback(uni.Address))
+                    {
+                        var text = uni.Address.ToString();
+                        if (!text.StartsWith("169.254.", StringComparison.Ordinal))
+                        {
+                            return text;
+                        }
+                    }
+                }
+            }
+        }
+        catch
+        {
+        }
+
+        return Environment.MachineName;
     }
 
     [RelayCommand]
@@ -779,15 +866,24 @@ public sealed partial class SettingsViewModel : ObservableObject
             await _lanSyncService.StopAsync();
         }
 
+        _hasSaved = true;
         SettingsApplied?.Invoke(this, updated);
         StatusFeedback?.Invoke(this, "设置已保存并立即应用");
         RequestClose?.Invoke(this, EventArgs.Empty);
     }
 
+    public void RevertLivePreviewIfUnsaved()
+    {
+        if (!_hasSaved)
+        {
+            ThemeAppearanceService.ApplyAll(_historyService.CurrentSettings);
+        }
+    }
+
     [RelayCommand]
     private void Cancel()
     {
-        ThemeAppearanceService.ApplyAll(_historyService.CurrentSettings);
+        RevertLivePreviewIfUnsaved();
         RequestClose?.Invoke(this, EventArgs.Empty);
     }
 

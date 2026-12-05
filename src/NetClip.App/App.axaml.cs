@@ -188,9 +188,10 @@ public partial class App : Application
         _quickPasteWindow = new QuickPasteWindow(_quickPasteViewModel, _foregroundWindowService, _historyService) { Icon = appIcon };
         _trayPopoverWindow = new TrayPopoverWindow(_mainViewModel, _foregroundWindowService) { Icon = appIcon };
 
+        ThemeAppearanceService.NativeRoundedShadowHook = hwnd => _foregroundWindowService?.TryEnableRoundedGlassWindow(hwnd);
         ThemeAppearanceService.RegisterWindow(_mainWindow);
         ThemeAppearanceService.RegisterWindow(_quickPasteWindow);
-        ThemeAppearanceService.RegisterWindow(_trayPopoverWindow);
+        ThemeAppearanceService.RegisterWindow(_trayPopoverWindow, enableNativeRoundedShadow: false);
 
         WireViewModelEvents(desktop, _mainViewModel);
         WireViewModelEvents(desktop, _quickPasteViewModel);
@@ -606,7 +607,11 @@ public partial class App : Application
 
     private void OnPasteBlockedByElevation(object? sender, PasteBlockedByElevationEventArgs e)
     {
-        Dispatcher.UIThread.Post(() => _mainViewModel?.NotifyStatus(e.UserMessage));
+        Dispatcher.UIThread.Post(() =>
+        {
+            _mainViewModel?.NotifyStatus(e.UserMessage);
+            _quickPasteViewModel?.NotifyStatus(e.UserMessage);
+        });
     }
 
     private void OnUiThreadUnhandledException(object? sender, DispatcherUnhandledExceptionEventArgs e)

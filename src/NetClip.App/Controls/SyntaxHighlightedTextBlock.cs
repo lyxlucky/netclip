@@ -26,8 +26,8 @@ public sealed class SyntaxHighlightedTextBlock : SelectableTextBlock
     public static readonly StyledProperty<bool> IsSyntaxHighlightingEnabledProperty =
         AvaloniaProperty.Register<SyntaxHighlightedTextBlock, bool>(nameof(IsSyntaxHighlightingEnabled), true);
 
-    // Light Fluent palette
-    private static readonly IBrush LightLineNum = new SolidColorBrush(Color.Parse("#8A939E"));
+    // Light Fluent palette (WCAG AA contrast >= 4.5:1 against #FFFFFF)
+    private static readonly IBrush LightLineNum = new SolidColorBrush(Color.Parse("#636C76"));
     private static readonly IBrush LightKeyword = new SolidColorBrush(Color.Parse("#900708"));
     private static readonly IBrush LightJsonKey = new SolidColorBrush(Color.Parse("#23537A"));
     private static readonly IBrush LightString = new SolidColorBrush(Color.Parse("#1F6F43"));
@@ -39,8 +39,8 @@ public sealed class SyntaxHighlightedTextBlock : SelectableTextBlock
     private static readonly IBrush LightDiffDel = new SolidColorBrush(Color.Parse("#CF222E"));
     private static readonly IBrush LightDiffHeader = new SolidColorBrush(Color.Parse("#23537A"));
 
-    // Dark Mica palette
-    private static readonly IBrush DarkLineNum = new SolidColorBrush(Color.Parse("#6E7681"));
+    // Dark Mica palette (WCAG AA contrast >= 4.5:1 against #0C0F10)
+    private static readonly IBrush DarkLineNum = new SolidColorBrush(Color.Parse("#7D8590"));
     private static readonly IBrush DarkKeyword = new SolidColorBrush(Color.Parse("#FF9E94"));
     private static readonly IBrush DarkJsonKey = new SolidColorBrush(Color.Parse("#8FC2F5"));
     private static readonly IBrush DarkString = new SolidColorBrush(Color.Parse("#7EE787"));

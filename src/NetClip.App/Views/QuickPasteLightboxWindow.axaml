@@ -20,7 +20,6 @@
           BorderBrush="{DynamicResource OutlineVariantBrush}"
           BorderThickness="1"
           CornerRadius="12"
-          BoxShadow="{DynamicResource DialogBoxShadow}"
           ClipToBounds="True">
     <Grid RowDefinitions="Auto,*,Auto">
 
@@ -167,7 +166,7 @@
               BorderThickness="0,1,0,0"
               Padding="16,12">
         <Grid ColumnDefinitions="*,Auto">
-          <TextBlock Grid.Column="0" Text="Esc 返回快捷弹窗 · 滚轮缩放 · Ctrl+C 复制原图"
+          <TextBlock Grid.Column="0" Text="Esc 关闭预览 · 滚轮缩放 · Ctrl+C 复制原图"
                      Classes="MonoSm" Foreground="{DynamicResource OnSurfaceVariantBrush}" VerticalAlignment="Center" />
           <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8">
             <Button Classes="BtnSecondary" Content="另存为 PNG" Command="{Binding SaveAsPngCommand}" />

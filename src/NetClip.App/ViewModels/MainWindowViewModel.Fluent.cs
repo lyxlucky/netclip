@@ -98,6 +98,7 @@ public sealed partial class MainWindowViewModel
     [NotifyPropertyChangedFor(nameof(IsInspectorTabHex))]
     [NotifyPropertyChangedFor(nameof(IsInspectorTabFormats))]
     [NotifyPropertyChangedFor(nameof(InspectorMainCodeText))]
+    [NotifyPropertyChangedFor(nameof(ShowInspectorLineGutter))]
     private string _inspectorTab = "preview"; // preview, source, hex, formats
 
     public bool IsInspectorTabPreview => InspectorTab == "preview";
@@ -105,18 +106,31 @@ public sealed partial class MainWindowViewModel
     public bool IsInspectorTabHex => InspectorTab == "hex";
     public bool IsInspectorTabFormats => InspectorTab == "formats";
 
-    [ObservableProperty] private bool _isInspectorWordWrap = true;
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(ShowInspectorLineGutter))]
+    private bool _isInspectorWordWrap;
     [ObservableProperty] private string _inspectorHexText = string.Empty;
     [ObservableProperty] private string _inspectorNumberedCode = string.Empty;
+    [ObservableProperty] private string _inspectorPreviewCodeBody = string.Empty;
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(ShowInspectorLineGutter))]
+    private string _inspectorLineNumbersText = string.Empty;
     [ObservableProperty] private string _inspectorRawSourceText = string.Empty;
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(InspectorMainCodeText))]
+    [NotifyPropertyChangedFor(nameof(ShowInspectorLineGutter))]
     private bool _isInspectorDiffActive;
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(InspectorMainCodeText))]
     private string _inspectorDiffText = string.Empty;
     [ObservableProperty] private string _inspectorDiffSummary = string.Empty;
     public ObservableCollection<FormatListRow> InspectorFormatsList { get; } = new();
+
+    public bool ShowInspectorLineGutter =>
+        IsInspectorTabPreview &&
+        !IsInspectorDiffActive &&
+        !IsInspectorWordWrap &&
+        !string.IsNullOrEmpty(InspectorLineNumbersText);
 
     // --- Sequential Paste Queue (P3) ---
     private readonly SequentialPasteQueue _pasteQueue = new();
@@ -132,7 +146,7 @@ public sealed partial class MainWindowViewModel
         {
             "source" => InspectorRawSourceText,
             "hex" => InspectorHexText,
-            _ => InspectorNumberedCode
+            _ => InspectorPreviewCodeBody
         };
 
     // --- PNG Image Inspector State (08 / 16) ---
@@ -140,13 +154,15 @@ public sealed partial class MainWindowViewModel
     [ObservableProperty] private bool _isEyedropperActive;
     [ObservableProperty] private double _inspectorImageZoom = 1.0;
     [ObservableProperty] private bool _isInspectorImageFit = true;
-    [ObservableProperty] private string _inspectorOcrText = "已预留 IOcrService 可插拔接口，当前未挂载第三方离线 OCR 引擎。";
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(EffectiveInspectorZoomBitmap))]
+    private Bitmap? _inspectorZoomBitmap;
+    [ObservableProperty] private string _inspectorOcrText = "正在等待离线 OCR 识别结果...";
     [ObservableProperty] private bool _hasInspectorOcrText;
     [ObservableProperty] private string _pickedColorHex = "#146C2E";
+    public Bitmap? EffectiveInspectorZoomBitmap => InspectorZoomBitmap ?? SelectedEntry?.FullImage;
     public string InspectorZoomLabel => $"{(int)Math.Round(InspectorImageZoom * 100)}%";
-    public string ImageCompressionStatusLabel => _historyService.CurrentSettings.AutoCompressLargeImages
-        ? "PNG 无损"
-        : "原始位图";
+    public string ImageCompressionStatusLabel => "PNG 无损存储";
 
     // --- HDROP File List Inspector State (08 / 16 + 17 Scenario B) ---
     public ObservableCollection<FileInspectItem> InspectedFiles { get; } = new();
@@ -306,6 +322,7 @@ public sealed partial class MainWindowViewModel
         _eyedropperBitmap?.Dispose();
         _eyedropperBitmap = null;
         _eyedropperBitmapPath = null;
+        InspectorZoomBitmap = null;
         InspectedFiles.Clear();
         InspectorFormatsList.Clear();
         HasBrokenFilePaths = false;
@@ -319,6 +336,8 @@ public sealed partial class MainWindowViewModel
         if (entry is null)
         {
             InspectorNumberedCode = string.Empty;
+            InspectorPreviewCodeBody = string.Empty;
+            InspectorLineNumbersText = string.Empty;
             InspectorRawSourceText = string.Empty;
             InspectorHexText = string.Empty;
             FormattedFilePathsPreview = string.Empty;
@@ -329,6 +348,9 @@ public sealed partial class MainWindowViewModel
         if (entry.IsText)
         {
             InspectorNumberedCode = ImageInspectionHelper.BuildNumberedCode(entry.FullText);
+            var (codeBody, lineNums) = ImageInspectionHelper.BuildSeparatedCodeAndLineNumbers(entry.FullText);
+            InspectorPreviewCodeBody = codeBody;
+            InspectorLineNumbersText = lineNums;
             InspectorRawSourceText = entry.FullText;
             InspectorHexText = ImageInspectionHelper.BuildHexDump(entry.FullText);
 
@@ -368,6 +390,8 @@ public sealed partial class MainWindowViewModel
     private void NotifyFluentInspectorChanged()
     {
         OnPropertyChanged(nameof(InspectorMainCodeText));
+        OnPropertyChanged(nameof(ShowInspectorLineGutter));
+        OnPropertyChanged(nameof(EffectiveInspectorZoomBitmap));
         OnPropertyChanged(nameof(ShowBrokenFileState));
         OnPropertyChanged(nameof(ShowHealthyFileInspector));
         OnPropertyChanged(nameof(QuickPasteTextPreviewTitle));
@@ -444,7 +468,7 @@ public sealed partial class MainWindowViewModel
                 }
                 else
                 {
-                    InspectorOcrText = res.NoticeMessage ?? "已预留 IOcrService 可插拔接口，当前未挂载第三方离线 OCR 引擎。";
+                    InspectorOcrText = res.NoticeMessage ?? "当前系统未检测到可用的离线 OCR 语言包，请在 Windows 语言设置中安装对应语言。";
                     HasInspectorOcrText = false;
                 }
             });
@@ -731,6 +755,7 @@ public sealed partial class MainWindowViewModel
     {
         IsInspectorImageFit = false;
         InspectorImageZoom = 1.0;
+        _ = EnsureFullResolutionZoomBitmapAsync(SelectedEntry);
     }
 
     [RelayCommand]
@@ -738,6 +763,7 @@ public sealed partial class MainWindowViewModel
     {
         IsInspectorImageFit = false;
         InspectorImageZoom = Math.Min(4.0, Math.Round(InspectorImageZoom + 0.25, 2));
+        _ = EnsureFullResolutionZoomBitmapAsync(SelectedEntry);
     }
 
     [RelayCommand]
@@ -745,6 +771,60 @@ public sealed partial class MainWindowViewModel
     {
         IsInspectorImageFit = false;
         InspectorImageZoom = Math.Max(0.25, Math.Round(InspectorImageZoom - 0.25, 2));
+        _ = EnsureFullResolutionZoomBitmapAsync(SelectedEntry);
+    }
+
+    private async Task EnsureFullResolutionZoomBitmapAsync(ClipboardEntryViewModel? entry)
+    {
+        if (entry is not { IsImage: true } || string.IsNullOrWhiteSpace(entry.FullImagePath))
+        {
+            return;
+        }
+
+        var fullRes = await AsyncBitmapCache.Shared.LoadAsync(entry.FullImagePath, decodeWidth: 0).ConfigureAwait(false);
+        if (fullRes is null)
+        {
+            return;
+        }
+
+        _uiPost(() =>
+        {
+            if (!_disposed && ReferenceEquals(SelectedEntry, entry))
+            {
+                InspectorZoomBitmap = fullRes;
+            }
+        });
+    }
+
+    [RelayCommand]
+    private async Task QuickCopyOcrFromSelectedImageAsync()
+    {
+        var entry = SelectedEntry;
+        if (entry is not { IsImage: true } || string.IsNullOrWhiteSpace(entry.FullImagePath) || !File.Exists(entry.FullImagePath))
+        {
+            ShowTransientStatus("请先选择一张有效的截图条目");
+            return;
+        }
+
+        ShowTransientStatus("正在执行 Windows 离线 OCR 识别...");
+        try
+        {
+            var bytes = await File.ReadAllBytesAsync(entry.FullImagePath).ConfigureAwait(false);
+            var res = await _ocrService.RecognizeAsync(bytes).ConfigureAwait(false);
+            if (res.IsConfigured && res.Succeeded && !string.IsNullOrWhiteSpace(res.ExtractedText))
+            {
+                await _historyService.CopyTransientTextAsync(res.ExtractedText).ConfigureAwait(false);
+                _uiPost(() => ShowTransientStatus($"已通过 OCR 复制 {res.LineCount} 行识别文本"));
+            }
+            else
+            {
+                _uiPost(() => ShowTransientStatus(res.NoticeMessage ?? "未从当前截图中识别出文字"));
+            }
+        }
+        catch (Exception ex)
+        {
+            _uiPost(() => ShowTransientStatus($"OCR 识别失败：{ex.Message}"));
+        }
     }
 
     [RelayCommand]
@@ -752,7 +832,7 @@ public sealed partial class MainWindowViewModel
     {
         if (!HasInspectorOcrText || string.IsNullOrWhiteSpace(InspectorOcrText))
         {
-            ShowTransientStatus("暂无可复制的 OCR 文本（未配置离线 OCR 插件）");
+            ShowTransientStatus("暂无可复制的 OCR 识别文本");
             return;
         }
 

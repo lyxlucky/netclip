@@ -5,7 +5,7 @@
         x:Class="NetClip.App.Views.TrayPopoverWindow"
         x:DataType="vm:MainWindowViewModel"
         Title="NetClip 托盘菜单"
-        Width="320"
+        Width="348"
         SizeToContent="Height"
         CanResize="False"
         Topmost="True"
@@ -14,8 +14,8 @@
         TransparencyLevelHint="Transparent"
         Background="Transparent">
 
-  <!-- Dynamic Width: 320px when collapsed, 590px when Left-Adjacent LAN Submenu (260px + 10px gap) is expanded (Screen 07 / 15) -->
-  <Grid ColumnDefinitions="Auto,320" VerticalAlignment="Bottom">
+  <!-- Dynamic Width with 14px horizontal / 12-18px vertical shadow buffer so MenuBoxShadow renders unclipped (Screen 07 / 15) -->
+  <Grid ColumnDefinitions="Auto,320" VerticalAlignment="Bottom" Margin="14,12,14,18">
 
     <!-- Cascading LAN Online Devices Submenu (Screen 07 / 15) -->
     <Border x:Name="LanSubmenuPanel"
