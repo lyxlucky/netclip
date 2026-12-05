@@ -67,8 +67,8 @@ public static class SearchHighlight
             return;
         }
 
-        var highlightBg = ResolveBrush("AccentSoftBrush") ?? new SolidColorBrush(Color.FromArgb(64, 0, 88, 188));
-        var highlightFg = ResolveBrush("AccentBrush") ?? new SolidColorBrush(Color.FromRgb(0, 88, 188));
+        var highlightBg = ResolveBrush("PrimaryContainerBrush") ?? ResolveBrush("AccentSoftBrush") ?? new SolidColorBrush(Color.FromArgb(64, 0, 88, 188));
+        var highlightFg = ResolveBrush("OnPrimaryContainerBrush") ?? ResolveBrush("AccentBrush") ?? new SolidColorBrush(Color.FromRgb(0, 88, 188));
 
         textBlock.Text = null;
         inlines.Clear();

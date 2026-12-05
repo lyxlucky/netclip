@@ -301,7 +301,7 @@
                       <Button Grid.Column="2" Classes="BtnPrimary" Content="取消" Padding="10,4"
                               IsVisible="{Binding IsRecordingQuickPaste}"
                               Command="{Binding CancelRecordingHotkeyCommand}" />
-                      <Button Grid.Column="3" Classes="BtnRowIcon BtnRowIconDanger" ToolTip.Tip="清除热键"
+                      <Button Grid.Column="3" Classes="BtnRowIcon BtnRowIconDanger" AutomationProperties.Name="清除快捷粘贴热键" ToolTip.Tip="清除热键"
                               IsVisible="{Binding !IsRecordingQuickPaste}"
                               Command="{Binding ClearHotkeyCommand}" CommandParameter="quick_paste">
                         <PathIcon Data="{StaticResource IconBackspace}" Width="14" Height="14" />
@@ -337,7 +337,7 @@
                       <Button Grid.Column="2" Classes="BtnPrimary" Content="取消" Padding="10,4"
                               IsVisible="{Binding IsRecordingWorkbench}"
                               Command="{Binding CancelRecordingHotkeyCommand}" />
-                      <Button Grid.Column="3" Classes="BtnRowIcon BtnRowIconDanger" ToolTip.Tip="清除热键"
+                      <Button Grid.Column="3" Classes="BtnRowIcon BtnRowIconDanger" AutomationProperties.Name="清除工作台热键" ToolTip.Tip="清除热键"
                               IsVisible="{Binding !IsRecordingWorkbench}"
                               Command="{Binding ClearHotkeyCommand}" CommandParameter="workbench">
                         <PathIcon Data="{StaticResource IconBackspace}" Width="14" Height="14" />
@@ -373,7 +373,7 @@
                       <Button Grid.Column="2" Classes="BtnPrimary" Content="取消" Padding="10,4"
                               IsVisible="{Binding IsRecordingPlainText}"
                               Command="{Binding CancelRecordingHotkeyCommand}" />
-                      <Button Grid.Column="3" Classes="BtnRowIcon BtnRowIconDanger" ToolTip.Tip="清除热键"
+                      <Button Grid.Column="3" Classes="BtnRowIcon BtnRowIconDanger" AutomationProperties.Name="清除纯文本粘贴热键" ToolTip.Tip="清除热键"
                               IsVisible="{Binding !IsRecordingPlainText}"
                               Command="{Binding ClearHotkeyCommand}" CommandParameter="plain_text">
                         <PathIcon Data="{StaticResource IconBackspace}" Width="14" Height="14" />
@@ -409,7 +409,7 @@
                       <Button Grid.Column="2" Classes="BtnPrimary" Content="取消" Padding="10,4"
                               IsVisible="{Binding IsRecordingPauseCapture}"
                               Command="{Binding CancelRecordingHotkeyCommand}" />
-                      <Button Grid.Column="3" Classes="BtnRowIcon BtnRowIconDanger" ToolTip.Tip="清除热键"
+                      <Button Grid.Column="3" Classes="BtnRowIcon BtnRowIconDanger" AutomationProperties.Name="清除暂停监听热键" ToolTip.Tip="清除热键"
                               IsVisible="{Binding !IsRecordingPauseCapture}"
                               Command="{Binding ClearHotkeyCommand}" CommandParameter="pause_capture">
                         <PathIcon Data="{StaticResource IconBackspace}" Width="14" Height="14" />
@@ -588,7 +588,9 @@
                                 BorderBrush="{DynamicResource OutlineVariantBrush}" BorderThickness="1">
                           <StackPanel Orientation="Horizontal" Spacing="6">
                             <TextBlock Text="{Binding}" Classes="MonoSm" VerticalAlignment="Center" />
-                            <Button Classes="BtnIcon" Width="18" Height="18"
+                            <Button Classes="BtnIcon" Width="24" Height="24"
+                                    AutomationProperties.Name="移除忽略进程"
+                                    ToolTip.Tip="移除此进程"
                                     Command="{Binding $parent[Window].((vm:SettingsViewModel)DataContext).RemoveIgnoredAppCommand}"
                                     CommandParameter="{Binding}">
                               <PathIcon Data="{StaticResource IconClose}" Width="10" Height="10" />
@@ -745,6 +747,8 @@
                               </TextBlock>
                             </StackPanel>
                             <Button Grid.Column="1" Classes="BtnRowIcon BtnRowIconDanger"
+                                    AutomationProperties.Name="移除局域网同步节点"
+                                    ToolTip.Tip="移除节点"
                                     Command="{Binding $parent[Window].((vm:SettingsViewModel)DataContext).RemoveLanPeerCommand}"
                                     CommandParameter="{Binding}">
                               <PathIcon Data="{StaticResource IconDelete}" Width="14" Height="14" />

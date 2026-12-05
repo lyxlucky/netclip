@@ -2,6 +2,7 @@ using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Input;
 using Avalonia.Interactivity;
+using Avalonia.VisualTree;
 using NetClip.App.Services;
 using NetClip.App.ViewModels;
 using NetClip.Core.Abstractions;
@@ -37,17 +38,44 @@ public partial class TrayPopoverWindow : Window
 
     private void OnPopoverKeyDown(object? sender, KeyEventArgs e)
     {
-        if (e.Key != Key.Escape) return;
-        if (DataContext is MainWindowViewModel { IsConfirmingClearHistory: true } vm)
+        if (e.Key == Key.Escape)
         {
-            vm.CancelClearUnpinnedCommand.Execute(null);
+            if (DataContext is MainWindowViewModel { IsConfirmingClearHistory: true } vm)
+            {
+                vm.CancelClearUnpinnedCommand.Execute(null);
+                e.Handled = true;
+                return;
+            }
+
+            ResetTransientStates();
+            Hide();
             e.Handled = true;
             return;
         }
 
-        ResetTransientStates();
-        Hide();
-        e.Handled = true;
+        if (e.Key is Key.Down or Key.Up)
+        {
+            MoveMenuFocus(e.Key == Key.Down ? 1 : -1);
+            e.Handled = true;
+        }
+    }
+
+    private void MoveMenuFocus(int delta)
+    {
+        var buttons = this.GetVisualDescendants()
+            .OfType<Button>()
+            .Where(b => b.IsEffectivelyVisible && b.IsEffectivelyEnabled && b.Focusable)
+            .ToList();
+        if (buttons.Count == 0)
+        {
+            return;
+        }
+
+        var currentIndex = buttons.FindIndex(b => b.IsFocused);
+        var nextIndex = currentIndex < 0
+            ? (delta > 0 ? 0 : buttons.Count - 1)
+            : (currentIndex + delta + buttons.Count) % buttons.Count;
+        buttons[nextIndex].Focus();
     }
 
     private void ResetTransientStates()

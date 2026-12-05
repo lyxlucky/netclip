@@ -187,16 +187,19 @@ public sealed class HotkeyRecorderBox : UserControl
             IsVisible = false
         };
 
-        var rootStack = new StackPanel
+        var rootGrid = new Grid
         {
-            Orientation = Orientation.Horizontal,
-            Spacing = 8,
+            ColumnDefinitions = new ColumnDefinitions("Auto,*"),
+            ColumnSpacing = 8,
+            HorizontalAlignment = HorizontalAlignment.Stretch,
             VerticalAlignment = VerticalAlignment.Center
         };
-        rootStack.Children.Add(_statusLabel);
-        rootStack.Children.Add(_capsuleBorder);
+        Grid.SetColumn(_statusLabel, 0);
+        Grid.SetColumn(_capsuleBorder, 1);
+        rootGrid.Children.Add(_statusLabel);
+        rootGrid.Children.Add(_capsuleBorder);
 
-        Content = rootStack;
+        Content = rootGrid;
 
         AddHandler(KeyDownEvent, OnRecorderKeyDown, RoutingStrategies.Tunnel);
         LostFocus += (_, _) => StopRecording();
@@ -488,7 +491,7 @@ public sealed class HotkeyRecorderBox : UserControl
             return true;
         }
 
-        if (key is >= Key.F1 and <= Key.F12)
+        if (key is >= Key.F1 and <= Key.F24)
         {
             normalizedKey = $"F{(int)(key - Key.F1) + 1}";
             return true;
@@ -501,7 +504,19 @@ public sealed class HotkeyRecorderBox : UserControl
             Key.Insert => "Insert",
             Key.Home => "Home",
             Key.End => "End",
+            Key.PageUp => "PageUp",
+            Key.PageDown => "PageDown",
             Key.OemTilde => "~",
+            Key.OemMinus => "-",
+            Key.OemPlus => "=",
+            Key.OemOpenBrackets => "[",
+            Key.OemCloseBrackets => "]",
+            Key.OemSemicolon => ";",
+            Key.OemQuotes => "'",
+            Key.OemComma => ",",
+            Key.OemPeriod => ".",
+            Key.OemQuestion => "/",
+            Key.OemPipe => "\\",
             _ => string.Empty
         };
 

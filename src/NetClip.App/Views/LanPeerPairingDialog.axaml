@@ -34,7 +34,7 @@
                       Foreground="{DynamicResource SecondaryBrush}" />
             <TextBlock Text="配对局域网同步设备 (Ditto Friends)" Classes="HeadlineSm" VerticalAlignment="Center" />
           </StackPanel>
-          <Button Grid.Column="1" Classes="BtnIconClose" ToolTip.Tip="关闭 (Esc)" Command="{Binding CancelCommand}">
+          <Button Grid.Column="1" Classes="BtnIconClose" AutomationProperties.Name="关闭局域网配对" ToolTip.Tip="关闭 (Esc)" Command="{Binding CancelCommand}">
             <PathIcon Data="{StaticResource IconClose}" Width="14" Height="14" />
           </Button>
         </Grid>

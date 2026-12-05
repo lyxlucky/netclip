@@ -18,14 +18,22 @@ public static class ClipboardContextMenuFactory
     {
         var target = entry ?? vm.SelectedEntry;
         var hasEntry = target is not null;
+        var settings = vm.CurrentSettingsSnapshot;
+        var plainShortcut = string.IsNullOrWhiteSpace(settings.InWindowPlainPasteShortcut) ? "Shift+Enter" : settings.InWindowPlainPasteShortcut;
+        var pinShortcut = string.IsNullOrWhiteSpace(settings.InWindowPinShortcut) ? "Ctrl+P" : settings.InWindowPinShortcut;
 
         var menu = new ContextMenu();
         var items = new List<object>();
 
         items.Add(CreateFluentItem("立即粘贴", "Enter", "IconContentPaste", "PrimaryBrush", vm.PasteSelectedCommand, null, hasEntry));
-        items.Add(CreateFluentItem("纯文本粘贴", "Shift+Enter", "IconTextFields", "SecondaryBrush", vm.CopyPlainSelectedCommand, null, hasEntry));
+        items.Add(CreateFluentItem("纯文本粘贴", plainShortcut, "IconTextFields", "SecondaryBrush", vm.CopyPlainSelectedCommand, null, hasEntry));
 
-        // Exact 04_special_paste_editor Special Paste Submenu
+        if (target is { HasOpenableUrl: true })
+        {
+            items.Add(CreateFluentItem("在默认浏览器中打开链接", null, "IconOpenInNew", "SecondaryBrush", vm.OpenSelectedUrlCommand, target, true));
+        }
+
+        // Categorized Special Paste Submenu (4 logical sub-groups)
         items.Add(new MenuItem
         {
             Header = BuildHeader("特殊粘贴", null, isDanger: false),
@@ -36,7 +44,7 @@ public static class ClipboardContextMenuFactory
         items.Add(new Separator());
 
         var pinLabel = target?.IsPinned == true ? "取消置顶" : "置顶 / 永久保留";
-        items.Add(CreateFluentItem(pinLabel, "Ctrl+P", "IconKeep", "PrimaryBrush", vm.TogglePinCommand, target, hasEntry));
+        items.Add(CreateFluentItem(pinLabel, pinShortcut, "IconKeep", "PrimaryBrush", vm.TogglePinCommand, target, hasEntry));
 
         // Assign to Group Submenu
         var groupSubItems = new List<object>();
@@ -108,31 +116,76 @@ public static class ClipboardContextMenuFactory
         ClipboardEntryViewModel? target,
         bool hasEntry)
     {
+        var isTextEntry = hasEntry && target is { IsText: true };
+
+        var caseSubmenu = new MenuItem
+        {
+            Header = BuildHeader("大小写转换", null, isDanger: false),
+            Icon = CreateIcon("IconTextFields", "SecondaryBrush"),
+            IsEnabled = isTextEntry,
+            ItemsSource = new object[]
+            {
+                CreateSpecialItem(vm, "转为全大写 (UPPERCASE)", SpecialPasteTransform.UpperCase, isTextEntry),
+                CreateSpecialItem(vm, "转为全小写 (lowercase)", SpecialPasteTransform.LowerCase, isTextEntry),
+                CreateSpecialItem(vm, "首字母大写 (Title Case)", SpecialPasteTransform.CapitalizeWords, isTextEntry),
+                CreateSpecialItem(vm, "句首大写 (Sentence case)", SpecialPasteTransform.SentenceCase, isTextEntry),
+                CreateSpecialItem(vm, "反转大小写 (iNVERT cASE)", SpecialPasteTransform.InvertCase, isTextEntry),
+                CreateSpecialItem(vm, "驼峰命名 (camelCase)", SpecialPasteTransform.CamelCase, isTextEntry)
+            }
+        };
+
+        var formatSubmenu = new MenuItem
+        {
+            Header = BuildHeader("空白与代码整理", null, isDanger: false),
+            Icon = CreateIcon("IconCode", "SecondaryBrush"),
+            IsEnabled = isTextEntry,
+            ItemsSource = new object[]
+            {
+                CreateSpecialItem(vm, "去除首尾空白 (Trim)", SpecialPasteTransform.TrimWhitespace, isTextEntry),
+                CreateSpecialItem(vm, "去除空行 (Remove Empty Lines)", SpecialPasteTransform.RemoveEmptyLines, isTextEntry),
+                CreateSpecialItem(vm, "合并多行为单行 (Join)", SpecialPasteTransform.RemoveLineFeeds, isTextEntry),
+                new Separator(),
+                CreateSpecialItem(vm, "格式化 JSON / SQL", SpecialPasteTransform.FormatJsonOrSql, isTextEntry),
+                CreateSpecialItem(vm, "Base64 编解码", SpecialPasteTransform.Base64Toggle, isTextEntry),
+                CreateSpecialItem(vm, "Posixify 路径 (\\ → /)", SpecialPasteTransform.PosixifyPaths, isTextEntry),
+                CreateSpecialItem(vm, "URL 友好格式 (url-slug)", SpecialPasteTransform.Slugify, isTextEntry),
+                CreateSpecialItem(vm, "仅保留 ASCII 字符", SpecialPasteTransform.AsciiOnly, isTextEntry)
+            }
+        };
+
+        var pasteBoostSubmenu = new MenuItem
+        {
+            Header = BuildHeader("粘贴增强", null, isDanger: false),
+            Icon = CreateIcon("IconContentPaste", "PrimaryBrush"),
+            IsEnabled = hasEntry,
+            ItemsSource = new object[]
+            {
+                CreateSpecialItem(vm, "粘贴并追加 1 个换行", SpecialPasteTransform.AppendOneLineFeed, isTextEntry),
+                CreateSpecialItem(vm, "粘贴并追加 2 个换行", SpecialPasteTransform.AppendTwoLineFeeds, isTextEntry),
+                new Separator(),
+                CreateSimpleItem("粘贴并移至列表顶部", vm.PasteAndMoveToTopCommand, target, hasEntry)
+            }
+        };
+
+        var dynamicSubmenu = new MenuItem
+        {
+            Header = BuildHeader("动态生成与模板", null, isDanger: false),
+            Icon = CreateIcon("IconAutoFixHigh", "PrimaryBrush"),
+            ItemsSource = new object[]
+            {
+                CreateSpecialItem(vm, "展开模板变量 ({{date}}/{{uuid}})", SpecialPasteTransform.ExpandTemplate, isTextEntry),
+                new Separator(),
+                CreateSpecialItem(vm, "插入新 GUID", SpecialPasteTransform.NewGuid, true),
+                CreateSpecialItem(vm, "插入当前日期时间", SpecialPasteTransform.CurrentDateTime, true)
+            }
+        };
+
         return
         [
-            CreateSpecialItem(vm, "转为全大写 (UPPERCASE)", SpecialPasteTransform.UpperCase, hasEntry),
-            CreateSpecialItem(vm, "转为全小写 (lowercase)", SpecialPasteTransform.LowerCase, hasEntry),
-            CreateSpecialItem(vm, "首字母大写 (Title Case)", SpecialPasteTransform.CapitalizeWords, hasEntry),
-            CreateSpecialItem(vm, "句首大写 (Sentence case)", SpecialPasteTransform.SentenceCase, hasEntry),
-            CreateSpecialItem(vm, "反转大小写 (iNVERT cASE)", SpecialPasteTransform.InvertCase, hasEntry),
-            CreateSpecialItem(vm, "驼峰命名 (camelCase)", SpecialPasteTransform.CamelCase, hasEntry),
-            new Separator(),
-            CreateSpecialItem(vm, "去除首尾空白 (Trim)", SpecialPasteTransform.TrimWhitespace, hasEntry),
-            CreateSpecialItem(vm, "去除空行 (Remove Empty Lines)", SpecialPasteTransform.RemoveEmptyLines, hasEntry),
-            CreateSpecialItem(vm, "合并多行为单行 (Join)", SpecialPasteTransform.RemoveLineFeeds, hasEntry),
-            CreateSpecialItem(vm, "格式化 JSON / SQL", SpecialPasteTransform.FormatJsonOrSql, hasEntry),
-            CreateSpecialItem(vm, "Base64 编解码", SpecialPasteTransform.Base64Toggle, hasEntry),
-            CreateSpecialItem(vm, "Posixify 路径 (\\ → /)", SpecialPasteTransform.PosixifyPaths, hasEntry),
-            CreateSpecialItem(vm, "URL 友好格式 (url-slug)", SpecialPasteTransform.Slugify, hasEntry),
-            CreateSpecialItem(vm, "仅保留 ASCII 字符", SpecialPasteTransform.AsciiOnly, hasEntry),
-            new Separator(),
-            CreateSpecialItem(vm, "粘贴并追加 1 个换行", SpecialPasteTransform.AppendOneLineFeed, hasEntry),
-            CreateSpecialItem(vm, "粘贴并追加 2 个换行", SpecialPasteTransform.AppendTwoLineFeeds, hasEntry),
-            CreateSimpleItem("粘贴并移至列表顶部", vm.PasteAndMoveToTopCommand, target, hasEntry),
-            new Separator(),
-            CreateSpecialItem(vm, "插入新 GUID", SpecialPasteTransform.NewGuid, true),
-            CreateSpecialItem(vm, "插入当前日期时间", SpecialPasteTransform.CurrentDateTime, true),
-            CreateSpecialItem(vm, "展开模板变量 ({{date}}/{{uuid}})", SpecialPasteTransform.ExpandTemplate, hasEntry)
+            caseSubmenu,
+            formatSubmenu,
+            pasteBoostSubmenu,
+            dynamicSubmenu
         ];
     }
 

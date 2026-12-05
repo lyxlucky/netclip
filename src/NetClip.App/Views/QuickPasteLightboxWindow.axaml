@@ -71,7 +71,7 @@
                 Padding="16"
                 PointerWheelChanged="OnCanvasPointerWheelChanged">
           <Border CornerRadius="8"
-                  Background="{DynamicResource DialogSurfaceBrush}"
+                  Background="{DynamicResource CheckerboardBrush}"
                   BorderBrush="{DynamicResource OutlineVariantBrush}"
                   BorderThickness="1"
                   ClipToBounds="True">
@@ -84,10 +84,15 @@
                      HorizontalAlignment="Center"
                      VerticalAlignment="Center" />
 
-              <!-- Zoomed Scrollable Mode (100% / 25%..400%) -->
-              <ScrollViewer IsVisible="{Binding !IsFitToWindow}"
+              <!-- Zoomed Scrollable Mode (100% / 25%..400%) with Drag-to-Pan -->
+              <ScrollViewer x:Name="LightboxZoomScrollViewer"
+                            IsVisible="{Binding !IsFitToWindow}"
                             HorizontalScrollBarVisibility="Auto"
-                            VerticalScrollBarVisibility="Auto">
+                            VerticalScrollBarVisibility="Auto"
+                            Cursor="Hand"
+                            PointerPressed="OnZoomPanPressed"
+                            PointerMoved="OnZoomPanMoved"
+                            PointerReleased="OnZoomPanReleased">
                 <Image Source="{Binding PreviewBitmap}"
                        Width="{Binding ScaledImageWidth}"
                        Height="{Binding ScaledImageHeight}"
@@ -166,7 +171,7 @@
               BorderThickness="0,1,0,0"
               Padding="16,12">
         <Grid ColumnDefinitions="*,Auto">
-          <TextBlock Grid.Column="0" Text="Esc 关闭预览 · 滚轮缩放 · Ctrl+C 复制原图"
+          <TextBlock Grid.Column="0" Text="Esc 关闭预览 · 滚轮缩放 / 拖拽平移 · Ctrl+C 复制原图 · Ctrl+Shift+C 复制 OCR"
                      Classes="MonoSm" Foreground="{DynamicResource OnSurfaceVariantBrush}" VerticalAlignment="Center" />
           <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8">
             <Button Classes="BtnSecondary" Content="另存为 PNG" Command="{Binding SaveAsPngCommand}" />

@@ -139,6 +139,7 @@ public sealed partial class MainWindowViewModel
     public string PasteQueueButtonLabel => $"粘贴队列下一条 ({_pasteQueue.RemainingCount})";
 
     public SemanticClipKind SelectedEntrySemanticKind => SelectedEntry?.Model.SemanticKind ?? SemanticClipKind.Text;
+    public bool IsSelectedEntryOpenableUrl => SelectedEntry?.HasOpenableUrl == true;
 
     public string InspectorMainCodeText => IsInspectorDiffActive
         ? InspectorDiffText
@@ -401,6 +402,7 @@ public sealed partial class MainWindowViewModel
         OnPropertyChanged(nameof(ScaledInspectorImageWidth));
         OnPropertyChanged(nameof(ScaledInspectorImageHeight));
         OnPropertyChanged(nameof(SelectedEntrySemanticKind));
+        OnPropertyChanged(nameof(IsSelectedEntryOpenableUrl));
     }
 
     private async Task InspectSelectedFilesAsync(ClipboardEntryViewModel entry, CancellationToken ct)
@@ -572,6 +574,27 @@ public sealed partial class MainWindowViewModel
 
     [RelayCommand]
     private void ToggleInspectorWordWrap() => IsInspectorWordWrap = !IsInspectorWordWrap;
+
+    [RelayCommand]
+    private void OpenSelectedUrl(ClipboardEntryViewModel? entry = null)
+    {
+        var target = entry ?? SelectedEntry;
+        var url = target?.DetectedUrl;
+        if (string.IsNullOrWhiteSpace(url))
+        {
+            ShowTransientStatus("当前剪辑不是有效的 HTTP/HTTPS 链接");
+            return;
+        }
+
+        if (ShellFileHelper.OpenExternalUrl(url, out var error))
+        {
+            ShowTransientStatus("已在默认浏览器中打开链接");
+        }
+        else if (!string.IsNullOrWhiteSpace(error))
+        {
+            ShowTransientStatus(error);
+        }
+    }
 
     [RelayCommand]
     private async Task CopyInspectorTextAsync()

@@ -16,7 +16,8 @@
         TransparencyLevelHint="Mica"
         Background="Transparent">
 
-  <Border BorderBrush="{DynamicResource OutlineVariantBrush}"
+  <Border x:Name="WindowShellBorder"
+          BorderBrush="{DynamicResource OutlineVariantBrush}"
           BorderThickness="1"
           CornerRadius="8"
           Background="{DynamicResource SurfaceBrush}"
@@ -59,6 +60,7 @@
                   Content="撤销 (Ctrl+Z)"
                   Command="{Binding UndoLastDeletionCommand}" />
           <Button Classes="BtnRowIcon"
+                  AutomationProperties.Name="关闭撤销提示"
                   ToolTip.Tip="关闭提示"
                   Command="{Binding DismissUndoBannerCommand}">
             <PathIcon Data="{StaticResource IconClose}" Width="12" Height="12" />

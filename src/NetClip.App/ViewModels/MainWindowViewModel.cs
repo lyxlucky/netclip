@@ -105,6 +105,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
     [ObservableProperty] private string _searchText = string.Empty;
     [ObservableProperty] private SearchMatchMode _searchMatchMode = SearchMatchMode.Contains;
     [ObservableProperty] private bool _hasInvalidRegex;
+    [ObservableProperty] private string _regexErrorMessage = string.Empty;
     [ObservableProperty] private string _activeNavKey = "all"; // all, pinned, code, cli, image, text, group:{id}
     [ObservableProperty] private string _quickChipFilter = "all"; // all, pinned, code, cli, image
     [ObservableProperty] private ClipboardEntryViewModel? _selectedEntry;
@@ -232,6 +233,11 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
     public string LoadMoreButtonText => IsLoadingMore
         ? "正在加载更多记录..."
         : $"加载更多记录（已加载 {Entries.Count} / {AllCount}）";
+
+    public bool ShowLoadMoreFooter => HasMoreEntries || IsLoadingMore;
+
+    public string EffectiveHighlightQuery => QueryPrefixParser.Parse(SearchText, SearchMatchMode).SearchText ?? string.Empty;
+    public SearchMatchMode EffectiveHighlightMatchMode => QueryPrefixParser.Parse(SearchText, SearchMatchMode).MatchMode;
 
     // Preview body visibility helpers (respecting Plain Text vs HTML/RTF Source toggle)
     public bool IsPreviewCodeOrCliVisible => SelectedEntry is not null && SelectedEntry.IsCodeOrCli && !IsRichSourcePreviewMode;
@@ -390,6 +396,8 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
     partial void OnSearchTextChanged(string value)
     {
         OnPropertyChanged(nameof(HasSearchText));
+        OnPropertyChanged(nameof(EffectiveHighlightQuery));
+        OnPropertyChanged(nameof(EffectiveHighlightMatchMode));
         UpdateRegexValidation();
         ScheduleSearchRefresh();
     }
@@ -398,6 +406,8 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
     {
         OnPropertyChanged(nameof(IsWildcardSearch));
         OnPropertyChanged(nameof(IsRegexSearch));
+        OnPropertyChanged(nameof(EffectiveHighlightQuery));
+        OnPropertyChanged(nameof(EffectiveHighlightMatchMode));
         UpdateRegexValidation();
         ScheduleSearchRefresh();
     }
@@ -411,11 +421,13 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
     {
         OnPropertyChanged(nameof(VisibleCountSummary));
         OnPropertyChanged(nameof(LoadMoreButtonText));
+        OnPropertyChanged(nameof(ShowLoadMoreFooter));
     }
 
     partial void OnIsLoadingMoreChanged(bool value)
     {
         OnPropertyChanged(nameof(LoadMoreButtonText));
+        OnPropertyChanged(nameof(ShowLoadMoreFooter));
     }
 
     partial void OnSelectedPreferencesTabChanged(string value)
@@ -499,13 +511,17 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
 
     private void UpdateRegexValidation()
     {
-        if (SearchMatchMode == SearchMatchMode.Regex && !string.IsNullOrWhiteSpace(SearchText))
+        var parsed = QueryPrefixParser.Parse(SearchText, SearchMatchMode);
+        if (parsed.MatchMode == SearchMatchMode.Regex && !string.IsNullOrWhiteSpace(parsed.SearchText))
         {
-            HasInvalidRegex = !SearchHighlightMatcher.TryValidateRegex(SearchText.Trim(), out _);
+            var valid = SearchHighlightMatcher.TryValidateRegex(parsed.SearchText.Trim(), out var error);
+            HasInvalidRegex = !valid;
+            RegexErrorMessage = valid ? string.Empty : $"正则表达式语法错误：{error ?? "请检查括号或转义字符"}";
         }
         else
         {
             HasInvalidRegex = false;
+            RegexErrorMessage = string.Empty;
         }
     }
 

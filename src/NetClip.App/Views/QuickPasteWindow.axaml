@@ -2,6 +2,7 @@
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:vm="using:NetClip.App.ViewModels"
         xmlns:conv="using:NetClip.App.Converters"
+        xmlns:ctrl="using:NetClip.App.Controls"
         x:Class="NetClip.App.Views.QuickPasteWindow"
         x:DataType="vm:MainWindowViewModel"
         Title="NetClip 快捷粘贴"
@@ -110,7 +111,7 @@
                 <TextBox x:Name="QuickSearchBox" Grid.Column="1" Classes="SearchInner"
                          PlaceholderText="输入关键词、/正则 或 type:json 即时过滤..."
                          Text="{Binding SearchText}" />
-                <Button Grid.Column="2" Classes="BtnIcon" Width="24" Height="24"
+                <Button Grid.Column="2" Classes="BtnIcon" Width="26" Height="26"
                         IsVisible="{Binding HasSearchText}"
                         AutomationProperties.Name="清除搜索"
                         ToolTip.Tip="清除搜索"
@@ -147,13 +148,20 @@
             </Border>
           </Grid>
 
+          <!-- Inline Regex Syntax Error Hint -->
+          <TextBlock Text="{Binding RegexErrorMessage}"
+                     Classes="BodySm"
+                     Foreground="{DynamicResource ErrorBrush}"
+                     IsVisible="{Binding HasInvalidRegex}"
+                     TextTrimming="CharacterEllipsis" />
+
           <!-- Format Filter Chips + Match Counter -->
           <Grid ColumnDefinitions="*,Auto">
             <WrapPanel Grid.Column="0" Orientation="Horizontal">
-              <Button Classes="ChipFilter" Classes.active="{Binding IsChipAll}" Margin="0,0,4,0"
+              <Button Classes="ChipFilter" Classes.active="{Binding IsChipAll}" Margin="0,0,4,4"
                       Content="{Binding QuickPasteAllChipLabel}"
                       Command="{Binding SelectQuickChipCommand}" CommandParameter="all" />
-              <Button Classes="ChipFilter" Classes.active="{Binding IsChipPinned}" Margin="0,0,4,0"
+              <Button Classes="ChipFilter" Classes.active="{Binding IsChipPinned}" Margin="0,0,4,4"
                       Command="{Binding SelectQuickChipCommand}" CommandParameter="pinned">
                 <StackPanel Orientation="Horizontal" Spacing="4">
                   <PathIcon Data="{StaticResource IconKeep}" Width="12" Height="12"
@@ -161,13 +169,13 @@
                   <TextBlock Text="{Binding QuickPastePinnedChipLabel}" Classes="LabelMd" />
                 </StackPanel>
               </Button>
-              <Button Classes="ChipFilter" Classes.active="{Binding IsChipCode}" Margin="0,0,4,0"
+              <Button Classes="ChipFilter" Classes.active="{Binding IsChipCode}" Margin="0,0,4,4"
                       Content="代码 / SQL"
                       Command="{Binding SelectQuickChipCommand}" CommandParameter="code" />
-              <Button Classes="ChipFilter" Classes.active="{Binding IsChipImage}" Margin="0,0,4,0"
+              <Button Classes="ChipFilter" Classes.active="{Binding IsChipImage}" Margin="0,0,4,4"
                       Content="图片截图"
                       Command="{Binding SelectQuickChipCommand}" CommandParameter="image" />
-              <Button Classes="ChipFilter" Classes.active="{Binding IsChipFiles}" Margin="0,0,4,0"
+              <Button Classes="ChipFilter" Classes.active="{Binding IsChipFiles}" Margin="0,0,4,4"
                       Content="文件 / 路径"
                       Command="{Binding SelectQuickChipCommand}" CommandParameter="files" />
             </WrapPanel>
@@ -181,8 +189,9 @@
       <!-- =================================================================== -->
       <!-- 3. Numbered 2-Line Quick Paste Clip List (Ctrl+1..9)                -->
       <!-- =================================================================== -->
-      <Panel Grid.Row="2" Background="{DynamicResource SurfaceContainerLowestBrush}">
-        <ListBox x:Name="QuickClipList"
+      <Grid Grid.Row="2" RowDefinitions="*,Auto" Background="{DynamicResource SurfaceContainerLowestBrush}">
+        <Panel Grid.Row="0">
+          <ListBox x:Name="QuickClipList"
                  Classes="ClipList"
                  ItemsSource="{Binding Entries}"
                  SelectedItem="{Binding SelectedEntry}"
@@ -230,7 +239,7 @@
 
                   <!-- 2-Line Content & Metadata (Grid ensures CharacterEllipsis truncates properly) -->
                   <StackPanel Grid.Column="2" Spacing="2" VerticalAlignment="Center">
-                    <Grid ColumnDefinitions="Auto,*" ColumnSpacing="8">
+                    <Grid ColumnDefinitions="Auto,Auto,*" ColumnSpacing="6">
                       <Panel Grid.Column="0" VerticalAlignment="Center">
                         <Border CornerRadius="4" Padding="5,1"
                                 IsVisible="{Binding !IsSelectedInList}"
@@ -245,8 +254,16 @@
                                      Foreground="{DynamicResource SecondaryBrush}" />
                         </Border>
                       </Panel>
-                      <TextBlock Grid.Column="1"
-                                 Text="{Binding SingleLineSummary}"
+                      <Border Grid.Column="1" Width="14" Height="14" CornerRadius="3"
+                              VerticalAlignment="Center"
+                              IsVisible="{Binding HasDetectedColor}"
+                              Background="{Binding DetectedColorHex, Converter={x:Static conv:ClipboardConverters.HexToBrush}}"
+                              BorderBrush="{DynamicResource OutlineVariantBrush}" BorderThickness="1"
+                              ToolTip.Tip="{Binding DetectedColorHex}" />
+                      <TextBlock Grid.Column="2"
+                                 ctrl:SearchHighlight.SourceText="{Binding SingleLineSummary}"
+                                 ctrl:SearchHighlight.Query="{Binding $parent[Window].((vm:MainWindowViewModel)DataContext).EffectiveHighlightQuery}"
+                                 ctrl:SearchHighlight.MatchMode="{Binding $parent[Window].((vm:MainWindowViewModel)DataContext).EffectiveHighlightMatchMode}"
                                  Classes="ClipSummary"
                                  Classes.mono="{Binding IsMonoPreview}"
                                  FontSize="{DynamicResource DynamicListFontSize}"
@@ -338,7 +355,21 @@
           <TextBlock Text="暂无剪贴板历史记录" Classes="HeadlineSm" HorizontalAlignment="Center" />
           <TextBlock Text="复制任意文本、代码或截图后将自动出现在此列表。" Classes="BodySm" HorizontalAlignment="Center" />
         </StackPanel>
-      </Panel>
+        </Panel>
+
+        <!-- Pagination Progress & Manual Load More Footer -->
+        <Border Grid.Row="1"
+                IsVisible="{Binding ShowLoadMoreFooter}"
+                Background="{DynamicResource SurfaceContainerLowBrush}"
+                BorderBrush="{DynamicResource OutlineVariantBrush}"
+                BorderThickness="0,1,0,0"
+                Padding="12,4">
+          <Button Classes="BtnTertiary" HorizontalAlignment="Center" Padding="12,3"
+                  IsEnabled="{Binding !IsLoadingMore}"
+                  Content="{Binding LoadMoreButtonText}"
+                  Command="{Binding LoadNextPageCommand}" />
+        </Border>
+      </Grid>
 
       <!-- =================================================================== -->
       <!-- 4. Bottom Context-Adaptive Live Content Preview Strip (F3 toggle)   -->

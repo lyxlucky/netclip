@@ -15,6 +15,8 @@ public partial class WorkbenchView : UserControl
     private PointerPressedEventArgs? _dragPressEvent;
     private ClipboardEntryViewModel? _dragCandidateEntry;
     private bool _isDraggingEntry;
+    private Point? _panStartPoint;
+    private Vector _panStartOffset;
 
     public WorkbenchView()
     {
@@ -48,6 +50,12 @@ public partial class WorkbenchView : UserControl
     {
         WorkbenchSearchBox.Focus();
         WorkbenchSearchBox.SelectAll();
+    }
+
+    public void UpdateMaximizeIcon(bool isMaximized)
+    {
+        MaximizeGlyph.IsVisible = !isMaximized;
+        RestoreGlyph.IsVisible = isMaximized;
     }
 
     private void OnTitleBarPointerPressed(object? sender, PointerPressedEventArgs e)
@@ -175,7 +183,39 @@ public partial class WorkbenchView : UserControl
 
     private void OnInspectorImagePointerPressed(object? sender, PointerPressedEventArgs e)
     {
-        SampleImagePixel(sender as Image, e, forceSample: true);
+        if (DataContext is MainWindowViewModel { IsEyedropperActive: true })
+        {
+            SampleImagePixel(sender as Image, e, forceSample: true);
+        }
+    }
+
+    private void OnInspectorZoomPanPressed(object? sender, PointerPressedEventArgs e)
+    {
+        if (DataContext is MainWindowViewModel { IsEyedropperActive: true }) return;
+        if (!e.GetCurrentPoint(InspectorZoomScrollViewer).Properties.IsLeftButtonPressed) return;
+        _panStartPoint = e.GetPosition(InspectorZoomScrollViewer);
+        _panStartOffset = InspectorZoomScrollViewer.Offset;
+    }
+
+    private void OnInspectorZoomPanMoved(object? sender, PointerEventArgs e)
+    {
+        if (_panStartPoint is null) return;
+        if (!e.GetCurrentPoint(InspectorZoomScrollViewer).Properties.IsLeftButtonPressed)
+        {
+            _panStartPoint = null;
+            return;
+        }
+
+        var current = e.GetPosition(InspectorZoomScrollViewer);
+        var delta = _panStartPoint.Value - current;
+        InspectorZoomScrollViewer.Offset = new Vector(
+            Math.Max(0, _panStartOffset.X + delta.X),
+            Math.Max(0, _panStartOffset.Y + delta.Y));
+    }
+
+    private void OnInspectorZoomPanReleased(object? sender, PointerReleasedEventArgs e)
+    {
+        _panStartPoint = null;
     }
 
     private void OnInspectorImagePointerMoved(object? sender, PointerEventArgs e)

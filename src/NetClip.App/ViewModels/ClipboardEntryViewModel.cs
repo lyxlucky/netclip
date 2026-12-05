@@ -1,3 +1,4 @@
+using System.Text.RegularExpressions;
 using Avalonia.Media.Imaging;
 using Avalonia.Threading;
 using CommunityToolkit.Mvvm.ComponentModel;
@@ -123,6 +124,10 @@ public sealed partial class ClipboardEntryViewModel : ObservableObject, IDisposa
     public bool IsCodeOrCli => Model.SemanticKind is SemanticClipKind.Json or SemanticClipKind.Code or SemanticClipKind.Cli;
     public bool IsLink => Model.SemanticKind == SemanticClipKind.Link;
     public bool IsPlainTextBody => IsText && !IsCodeOrCli;
+    public string? DetectedColorHex { get; }
+    public bool HasDetectedColor => !string.IsNullOrEmpty(DetectedColorHex);
+    public string? DetectedUrl { get; }
+    public bool HasOpenableUrl => !string.IsNullOrEmpty(DetectedUrl);
     public bool IsPinned => Model.IsPinned;
     public bool HasRichFormats => Model.HasRichFormats;
     public string RichFormatBadgeLabel
@@ -236,6 +241,8 @@ public sealed partial class ClipboardEntryViewModel : ObservableObject, IDisposa
             TitleLine = first;
             SubtitleLine = second;
             SingleLineSummary = summary;
+            DetectedColorHex = TryDetectColorHex(model.TextContent);
+            DetectedUrl = TryDetectOpenableUrl(model.TextContent);
         }
         else
         {
@@ -328,6 +335,66 @@ public sealed partial class ClipboardEntryViewModel : ObservableObject, IDisposa
         firstLine = line1 ?? fallback;
         secondLine = line2 ?? firstLine;
         summary = line2 is not null ? $"{firstLine} {line2}" : firstLine;
+    }
+
+    private static readonly Regex HexColorRegex = new(
+        @"^#(?:[0-9A-Fa-f]{3}|[0-9A-Fa-f]{6}|[0-9A-Fa-f]{8})$",
+        RegexOptions.Compiled);
+
+    private static readonly Regex RgbColorRegex = new(
+        @"^rgba?\(\s*(\d{1,3})\s*,\s*(\d{1,3})\s*,\s*(\d{1,3})(?:\s*,\s*(?:0|1|0?\.\d+))?\s*\)$",
+        RegexOptions.Compiled | RegexOptions.IgnoreCase);
+
+    public static string? TryDetectColorHex(string? text)
+    {
+        if (string.IsNullOrWhiteSpace(text) || text.Length > 48)
+        {
+            return null;
+        }
+
+        var trimmed = text.Trim();
+        if (HexColorRegex.IsMatch(trimmed))
+        {
+            if (trimmed.Length == 4)
+            {
+                return $"#{trimmed[1]}{trimmed[1]}{trimmed[2]}{trimmed[2]}{trimmed[3]}{trimmed[3]}".ToUpperInvariant();
+            }
+
+            return trimmed.ToUpperInvariant();
+        }
+
+        var rgb = RgbColorRegex.Match(trimmed);
+        if (rgb.Success &&
+            int.TryParse(rgb.Groups[1].Value, out var r) && r <= 255 &&
+            int.TryParse(rgb.Groups[2].Value, out var g) && g <= 255 &&
+            int.TryParse(rgb.Groups[3].Value, out var b) && b <= 255)
+        {
+            return $"#{r:X2}{g:X2}{b:X2}";
+        }
+
+        return null;
+    }
+
+    public static string? TryDetectOpenableUrl(string? text)
+    {
+        if (string.IsNullOrWhiteSpace(text) || text.Length > 2048)
+        {
+            return null;
+        }
+
+        var trimmed = text.Trim();
+        if (trimmed.IndexOfAny(['\r', '\n', ' ', '\t']) >= 0)
+        {
+            return null;
+        }
+
+        if (Uri.TryCreate(trimmed, UriKind.Absolute, out var uri) &&
+            (uri.Scheme == Uri.UriSchemeHttps || uri.Scheme == Uri.UriSchemeHttp))
+        {
+            return uri.AbsoluteUri;
+        }
+
+        return null;
     }
 
     public void Dispose()

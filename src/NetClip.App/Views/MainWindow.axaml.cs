@@ -26,6 +26,21 @@ public partial class MainWindow : Window
         InitializeComponent();
         BorderlessWindowResizeHelper.Attach(this);
         AddHandler(KeyDownEvent, OnWindowKeyDown, RoutingStrategies.Tunnel);
+        PropertyChanged += (_, args) =>
+        {
+            if (args.Property == WindowStateProperty)
+            {
+                SyncMaximizedChrome();
+            }
+        };
+    }
+
+    private void SyncMaximizedChrome()
+    {
+        var isMax = WindowState == WindowState.Maximized;
+        WindowShellBorder.CornerRadius = isMax ? new CornerRadius(0) : new CornerRadius(8);
+        WindowShellBorder.BorderThickness = isMax ? new Thickness(0) : new Thickness(1);
+        WorkbenchControl.UpdateMaximizeIcon(isMax);
     }
 
     public MainWindow(

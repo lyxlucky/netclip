@@ -701,20 +701,79 @@
     <Setter Property="FontSize" Value="13" />
   </Style>
 
-  <!-- Keyboard Accessibility Focus-Visible Rings (WCAG / Fluent 2 Focus Indicator) -->
-  <Style Selector="Button:focus-visible">
-    <Setter Property="BorderBrush" Value="{DynamicResource SecondaryBrush}" />
+  <!-- Keyboard Accessibility Focus-Visible Adorners (WCAG 2.2 / Fluent 2, zero layout shift) -->
+  <Style Selector="Button, CheckBox, ToggleSwitch, ListBoxItem">
+    <Setter Property="FocusAdorner">
+      <FocusAdornerTemplate>
+        <Border BorderBrush="{DynamicResource SecondaryBrush}"
+                BorderThickness="2"
+                CornerRadius="6"
+                Margin="-2"
+                IsHitTestVisible="False" />
+      </FocusAdornerTemplate>
+    </Setter>
+  </Style>
+
+  <!-- Zero-Jitter ThemeCard Border (constant 2px border width prevents 1px shift on selection) -->
+  <Style Selector="Button.ThemeCard">
     <Setter Property="BorderThickness" Value="2" />
   </Style>
-  <Style Selector="CheckBox:focus-visible">
-    <Setter Property="BorderBrush" Value="{DynamicResource SecondaryBrush}" />
+
+  <!-- Fluent 2 80ms Micro-Interaction Transitions & Complete Pressed / Disabled State Layers -->
+  <Style Selector="Button /template/ ContentPresenter#PART_ContentPresenter">
+    <Setter Property="Transitions">
+      <Transitions>
+        <BrushTransition Property="Background" Duration="0:0:0.08" Easing="CubicEaseOut" />
+        <BrushTransition Property="BorderBrush" Duration="0:0:0.08" Easing="CubicEaseOut" />
+        <DoubleTransition Property="Opacity" Duration="0:0:0.08" Easing="CubicEaseOut" />
+      </Transitions>
+    </Setter>
   </Style>
-  <Style Selector="ToggleSwitch:focus-visible">
-    <Setter Property="BorderBrush" Value="{DynamicResource SecondaryBrush}" />
+  <Style Selector="ListBox.ClipList ListBoxItem /template/ ContentPresenter#PART_ContentPresenter">
+    <Setter Property="Transitions">
+      <Transitions>
+        <BrushTransition Property="Background" Duration="0:0:0.08" Easing="CubicEaseOut" />
+      </Transitions>
+    </Setter>
   </Style>
-  <Style Selector="ListBoxItem:focus-visible">
-    <Setter Property="BorderBrush" Value="{DynamicResource SecondaryBrush}" />
-    <Setter Property="BorderThickness" Value="1.5" />
+  <Style Selector="Button:disabled">
+    <Setter Property="Opacity" Value="0.45" />
+    <Setter Property="Cursor" Value="Arrow" />
+  </Style>
+  <Style Selector="Button.BtnSecondaryFilled:pressed /template/ ContentPresenter#PART_ContentPresenter">
+    <Setter Property="Opacity" Value="0.80" />
+  </Style>
+  <Style Selector="Button.BtnSubtle:pressed /template/ ContentPresenter#PART_ContentPresenter">
+    <Setter Property="Background" Value="{DynamicResource SurfaceContainerHighestBrush}" />
+  </Style>
+  <Style Selector="Button.BtnLinkSecondary:pressed /template/ ContentPresenter#PART_ContentPresenter">
+    <Setter Property="Opacity" Value="0.75" />
+  </Style>
+  <Style Selector="Button.BtnTertiary:pressed /template/ ContentPresenter#PART_ContentPresenter">
+    <Setter Property="Background" Value="{DynamicResource SurfaceContainerHighestBrush}" />
+  </Style>
+  <Style Selector="Button.BtnDestructive:pressed /template/ ContentPresenter#PART_ContentPresenter">
+    <Setter Property="Opacity" Value="0.84" />
+  </Style>
+  <Style Selector="Button.BtnIcon:pressed /template/ ContentPresenter#PART_ContentPresenter, Button.BtnRowIcon:pressed /template/ ContentPresenter#PART_ContentPresenter, Button.NavItem:pressed /template/ ContentPresenter#PART_ContentPresenter, Button.MenuItemBtn:pressed /template/ ContentPresenter#PART_ContentPresenter">
+    <Setter Property="Background" Value="{DynamicResource SurfaceContainerHighestBrush}" />
+  </Style>
+  <Style Selector="Button.ChipFilter:pressed /template/ ContentPresenter#PART_ContentPresenter">
+    <Setter Property="Opacity" Value="0.84" />
+  </Style>
+
+  <!-- Subtle Draggable GridSplitter for 3-Pane Workbench -->
+  <Style Selector="GridSplitter.PaneSplitter">
+    <Setter Property="Background" Value="Transparent" />
+    <Setter Property="Width" Value="4" />
+    <Setter Property="ResizeDirection" Value="Columns" />
+    <Setter Property="Cursor" Value="SizeWestEast" />
+  </Style>
+  <Style Selector="GridSplitter.PaneSplitter:pointerover">
+    <Setter Property="Background" Value="{DynamicResource OutlineVariantBrush}" />
+  </Style>
+  <Style Selector="GridSplitter.PaneSplitter:pressed">
+    <Setter Property="Background" Value="{DynamicResource SecondaryBrush}" />
   </Style>
 
   <!-- Context-aware summary typography & conditional image eyedropper cursor -->
