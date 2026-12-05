@@ -109,7 +109,14 @@ public sealed record AppSettings
     public int LanSyncPort { get; init; } = DefaultLanSyncPort;
     public string LanSyncSharedKey { get; init; } = string.Empty;
     public string LanDeviceName { get; init; } = string.Empty;
+    public string LanDeviceId { get; init; } = string.Empty;
+    public string LanPreferredBindHost { get; init; } = string.Empty;
     public bool LanRequirePairedPeerWhitelist { get; init; } = false;
+    public bool LanAutoBroadcastEnabled { get; init; } = true;
+    public bool LanAutoWriteReceivedToClipboard { get; init; } = false;
+    public bool LanAutoSyncImages { get; init; } = true;
+    public int LanMaxAutoSyncSizeMB { get; init; } = 10;
+    public bool LanHeartbeatEnabled { get; init; } = true;
 
     public long MaxClipSizeBytes => (long)Math.Clamp(MaxClipSizeMB, MinMaxClipSizeMB, MaxAllowedClipSizeMB) * 1024L * 1024L;
 

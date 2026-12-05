@@ -32,7 +32,7 @@
 
 ### 4. 安全、隐私与高性能持久化
 - **原生 Win32 剪贴板网关**：单锁原子化读取 `ExcludeClipboardContentFromMonitorProcessing` / `CanUploadToCloudClipboard` 隐私标记、`GetClipboardSequenceNumber()` 零开销自写回抑制、完整保留 PNG 透明通道与 Office 富文本载荷、UIPI 提权窗口粘贴检测提示。
-- **SQLite WAL + FTS5 (Schema v7)**：三元组中文毫秒级检索、6 项高频索引、流式零 LOH SHA-256 去重、后台 96 项有界 LRU 异步位图缓存、定时过期清理、`Ditto.db` 导入以及带 Zip Slip / Zip Bomb 防护的 `.ncbak` 备份迁移。
+- **SQLite WAL + FTS5 (Schema v8)**：三元组中文毫秒级检索、6 项高频索引、流式零 LOH SHA-256 去重、后台 96 项有界 LRU 异步位图缓存、定时过期清理、`Ditto.db` 导入以及带 Zip Slip / Zip Bomb 防护的 `.ncbak` 备份迁移。
 
 ---
 

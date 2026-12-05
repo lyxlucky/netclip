@@ -378,10 +378,18 @@
                   BorderBrush="{DynamicResource OutlineVariantBrush}"
                   BorderThickness="1">
             <StackPanel Spacing="6">
-              <Grid ColumnDefinitions="*,Auto">
+              <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="6">
                 <TextBlock Text="局域网同步节点" Classes="LabelSm" VerticalAlignment="Center" />
-                <TextBlock Grid.Column="1" Text="AES-256" Classes="MonoSm"
-                           Foreground="{DynamicResource SuccessTextBrush}" VerticalAlignment="Center" />
+                <TextBlock Grid.Column="1" Text="{Binding LanSidebarBadgeText}" Classes="MonoSm"
+                           Foreground="{DynamicResource SuccessTextBrush}" IsVisible="{Binding IsLanSyncActive}" VerticalAlignment="Center" />
+                <TextBlock Grid.Column="1" Text="{Binding LanSidebarBadgeText}" Classes="MonoSm"
+                           Foreground="{DynamicResource OnSurfaceVariantBrush}" IsVisible="{Binding !IsLanSyncActive}" VerticalAlignment="Center" />
+                <Button Grid.Column="2" Classes="BtnTertiary" Padding="4,1"
+                        ToolTip.Tip="新增局域网同步设备"
+                        AutomationProperties.Name="新增局域网同步设备"
+                        Command="{Binding RequestOpenLanPairingCommand}">
+                  <TextBlock Text="+" Classes="LabelMd" Foreground="{DynamicResource SecondaryBrush}" />
+                </Button>
               </Grid>
 
               <ItemsControl ItemsSource="{Binding LanPeers}" IsVisible="{Binding HasAnyLanPeers}">

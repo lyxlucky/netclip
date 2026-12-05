@@ -341,9 +341,14 @@ public partial class App : Application
         vm.SelectTabCommand.Execute(tabKey);
         vm.RequestOpenLanPairing += (_, _) => _ = RunUiTaskSafelyAsync(async () =>
         {
-            await ShowLanPairingDialogAsync(_settingsWindow);
+            await ShowLanPairingDialogAsync(_settingsWindow, peerToEdit: null);
             await vm.RefreshDynamicMetricsAsync();
         }, "局域网配对");
+        vm.RequestEditLanPeer += (_, peer) => _ = RunUiTaskSafelyAsync(async () =>
+        {
+            await ShowLanPairingDialogAsync(_settingsWindow, peerToEdit: peer);
+            await vm.RefreshDynamicMetricsAsync();
+        }, "编辑局域网节点");
         vm.StatusFeedback += (_, msg) => _mainViewModel?.NotifyStatus(msg);
 
         _settingsWindow = new SettingsWindow(vm);
@@ -402,11 +407,11 @@ public partial class App : Application
         }
     }
 
-    private async Task ShowLanPairingDialogAsync(Window? owner)
+    private async Task ShowLanPairingDialogAsync(Window? owner, LanPeer? peerToEdit = null)
     {
         if (_lanSyncService is null || _historyService is null) return;
         var s = _historyService.CurrentSettings;
-        var vm = new LanPeerPairingViewModel(_lanSyncService, s.LanSyncSharedKey, s.LanSyncPort);
+        var vm = new LanPeerPairingViewModel(_lanSyncService, s.LanSyncSharedKey, s.LanSyncPort, peerToEdit);
         var dialog = new LanPeerPairingDialog(vm);
         ThemeAppearanceService.RegisterWindow(dialog, s);
 
@@ -480,6 +485,18 @@ public partial class App : Application
             await _historyService.InitializeAsync();
             var settings = _historyService.CurrentSettings;
 
+            // Ensure a persistent DeviceId exists for DHCP auto-roam and reliable self-filtering
+            if (string.IsNullOrWhiteSpace(settings.LanDeviceId))
+            {
+                settings = settings with { LanDeviceId = Guid.NewGuid().ToString("N") };
+                await _historyService.UpdateSettingsAsync(settings);
+            }
+
+            if (_lanSyncService is not null)
+            {
+                _lanSyncService.ClipReceivedFromPeer += OnLanClipReceivedForAutoClipboard;
+            }
+
             if (settings.LanSyncEnabled && _lanSyncService is not null)
             {
                 // Persist auto-generated shared key before starting listener so UI & daemon never diverge
@@ -536,6 +553,26 @@ public partial class App : Application
         {
             _logger?.LogFatal(LogCategory, "Application bootstrap failed.", ex);
         }
+    }
+
+    private void OnLanClipReceivedForAutoClipboard(object? sender, ClipboardEntry entry)
+    {
+        if (_historyService is null || !_historyService.CurrentSettings.LanAutoWriteReceivedToClipboard)
+        {
+            return;
+        }
+
+        _ = Task.Run(async () =>
+        {
+            try
+            {
+                await _historyService.CopyToClipboardAsync(entry, countAsPaste: false, ct: _shutdownCts.Token).ConfigureAwait(false);
+            }
+            catch (Exception ex)
+            {
+                _logger?.LogWarning(LogCategory, $"Auto-writing received LAN clip #{entry.Id} to system clipboard failed: {ex.Message}");
+            }
+        });
     }
 
     private async Task RunStartupOrphanImageCleanupAsync(CancellationToken ct)
@@ -843,6 +880,11 @@ public partial class App : Application
 
         _clipboardMonitor?.Stop();
         _hotkeyService?.UnregisterAll();
+        if (_lanSyncService is not null)
+        {
+            _lanSyncService.ClipReceivedFromPeer -= OnLanClipReceivedForAutoClipboard;
+        }
+
         try { _lanSyncService?.StopAsync().GetAwaiter().GetResult(); } catch { }
         _trayIcon?.Dispose();
 

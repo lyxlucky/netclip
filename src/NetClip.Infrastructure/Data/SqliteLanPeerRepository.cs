@@ -27,9 +27,9 @@ public sealed class SqliteLanPeerRepository : ILanPeerRepository
         cmd.CommandText = """
             SELECT id, device_name, host, port, shared_key, key_fingerprint,
                    direction, is_online, latency_ms, last_error_code, last_error_message,
-                   last_attempt_utc, created_at_utc
+                   last_attempt_utc, created_at_utc, device_id, is_enabled
             FROM sync_peers
-            ORDER BY is_online DESC, id ASC;
+            ORDER BY is_enabled DESC, is_online DESC, id ASC;
             """;
 
         var peers = new List<LanPeer>();
@@ -47,23 +47,58 @@ public sealed class SqliteLanPeerRepository : ILanPeerRepository
         await using var conn = await _connectionFactory.CreateOpenConnectionAsync(ct).ConfigureAwait(false);
         await SchemaMigrator.MigrateAsync(conn, ct).ConfigureAwait(false);
 
+        var protectedKey = _secretProtector.Protect(peer.SharedKey);
+        var host = peer.Host.Trim();
+
+        // When editing an existing peer (Id > 0), update directly by Id so Host/Port changes do not create duplicates
+        if (peer.Id > 0)
+        {
+            await using var updateCmd = conn.CreateCommand();
+            updateCmd.CommandText = """
+                UPDATE sync_peers
+                SET device_name = @device_name,
+                    device_id = COALESCE(@device_id, device_id),
+                    host = @host,
+                    port = @port,
+                    shared_key = @shared_key,
+                    key_fingerprint = @key_fingerprint,
+                    direction = @direction,
+                    is_enabled = @is_enabled,
+                    is_online = @is_online,
+                    latency_ms = @latency_ms,
+                    last_error_code = @last_error_code,
+                    last_error_message = @last_error_message,
+                    last_attempt_utc = @last_attempt_utc
+                WHERE id = @id;
+                """;
+            BindPeerParameters(updateCmd, peer, host, protectedKey);
+            updateCmd.Parameters.AddWithValue("@id", peer.Id);
+            var rows = await updateCmd.ExecuteNonQueryAsync(ct).ConfigureAwait(false);
+            if (rows > 0)
+            {
+                return peer;
+            }
+        }
+
         await using var cmd = conn.CreateCommand();
         cmd.CommandText = """
             INSERT INTO sync_peers (
-                device_name, host, port, shared_key, key_fingerprint,
-                direction, is_online, latency_ms, last_error_code, last_error_message,
+                device_name, device_id, host, port, shared_key, key_fingerprint,
+                direction, is_enabled, is_online, latency_ms, last_error_code, last_error_message,
                 last_attempt_utc, created_at_utc
             )
             VALUES (
-                @device_name, @host, @port, @shared_key, @key_fingerprint,
-                @direction, @is_online, @latency_ms, @last_error_code, @last_error_message,
+                @device_name, @device_id, @host, @port, @shared_key, @key_fingerprint,
+                @direction, @is_enabled, @is_online, @latency_ms, @last_error_code, @last_error_message,
                 @last_attempt_utc, @created_at_utc
             )
             ON CONFLICT(host, port) DO UPDATE SET
                 device_name = excluded.device_name,
+                device_id = COALESCE(excluded.device_id, sync_peers.device_id),
                 shared_key = excluded.shared_key,
                 key_fingerprint = excluded.key_fingerprint,
                 direction = excluded.direction,
+                is_enabled = excluded.is_enabled,
                 is_online = excluded.is_online,
                 latency_ms = excluded.latency_ms,
                 last_error_code = excluded.last_error_code,
@@ -72,23 +107,39 @@ public sealed class SqliteLanPeerRepository : ILanPeerRepository
             RETURNING id;
             """;
 
-        cmd.Parameters.AddWithValue("@device_name", peer.DeviceName);
-        cmd.Parameters.AddWithValue("@host", peer.Host.Trim());
-        cmd.Parameters.AddWithValue("@port", peer.Port);
-        cmd.Parameters.AddWithValue("@shared_key", _secretProtector.Protect(peer.SharedKey));
-        cmd.Parameters.AddWithValue("@key_fingerprint", peer.KeyFingerprint);
-        cmd.Parameters.AddWithValue("@direction", (int)peer.Direction);
-        cmd.Parameters.AddWithValue("@is_online", peer.IsOnline ? 1 : 0);
-        cmd.Parameters.AddWithValue("@latency_ms", (object?)peer.LatencyMs ?? DBNull.Value);
-        cmd.Parameters.AddWithValue("@last_error_code", (object?)peer.LastErrorCode ?? DBNull.Value);
-        cmd.Parameters.AddWithValue("@last_error_message", (object?)peer.LastErrorMessage ?? DBNull.Value);
-        cmd.Parameters.AddWithValue("@last_attempt_utc", peer.LastAttemptUtc.HasValue
-            ? peer.LastAttemptUtc.Value.ToString("O", CultureInfo.InvariantCulture)
-            : DBNull.Value);
+        BindPeerParameters(cmd, peer, host, protectedKey);
         cmd.Parameters.AddWithValue("@created_at_utc", peer.CreatedAtUtc.ToString("O", CultureInfo.InvariantCulture));
 
         var id = (long)(await cmd.ExecuteScalarAsync(ct).ConfigureAwait(false) ?? 0L);
         return peer with { Id = id };
+    }
+
+    public async Task UpdateEndpointAsync(
+        long peerId,
+        string host,
+        int port,
+        string? deviceName,
+        string? deviceId,
+        CancellationToken ct = default)
+    {
+        await using var conn = await _connectionFactory.CreateOpenConnectionAsync(ct).ConfigureAwait(false);
+        await SchemaMigrator.MigrateAsync(conn, ct).ConfigureAwait(false);
+
+        await using var cmd = conn.CreateCommand();
+        cmd.CommandText = """
+            UPDATE sync_peers
+            SET host = @host,
+                port = @port,
+                device_name = COALESCE(@device_name, device_name),
+                device_id = COALESCE(@device_id, device_id)
+            WHERE id = @id;
+            """;
+        cmd.Parameters.AddWithValue("@host", host.Trim());
+        cmd.Parameters.AddWithValue("@port", Math.Clamp(port, 1, 65535));
+        cmd.Parameters.AddWithValue("@device_name", string.IsNullOrWhiteSpace(deviceName) ? DBNull.Value : deviceName.Trim());
+        cmd.Parameters.AddWithValue("@device_id", string.IsNullOrWhiteSpace(deviceId) ? DBNull.Value : deviceId.Trim());
+        cmd.Parameters.AddWithValue("@id", peerId);
+        await cmd.ExecuteNonQueryAsync(ct).ConfigureAwait(false);
     }
 
     public async Task UpdateStatusAsync(
@@ -129,6 +180,25 @@ public sealed class SqliteLanPeerRepository : ILanPeerRepository
         await cmd.ExecuteNonQueryAsync(ct).ConfigureAwait(false);
     }
 
+    private static void BindPeerParameters(SqliteCommand cmd, LanPeer peer, string host, string protectedKey)
+    {
+        cmd.Parameters.AddWithValue("@device_name", peer.DeviceName);
+        cmd.Parameters.AddWithValue("@device_id", string.IsNullOrWhiteSpace(peer.DeviceId) ? DBNull.Value : peer.DeviceId.Trim());
+        cmd.Parameters.AddWithValue("@host", host);
+        cmd.Parameters.AddWithValue("@port", peer.Port);
+        cmd.Parameters.AddWithValue("@shared_key", protectedKey);
+        cmd.Parameters.AddWithValue("@key_fingerprint", peer.KeyFingerprint);
+        cmd.Parameters.AddWithValue("@direction", (int)peer.Direction);
+        cmd.Parameters.AddWithValue("@is_enabled", peer.IsEnabled ? 1 : 0);
+        cmd.Parameters.AddWithValue("@is_online", peer.IsOnline ? 1 : 0);
+        cmd.Parameters.AddWithValue("@latency_ms", (object?)peer.LatencyMs ?? DBNull.Value);
+        cmd.Parameters.AddWithValue("@last_error_code", (object?)peer.LastErrorCode ?? DBNull.Value);
+        cmd.Parameters.AddWithValue("@last_error_message", (object?)peer.LastErrorMessage ?? DBNull.Value);
+        cmd.Parameters.AddWithValue("@last_attempt_utc", peer.LastAttemptUtc.HasValue
+            ? peer.LastAttemptUtc.Value.ToString("O", CultureInfo.InvariantCulture)
+            : DBNull.Value);
+    }
+
     private LanPeer ReadPeer(SqliteDataReader reader)
     {
         return new LanPeer
@@ -147,7 +217,9 @@ public sealed class SqliteLanPeerRepository : ILanPeerRepository
             LastAttemptUtc = reader.IsDBNull(11)
                 ? null
                 : DateTimeOffset.Parse(reader.GetString(11), CultureInfo.InvariantCulture, DateTimeStyles.RoundtripKind),
-            CreatedAtUtc = DateTimeOffset.Parse(reader.GetString(12), CultureInfo.InvariantCulture, DateTimeStyles.RoundtripKind)
+            CreatedAtUtc = DateTimeOffset.Parse(reader.GetString(12), CultureInfo.InvariantCulture, DateTimeStyles.RoundtripKind),
+            DeviceId = reader.IsDBNull(13) ? null : reader.GetString(13),
+            IsEnabled = reader.IsDBNull(14) || reader.GetInt32(14) != 0
         };
     }
 }

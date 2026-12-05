@@ -235,6 +235,12 @@ public partial class TrayPopoverWindow : Window
         if (DataContext is MainWindowViewModel vm) vm.BroadcastLatestClipToAllPeersCommand.Execute(null);
     }
 
+    private void OnOpenLanSettingsClicked(object? sender, RoutedEventArgs e)
+    {
+        Hide();
+        if (DataContext is MainWindowViewModel vm) vm.RequestOpenSettingsWindowCommand.Execute("lan");
+    }
+
     private void OnOpenSettingsClicked(object? sender, RoutedEventArgs e)
     {
         Hide();

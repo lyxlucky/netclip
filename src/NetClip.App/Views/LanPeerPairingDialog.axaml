@@ -32,7 +32,7 @@
           <StackPanel Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
             <PathIcon Data="{StaticResource IconLan}" Width="14" Height="14"
                       Foreground="{DynamicResource SecondaryBrush}" />
-            <TextBlock Text="配对局域网同步设备 (Ditto Friends)" Classes="HeadlineSm" VerticalAlignment="Center" />
+            <TextBlock Text="{Binding DialogTitleText}" Classes="HeadlineSm" VerticalAlignment="Center" />
           </StackPanel>
           <Button Grid.Column="1" Classes="BtnIconClose" AutomationProperties.Name="关闭局域网配对" ToolTip.Tip="关闭 (Esc)" Command="{Binding CancelCommand}">
             <PathIcon Data="{StaticResource IconClose}" Width="14" Height="14" />
@@ -151,15 +151,21 @@
             </Grid>
           </StackPanel>
 
-          <!-- 2. Manual Host / Port Inputs (2:1 grid) -->
-          <Grid ColumnDefinitions="2*,1*" ColumnSpacing="12">
+          <!-- 2. Manual Device Name / Host / Port Inputs -->
+          <Grid ColumnDefinitions="1.3*,1.7*,0.9*" ColumnSpacing="10">
             <StackPanel Grid.Column="0" Spacing="4">
-              <TextBlock Text="目标主机 IP 或计算机名" Classes="LabelMd" />
-              <TextBox Classes="FluentInput" FontFamily="{DynamicResource MonoFontFamily}"
-                       PlaceholderText="如 192.168.1.65 或 WORKSTATION-02"
-                       Text="{Binding TargetHost}" />
+              <TextBlock Text="节点显示名称" Classes="LabelMd" />
+              <TextBox Classes="FluentInput"
+                       PlaceholderText="如 LAPTOP-WIN11"
+                       Text="{Binding TargetDeviceName}" />
             </StackPanel>
             <StackPanel Grid.Column="1" Spacing="4">
+              <TextBlock Text="目标主机 IP 或计算机名" Classes="LabelMd" />
+              <TextBox Classes="FluentInput" FontFamily="{DynamicResource MonoFontFamily}"
+                       PlaceholderText="如 192.168.1.65"
+                       Text="{Binding TargetHost}" />
+            </StackPanel>
+            <StackPanel Grid.Column="2" Spacing="4">
               <TextBlock Text="TCP 端口" Classes="LabelMd" />
               <NumericUpDown Minimum="1" Maximum="65535" Value="{Binding TargetPort}" />
             </StackPanel>
@@ -218,7 +224,7 @@
               Padding="16,12">
         <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Spacing="8">
           <Button Classes="BtnTertiary" Content="取消" Command="{Binding CancelCommand}" />
-          <Button Classes="BtnPrimary" Content="添加并信任节点" Padding="16,6"
+          <Button Classes="BtnPrimary" Content="{Binding PrimaryActionLabel}" Padding="16,6"
                   Command="{Binding AddAndTrustPeerCommand}" />
         </StackPanel>
       </Border>

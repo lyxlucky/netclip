@@ -69,16 +69,17 @@ public static class ClipboardContextMenuFactory
         items.Add(CreateFluentItem("编辑剪辑内容", "Ctrl+E", "IconEdit", "OnSurfaceVariantBrush", vm.RequestEditClipModalCommand, target, hasEntry));
         items.Add(CreateFluentItem("加入顺序粘贴队列", null, "IconMergeType", "SecondaryBrush", vm.EnqueueCheckedToPasteQueueCommand, null, hasEntry));
 
-        // Send to LAN Peers Submenu
+        // Send to LAN Peers Submenu (filter out disabled & ReceiveOnly peers, and disable for CF_HDROP Files)
+        var canSendToLan = hasEntry && target is { IsFiles: false };
         var lanItems = new List<object>();
-        foreach (var peer in vm.LanPeers)
+        foreach (var peer in vm.LanPeers.Where(p => p.IsEnabled && p.Direction != NetClip.Core.Models.LanSyncDirection.ReceiveOnly))
         {
-            lanItems.Add(CreateSimpleItem($"{peer.DeviceName} ({peer.Host})", vm.SendEntryToLanPeerCommand, peer, hasEntry));
+            lanItems.Add(CreateSimpleItem($"{peer.DeviceName} ({peer.Host})", vm.SendEntryToLanPeerCommand, peer, canSendToLan));
         }
 
         if (lanItems.Count == 0)
         {
-            lanItems.Add(CreateSimpleItem("尚未配对局域网设备...", vm.RequestOpenLanPairingCommand, null, true));
+            lanItems.Add(CreateSimpleItem("尚未配对可发送的局域网设备...", vm.RequestOpenLanPairingCommand, null, true));
         }
 
         items.Add(new MenuItem

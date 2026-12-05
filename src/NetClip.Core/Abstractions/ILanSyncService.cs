@@ -15,6 +15,8 @@ public interface ILanPeerRepository
         DateTimeOffset attemptUtc,
         CancellationToken ct = default);
     Task DeleteAsync(long peerId, CancellationToken ct = default);
+    Task UpdateEndpointAsync(long peerId, string host, int port, string? deviceName, string? deviceId, CancellationToken ct = default)
+        => Task.CompletedTask;
 }
 
 public interface ILanSyncService : IAsyncDisposable
@@ -26,6 +28,7 @@ public interface ILanSyncService : IAsyncDisposable
     bool IsRunning { get; }
     int ListenPort { get; }
     string LocalDeviceName { get; }
+    string LocalDeviceId => string.Empty;
     string LocalKeyFingerprint { get; }
     LanSyncErrorState? LastError { get; }
 
@@ -38,6 +41,8 @@ public interface ILanSyncService : IAsyncDisposable
 
     Task<IReadOnlyList<DiscoveredLanPeer>> DiscoverPeersAsync(int port, TimeSpan timeout, CancellationToken ct = default);
     Task<LanHandshakeResult> TestHandshakeAsync(string host, int port, string sharedKey, CancellationToken ct = default);
+    Task<int> ProbePeersHealthAsync(CancellationToken ct = default) => Task.FromResult(0);
+    IReadOnlyList<LanSyncTransferLogEntry> GetRecentTransferLogs() => Array.Empty<LanSyncTransferLogEntry>();
 
     Task<(bool Succeeded, string? ErrorCode, string? ErrorMessage)> SendClipToPeerAsync(
         LanPeer peer,

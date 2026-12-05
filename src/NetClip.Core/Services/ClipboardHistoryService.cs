@@ -671,10 +671,14 @@ public sealed class ClipboardHistoryService : IClipboardHistoryService, IDisposa
             imagePath = await _imageStorage.SavePngAsync(hash, payload.ImagePngBytes, ct).ConfigureAwait(false);
         }
 
+        var semanticKind = SemanticClassifier.Classify(payload.ContentType, textContent);
+        var rules = await _repository.GetAutoRulesAsync(ct).ConfigureAwait(false);
+        var matchedGroupId = SemanticClassifier.MatchAutoRule(rules, payload, semanticKind);
+
         var entry = new ClipboardEntry
         {
             ContentType = payload.ContentType,
-            SemanticKind = SemanticClassifier.Classify(payload.ContentType, textContent),
+            SemanticKind = semanticKind,
             ContentHash = hash,
             TextContent = textContent,
             PreviewText = ContentHashHelper.BuildPreviewText(payload),
@@ -684,6 +688,7 @@ public sealed class ClipboardHistoryService : IClipboardHistoryService, IDisposa
             FilePaths = payload.FilePaths,
             ByteSize = byteSize,
             SourceApp = string.IsNullOrWhiteSpace(payload.SourceApp) ? originDeviceName : payload.SourceApp,
+            GroupId = matchedGroupId,
             IsFromLan = true,
             OriginDeviceName = originDeviceName,
             OriginDeviceIp = originDeviceIp,
@@ -1087,6 +1092,7 @@ public sealed class ClipboardHistoryService : IClipboardHistoryService, IDisposa
             WindowOpacityPercent = Math.Clamp(settings.WindowOpacityPercent, 60, 100),
             ListFontSize = Math.Clamp(settings.ListFontSize, 11, 18),
             LanSyncPort = Math.Clamp(settings.LanSyncPort, 1024, 65534),
+            LanMaxAutoSyncSizeMB = Math.Clamp(settings.LanMaxAutoSyncSizeMB, 1, 64),
             HotkeyKey = settings.HotkeyModifiers == HotkeyModifiers.None
                 ? string.Empty
                 : (string.IsNullOrWhiteSpace(settings.HotkeyKey) ? "~" : settings.HotkeyKey.Trim().ToUpperInvariant()),

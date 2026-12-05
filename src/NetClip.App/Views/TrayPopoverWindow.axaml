@@ -53,7 +53,8 @@
                   <Grid ColumnDefinitions="*,Auto">
                     <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
                       <Ellipse Width="6" Height="6" Fill="{DynamicResource SuccessBrush}" IsVisible="{Binding IsOnline}" />
-                      <Ellipse Width="6" Height="6" Fill="{DynamicResource OutlineBrush}" IsVisible="{Binding !IsOnline}" />
+                      <Ellipse Width="6" Height="6" Fill="{DynamicResource ErrorBrush}" IsVisible="{Binding HasError}" />
+                      <Ellipse Width="6" Height="6" Fill="{DynamicResource OutlineBrush}" IsVisible="{Binding IsOfflineNoError}" />
                       <TextBlock Text="{Binding DeviceName}" Classes="MonoSm" />
                     </StackPanel>
                     <TextBlock Grid.Column="1" Text="{Binding ShortDirectionLabel}" Classes="LabelSm" />
@@ -71,6 +72,11 @@
           <Button Classes="MenuItemBtn" Click="OnBroadcastAllClicked">
             <TextBlock Text="立即广播本地剪辑到全部设备" Classes="LabelMd"
                        Foreground="{DynamicResource SecondaryBrush}" />
+          </Button>
+
+          <Button Classes="MenuItemBtn" Click="OnOpenLanSettingsClicked">
+            <TextBlock Text="管理局域网同步与配对..." Classes="LabelSm"
+                       Foreground="{DynamicResource OnSurfaceVariantBrush}" />
           </Button>
         </StackPanel>
       </StackPanel>

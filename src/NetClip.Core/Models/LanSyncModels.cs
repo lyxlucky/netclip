@@ -11,11 +11,13 @@ public sealed record LanPeer
 {
     public long Id { get; init; }
     public string DeviceName { get; init; } = string.Empty;
+    public string? DeviceId { get; init; }
     public string Host { get; init; } = string.Empty;
     public int Port { get; init; } = 23443;
     public string SharedKey { get; init; } = string.Empty;
     public string KeyFingerprint { get; init; } = string.Empty;
     public LanSyncDirection Direction { get; init; } = LanSyncDirection.Bidirectional;
+    public bool IsEnabled { get; init; } = true;
     public bool IsOnline { get; init; }
     public int? LatencyMs { get; init; }
     public string? LastErrorCode { get; init; }
@@ -24,6 +26,12 @@ public sealed record LanPeer
     public DateTimeOffset CreatedAtUtc { get; init; } = DateTimeOffset.UtcNow;
 
     public string Endpoint => $"{Host}:{Port}";
+    public string EnabledToggleLabel => IsEnabled ? "已启用" : "已停用";
+    public string StatusSummaryLabel => !IsEnabled
+        ? "已暂停同步"
+        : (IsOnline
+            ? (LatencyMs.HasValue ? $"在线 · {LatencyMs}ms" : "在线")
+            : (HasError ? $"异常 ({LastErrorCode})" : "离线"));
     public string DirectionLabel => Direction switch
     {
         LanSyncDirection.Bidirectional => "双向同步",
@@ -64,7 +72,8 @@ public sealed record LanHandshakeResult(
     string? KeyFingerprint = null,
     int LatencyMs = 0,
     string? ErrorCode = null,
-    string? ErrorMessage = null);
+    string? ErrorMessage = null,
+    string? RemoteDeviceId = null);
 
 public sealed record LanSyncErrorState(
     long PeerId,
@@ -73,3 +82,18 @@ public sealed record LanSyncErrorState(
     string ErrorCode,
     string ErrorMessage,
     DateTimeOffset LastAttemptUtc);
+
+public sealed record LanSyncTransferLogEntry(
+    DateTimeOffset TimestampUtc,
+    string Direction,
+    string PeerName,
+    string Endpoint,
+    long ByteSize,
+    int DurationMs,
+    bool Succeeded,
+    string? ErrorCode = null)
+{
+    public string DisplayLine => Succeeded
+        ? $"[{TimestampUtc.ToLocalTime():HH:mm:ss}] {Direction} {PeerName} ({Endpoint}) · {ByteSize:N0} B · {DurationMs}ms"
+        : $"[{TimestampUtc.ToLocalTime():HH:mm:ss}] {Direction} {PeerName} ({Endpoint}) 失败 ({ErrorCode ?? "ERR"})";
+}

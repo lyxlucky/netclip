@@ -211,6 +211,8 @@ public sealed partial class MainWindowViewModel
     public bool HasLanSyncError => ActiveLanSyncError is not null;
     public string LanListenPortBadge => $"端口 {_historyService.CurrentSettings.LanSyncPort}";
     public bool HasAnyLanPeers => LanPeers.Count > 0;
+    public bool IsLanSyncActive => _lanSyncService?.IsRunning == true;
+    public string LanSidebarBadgeText => IsLanSyncActive ? "AES-256" : "未启用";
 
     // --- Inline New Group Creator inside Workbench Sidebar (02) ---
     [ObservableProperty] private bool _isSidebarNewGroupOpen;
@@ -294,6 +296,8 @@ public sealed partial class MainWindowViewModel
             OnPropertyChanged(nameof(WorkbenchSubtitlePill));
             OnPropertyChanged(nameof(TrayLanMenuLabel));
             OnPropertyChanged(nameof(LanListenPortBadge));
+            OnPropertyChanged(nameof(IsLanSyncActive));
+            OnPropertyChanged(nameof(LanSidebarBadgeText));
         });
     }
 

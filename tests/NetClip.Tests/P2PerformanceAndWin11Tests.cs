@@ -107,7 +107,7 @@ public sealed class P2PerformanceAndWin11Tests : IAsyncLifetime
     [Fact]
     public async Task SchemaMigrator_V7_CreatesAllExpectedIndexes_AndVacuumSucceeds()
     {
-        Assert.Equal(7, SchemaMigrator.LatestSchemaVersion);
+        Assert.True(SchemaMigrator.LatestSchemaVersion >= 7);
 
         await using var conn = await _factory.CreateOpenConnectionAsync();
 

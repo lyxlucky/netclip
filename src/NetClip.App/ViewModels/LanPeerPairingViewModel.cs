@@ -33,9 +33,19 @@ public sealed partial class DiscoveredPeerItemViewModel : ObservableObject
 public sealed partial class LanPeerPairingViewModel : ObservableObject
 {
     private readonly ILanSyncService _lanSyncService;
+    private readonly long _editingPeerId;
+    private readonly bool _editingIsEnabled;
+    private readonly DateTimeOffset _editingCreatedAtUtc;
+    private string? _verifiedRemoteDeviceId;
 
     public event EventHandler<LanPeer>? PeerPaired;
     public event EventHandler? Cancelled;
+
+    public bool IsEditMode => _editingPeerId > 0;
+    public string DialogTitleText => IsEditMode
+        ? "编辑局域网同步节点 (Ditto Friends)"
+        : "配对局域网同步设备 (Ditto Friends)";
+    public string PrimaryActionLabel => IsEditMode ? "保存节点修改" : "添加并信任节点";
 
     public ObservableCollection<DiscoveredPeerItemViewModel> DiscoveredPeers { get; } = new();
 
@@ -68,11 +78,36 @@ public sealed partial class LanPeerPairingViewModel : ObservableObject
     public bool IsSendOnly => SyncDirection == LanSyncDirection.SendOnly;
     public bool IsReceiveOnly => SyncDirection == LanSyncDirection.ReceiveOnly;
 
-    public LanPeerPairingViewModel(ILanSyncService lanSyncService, string defaultSharedKey, int defaultPort)
+    public LanPeerPairingViewModel(
+        ILanSyncService lanSyncService,
+        string defaultSharedKey,
+        int defaultPort,
+        LanPeer? existingPeer = null)
     {
         _lanSyncService = lanSyncService;
-        _sharedKey = defaultSharedKey;
-        _targetPort = defaultPort > 0 ? defaultPort : AppSettings.DefaultLanSyncPort;
+        if (existingPeer is not null)
+        {
+            _editingPeerId = existingPeer.Id;
+            _editingIsEnabled = existingPeer.IsEnabled;
+            _editingCreatedAtUtc = existingPeer.CreatedAtUtc;
+            _verifiedRemoteDeviceId = existingPeer.DeviceId;
+            _targetHost = existingPeer.Host;
+            _targetPort = existingPeer.Port > 0 ? existingPeer.Port : AppSettings.DefaultLanSyncPort;
+            _targetDeviceName = existingPeer.DeviceName;
+            _sharedKey = string.IsNullOrWhiteSpace(existingPeer.SharedKey) ? defaultSharedKey : existingPeer.SharedKey;
+            _syncDirection = existingPeer.Direction;
+            _isHandshakeVerified = existingPeer.IsOnline && string.IsNullOrEmpty(existingPeer.LastErrorCode);
+            _verifiedLatencyMs = existingPeer.LatencyMs;
+        }
+        else
+        {
+            _editingPeerId = 0;
+            _editingIsEnabled = true;
+            _editingCreatedAtUtc = DateTimeOffset.UtcNow;
+            _sharedKey = defaultSharedKey;
+            _targetPort = defaultPort > 0 ? defaultPort : AppSettings.DefaultLanSyncPort;
+        }
+
         UpdateFingerprintLabel();
     }
 
@@ -171,6 +206,11 @@ public sealed partial class LanPeerPairingViewModel : ObservableObject
                     TargetDeviceName = result.RemoteDeviceName;
                 }
 
+                if (!string.IsNullOrWhiteSpace(result.RemoteDeviceId))
+                {
+                    _verifiedRemoteDeviceId = result.RemoteDeviceId;
+                }
+
                 UpdateFingerprintLabel();
                 HandshakeFeedback = $"握手成功 · 对端 {TargetDeviceName} · 延迟 {result.LatencyMs} ms";
             }
@@ -200,16 +240,21 @@ public sealed partial class LanPeerPairingViewModel : ObservableObject
 
         var peer = new LanPeer
         {
+            Id = _editingPeerId,
             DeviceName = string.IsNullOrWhiteSpace(TargetDeviceName) ? TargetHost.Trim() : TargetDeviceName.Trim(),
+            DeviceId = _verifiedRemoteDeviceId,
             Host = TargetHost.Trim(),
             Port = Math.Clamp(TargetPort, 1, 65535),
-            SharedKey = SharedKey,
+            SharedKey = SharedKey.Trim(),
             KeyFingerprint = _lanSyncService.ComputeKeyFingerprint(SharedKey),
             Direction = SyncDirection,
+            IsEnabled = _editingIsEnabled,
             IsOnline = IsHandshakeVerified,
             LatencyMs = VerifiedLatencyMs,
+            LastErrorCode = IsHandshakeVerified ? null : null,
+            LastErrorMessage = IsHandshakeVerified ? null : null,
             LastAttemptUtc = DateTimeOffset.UtcNow,
-            CreatedAtUtc = DateTimeOffset.UtcNow
+            CreatedAtUtc = _editingCreatedAtUtc
         };
 
         var saved = await _lanSyncService.AddOrUpdatePeerAsync(peer);

@@ -26,6 +26,7 @@ public sealed partial class SettingsViewModel : ObservableObject
 
     public event EventHandler? RequestClose;
     public event EventHandler? RequestOpenLanPairing;
+    public event EventHandler<LanPeer>? RequestEditLanPeer;
     public event EventHandler<AppSettings>? SettingsApplied;
     public event EventHandler<string>? StatusFeedback;
 
@@ -147,6 +148,8 @@ public sealed partial class SettingsViewModel : ObservableObject
         : "当前未配置自定义忽略进程（仍受 Windows 隐私剪贴板格式保护）";
 
     // --- Tab 4: LAN Sync & Encryption (Screen 03 + Dedicated Tab + Error State C) ---
+    public const string AutoDetectLanHostOption = "自动选择最佳物理网卡";
+
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(LanPeersSummaryText))]
     private bool _lanSyncEnabled;
@@ -156,6 +159,15 @@ public sealed partial class SettingsViewModel : ObservableObject
     [ObservableProperty] private string _lanDeviceName = Environment.MachineName;
     [ObservableProperty] private string _lanSharedKey = string.Empty;
     [ObservableProperty] private string _lanKeyFingerprint = "UNSET";
+    [ObservableProperty] private bool _lanAutoBroadcastEnabled = true;
+    [ObservableProperty] private bool _lanAutoWriteReceivedToClipboard;
+    [ObservableProperty] private bool _lanAutoSyncImages = true;
+    [ObservableProperty] private int _lanMaxAutoSyncSizeMB = 10;
+    [ObservableProperty] private bool _lanRequirePairedPeerWhitelist;
+    [ObservableProperty] private bool _lanHeartbeatEnabled = true;
+    [ObservableProperty] private string _selectedPreferredLanHost = AutoDetectLanHostOption;
+    [ObservableProperty] private bool _isLanListenerRunning;
+    [ObservableProperty] private string _lanListenerStatusText = "未启动监听";
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(LanSharedKeyToggleLabel))]
     private bool _isLanSharedKeyVisible;
@@ -163,6 +175,9 @@ public sealed partial class SettingsViewModel : ObservableObject
     [ObservableProperty] private LanSyncErrorState? _activeLanError;
     public bool HasActiveLanError => ActiveLanError is not null;
     public ObservableCollection<LanPeer> LanPeers { get; } = new();
+    public ObservableCollection<string> AvailableLanHosts { get; } = new();
+    public ObservableCollection<LanSyncTransferLogEntry> RecentLanTransferLogs { get; } = new();
+    public bool HasRecentLanTransferLogs => RecentLanTransferLogs.Count > 0;
     public string LanPeersSummaryText => LanSyncEnabled
         ? $"已启用局域网同步（TCP :{LanSyncPort}）· 已配对 {LanPeers.Count} 台信任设备"
         : $"局域网同步未启用 · 已保存 {LanPeers.Count} 台配对设备";
@@ -314,6 +329,22 @@ public sealed partial class SettingsViewModel : ObservableObject
             LanPeers.Add(peer);
         }
 
+        RefreshAvailableLanHosts();
+        IsLanListenerRunning = _lanSyncService.IsRunning;
+        var effectiveHost = ResolveEffectivePairingHost();
+        LanListenerStatusText = _lanSyncService.IsRunning
+            ? $"监听运行中 · {effectiveHost}:{_lanSyncService.ListenPort} (v3 ECDHE-PSK)"
+            : (_lanSyncService.LastError?.ErrorCode == "PORT_BIND_FAILED"
+                ? $"端口绑定失败 (:{_lanSyncService.ListenPort})"
+                : "未启动监听");
+
+        RecentLanTransferLogs.Clear();
+        foreach (var log in _lanSyncService.GetRecentTransferLogs().Take(15))
+        {
+            RecentLanTransferLogs.Add(log);
+        }
+
+        OnPropertyChanged(nameof(HasRecentLanTransferLogs));
         ActiveLanError = _lanSyncService.LastError;
         OnPropertyChanged(nameof(HasActiveLanError));
         OnPropertyChanged(nameof(LanPeersSummaryText));
@@ -365,6 +396,20 @@ public sealed partial class SettingsViewModel : ObservableObject
             ? LanCryptoHelper.GenerateRandomSharedKey()
             : s.LanSyncSharedKey;
         LanKeyFingerprint = _lanSyncService.ComputeKeyFingerprint(LanSharedKey);
+        LanAutoBroadcastEnabled = s.LanAutoBroadcastEnabled;
+        LanAutoWriteReceivedToClipboard = s.LanAutoWriteReceivedToClipboard;
+        LanAutoSyncImages = s.LanAutoSyncImages;
+        LanMaxAutoSyncSizeMB = Math.Clamp(s.LanMaxAutoSyncSizeMB, 1, 64);
+        LanRequirePairedPeerWhitelist = s.LanRequirePairedPeerWhitelist;
+        LanHeartbeatEnabled = s.LanHeartbeatEnabled;
+        RefreshAvailableLanHosts();
+        SelectedPreferredLanHost = string.IsNullOrWhiteSpace(s.LanPreferredBindHost)
+            ? AutoDetectLanHostOption
+            : s.LanPreferredBindHost;
+        if (!AvailableLanHosts.Contains(SelectedPreferredLanHost))
+        {
+            AvailableLanHosts.Add(SelectedPreferredLanHost);
+        }
 
         ThemeMode = s.ThemeMode;
         AccentColorHex = s.AccentColorHex;
@@ -613,7 +658,7 @@ public sealed partial class SettingsViewModel : ObservableObject
             return;
         }
 
-        var localHost = LanNetworkHelper.ResolvePreferredLanHost();
+        var localHost = ResolveEffectivePairingHost();
         var deviceName = string.IsNullOrWhiteSpace(LanDeviceName) ? Environment.MachineName : LanDeviceName.Trim();
         var port = Math.Clamp(LanSyncPort, 1024, 65534);
         var code = LanPairingCodeHelper.Encode(localHost, port, deviceName, LanSharedKey.Trim());
@@ -624,6 +669,134 @@ public sealed partial class SettingsViewModel : ObservableObject
             ? "（注意：当前有未保存的局域网设置变更，请点击「保存并应用」使配对码生效）"
             : string.Empty;
         StatusBannerText = $"已安全复制本机短配对码（{localHost}:{port}，已屏蔽系统云剪贴板历史）{unsavedHint}";
+    }
+
+    private void RefreshAvailableLanHosts()
+    {
+        var current = SelectedPreferredLanHost;
+        AvailableLanHosts.Clear();
+        AvailableLanHosts.Add(AutoDetectLanHostOption);
+        try
+        {
+            foreach (var c in LanNetworkHelper.EnumerateActiveIpv4Candidates())
+            {
+                if (!LanNetworkHelper.IsApipa(c.Address))
+                {
+                    var ip = c.Address.ToString();
+                    if (!AvailableLanHosts.Contains(ip))
+                    {
+                        AvailableLanHosts.Add(ip);
+                    }
+                }
+            }
+        }
+        catch
+        {
+        }
+
+        if (!string.IsNullOrWhiteSpace(current) && !AvailableLanHosts.Contains(current))
+        {
+            AvailableLanHosts.Add(current);
+        }
+    }
+
+    private string ResolveEffectivePairingHost()
+    {
+        if (!string.IsNullOrWhiteSpace(SelectedPreferredLanHost) &&
+            !string.Equals(SelectedPreferredLanHost, AutoDetectLanHostOption, StringComparison.Ordinal))
+        {
+            return SelectedPreferredLanHost.Trim();
+        }
+
+        return LanNetworkHelper.ResolvePreferredLanHost();
+    }
+
+    [RelayCommand]
+    private async Task CopyFirewallRuleCommandAsync()
+    {
+        var tcpPort = Math.Clamp(LanSyncPort, 1024, 65534);
+        var udpPort = tcpPort + 1;
+        var script =
+            $"netsh advfirewall firewall add rule name=\"NetClip LAN Sync TCP {tcpPort}\" dir=in action=allow protocol=TCP localport={tcpPort} profile=private" +
+            Environment.NewLine +
+            $"netsh advfirewall firewall add rule name=\"NetClip LAN Discovery UDP {udpPort}\" dir=in action=allow protocol=UDP localport={udpPort} profile=private";
+        await _historyService.CopyTransientTextAsync(script);
+        StatusBannerText = $"已复制 Windows 防火墙放行命令（TCP :{tcpPort} / UDP :{udpPort}），请以管理员 PowerShell 执行。";
+    }
+
+    [RelayCommand]
+    private void EditLanPeer(LanPeer? peer)
+    {
+        if (peer is null) return;
+        RequestEditLanPeer?.Invoke(this, peer);
+    }
+
+    [RelayCommand]
+    private void EditActiveErrorLanPeer()
+    {
+        if (ActiveLanError is not null)
+        {
+            var peer = LanPeers.FirstOrDefault(p =>
+                p.Id == ActiveLanError.PeerId ||
+                string.Equals(p.Endpoint, ActiveLanError.Endpoint, StringComparison.OrdinalIgnoreCase));
+            if (peer is not null)
+            {
+                RequestEditLanPeer?.Invoke(this, peer);
+                return;
+            }
+        }
+
+        RequestOpenLanPairing?.Invoke(this, EventArgs.Empty);
+    }
+
+    [RelayCommand]
+    private async Task TestLanPeerAsync(LanPeer? peer)
+    {
+        if (peer is null) return;
+        var key = string.IsNullOrWhiteSpace(peer.SharedKey) ? LanSharedKey : peer.SharedKey;
+        StatusBannerText = $"正在与 {peer.DeviceName} ({peer.Endpoint}) 建立加密握手测试...";
+        var res = await _lanSyncService.TestHandshakeAsync(peer.Host, peer.Port, key);
+        if (res.Success)
+        {
+            await _lanSyncService.AddOrUpdatePeerAsync(peer with
+            {
+                DeviceName = string.IsNullOrWhiteSpace(res.RemoteDeviceName) ? peer.DeviceName : res.RemoteDeviceName,
+                DeviceId = string.IsNullOrWhiteSpace(res.RemoteDeviceId) ? peer.DeviceId : res.RemoteDeviceId,
+                IsOnline = true,
+                LatencyMs = res.LatencyMs,
+                LastErrorCode = null,
+                LastErrorMessage = null,
+                LastAttemptUtc = DateTimeOffset.UtcNow
+            });
+            StatusBannerText = $"与 {peer.DeviceName} 握手成功（{res.LatencyMs} ms）。";
+        }
+        else
+        {
+            StatusBannerText = $"与 {peer.DeviceName} 握手失败（{res.ErrorCode}）：{res.ErrorMessage}";
+        }
+
+        await RefreshDynamicMetricsAsync();
+    }
+
+    [RelayCommand]
+    private async Task ToggleLanPeerEnabledAsync(LanPeer? peer)
+    {
+        if (peer is null) return;
+        var next = !peer.IsEnabled;
+        await _lanSyncService.AddOrUpdatePeerAsync(peer with { IsEnabled = next });
+        await RefreshDynamicMetricsAsync();
+        StatusBannerText = next
+            ? $"已恢复与 {peer.DeviceName} 的局域网同步。"
+            : $"已暂停与 {peer.DeviceName} 的局域网同步。";
+    }
+
+    [RelayCommand]
+    private async Task ProbeAllLanPeersAsync()
+    {
+        StatusBannerText = "正在检测全部已启用局域网节点在线状态...";
+        var online = await _lanSyncService.ProbePeersHealthAsync();
+        await RefreshDynamicMetricsAsync();
+        StatusBannerText = $"心跳探测完成：{online}/{LanPeers.Count(p => p.IsEnabled)} 台节点在线。";
     }
 
     [RelayCommand]
@@ -808,7 +981,16 @@ public sealed partial class SettingsViewModel : ObservableObject
             LanSyncEnabled = LanSyncEnabled,
             LanSyncPort = Math.Clamp(LanSyncPort, 1024, 65534),
             LanDeviceName = string.IsNullOrWhiteSpace(LanDeviceName) ? Environment.MachineName : LanDeviceName.Trim(),
-            LanSyncSharedKey = LanSharedKey,
+            LanSyncSharedKey = LanSharedKey.Trim(),
+            LanPreferredBindHost = string.Equals(SelectedPreferredLanHost, AutoDetectLanHostOption, StringComparison.Ordinal)
+                ? string.Empty
+                : SelectedPreferredLanHost.Trim(),
+            LanAutoBroadcastEnabled = LanAutoBroadcastEnabled,
+            LanAutoWriteReceivedToClipboard = LanAutoWriteReceivedToClipboard,
+            LanAutoSyncImages = LanAutoSyncImages,
+            LanMaxAutoSyncSizeMB = Math.Clamp(LanMaxAutoSyncSizeMB, 1, 64),
+            LanRequirePairedPeerWhitelist = LanRequirePairedPeerWhitelist,
+            LanHeartbeatEnabled = LanHeartbeatEnabled,
             ThemeMode = ThemeMode,
             AccentColorHex = AccentColorHex,
             SyncWindowsAccentColor = SyncWindowsAccentColor,

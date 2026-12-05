@@ -5,7 +5,7 @@ namespace NetClip.Infrastructure.Data;
 public static class SchemaMigrator
 {
     public const int FtsMaxIndexedChars = 65536;
-    public const int LatestSchemaVersion = 7;
+    public const int LatestSchemaVersion = 8;
 
     public static async Task MigrateAsync(SqliteConnection connection, CancellationToken ct = default)
     {
@@ -51,6 +51,11 @@ public static class SchemaMigrator
             if (currentVersion < 7)
             {
                 await ApplyVersion7Async(connection, tx, ct).ConfigureAwait(false);
+            }
+
+            if (currentVersion < 8)
+            {
+                await ApplyVersion8Async(connection, tx, ct).ConfigureAwait(false);
             }
 
             await SetUserVersionAsync(connection, tx, LatestSchemaVersion, ct).ConfigureAwait(false);
@@ -403,6 +408,21 @@ public static class SchemaMigrator
 
             CREATE INDEX IF NOT EXISTS idx_auto_rules_group
                 ON auto_rules (target_group_id, is_enabled, priority);
+            """;
+        await cmd.ExecuteNonQueryAsync(ct).ConfigureAwait(false);
+    }
+
+    private static async Task ApplyVersion8Async(SqliteConnection connection, SqliteTransaction tx, CancellationToken ct)
+    {
+        await EnsureColumnExistsAsync(connection, tx, "sync_peers", "device_id", "TEXT NULL", ct).ConfigureAwait(false);
+        await EnsureColumnExistsAsync(connection, tx, "sync_peers", "is_enabled", "INTEGER NOT NULL DEFAULT 1", ct).ConfigureAwait(false);
+
+        await using var cmd = connection.CreateCommand();
+        cmd.Transaction = tx;
+        cmd.CommandText = """
+            CREATE INDEX IF NOT EXISTS idx_sync_peers_device_id
+                ON sync_peers (device_id)
+                WHERE device_id IS NOT NULL AND device_id != '';
             """;
         await cmd.ExecuteNonQueryAsync(ct).ConfigureAwait(false);
     }
