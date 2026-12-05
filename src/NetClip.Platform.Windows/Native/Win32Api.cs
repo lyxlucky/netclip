@@ -68,6 +68,7 @@ internal static class Win32Api
     public const uint EVENT_SYSTEM_FOREGROUND = 0x0003;
     public const uint WINEVENT_OUTOFCONTEXT = 0x0000;
     public const uint WINEVENT_SKIPOWNPROCESS = 0x0002;
+    public const uint SPI_GETCLIENTAREAANIMATION = 0x1042;
 
     [UnmanagedFunctionPointer(CallingConvention.StdCall)]
     public delegate nint WndProcDelegate(nint hWnd, uint msg, nuint wParam, nint lParam);
@@ -388,6 +389,9 @@ internal static class Win32Api
     public static extern bool UnhookWinEvent(nint hWinEventHook);
 
     [DllImport("user32.dll", SetLastError = true)]
+    public static extern bool SystemParametersInfoW(uint uiAction, uint uiParam, [MarshalAs(UnmanagedType.Bool)] out bool pvParam, uint fWinIni);
+
+    [DllImport("user32.dll", SetLastError = true)]
     public static extern uint GetWindowThreadProcessId(nint hWnd, out uint lpdwProcessId);
 
     [DllImport("user32.dll", SetLastError = true)]
@@ -402,6 +406,7 @@ internal static class Win32Api
     [DllImport("user32.dll", SetLastError = true)]
     public static extern uint SendInput(uint nInputs, INPUT[] pInputs, int cbSize);
 
+    public const int DWMWA_CLOAK = 13;
     public const int DWMWA_WINDOW_CORNER_PREFERENCE = 33;
     public const int DWMWCP_DONOTROUND = 1;
     public const int DWMWCP_ROUND = 2;

@@ -13,6 +13,11 @@ public sealed class WindowsStartupService : IStartupRegistrationService
     private static readonly byte[] StartupApprovedEnabledBytes =
         [0x02, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00];
 
+    public const string MinimizedArgument = "--minimized";
+
+    public static string BuildRunCommand(string executablePath, bool startMinimized = true)
+        => startMinimized ? $"\"{executablePath}\" {MinimizedArgument}" : $"\"{executablePath}\"";
+
     public bool SetLaunchAtStartup(bool enabled, string? executablePath = null)
     {
         if (!OperatingSystem.IsWindows())
@@ -42,7 +47,7 @@ public sealed class WindowsStartupService : IStartupRegistrationService
                     return false;
                 }
 
-                key.SetValue(ValueName, $"\"{path}\"");
+                key.SetValue(ValueName, BuildRunCommand(path, startMinimized: true));
 
                 // Ensure Windows 11 Task Manager "StartupApproved" flag is reset to Enabled
                 try

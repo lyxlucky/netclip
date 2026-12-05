@@ -3,6 +3,7 @@ using Avalonia.Controls;
 using Avalonia.Input;
 using Avalonia.Interactivity;
 using Avalonia.Platform.Storage;
+using Avalonia.Threading;
 using NetClip.App.Services;
 using NetClip.App.ViewModels;
 using NetClip.Core.Abstractions;
@@ -17,6 +18,7 @@ public partial class MainWindow : Window
 {
     private readonly IForegroundWindowService? _foregroundWindowService;
     private readonly IDataTransferService? _dataTransferService;
+    private bool _hasCompletedFirstRender;
     private bool _allowClose;
 
     public nint CapturedTargetWindowHandle { get; private set; }
@@ -61,7 +63,7 @@ public partial class MainWindow : Window
 
     public void AllowFinalClose() => _allowClose = true;
 
-    public void ShowWorkbench(nint previousForegroundHwnd = 0)
+    public void ShowWorkbench(nint previousForegroundHwnd = 0, bool skipRefresh = false)
     {
         if (previousForegroundHwnd != 0)
         {
@@ -75,10 +77,51 @@ public partial class MainWindow : Window
                 CapturedTargetWindowHandle = fg;
             }
         }
+
         if (DataContext is MainWindowViewModel vm)
         {
             vm.ScreenMode = AppScreenMode.Workbench;
-            _ = vm.RefreshAsync();
+            if (!skipRefresh)
+            {
+                _ = vm.RefreshAsync();
+            }
+        }
+
+        var isFirstShow = !_hasCompletedFirstRender && !IsVisible;
+        if (isFirstShow)
+        {
+            // Cloak the HWND via DWMWA_CLOAK before Show() so Windows 11 DWM never flashes an
+            // empty border/shadow while Avalonia loads fonts and commits its first Skia/GPU frame.
+            var preHandle = TryGetPlatformHandle()?.Handle ?? nint.Zero;
+            if (preHandle != nint.Zero)
+            {
+                _foregroundWindowService?.SetWindowCloaked(preHandle, true);
+            }
+
+            Show();
+            _hasCompletedFirstRender = true;
+
+            Dispatcher.UIThread.Post(() =>
+            {
+                Dispatcher.UIThread.Post(() =>
+                {
+                    var handle = TryGetPlatformHandle()?.Handle ?? nint.Zero;
+                    if (handle != nint.Zero)
+                    {
+                        _foregroundWindowService?.SetWindowCloaked(handle, false);
+                    }
+
+                    if (IsVisible)
+                    {
+                        Activate();
+                        if (handle != nint.Zero)
+                        {
+                            _foregroundWindowService?.BringWindowToFront(handle);
+                        }
+                    }
+                }, DispatcherPriority.Background);
+            }, DispatcherPriority.Render);
+            return;
         }
 
         if (!IsVisible)
@@ -92,10 +135,10 @@ public partial class MainWindow : Window
         }
 
         Activate();
-        var handle = TryGetPlatformHandle()?.Handle ?? nint.Zero;
-        if (handle != nint.Zero)
+        var existingHandle = TryGetPlatformHandle()?.Handle ?? nint.Zero;
+        if (existingHandle != nint.Zero)
         {
-            _foregroundWindowService?.BringWindowToFront(handle);
+            _foregroundWindowService?.BringWindowToFront(existingHandle);
         }
     }
 

@@ -120,6 +120,8 @@ public interface IForegroundWindowService
 
     void BringWindowToFront(nint windowHandle);
     void TryEnableRoundedGlassWindow(nint windowHandle);
+    void SetWindowCloaked(nint windowHandle, bool cloaked) { }
+    bool IsAnimationsEnabled() => true;
 }
 
 public interface IStartupRegistrationService

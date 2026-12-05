@@ -3,9 +3,10 @@
         xmlns:vm="using:NetClip.App.ViewModels"
         xmlns:models="using:NetClip.Core.Models"
         x:Class="NetClip.App.Views.TrayPopoverWindow"
-        x:DataType="vm:MainWindowViewModel"
+        x:DataType="vm:TrayPopoverViewModel"
         Title="NetClip 托盘菜单"
-        Width="348"
+        AutomationProperties.Name="NetClip 系统托盘快捷菜单"
+        Width="360"
         SizeToContent="Height"
         CanResize="False"
         Topmost="True"
@@ -14,97 +15,113 @@
         TransparencyLevelHint="Transparent"
         Background="Transparent">
 
-  <!-- 3-column shell supports auto-flipping LAN submenu to Left (Col 0) or Right (Col 2) with shadow buffer -->
-  <Grid ColumnDefinitions="Auto,320,Auto" VerticalAlignment="Bottom" Margin="14,12,14,18">
+  <!-- Fixed-width single-column shell (320px card + 20,16,20,24 shadow buffer):
+       LAN submenu lives in an independent Popup HWND so toggling never resizes or flickers the main popover -->
+  <Grid Margin="20,16,20,24">
 
-    <!-- Cascading LAN Online Devices Submenu (Screen 07 / 15) -->
-    <Border x:Name="LanSubmenuPanel"
-            Grid.Column="0"
-            Width="260"
-            Margin="0,0,10,0"
-            IsVisible="False"
-            VerticalAlignment="Center"
-            CornerRadius="8"
-            Background="{DynamicResource SurfaceContainerLowestBrush}"
-            BorderBrush="{DynamicResource OutlineVariantBrush}"
-            BorderThickness="1"
-            BoxShadow="{DynamicResource MenuBoxShadow}"
-            ClipToBounds="True">
-      <StackPanel>
-        <Border BorderBrush="{DynamicResource OutlineVariantBrush}"
-                BorderThickness="0,0,0,1"
-                Padding="12,8">
-          <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
-            <TextBlock Classes="LabelSm" VerticalAlignment="Center">
-              <Run Text="局域网在线设备 (" />
-              <Run Text="{Binding OnlineLanPeerCount}" />
-              <Run Text=")" />
-            </TextBlock>
-            <TextBlock Grid.Column="1" Text="{Binding LanListenPortBadge}" Classes="MonoSm"
-                       IsVisible="{Binding IsLanSyncActive}"
-                       Foreground="{DynamicResource SuccessTextBrush}" VerticalAlignment="Center" />
-            <TextBlock Grid.Column="1" Text="未启用" Classes="LabelSm"
-                       IsVisible="{Binding !IsLanSyncActive}"
-                       Foreground="{DynamicResource OnSurfaceVariantBrush}" VerticalAlignment="Center" />
-          </Grid>
-        </Border>
+    <!-- Independent Cascading LAN Online Devices Submenu Popup (Zero Main-Window Resize/Flicker) -->
+    <Popup x:Name="LanSubmenuPopup"
+           PlacementTarget="{Binding #LanPeersToggleButton}"
+           Placement="LeftEdgeAlignedBottom"
+           HorizontalOffset="4"
+           VerticalOffset="60"
+           IsLightDismissEnabled="False"
+           WindowManagerAddShadowHint="False"
+           Topmost="True">
+      <Border x:Name="LanSubmenuPanel"
+              Width="260"
+              Margin="20,16,20,24"
+              CornerRadius="8"
+              Background="{DynamicResource SurfaceContainerLowestBrush}"
+              BorderBrush="{DynamicResource OutlineVariantBrush}"
+              BorderThickness="1"
+              BoxShadow="{DynamicResource MenuBoxShadow}"
+              ClipToBounds="True"
+              AutomationProperties.Name="局域网同步节点子菜单">
+        <StackPanel>
+          <Border BorderBrush="{DynamicResource OutlineVariantBrush}"
+                  BorderThickness="0,0,0,1"
+                  Padding="12,8">
+            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+              <TextBlock Classes="LabelSm" VerticalAlignment="Center">
+                <Run Text="局域网在线设备 (" />
+                <Run Text="{Binding OnlineLanPeerCount}" />
+                <Run Text=")" />
+              </TextBlock>
+              <TextBlock Grid.Column="1" Text="{Binding LanListenPortBadge}" Classes="MonoSm"
+                         IsVisible="{Binding IsLanSyncActive}"
+                         Foreground="{DynamicResource SuccessTextBrush}" VerticalAlignment="Center" />
+              <TextBlock Grid.Column="1" Text="未启用" Classes="LabelSm"
+                         IsVisible="{Binding !IsLanSyncActive}"
+                         Foreground="{DynamicResource OnSurfaceVariantBrush}" VerticalAlignment="Center" />
+            </Grid>
+          </Border>
 
-        <StackPanel Margin="6" Spacing="2">
-          <ScrollViewer MaxHeight="220"
-                        HorizontalScrollBarVisibility="Disabled"
-                        VerticalScrollBarVisibility="Auto">
-            <ItemsControl ItemsSource="{Binding LanPeers}">
-              <ItemsControl.ItemTemplate>
-                <DataTemplate x:DataType="models:LanPeer">
-                  <Button Classes="MenuItemBtn"
-                          IsEnabled="{Binding CanSendFromTray}"
-                          ToolTip.Tip="{Binding TrayTooltipText}"
-                          ToolTip.ShowOnDisabled="True"
-                          Click="OnSendToPeerFromTrayClicked"
-                          Tag="{Binding}">
-                    <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="6">
-                      <Panel Grid.Column="0" VerticalAlignment="Center">
-                        <Ellipse Width="6" Height="6" Fill="{DynamicResource SuccessBrush}" IsVisible="{Binding IsOnline}" />
-                        <Ellipse Width="6" Height="6" Fill="{DynamicResource ErrorBrush}" IsVisible="{Binding HasError}" />
-                        <Ellipse Width="6" Height="6" Fill="{DynamicResource OutlineBrush}" IsVisible="{Binding IsOfflineNoError}" />
-                      </Panel>
-                      <TextBlock Grid.Column="1"
-                                 Text="{Binding DeviceName}"
-                                 Classes="MonoSm"
-                                 TextTrimming="CharacterEllipsis"
-                                 VerticalAlignment="Center" />
-                      <TextBlock Grid.Column="2"
-                                 Text="{Binding ShortDirectionLabel}"
-                                 Classes="LabelSm"
-                                 VerticalAlignment="Center" />
-                    </Grid>
-                  </Button>
-                </DataTemplate>
-              </ItemsControl.ItemTemplate>
-            </ItemsControl>
-          </ScrollViewer>
+          <StackPanel Margin="6" Spacing="2">
+            <ScrollViewer MaxHeight="220"
+                          HorizontalScrollBarVisibility="Disabled"
+                          VerticalScrollBarVisibility="Auto">
+              <ItemsControl ItemsSource="{Binding LanPeers}">
+                <ItemsControl.ItemTemplate>
+                  <DataTemplate x:DataType="models:LanPeer">
+                    <Button Classes="MenuItemBtn"
+                            IsEnabled="{Binding CanSendFromTray}"
+                            ToolTip.Tip="{Binding TrayTooltipText}"
+                            ToolTip.ShowOnDisabled="True"
+                            AutomationProperties.Name="{Binding TrayTooltipText}"
+                            Click="OnSendToPeerFromTrayClicked"
+                            Tag="{Binding}">
+                      <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="6">
+                        <Panel Grid.Column="0" VerticalAlignment="Center">
+                          <Ellipse Width="6" Height="6" Fill="{DynamicResource SuccessBrush}" IsVisible="{Binding IsOnline}" />
+                          <Ellipse Width="6" Height="6" Fill="{DynamicResource ErrorBrush}" IsVisible="{Binding HasError}" />
+                          <Ellipse Width="6" Height="6" Fill="{DynamicResource OutlineBrush}" IsVisible="{Binding IsOfflineNoError}" />
+                        </Panel>
+                        <StackPanel Grid.Column="1" Spacing="1" VerticalAlignment="Center">
+                          <TextBlock Text="{Binding DeviceName}"
+                                     Classes="MonoSm"
+                                     TextTrimming="CharacterEllipsis" />
+                          <TextBlock Text="{Binding StatusSummaryLabel}"
+                                     Classes="LabelSm"
+                                     FontSize="10"
+                                     TextTrimming="CharacterEllipsis" />
+                        </StackPanel>
+                        <TextBlock Grid.Column="2"
+                                   Text="{Binding ShortDirectionLabel}"
+                                   Classes="LabelSm"
+                                   VerticalAlignment="Center" />
+                      </Grid>
+                    </Button>
+                  </DataTemplate>
+                </ItemsControl.ItemTemplate>
+              </ItemsControl>
+            </ScrollViewer>
 
-          <TextBlock Text="暂无已配对节点" Classes="BodySm" Margin="10,8"
-                     IsVisible="{Binding !HasAnyLanPeers}" />
+            <TextBlock Text="暂无已配对节点" Classes="BodySm" Margin="10,8"
+                       IsVisible="{Binding !HasAnyLanPeers}" />
 
-          <Border Height="1" Background="{DynamicResource OutlineVariantBrush}" Margin="4,4" />
+            <Border Height="1" Background="{DynamicResource OutlineVariantBrush}" Margin="4,4" />
 
-          <Button Classes="MenuItemBtn" Click="OnBroadcastAllClicked">
-            <TextBlock Text="立即广播本地剪辑到全部设备" Classes="LabelMd"
-                       Foreground="{DynamicResource SecondaryBrush}" />
-          </Button>
+            <Button Classes="MenuItemBtn"
+                    AutomationProperties.Name="立即广播本地剪辑到全部局域网设备"
+                    Click="OnBroadcastAllClicked">
+              <TextBlock Text="立即广播本地剪辑到全部设备" Classes="LabelMd"
+                         Foreground="{DynamicResource SecondaryBrush}" />
+            </Button>
 
-          <Button Classes="MenuItemBtn" Click="OnOpenLanSettingsClicked">
-            <TextBlock Text="管理局域网同步与配对..." Classes="LabelSm"
-                       Foreground="{DynamicResource OnSurfaceVariantBrush}" />
-          </Button>
+            <Button Classes="MenuItemBtn"
+                    AutomationProperties.Name="管理局域网同步与配对设置"
+                    Click="OnOpenLanSettingsClicked">
+              <TextBlock Text="管理局域网同步与配对..." Classes="LabelSm"
+                         Foreground="{DynamicResource OnSurfaceVariantBrush}" />
+            </Button>
+          </StackPanel>
         </StackPanel>
-      </StackPanel>
-    </Border>
+      </Border>
+    </Popup>
 
     <!-- Primary System Tray Menu (320px, Screen 07 / 15) -->
     <Border x:Name="PrimaryMenuCard"
-            Grid.Column="1"
             CornerRadius="12"
             Background="{DynamicResource SurfaceContainerLowestBrush}"
             BorderBrush="{DynamicResource OutlineVariantBrush}"
@@ -118,7 +135,7 @@
                 BorderBrush="{DynamicResource OutlineVariantBrush}"
                 BorderThickness="0,0,0,1"
                 Padding="12,10">
-          <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="10">
+          <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="8">
             <Border Grid.Column="0" Width="32" Height="32" CornerRadius="6" ClipToBounds="True"
                     BorderBrush="{DynamicResource OutlineVariantBrush}" BorderThickness="1">
               <Image Source="avares://NetClip/Assets/netclip-logo.png" Stretch="UniformToFill" />
@@ -137,21 +154,145 @@
                            TextTrimming="CharacterEllipsis"
                            VerticalAlignment="Center" />
               </Grid>
-              <TextBlock Text="{Binding TrayStatusHeaderSubtitle}" Classes="BodySm" />
+              <TextBlock Text="{Binding TrayStatusHeaderSubtitle}"
+                         IsVisible="{Binding !IsShowingPauseCountdown}"
+                         Classes="BodySm"
+                         TextTrimming="CharacterEllipsis" />
+              <TextBlock Text="{Binding TrayStatusHeaderSubtitle}"
+                         IsVisible="{Binding IsShowingPauseCountdown}"
+                         Classes="LabelSm"
+                         Foreground="{DynamicResource WarningBrush}"
+                         TextTrimming="CharacterEllipsis" />
             </StackPanel>
 
-            <Button x:Name="PauseToggleButton"
-                    Grid.Column="2"
-                    Classes="BtnSecondary"
-                    Padding="10,4"
-                    Content="{Binding TrayPauseButtonLabel}"
-                    Command="{Binding ToggleMonitoringCaptureCommand}" />
+            <!-- Split Pause / Resume + Timed DND Dropdown -->
+            <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="2" VerticalAlignment="Center">
+              <Button x:Name="PauseToggleButton"
+                      Classes="BtnSecondary"
+                      Padding="9,4"
+                      MinHeight="28"
+                      Content="{Binding TrayPauseButtonLabel}"
+                      AutomationProperties.Name="{Binding TrayPauseButtonAutomationName}"
+                      Command="{Binding ToggleMonitoringCaptureCommand}" />
+              <Button x:Name="TimedPauseDropdownButton"
+                      Classes="BtnSecondary"
+                      Padding="5,4"
+                      MinHeight="28"
+                      MinWidth="24"
+                      IsVisible="{Binding IsActivelyListening}"
+                      ToolTip.Tip="选择定时免打扰时长（5/15/60 分钟）"
+                      AutomationProperties.Name="选择定时暂停时长"
+                      Click="OnTimedPauseDropdownClicked">
+                <PathIcon Data="{StaticResource IconExpandMore}" Width="12" Height="12"
+                          Foreground="{DynamicResource OnSurfaceVariantBrush}" />
+              </Button>
+            </StackPanel>
           </Grid>
         </Border>
 
+        <!-- Zero-Noise Compact Alert Strips (Only visible on Hotkey Conflict or LAN Error) -->
+        <Button Classes="MenuItemBtn"
+                IsVisible="{Binding HasAnyHotkeyConflict}"
+                Background="{DynamicResource SurfaceContainerBrush}"
+                BorderBrush="{DynamicResource OutlineVariantBrush}"
+                BorderThickness="0,0,0,1"
+                CornerRadius="0"
+                Padding="12,6"
+                AutomationProperties.Name="{Binding HotkeyConflictAlertText}"
+                Click="OnOpenHotkeyConflictSettingsClicked">
+          <TextBlock Text="{Binding HotkeyConflictAlertText}"
+                     Classes="LabelSm"
+                     Foreground="{DynamicResource WarningBrush}"
+                     TextTrimming="CharacterEllipsis" />
+        </Button>
+
+        <Button Classes="MenuItemBtn"
+                IsVisible="{Binding HasLanSyncError}"
+                Background="{DynamicResource ErrorContainerBrush}"
+                BorderBrush="{DynamicResource OutlineVariantBrush}"
+                BorderThickness="0,0,0,1"
+                CornerRadius="0"
+                Padding="12,6"
+                AutomationProperties.Name="{Binding LanErrorAlertText}"
+                Click="OnOpenLanSettingsClicked">
+          <TextBlock Text="{Binding LanErrorAlertText}"
+                     Classes="LabelSm"
+                     Foreground="{DynamicResource OnErrorContainerBrush}"
+                     TextTrimming="CharacterEllipsis" />
+        </Button>
+
         <!-- Menu Items -->
         <StackPanel x:Name="PrimaryMenuItemsPanel" Margin="6" Spacing="2">
-          <Button x:Name="OpenQuickPasteButton" Classes="MenuItemBtn" Click="OnOpenQuickPasteClicked">
+
+          <!-- Optional Recent Top-3 Clips Micro-Preview Section -->
+          <StackPanel IsVisible="{Binding ShowRecentClipsSection}" Spacing="2" Margin="0,0,0,2">
+            <TextBlock Text="最近剪辑" Classes="LabelSm" Margin="10,2,10,2" />
+            <ItemsControl ItemsSource="{Binding RecentClips}">
+              <ItemsControl.ItemTemplate>
+                <DataTemplate x:DataType="vm:TrayRecentClipItem">
+                  <Grid ColumnDefinitions="*,Auto" ColumnSpacing="2">
+                    <Button Grid.Column="0"
+                            Classes="MenuItemBtn"
+                            Padding="8,5"
+                            ToolTip.Tip="{Binding TooltipText}"
+                            AutomationProperties.Name="{Binding AutomationLabel}"
+                            Click="OnRecentClipClicked"
+                            Tag="{Binding}">
+                      <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="6">
+                        <Panel Grid.Column="0" Width="20" Height="20" VerticalAlignment="Center">
+                          <Border CornerRadius="3" ClipToBounds="True" IsVisible="{Binding HasThumbnail}"
+                                  BorderBrush="{DynamicResource OutlineVariantBrush}" BorderThickness="1">
+                            <Image Source="{Binding Thumbnail}" Width="20" Height="20" Stretch="UniformToFill" />
+                          </Border>
+                          <PathIcon Data="{StaticResource IconImage}" Width="14" Height="14"
+                                    IsVisible="{Binding IsImage}"
+                                    Foreground="{DynamicResource SecondaryBrush}" />
+                          <PathIcon Data="{StaticResource IconFolder}" Width="14" Height="14"
+                                    IsVisible="{Binding IsFiles}"
+                                    Foreground="{DynamicResource InfoIconBrush}" />
+                          <PathIcon Data="{StaticResource IconCode}" Width="14" Height="14"
+                                    IsVisible="{Binding IsCode}"
+                                    Foreground="{DynamicResource PrimaryBrush}" />
+                          <PathIcon Data="{StaticResource IconDescription}" Width="14" Height="14"
+                                    IsVisible="{Binding IsText}"
+                                    Foreground="{DynamicResource OnSurfaceVariantBrush}" />
+                        </Panel>
+                        <TextBlock Grid.Column="1"
+                                   Text="{Binding SingleLineSummary}"
+                                   Classes="LabelSm"
+                                   Foreground="{DynamicResource OnSurfaceBrush}"
+                                   TextTrimming="CharacterEllipsis"
+                                   VerticalAlignment="Center" />
+                        <TextBlock Grid.Column="2"
+                                   Text="{Binding TypeLabel}"
+                                   Classes="MonoSm"
+                                   FontSize="10"
+                                   Foreground="{DynamicResource OnSurfaceVariantBrush}"
+                                   VerticalAlignment="Center" />
+                      </Grid>
+                    </Button>
+                    <Button Grid.Column="1"
+                            Classes="BtnRowIcon"
+                            Width="26"
+                            Height="26"
+                            IsVisible="{Binding CanPlainTextCopy}"
+                            ToolTip.Tip="以纯文本粘贴/复制此条"
+                            AutomationProperties.Name="以纯文本粘贴此条剪辑"
+                            Click="OnRecentClipPlainClicked"
+                            Tag="{Binding}">
+                      <PathIcon Data="{StaticResource IconTextFields}" Width="12" Height="12" />
+                    </Button>
+                  </Grid>
+                </DataTemplate>
+              </ItemsControl.ItemTemplate>
+            </ItemsControl>
+            <Border Height="1" Background="{DynamicResource OutlineVariantBrush}" Margin="6,4" />
+          </StackPanel>
+
+          <Button x:Name="OpenQuickPasteButton"
+                  Classes="MenuItemBtn"
+                  AutomationProperties.Name="打开快捷粘贴弹窗"
+                  Click="OnOpenQuickPasteClicked">
             <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="8">
               <PathIcon Grid.Column="0" Data="{StaticResource IconBolt}" Width="15" Height="15"
                         Foreground="{DynamicResource PrimaryBrush}" />
@@ -172,7 +313,9 @@
             </Grid>
           </Button>
 
-          <Button Classes="MenuItemBtn" Click="OnOpenWorkbenchClicked">
+          <Button Classes="MenuItemBtn"
+                  AutomationProperties.Name="打开完整管理主窗口"
+                  Click="OnOpenWorkbenchClicked">
             <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="8">
               <PathIcon Grid.Column="0" Data="{StaticResource IconDashboard}" Width="15" Height="15"
                         Foreground="{DynamicResource SecondaryBrush}" />
@@ -193,7 +336,9 @@
             </Grid>
           </Button>
 
-          <Button Classes="MenuItemBtn" Click="OnPasteLatestPlainClicked">
+          <Button Classes="MenuItemBtn"
+                  AutomationProperties.Name="纯文本粘贴最近一条剪辑"
+                  Click="OnPasteLatestPlainClicked">
             <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="8">
               <PathIcon Grid.Column="0" Data="{StaticResource IconTextFields}" Width="15" Height="15"
                         Foreground="{DynamicResource SecondaryBrush}" />
@@ -216,7 +361,11 @@
 
           <Border Height="1" Background="{DynamicResource OutlineVariantBrush}" Margin="6,4" />
 
-          <Button x:Name="LanPeersToggleButton" Classes="MenuItemBtn" Click="OnToggleLanSubmenuClicked">
+          <Button x:Name="LanPeersToggleButton"
+                  Classes="MenuItemBtn"
+                  AutomationProperties.Name="{Binding TrayLanMenuLabel}"
+                  AutomationProperties.HelpText="展开或收起局域网同步节点子菜单"
+                  Click="OnToggleLanSubmenuClicked">
             <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="8">
               <PathIcon Grid.Column="0" Data="{StaticResource IconLan}" Width="15" Height="15"
                         Foreground="{DynamicResource InfoIconBrush}" />
@@ -226,7 +375,9 @@
             </Grid>
           </Button>
 
-          <Button Classes="MenuItemBtn" Click="OnOpenSettingsClicked">
+          <Button Classes="MenuItemBtn"
+                  AutomationProperties.Name="打开全局设置与快捷键"
+                  Click="OnOpenSettingsClicked">
             <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="8">
               <PathIcon Grid.Column="0" Data="{StaticResource IconSettings}" Width="15" Height="15"
                         Foreground="{DynamicResource OnSurfaceVariantBrush}" />
@@ -240,7 +391,9 @@
             </Grid>
           </Button>
 
-          <Button Classes="MenuItemBtn" Click="OnOpenAboutClicked">
+          <Button Classes="MenuItemBtn"
+                  AutomationProperties.Name="关于 NetClip 与检查更新"
+                  Click="OnOpenAboutClicked">
             <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="8">
               <PathIcon Grid.Column="0" Data="{StaticResource IconInfo}" Width="15" Height="15"
                         Foreground="{DynamicResource OnSurfaceVariantBrush}" />
@@ -254,6 +407,7 @@
 
           <Button Classes="MenuItemDanger"
                   IsVisible="{Binding !IsConfirmingClearHistory}"
+                  AutomationProperties.Name="清空全部非置顶剪贴板历史"
                   Command="{Binding RequestClearUnpinnedCommand}">
             <Grid ColumnDefinitions="Auto,*" ColumnSpacing="8">
               <PathIcon Grid.Column="0" Data="{StaticResource IconCleaningServices}" Width="15" Height="15" />
@@ -275,9 +429,21 @@
                          Foreground="{DynamicResource OnErrorContainerBrush}"
                          TextTrimming="CharacterEllipsis"
                          VerticalAlignment="Center" />
-              <Button Grid.Column="1" Classes="BtnDestructive" Content="确认" Padding="10,4" MinHeight="26" FontSize="11"
+              <Button Grid.Column="1"
+                      Classes="BtnDestructive"
+                      Content="确认"
+                      Padding="10,4"
+                      MinHeight="28"
+                      FontSize="11"
+                      AutomationProperties.Name="确认清空全部非置顶历史"
                       Click="OnConfirmClearUnpinnedClicked" />
-              <Button Grid.Column="2" Classes="BtnTertiary" Content="取消" Padding="8,4" MinHeight="26" FontSize="11"
+              <Button Grid.Column="2"
+                      Classes="BtnTertiary"
+                      Content="取消"
+                      Padding="8,4"
+                      MinHeight="28"
+                      FontSize="11"
+                      AutomationProperties.Name="取消清空历史"
                       Command="{Binding CancelClearUnpinnedCommand}" />
             </Grid>
           </Border>
@@ -285,7 +451,9 @@
           <!-- Safe visual divider separating Clear Confirmation from Exit -->
           <Border Height="1" Background="{DynamicResource OutlineVariantBrush}" Margin="6,6" />
 
-          <Button Classes="MenuItemBtn" Click="OnExitClicked">
+          <Button Classes="MenuItemBtn"
+                  AutomationProperties.Name="退出 NetClip"
+                  Click="OnExitClicked">
             <Grid ColumnDefinitions="Auto,*" ColumnSpacing="8">
               <PathIcon Grid.Column="0" Data="{StaticResource IconPowerSettingsNew}" Width="15" Height="15"
                         Foreground="{DynamicResource OnSurfaceVariantBrush}" />

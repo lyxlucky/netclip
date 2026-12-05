@@ -15,6 +15,9 @@ internal static class Program
         using var logger = new RollingFileLogger(storagePaths.LogsDirectory);
         App.StartupLogger = logger;
         App.ResolvedStoragePaths = storagePaths;
+        App.StartMinimizedRequested = args.Any(a =>
+            string.Equals(a, "--minimized", StringComparison.OrdinalIgnoreCase) ||
+            string.Equals(a, "/minimized", StringComparison.OrdinalIgnoreCase));
 
         AppDomain.CurrentDomain.UnhandledException += (_, e) =>
         {

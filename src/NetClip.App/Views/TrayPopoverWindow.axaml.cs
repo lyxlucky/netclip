@@ -1,8 +1,12 @@
 using Avalonia;
+using Avalonia.Animation;
+using Avalonia.Animation.Easings;
 using Avalonia.Controls;
+using Avalonia.Controls.Primitives;
 using Avalonia.Input;
 using Avalonia.Interactivity;
 using Avalonia.Media;
+using Avalonia.Threading;
 using Avalonia.VisualTree;
 using NetClip.App.Services;
 using NetClip.App.ViewModels;
@@ -12,15 +16,21 @@ using NetClip.Core.Models;
 namespace NetClip.App.Views;
 
 /// <summary>
-/// Fluent System Tray Popover Menu with cascading LAN Peers submenu (Screen 07 / 15).
+/// Fluent System Tray Popover Menu with independent-Popup cascading LAN Peers submenu (Screen 07 / 15).
+/// Main popover keeps a constant 360px width so toggling the LAN submenu never resizes or flickers
+/// the DXGI transparent swap chain.
 /// </summary>
 public partial class TrayPopoverWindow : Window
 {
-    private const double CollapsedWidth = 348; // 320px card + 28px horizontal shadow buffer
+    private const double FixedPopoverWidth = 360; // 320px card + 40px horizontal shadow buffer
     private const double SubmenuExpansionWidth = 270; // 260px submenu + 10px gap
-    private const double ExpandedWidth = CollapsedWidth + SubmenuExpansionWidth;
+    private const double SubmenuLeftHorizontalOffset = 4; // aligns 20px popup shadow margin to 10px visible gap
+    private const double SubmenuRightHorizontalOffset = -4;
 
     private readonly IForegroundWindowService? _foregroundWindowService;
+    private readonly DispatcherTimer _countdownTimer;
+    private readonly TranslateTransform _primaryCardTranslate = new();
+    private readonly TranslateTransform _lanSubmenuTranslate = new();
     private nint _capturedTargetWindowHandle;
     private long _lastDeactivatedTickMs;
     private double _lastMeasuredHeightDip = TrayWindowAnchorHelper.DefaultEstimatedPopoverHeightDip;
@@ -28,6 +38,9 @@ public partial class TrayPopoverWindow : Window
     private TaskbarEdge _currentTaskbarEdge = TaskbarEdge.Bottom;
     private TraySubmenuSide _activeSubmenuSide = TraySubmenuSide.Left;
     private CancellationTokenSource? _autoHideCts;
+    private WindowBase? _hookedSubmenuTopLevel;
+    private bool _isTimedPauseFlyoutOpen;
+    private bool _isSubmenuActionRunning;
     private bool _allowClose;
 
     public nint CapturedTargetWindowHandle => _capturedTargetWindowHandle;
@@ -35,7 +48,25 @@ public partial class TrayPopoverWindow : Window
     public TrayPopoverWindow()
     {
         InitializeComponent();
+        PrimaryMenuCard.RenderTransform = _primaryCardTranslate;
+        LanSubmenuPanel.RenderTransform = _lanSubmenuTranslate;
+
         AddHandler(KeyDownEvent, OnPopoverKeyDown, RoutingStrategies.Tunnel);
+        LanSubmenuPanel.AddHandler(KeyDownEvent, OnPopoverKeyDown, RoutingStrategies.Tunnel);
+
+        LanSubmenuPopup.Opened += OnLanSubmenuPopupOpened;
+
+        _countdownTimer = new DispatcherTimer
+        {
+            Interval = TimeSpan.FromSeconds(1)
+        };
+        _countdownTimer.Tick += (_, _) =>
+        {
+            if (IsVisible && DataContext is TrayPopoverViewModel vm)
+            {
+                vm.RefreshCountdownTick();
+            }
+        };
 
         PropertyChanged += (_, args) =>
         {
@@ -47,17 +78,24 @@ public partial class TrayPopoverWindow : Window
 
         Deactivated += (_, _) =>
         {
-            if (IsVisible)
+            if (!IsVisible || _isTimedPauseFlyoutOpen)
             {
-                _lastDeactivatedTickMs = Environment.TickCount64;
-                CancelAutoHide();
-                ResetTransientStates();
-                Hide();
+                return;
             }
+
+            if (LanSubmenuPopup.IsOpen)
+            {
+                // Defer 1 input tick so focus moving into the independent LAN Popup HWND does not prematurely dismiss us
+                Dispatcher.UIThread.Post(DismissIfNeitherWindowIsActive, DispatcherPriority.Input);
+                return;
+            }
+
+            _lastDeactivatedTickMs = Environment.TickCount64;
+            HidePopoverCleanly();
         };
     }
 
-    public TrayPopoverWindow(MainWindowViewModel viewModel, IForegroundWindowService foregroundWindowService)
+    public TrayPopoverWindow(TrayPopoverViewModel viewModel, IForegroundWindowService foregroundWindowService)
         : this()
     {
         _foregroundWindowService = foregroundWindowService;
@@ -71,9 +109,7 @@ public partial class TrayPopoverWindow : Window
     {
         if (IsVisible)
         {
-            CancelAutoHide();
-            ResetTransientStates();
-            Hide();
+            HidePopoverCleanly();
             return;
         }
 
@@ -87,15 +123,19 @@ public partial class TrayPopoverWindow : Window
         ResetTransientStates();
         _capturedTargetWindowHandle = _foregroundWindowService?.GetLastExternalForegroundWindow() ?? nint.Zero;
 
-        if (DataContext is MainWindowViewModel vm)
+        if (DataContext is TrayPopoverViewModel vm)
         {
             vm.ClearTrayFeedback();
+            vm.RefreshCountdownTick();
             _ = vm.RefreshAsync();
             _ = vm.RefreshLanPeersAsync();
         }
 
-        // Pre-position BEFORE Show() using last measured height (default 430 DIP) to eliminate first-open jump
+        // Pre-position BEFORE Show() using last measured height to eliminate first-open jump
         PositionNearTrayAndUpdateSubmenuSide();
+
+        var animationsEnabled = _foregroundWindowService?.IsAnimationsEnabled() ?? true;
+        PrepareCardEntranceAnimation(animationsEnabled);
 
         Show();
         Activate();
@@ -105,7 +145,139 @@ public partial class TrayPopoverWindow : Window
             _foregroundWindowService?.BringWindowToFront(handle);
         }
 
+        _countdownTimer.Start();
+        if (animationsEnabled)
+        {
+            Dispatcher.UIThread.Post(PlayCardEntranceAnimation, DispatcherPriority.Render);
+        }
+
         OpenQuickPasteButton.Focus();
+    }
+
+    private void OnLanSubmenuPopupOpened(object? sender, EventArgs e)
+    {
+        if (TopLevel.GetTopLevel(LanSubmenuPanel) is WindowBase popupWindow &&
+            !ReferenceEquals(_hookedSubmenuTopLevel, popupWindow))
+        {
+            if (_hookedSubmenuTopLevel is not null)
+            {
+                _hookedSubmenuTopLevel.Deactivated -= OnSubmenuPopupDeactivated;
+            }
+
+            _hookedSubmenuTopLevel = popupWindow;
+            _hookedSubmenuTopLevel.Deactivated += OnSubmenuPopupDeactivated;
+        }
+    }
+
+    private void OnSubmenuPopupDeactivated(object? sender, EventArgs e)
+    {
+        if (!IsVisible || _isTimedPauseFlyoutOpen)
+        {
+            return;
+        }
+
+        Dispatcher.UIThread.Post(DismissIfNeitherWindowIsActive, DispatcherPriority.Input);
+    }
+
+    private void DismissIfNeitherWindowIsActive()
+    {
+        if (!IsVisible || _isTimedPauseFlyoutOpen || _isSubmenuActionRunning)
+        {
+            return;
+        }
+
+        var submenuActive = LanSubmenuPopup.IsOpen &&
+                            (LanSubmenuPanel.IsKeyboardFocusWithin ||
+                             LanSubmenuPanel.IsPointerOver ||
+                             (_hookedSubmenuTopLevel?.IsActive == true));
+        if (IsActive || submenuActive)
+        {
+            return;
+        }
+
+        _lastDeactivatedTickMs = Environment.TickCount64;
+        HidePopoverCleanly();
+    }
+
+    private void PrepareCardEntranceAnimation(bool animationsEnabled)
+    {
+        if (!animationsEnabled)
+        {
+            PrimaryMenuCard.Transitions = null;
+            _primaryCardTranslate.Transitions = null;
+            PrimaryMenuCard.Opacity = 1;
+            _primaryCardTranslate.Y = 0;
+            return;
+        }
+
+        PrimaryMenuCard.Transitions = null;
+        _primaryCardTranslate.Transitions = null;
+        PrimaryMenuCard.Opacity = 0;
+        _primaryCardTranslate.Y = _currentTaskbarEdge == TaskbarEdge.Top ? -6 : 6;
+    }
+
+    private void PlayCardEntranceAnimation()
+    {
+        if (!IsVisible)
+        {
+            return;
+        }
+
+        var ease = new CubicEaseOut();
+        var duration = TimeSpan.FromMilliseconds(150);
+        PrimaryMenuCard.Transitions = new Transitions
+        {
+            new DoubleTransition { Property = OpacityProperty, Duration = duration, Easing = ease }
+        };
+        _primaryCardTranslate.Transitions = new Transitions
+        {
+            new DoubleTransition { Property = TranslateTransform.YProperty, Duration = duration, Easing = ease }
+        };
+        PrimaryMenuCard.Opacity = 1;
+        _primaryCardTranslate.Y = 0;
+    }
+
+    private void PlaySubmenuEntranceAnimation()
+    {
+        var animationsEnabled = _foregroundWindowService?.IsAnimationsEnabled() ?? true;
+        if (!animationsEnabled)
+        {
+            LanSubmenuPanel.Transitions = null;
+            _lanSubmenuTranslate.Transitions = null;
+            LanSubmenuPanel.Opacity = 1;
+            _lanSubmenuTranslate.X = 0;
+            return;
+        }
+
+        LanSubmenuPanel.Transitions = null;
+        _lanSubmenuTranslate.Transitions = null;
+        LanSubmenuPanel.Opacity = 0;
+        _lanSubmenuTranslate.X = _activeSubmenuSide == TraySubmenuSide.Left ? 6 : -6;
+
+        Dispatcher.UIThread.Post(() =>
+        {
+            if (!LanSubmenuPopup.IsOpen) return;
+            var ease = new CubicEaseOut();
+            var duration = TimeSpan.FromMilliseconds(140);
+            LanSubmenuPanel.Transitions = new Transitions
+            {
+                new DoubleTransition { Property = OpacityProperty, Duration = duration, Easing = ease }
+            };
+            _lanSubmenuTranslate.Transitions = new Transitions
+            {
+                new DoubleTransition { Property = TranslateTransform.XProperty, Duration = duration, Easing = ease }
+            };
+            LanSubmenuPanel.Opacity = 1;
+            _lanSubmenuTranslate.X = 0;
+        }, DispatcherPriority.Render);
+    }
+
+    private void HidePopoverCleanly()
+    {
+        _countdownTimer.Stop();
+        CancelAutoHide();
+        ResetTransientStates();
+        Hide();
     }
 
     private void OnPopoverKeyDown(object? sender, KeyEventArgs e)
@@ -115,39 +287,37 @@ public partial class TrayPopoverWindow : Window
 
         if (e.Key == Key.Escape)
         {
-            if (DataContext is MainWindowViewModel { IsConfirmingClearHistory: true } vm)
+            if (DataContext is TrayPopoverViewModel { IsConfirmingClearHistory: true } vm)
             {
                 vm.CancelClearUnpinnedCommand.Execute(null);
                 e.Handled = true;
                 return;
             }
 
-            if (LanSubmenuPanel.IsVisible)
+            if (LanSubmenuPopup.IsOpen)
             {
-                SetLanSubmenuExpanded(false, reposition: true);
+                SetLanSubmenuExpanded(false);
                 LanPeersToggleButton.Focus();
                 e.Handled = true;
                 return;
             }
 
-            CancelAutoHide();
-            ResetTransientStates();
-            Hide();
+            HidePopoverCleanly();
             e.Handled = true;
             return;
         }
 
-        if (e.Key == expandKey && LanPeersToggleButton.IsFocused && !LanSubmenuPanel.IsVisible)
+        if (e.Key == expandKey && LanPeersToggleButton.IsFocused && !LanSubmenuPopup.IsOpen)
         {
-            SetLanSubmenuExpanded(true, reposition: true);
-            FocusFirstButtonIn(LanSubmenuPanel);
+            SetLanSubmenuExpanded(true);
+            Dispatcher.UIThread.Post(() => FocusFirstButtonIn(LanSubmenuPanel), DispatcherPriority.Input);
             e.Handled = true;
             return;
         }
 
-        if (e.Key == collapseKey && LanSubmenuPanel.IsVisible && IsFocusInside(LanSubmenuPanel))
+        if (e.Key == collapseKey && LanSubmenuPopup.IsOpen && IsFocusInside(LanSubmenuPanel))
         {
-            SetLanSubmenuExpanded(false, reposition: true);
+            SetLanSubmenuExpanded(false);
             LanPeersToggleButton.Focus();
             e.Handled = true;
             return;
@@ -155,7 +325,7 @@ public partial class TrayPopoverWindow : Window
 
         if (e.Key is Key.Down or Key.Up)
         {
-            var container = LanSubmenuPanel.IsVisible && IsFocusInside(LanSubmenuPanel)
+            var container = LanSubmenuPopup.IsOpen && IsFocusInside(LanSubmenuPanel)
                 ? (Visual)LanSubmenuPanel
                 : PrimaryMenuItemsPanel;
             MoveMenuFocusIn(container, e.Key == Key.Down ? 1 : -1);
@@ -165,7 +335,7 @@ public partial class TrayPopoverWindow : Window
 
         if (e.Key is Key.Home or Key.End)
         {
-            var container = LanSubmenuPanel.IsVisible && IsFocusInside(LanSubmenuPanel)
+            var container = LanSubmenuPopup.IsOpen && IsFocusInside(LanSubmenuPanel)
                 ? (Visual)LanSubmenuPanel
                 : PrimaryMenuItemsPanel;
             MoveMenuFocusToEdge(container, toStart: e.Key == Key.Home);
@@ -219,8 +389,8 @@ public partial class TrayPopoverWindow : Window
 
     private void ResetTransientStates()
     {
-        SetLanSubmenuExpanded(false, reposition: false);
-        if (DataContext is MainWindowViewModel vm)
+        SetLanSubmenuExpanded(false);
+        if (DataContext is TrayPopoverViewModel vm)
         {
             if (vm.IsConfirmingClearHistory)
             {
@@ -250,12 +420,11 @@ public partial class TrayPopoverWindow : Window
                 await Task.Delay(delayMs, cts.Token).ConfigureAwait(false);
                 if (!cts.IsCancellationRequested)
                 {
-                    Avalonia.Threading.Dispatcher.UIThread.Post(() =>
+                    Dispatcher.UIThread.Post(() =>
                     {
                         if (!cts.IsCancellationRequested && IsVisible)
                         {
-                            ResetTransientStates();
-                            Hide();
+                            HidePopoverCleanly();
                         }
                     });
                 }
@@ -291,7 +460,7 @@ public partial class TrayPopoverWindow : Window
         var workBox = ToPixelRectBox(screen.WorkingArea);
         var cursor = _foregroundWindowService?.TryGetCursorScreenPosition();
         var estHeightDip = Bounds.Height > 10 ? Bounds.Height : _lastMeasuredHeightDip;
-        var pw = (int)Math.Round(CollapsedWidth * scale);
+        var pw = (int)Math.Round(FixedPopoverWidth * scale);
         var ph = (int)Math.Round(estHeightDip * scale);
 
         var placement = TrayWindowAnchorHelper.ComputeAnchoredPosition(
@@ -343,7 +512,7 @@ public partial class TrayPopoverWindow : Window
         _lastAnchoredHeightPx = newHeightPx;
 
         var workBox = ToPixelRectBox(screen.WorkingArea);
-        var widthPx = (int)Math.Round(Width * scale);
+        var widthPx = (int)Math.Round(FixedPopoverWidth * scale);
         var (newX, newY) = TrayWindowAnchorHelper.ReanchorForHeightChange(
             Position.X,
             Position.Y,
@@ -365,14 +534,14 @@ public partial class TrayPopoverWindow : Window
         _activeSubmenuSide = side;
         if (side == TraySubmenuSide.Left)
         {
-            Grid.SetColumn(LanSubmenuPanel, 0);
-            LanSubmenuPanel.Margin = new Thickness(0, 0, 10, 0);
+            LanSubmenuPopup.Placement = PlacementMode.LeftEdgeAlignedBottom;
+            LanSubmenuPopup.HorizontalOffset = SubmenuLeftHorizontalOffset;
             UpdateLanChevronIcon("IconChevronLeft");
         }
         else
         {
-            Grid.SetColumn(LanSubmenuPanel, 2);
-            LanSubmenuPanel.Margin = new Thickness(10, 0, 0, 0);
+            LanSubmenuPopup.Placement = PlacementMode.RightEdgeAlignedBottom;
+            LanSubmenuPopup.HorizontalOffset = SubmenuRightHorizontalOffset;
             UpdateLanChevronIcon("IconChevronRight");
         }
     }
@@ -385,10 +554,10 @@ public partial class TrayPopoverWindow : Window
         }
     }
 
-    private void SetLanSubmenuExpanded(bool expanded, bool reposition)
+    private void SetLanSubmenuExpanded(bool expanded)
     {
-        var wasExpanded = LanSubmenuPanel.IsVisible;
-        if (expanded && !wasExpanded && reposition)
+        var wasExpanded = LanSubmenuPopup.IsOpen;
+        if (expanded && !wasExpanded)
         {
             var screenForSide = ResolveTargetScreen();
             if (screenForSide is not null)
@@ -396,7 +565,7 @@ public partial class TrayPopoverWindow : Window
                 var sideScale = screenForSide.Scaling;
                 var preferredSide = TrayWindowAnchorHelper.ResolvePreferredSubmenuSide(
                     Position.X,
-                    (int)Math.Round(CollapsedWidth * sideScale),
+                    (int)Math.Round(FixedPopoverWidth * sideScale),
                     (int)Math.Round(SubmenuExpansionWidth * sideScale),
                     ToPixelRectBox(screenForSide.WorkingArea),
                     sideScale);
@@ -404,46 +573,20 @@ public partial class TrayPopoverWindow : Window
             }
         }
 
-        LanSubmenuPanel.IsVisible = expanded;
+        // Only open/close the independent Popup HWND — main TrayPopoverWindow never changes Width or Position!
+        LanSubmenuPopup.IsOpen = expanded;
         if (expanded)
         {
             LanPeersToggleButton.Classes.Add("active");
+            if (!wasExpanded)
+            {
+                PlaySubmenuEntranceAnimation();
+            }
         }
         else
         {
             LanPeersToggleButton.Classes.Remove("active");
         }
-
-        Width = expanded ? ExpandedWidth : CollapsedWidth;
-
-        if (!reposition || wasExpanded == expanded)
-        {
-            return;
-        }
-
-        var screen = ResolveTargetScreen();
-        if (screen is null)
-        {
-            return;
-        }
-
-        var scale = screen.Scaling;
-        var collapsedPx = (int)Math.Round(CollapsedWidth * scale);
-        var expandedPx = (int)Math.Round(ExpandedWidth * scale);
-        var heightPx = (int)Math.Round((Bounds.Height > 10 ? Bounds.Height : _lastMeasuredHeightDip) * scale);
-
-        var (newX, newY) = TrayWindowAnchorHelper.ComputeSubmenuTogglePosition(
-            Position.X,
-            Position.Y,
-            collapsedPx,
-            expandedPx,
-            heightPx,
-            expanded,
-            _activeSubmenuSide,
-            ToPixelRectBox(screen.WorkingArea),
-            scale);
-
-        Position = new PixelPoint(newX, newY);
     }
 
     private static PixelRectBox ToPixelRectBox(PixelRect rect)
@@ -454,27 +597,93 @@ public partial class TrayPopoverWindow : Window
         if (!_allowClose)
         {
             e.Cancel = true;
-            CancelAutoHide();
-            Hide();
+            HidePopoverCleanly();
             return;
         }
 
+        if (_hookedSubmenuTopLevel is not null)
+        {
+            _hookedSubmenuTopLevel.Deactivated -= OnSubmenuPopupDeactivated;
+            _hookedSubmenuTopLevel = null;
+        }
+
+        _countdownTimer.Stop();
         CancelAutoHide();
         base.OnClosing(e);
     }
 
+    private void OnTimedPauseDropdownClicked(object? sender, RoutedEventArgs e)
+    {
+        if (sender is not Control control || DataContext is not TrayPopoverViewModel vm)
+        {
+            return;
+        }
+
+        var flyout = new MenuFlyout();
+        flyout.Items.Add(new MenuItem { Header = "暂停 5 分钟", Command = vm.PauseForMinutesCommand, CommandParameter = 5 });
+        flyout.Items.Add(new MenuItem { Header = "暂停 15 分钟", Command = vm.PauseForMinutesCommand, CommandParameter = 15 });
+        flyout.Items.Add(new MenuItem { Header = "暂停 1 小时", Command = vm.PauseForMinutesCommand, CommandParameter = 60 });
+        flyout.Items.Add(new Separator());
+        flyout.Items.Add(new MenuItem { Header = "持续暂停直到手动恢复", Command = vm.PauseIndefinitelyCommand });
+
+        _isTimedPauseFlyoutOpen = true;
+        flyout.Closed += (_, _) => _isTimedPauseFlyoutOpen = false;
+        flyout.ShowAt(control);
+    }
+
+    private async void OnRecentClipClicked(object? sender, RoutedEventArgs e)
+    {
+        if (sender is not Button { Tag: TrayRecentClipItem item } || DataContext is not TrayPopoverViewModel vm)
+        {
+            return;
+        }
+
+        await ExecuteRecentClipActionAsync(vm, item, forcePlainText: false);
+    }
+
+    private async void OnRecentClipPlainClicked(object? sender, RoutedEventArgs e)
+    {
+        if (sender is not Button { Tag: TrayRecentClipItem item } || DataContext is not TrayPopoverViewModel vm)
+        {
+            return;
+        }
+
+        await ExecuteRecentClipActionAsync(vm, item, forcePlainText: true);
+    }
+
+    private async Task ExecuteRecentClipActionAsync(TrayPopoverViewModel vm, TrayRecentClipItem item, bool forcePlainText)
+    {
+        var targetHwnd = _capturedTargetWindowHandle != nint.Zero
+            ? _capturedTargetWindowHandle
+            : (_foregroundWindowService?.GetLastExternalForegroundWindow() ?? nint.Zero);
+
+        if (targetHwnd != nint.Zero)
+        {
+            HidePopoverCleanly();
+            await vm.ActivateRecentClipAsync(item, forcePlainText, allowAutoPaste: true, explicitTargetHwnd: targetHwnd);
+            return;
+        }
+
+        var ok = await vm.ActivateRecentClipAsync(item, forcePlainText, allowAutoPaste: false);
+        if (ok)
+        {
+            vm.ShowTrayFeedback(
+                forcePlainText ? "✓ 已以纯文本复制选中剪辑，请 Ctrl+V 粘贴" : "✓ 已复制到剪贴板，请 Ctrl+V 粘贴",
+                isError: false);
+            ScheduleAutoHideAfterFeedback();
+        }
+    }
+
     private void OnOpenQuickPasteClicked(object? sender, RoutedEventArgs e)
     {
-        CancelAutoHide();
-        Hide();
-        if (DataContext is MainWindowViewModel vm) vm.RequestOpenQuickPasteWindowCommand.Execute(null);
+        HidePopoverCleanly();
+        if (DataContext is TrayPopoverViewModel vm) vm.RequestOpenQuickPasteWindowCommand.Execute(null);
     }
 
     private void OnOpenWorkbenchClicked(object? sender, RoutedEventArgs e)
     {
-        CancelAutoHide();
-        Hide();
-        if (DataContext is MainWindowViewModel vm) vm.RequestOpenWorkbenchWindowCommand.Execute(null);
+        HidePopoverCleanly();
+        if (DataContext is TrayPopoverViewModel vm) vm.RequestOpenWorkbenchWindowCommand.Execute(null);
     }
 
     private async void OnPasteLatestPlainClicked(object? sender, RoutedEventArgs e)
@@ -482,81 +691,97 @@ public partial class TrayPopoverWindow : Window
         var targetHwnd = _capturedTargetWindowHandle != nint.Zero
             ? _capturedTargetWindowHandle
             : (_foregroundWindowService?.GetLastExternalForegroundWindow() ?? nint.Zero);
-        if (DataContext is not MainWindowViewModel vm)
+        if (DataContext is not TrayPopoverViewModel vm)
         {
             return;
         }
 
         if (targetHwnd != nint.Zero)
         {
-            CancelAutoHide();
-            Hide();
+            HidePopoverCleanly();
             await vm.ExecuteLatestPlainTextAsync(allowAutoPaste: true, explicitTargetHwnd: targetHwnd);
             return;
         }
 
-        // No external target window detected: copy as plain text and surface visible inline feedback
         var ok = await vm.ExecuteLatestPlainTextAsync(allowAutoPaste: false);
-        vm.ShowTrayFeedback(
-            ok ? "✓ 已以纯文本复制最新剪辑（未检测到外部目标窗，请 Ctrl+V 粘贴）" : "剪贴板历史为空或写入失败",
-            isError: !ok);
         if (ok)
         {
+            vm.ShowTrayFeedback("✓ 已以纯文本复制最新剪辑（未检测到外部目标窗，请 Ctrl+V 粘贴）", isError: false);
             ScheduleAutoHideAfterFeedback();
         }
     }
 
     private void OnToggleLanSubmenuClicked(object? sender, RoutedEventArgs e)
     {
-        SetLanSubmenuExpanded(!LanSubmenuPanel.IsVisible, reposition: true);
+        SetLanSubmenuExpanded(!LanSubmenuPopup.IsOpen);
     }
 
     private async void OnSendToPeerFromTrayClicked(object? sender, RoutedEventArgs e)
     {
-        if (sender is not Button { Tag: LanPeer peer } || DataContext is not MainWindowViewModel vm)
+        if (sender is not Button { Tag: LanPeer peer } || DataContext is not TrayPopoverViewModel vm)
         {
             return;
         }
 
-        CancelAutoHide();
-        vm.ShowTrayFeedback($"正在加密发送最新剪辑至 {peer.DeviceName}...", isError: false);
-        var (ok, message) = await vm.SendLatestClipToLanPeerWithResultAsync(peer);
-        vm.ShowTrayFeedback(message, isError: !ok);
-        if (ok)
+        _isSubmenuActionRunning = true;
+        try
         {
-            ScheduleAutoHideAfterFeedback();
+            CancelAutoHide();
+            vm.ShowTrayFeedback($"正在加密发送最新剪辑至 {peer.DeviceName}...", isError: false);
+            var (ok, message) = await vm.SendLatestClipToLanPeerWithResultAsync(peer);
+            vm.ShowTrayFeedback(message, isError: !ok);
+            if (ok)
+            {
+                ScheduleAutoHideAfterFeedback();
+            }
+        }
+        finally
+        {
+            _isSubmenuActionRunning = false;
         }
     }
 
     private async void OnBroadcastAllClicked(object? sender, RoutedEventArgs e)
     {
-        if (DataContext is not MainWindowViewModel vm)
+        if (DataContext is not TrayPopoverViewModel vm)
         {
             return;
         }
 
-        CancelAutoHide();
-        vm.ShowTrayFeedback("正在向已配对局域网设备加密广播...", isError: false);
-        var (ok, message) = await vm.BroadcastLatestClipWithResultAsync();
-        vm.ShowTrayFeedback(message, isError: !ok);
-        if (ok)
+        _isSubmenuActionRunning = true;
+        try
         {
-            ScheduleAutoHideAfterFeedback();
+            CancelAutoHide();
+            vm.ShowTrayFeedback("正在向已配对局域网设备加密广播...", isError: false);
+            var (ok, message) = await vm.BroadcastLatestClipWithResultAsync();
+            vm.ShowTrayFeedback(message, isError: !ok);
+            if (ok)
+            {
+                ScheduleAutoHideAfterFeedback();
+            }
+        }
+        finally
+        {
+            _isSubmenuActionRunning = false;
         }
     }
 
     private void OnOpenLanSettingsClicked(object? sender, RoutedEventArgs e)
     {
-        CancelAutoHide();
-        Hide();
-        if (DataContext is MainWindowViewModel vm) vm.RequestOpenSettingsWindowCommand.Execute("lan");
+        HidePopoverCleanly();
+        if (DataContext is TrayPopoverViewModel vm) vm.RequestOpenSettingsWindowCommand.Execute("lan");
+    }
+
+    private void OnOpenHotkeyConflictSettingsClicked(object? sender, RoutedEventArgs e)
+    {
+        HidePopoverCleanly();
+        if (DataContext is TrayPopoverViewModel vm) vm.RequestOpenSettingsWindowCommand.Execute("hotkeys");
     }
 
     private void OnOpenSettingsClicked(object? sender, RoutedEventArgs e)
     {
-        CancelAutoHide();
-        Hide();
-        if (DataContext is MainWindowViewModel vm)
+        HidePopoverCleanly();
+        if (DataContext is TrayPopoverViewModel vm)
         {
             var tab = vm.HasAnyHotkeyConflict ? "hotkeys" : "general";
             vm.RequestOpenSettingsWindowCommand.Execute(tab);
@@ -565,28 +790,25 @@ public partial class TrayPopoverWindow : Window
 
     private void OnOpenAboutClicked(object? sender, RoutedEventArgs e)
     {
-        CancelAutoHide();
-        Hide();
-        if (DataContext is MainWindowViewModel vm) vm.RequestOpenAboutCommand.Execute(null);
+        HidePopoverCleanly();
+        if (DataContext is TrayPopoverViewModel vm) vm.RequestOpenAboutCommand.Execute(null);
     }
 
     private async void OnConfirmClearUnpinnedClicked(object? sender, RoutedEventArgs e)
     {
-        if (DataContext is not MainWindowViewModel vm)
+        if (DataContext is not TrayPopoverViewModel vm)
         {
             return;
         }
 
         CancelAutoHide();
         await vm.ClearUnpinnedCommand.ExecuteAsync(null);
-        vm.ShowTrayFeedback("✓ 已清空全部非置顶历史记录", isError: false);
         ScheduleAutoHideAfterFeedback(900);
     }
 
     private void OnExitClicked(object? sender, RoutedEventArgs e)
     {
-        CancelAutoHide();
-        Hide();
-        if (DataContext is MainWindowViewModel vm) vm.ExitApplicationCommand.Execute(null);
+        HidePopoverCleanly();
+        if (DataContext is TrayPopoverViewModel vm) vm.ExitApplicationCommand.Execute(null);
     }
 }

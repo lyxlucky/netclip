@@ -56,6 +56,8 @@ public sealed partial class SettingsViewModel : ObservableObject
 
     // --- Tab 1: General & Rules (Screen 03) ---
     [ObservableProperty] private bool _launchAtStartup;
+    [ObservableProperty] private bool _startMinimizedToTray;
+    [ObservableProperty] private bool _showRecentClipsInTray = true;
     [ObservableProperty] private bool _autoDeduplicateAndPromote = true;
     [ObservableProperty] private bool _autoPasteOnSelect = true;
     [ObservableProperty] private bool _pasteAsPlainTextByDefault;
@@ -364,6 +366,8 @@ public sealed partial class SettingsViewModel : ObservableObject
         try
         {
         LaunchAtStartup = s.LaunchAtStartup;
+        StartMinimizedToTray = s.StartMinimizedToTray;
+        ShowRecentClipsInTray = s.ShowRecentClipsInTray;
         AutoDeduplicateAndPromote = s.AutoDeduplicateAndPromote;
         AutoPasteOnSelect = s.AutoPasteOnSelect;
         PasteAsPlainTextByDefault = s.PasteAsPlainTextByDefault;
@@ -967,6 +971,8 @@ public sealed partial class SettingsViewModel : ObservableObject
         return cur with
         {
             LaunchAtStartup = LaunchAtStartup,
+            StartMinimizedToTray = StartMinimizedToTray,
+            ShowRecentClipsInTray = ShowRecentClipsInTray,
             AutoDeduplicateAndPromote = AutoDeduplicateAndPromote,
             AutoPasteOnSelect = AutoPasteOnSelect,
             PasteAsPlainTextByDefault = PasteAsPlainTextByDefault,

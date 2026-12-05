@@ -589,6 +589,40 @@ public sealed class WindowsForegroundWindowService : IForegroundWindowService, I
         }
     }
 
+    public void SetWindowCloaked(nint windowHandle, bool cloaked)
+    {
+        if (windowHandle == 0 || !OperatingSystem.IsWindows())
+        {
+            return;
+        }
+
+        try
+        {
+            var cloakValue = cloaked ? 1 : 0;
+            _ = Win32Api.DwmSetWindowAttribute(windowHandle, Win32Api.DWMWA_CLOAK, ref cloakValue, sizeof(int));
+        }
+        catch
+        {
+        }
+    }
+
+    public bool IsAnimationsEnabled()
+    {
+        if (!OperatingSystem.IsWindows())
+        {
+            return true;
+        }
+
+        try
+        {
+            return !Win32Api.SystemParametersInfoW(Win32Api.SPI_GETCLIENTAREAANIMATION, 0, out var enabled, 0) || enabled;
+        }
+        catch
+        {
+            return true;
+        }
+    }
+
     private bool IsTargetBlockedByUipi(nint targetHwnd)
     {
         if (!OperatingSystem.IsWindows() || _isCurrentProcessElevated)

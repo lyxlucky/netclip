@@ -62,6 +62,8 @@ public sealed record AppSettings
     public bool HoverBubblePreviewEnabled { get; init; } = true;
     public bool TrayBadgeAndSoundEnabled { get; init; } = false;
     public TrayLeftClickAction TrayLeftClickAction { get; init; } = TrayLeftClickAction.OpenTrayPopover;
+    public bool StartMinimizedToTray { get; init; } = false;
+    public bool ShowRecentClipsInTray { get; init; } = true;
     public bool HasCompletedOnboarding { get; init; } = false;
     public int PasteDelayMs { get; init; } = DefaultPasteDelayMs;
     public bool CaptureEnabled { get; init; } = true;
