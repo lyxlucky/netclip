@@ -69,7 +69,7 @@ public partial class MainWindow : Window
         }
         else
         {
-            var fg = _foregroundWindowService?.CaptureForegroundWindow() ?? nint.Zero;
+            var fg = _foregroundWindowService?.GetLastExternalForegroundWindow() ?? nint.Zero;
             if (fg != 0)
             {
                 CapturedTargetWindowHandle = fg;

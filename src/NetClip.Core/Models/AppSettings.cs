@@ -29,6 +29,13 @@ public enum ListRowDensity
     Comfortable = 2
 }
 
+public enum TrayLeftClickAction
+{
+    OpenTrayPopover = 0,
+    OpenQuickPaste = 1,
+    OpenWorkbench = 2
+}
+
 public sealed record AppPasteRule(string ProcessName, PasteShortcutStyle Shortcut);
 
 public sealed record AppSettings
@@ -54,6 +61,7 @@ public sealed record AppSettings
     public bool AutoHideQuickPasteAfterPaste { get; init; } = true;
     public bool HoverBubblePreviewEnabled { get; init; } = true;
     public bool TrayBadgeAndSoundEnabled { get; init; } = false;
+    public TrayLeftClickAction TrayLeftClickAction { get; init; } = TrayLeftClickAction.OpenTrayPopover;
     public bool HasCompletedOnboarding { get; init; } = false;
     public int PasteDelayMs { get; init; } = DefaultPasteDelayMs;
     public bool CaptureEnabled { get; init; } = true;

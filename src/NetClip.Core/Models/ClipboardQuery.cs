@@ -29,6 +29,7 @@ public sealed record ClipboardQuery
     public bool RichFormatOnly { get; init; }
     public bool HasHotkeyOnly { get; init; }
     public ClipboardSortOrder SortOrder { get; init; } = ClipboardSortOrder.RecentUsed;
+    public bool IgnorePinnedPriority { get; init; }
     public int Limit { get; init; } = 200;
     public int Offset { get; init; } = 0;
 }

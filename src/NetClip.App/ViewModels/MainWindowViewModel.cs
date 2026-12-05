@@ -24,7 +24,18 @@ public enum AppScreenMode
 public sealed class PasteActionRequestedEventArgs : EventArgs
 {
     public bool AutoPaste { get; }
-    public PasteActionRequestedEventArgs(bool autoPaste) => AutoPaste = autoPaste;
+    public nint? TargetWindowHandle { get; }
+    public bool UseLastExternalForeground { get; }
+
+    public PasteActionRequestedEventArgs(
+        bool autoPaste,
+        nint? targetWindowHandle = null,
+        bool useLastExternalForeground = false)
+    {
+        AutoPaste = autoPaste;
+        TargetWindowHandle = targetWindowHandle;
+        UseLastExternalForeground = useLastExternalForeground;
+    }
 }
 
 public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
@@ -574,6 +585,10 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
     {
         OnPropertyChanged(nameof(IsActivelyListening));
         OnPropertyChanged(nameof(TrayStatusTitle));
+        OnPropertyChanged(nameof(TrayStatusHeaderTitle));
+        OnPropertyChanged(nameof(TrayPauseButtonLabel));
+        OnPropertyChanged(nameof(MonitoringToggleLabel));
+        OnPropertyChanged(nameof(QuickPasteFooterStatus));
         if (!_isLoadingSettings)
         {
             _ = PersistPreferencesAsync();
@@ -584,6 +599,10 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
     {
         OnPropertyChanged(nameof(IsActivelyListening));
         OnPropertyChanged(nameof(TrayStatusTitle));
+        OnPropertyChanged(nameof(TrayStatusHeaderTitle));
+        OnPropertyChanged(nameof(TrayPauseButtonLabel));
+        OnPropertyChanged(nameof(MonitoringToggleLabel));
+        OnPropertyChanged(nameof(QuickPasteFooterStatus));
     }
 
     partial void OnLaunchAtStartupChanged(bool value)

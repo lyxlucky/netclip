@@ -237,11 +237,12 @@ public sealed class SqliteClipboardRepository : IClipboardRepository
             sql.Append(string.Join(" AND ", conditions));
         }
 
+        var pinnedPrefix = query.IgnorePinnedPriority ? string.Empty : "e.is_pinned DESC, ";
         var orderBy = query.SortOrder switch
         {
-            ClipboardSortOrder.CreatedNewest => " ORDER BY e.is_pinned DESC, e.created_at_utc DESC, e.id DESC",
-            ClipboardSortOrder.MostPasted => " ORDER BY e.is_pinned DESC, e.paste_count DESC, e.last_used_at_utc DESC, e.id DESC",
-            _ => " ORDER BY e.is_pinned DESC, e.last_used_at_utc DESC, e.id DESC"
+            ClipboardSortOrder.CreatedNewest => $" ORDER BY {pinnedPrefix}e.created_at_utc DESC, e.id DESC",
+            ClipboardSortOrder.MostPasted => $" ORDER BY {pinnedPrefix}e.paste_count DESC, e.last_used_at_utc DESC, e.id DESC",
+            _ => $" ORDER BY {pinnedPrefix}e.last_used_at_utc DESC, e.id DESC"
         };
 
         var limit = Math.Clamp(query.Limit, 1, 2000);

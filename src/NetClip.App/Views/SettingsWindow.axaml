@@ -142,6 +142,19 @@
                     </StackPanel>
                     <ToggleSwitch Grid.Column="1" Classes="FluentSwitch" IsChecked="{Binding AutoDeduplicateAndPromote}" />
                   </Grid>
+
+                  <Border Height="1" Background="{DynamicResource OutlineVariantBrush}" />
+
+                  <Grid ColumnDefinitions="*,Auto" ColumnSpacing="16">
+                    <StackPanel Spacing="2">
+                      <TextBlock Text="系统托盘图标左键单击行为" Classes="TitleMd" />
+                      <TextBlock Text="自定义左键单击任务栏托盘图标的动作；右键单击始终打开完整快捷上下文菜单。"
+                                 Classes="BodySm" TextWrapping="Wrap" />
+                    </StackPanel>
+                    <ComboBox Grid.Column="1" Classes="FluentCombo" MinWidth="200" VerticalAlignment="Center"
+                              ItemsSource="{Binding TrayLeftClickActionOptions}"
+                              SelectedIndex="{Binding SelectedTrayLeftClickActionIndex}" />
+                  </Grid>
                 </StackPanel>
               </Border>
               <!-- spacing normalized -->

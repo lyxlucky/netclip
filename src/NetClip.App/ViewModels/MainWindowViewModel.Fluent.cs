@@ -1160,11 +1160,22 @@ public sealed partial class MainWindowViewModel
         ShowTransientStatus($"已删除分组「{group.Name}」");
     }
 
+    private async Task<ClipboardEntry?> QueryTrueLatestEntryAsync()
+    {
+        var items = await _historyService.QueryAsync(new ClipboardQuery
+        {
+            SortOrder = ClipboardSortOrder.RecentUsed,
+            IgnorePinnedPriority = true,
+            Limit = 1
+        });
+        return items.FirstOrDefault();
+    }
+
     [RelayCommand]
     private async Task SendLatestClipToLanPeerAsync(LanPeer? peer)
     {
         if (peer is null || _lanSyncService is null) return;
-        var latest = (await _historyService.QueryAsync(new ClipboardQuery { Limit = 1 })).FirstOrDefault();
+        var latest = await QueryTrueLatestEntryAsync();
         if (latest is null)
         {
             ShowTransientStatus("暂无可发送的本地剪辑");
@@ -1191,14 +1202,14 @@ public sealed partial class MainWindowViewModel
     private async Task BroadcastLatestClipToAllPeersAsync()
     {
         if (_lanSyncService is null) return;
-        var target = SelectedEntry ?? Entries.FirstOrDefault();
-        if (target is null)
+        var latest = await QueryTrueLatestEntryAsync();
+        if (latest is null)
         {
             ShowTransientStatus("暂无可广播的本地剪辑");
             return;
         }
 
-        var (sent, failed) = await _lanSyncService.BroadcastClipAsync(target.Model);
+        var (sent, failed) = await _lanSyncService.BroadcastClipAsync(latest);
         ShowTransientStatus(sent > 0
             ? $"已广播至 {sent} 台局域网设备" + (failed > 0 ? $"（{failed} 台失败）" : "")
             : "未发送到任何设备（请先在设置中配对双向/发送节点）");
@@ -1276,10 +1287,51 @@ public sealed partial class MainWindowViewModel
     [RelayCommand]
     private async Task PasteLatestPlainTextAsync()
     {
-        var latest = Entries.FirstOrDefault() ?? RecentTop4Entries.FirstOrDefault();
-        if (latest is null) return;
-        SelectedEntry = latest;
-        await CopyPlainSelectedCommand.ExecuteAsync(null);
+        await ExecuteLatestPlainTextAsync(allowAutoPaste: true);
+    }
+
+    [RelayCommand]
+    private async Task CopyLatestPlainTextAsync()
+    {
+        await ExecuteLatestPlainTextAsync(allowAutoPaste: false);
+    }
+
+    public async Task<bool> ExecuteLatestPlainTextAsync(bool allowAutoPaste, nint? explicitTargetHwnd = null)
+    {
+        var latest = await QueryTrueLatestEntryAsync();
+        if (latest is null)
+        {
+            ShowTransientStatus("剪贴板历史为空，暂无可操作记录");
+            return false;
+        }
+
+        var ok = await _historyService.CopyToClipboardAsync(
+            latest,
+            countAsPaste: allowAutoPaste,
+            forcePlainText: true);
+        if (!ok)
+        {
+            ShowTransientStatus("纯文本写入剪贴板失败（文件或图片可能已移除）");
+            return false;
+        }
+
+        var shouldAutoPaste = allowAutoPaste && _historyService.CurrentSettings.AutoPasteOnSelect;
+        if (shouldAutoPaste)
+        {
+            ShowTransientStatus("已以纯文本粘贴最近一条剪辑");
+            HideAndPasteRequested?.Invoke(
+                this,
+                new PasteActionRequestedEventArgs(
+                    autoPaste: true,
+                    targetWindowHandle: explicitTargetHwnd,
+                    useLastExternalForeground: !explicitTargetHwnd.HasValue));
+        }
+        else
+        {
+            ShowTransientStatus("已以纯文本复制最近一条剪辑到剪贴板");
+        }
+
+        return true;
     }
 
     [RelayCommand]

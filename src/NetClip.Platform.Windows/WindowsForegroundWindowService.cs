@@ -6,21 +6,219 @@ using NetClip.Platform.Windows.Native;
 
 namespace NetClip.Platform.Windows;
 
-public sealed class WindowsForegroundWindowService : IForegroundWindowService
+public sealed class WindowsForegroundWindowService : IForegroundWindowService, IDisposable
 {
+    private static readonly HashSet<string> ExcludedShellWindowClasses = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "Shell_TrayWnd",
+        "Shell_SecondaryTrayWnd",
+        "NotifyIconOverflowWindow",
+        "TopLevelWindowForOverflowXamlIsland",
+        "TrayNotifyWnd",
+        "Progman",
+        "WorkerW",
+        "#32768",
+        "TaskListThumbnailWnd",
+        "MultitaskingViewFrame",
+        "XamlExplorerHostIslandWindow",
+        "ForegroundStaging"
+    };
+
+    private static readonly HashSet<string> ExcludedCoreWindowShellProcesses = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "ShellExperienceHost",
+        "StartMenuExperienceHost",
+        "SearchHost",
+        "SearchApp",
+        "LockApp",
+        "explorer"
+    };
+
     private readonly int _currentProcessId = Environment.ProcessId;
     private readonly bool _isCurrentProcessElevated = CheckCurrentProcessElevated();
+    private readonly WindowsMessageWindow? _messageWindow;
+    private Win32Api.WinEventDelegate? _winEventDelegate;
+    private nint _foregroundWinEventHook;
+    private long _lastValidExternalHwnd;
+    private bool _disposed;
+
+    public WindowsForegroundWindowService(WindowsMessageWindow? messageWindow = null)
+    {
+        _messageWindow = messageWindow;
+        if (OperatingSystem.IsWindows())
+        {
+            TryTrackCandidate(Win32Api.GetForegroundWindow());
+            InstallForegroundHook();
+        }
+    }
+
+    public static bool IsExcludedShellTarget(string? windowClassName, string? processName)
+    {
+        if (string.IsNullOrWhiteSpace(windowClassName))
+        {
+            return false;
+        }
+
+        if (ExcludedShellWindowClasses.Contains(windowClassName))
+        {
+            return true;
+        }
+
+        if (string.Equals(windowClassName, "Windows.UI.Core.CoreWindow", StringComparison.OrdinalIgnoreCase) &&
+            !string.IsNullOrWhiteSpace(processName))
+        {
+            var clean = processName.EndsWith(".exe", StringComparison.OrdinalIgnoreCase)
+                ? processName[..^4]
+                : processName;
+            return ExcludedCoreWindowShellProcesses.Contains(clean);
+        }
+
+        return false;
+    }
+
+    private void InstallForegroundHook()
+    {
+        if (_messageWindow is null)
+        {
+            return;
+        }
+
+        try
+        {
+            _winEventDelegate = OnForegroundWinEvent;
+            _foregroundWinEventHook = _messageWindow.Invoke(_ => Win32Api.SetWinEventHook(
+                Win32Api.EVENT_SYSTEM_FOREGROUND,
+                Win32Api.EVENT_SYSTEM_FOREGROUND,
+                0,
+                _winEventDelegate,
+                0,
+                0,
+                Win32Api.WINEVENT_OUTOFCONTEXT | Win32Api.WINEVENT_SKIPOWNPROCESS));
+        }
+        catch
+        {
+            _foregroundWinEventHook = 0;
+        }
+    }
+
+    private void OnForegroundWinEvent(
+        nint hWinEventHook,
+        uint eventType,
+        nint hwnd,
+        int idObject,
+        int idChild,
+        uint dwEventThread,
+        uint dwmsEventTime)
+    {
+        if (_disposed || eventType != Win32Api.EVENT_SYSTEM_FOREGROUND || hwnd == 0)
+        {
+            return;
+        }
+
+        TryTrackCandidate(hwnd);
+    }
+
+    private bool IsValidExternalTargetWindow(nint hwnd)
+    {
+        if (hwnd == 0 || !Win32Api.IsWindow(hwnd) || !Win32Api.IsWindowVisible(hwnd))
+        {
+            return false;
+        }
+
+        _ = Win32Api.GetWindowThreadProcessId(hwnd, out var pid);
+        if (pid == 0 || pid == (uint)_currentProcessId)
+        {
+            return false;
+        }
+
+        var className = TryGetWindowClassName(hwnd);
+        if (string.IsNullOrWhiteSpace(className))
+        {
+            return true;
+        }
+
+        string? procName = null;
+        if (string.Equals(className, "Windows.UI.Core.CoreWindow", StringComparison.OrdinalIgnoreCase))
+        {
+            procName = TryGetProcessNameByPid(pid);
+        }
+
+        return !IsExcludedShellTarget(className, procName);
+    }
+
+    private static string? TryGetWindowClassName(nint hwnd)
+    {
+        var buffer = new char[256];
+        var len = Win32Api.GetClassNameW(hwnd, buffer, buffer.Length);
+        return len > 0 ? new string(buffer, 0, len) : null;
+    }
+
+    private void TryTrackCandidate(nint hwnd)
+    {
+        if (IsValidExternalTargetWindow(hwnd))
+        {
+            Volatile.Write(ref _lastValidExternalHwnd, (long)hwnd);
+        }
+    }
 
     public nint CaptureForegroundWindow()
     {
         var hwnd = Win32Api.GetForegroundWindow();
-        if (hwnd == 0)
+        if (!IsValidExternalTargetWindow(hwnd))
         {
             return 0;
         }
 
-        _ = Win32Api.GetWindowThreadProcessId(hwnd, out var pid);
-        return pid == (uint)_currentProcessId ? 0 : hwnd;
+        Volatile.Write(ref _lastValidExternalHwnd, (long)hwnd);
+        return hwnd;
+    }
+
+    public nint GetLastExternalForegroundWindow()
+    {
+        var current = CaptureForegroundWindow();
+        if (current != 0)
+        {
+            return current;
+        }
+
+        var tracked = (nint)Volatile.Read(ref _lastValidExternalHwnd);
+        if (tracked == 0)
+        {
+            return 0;
+        }
+
+        if (IsValidExternalTargetWindow(tracked))
+        {
+            return tracked;
+        }
+
+        Volatile.Write(ref _lastValidExternalHwnd, 0);
+        return 0;
+    }
+
+    public void Dispose()
+    {
+        if (_disposed)
+        {
+            return;
+        }
+
+        _disposed = true;
+        var hook = _foregroundWinEventHook;
+        _foregroundWinEventHook = 0;
+        if (hook != 0 && _messageWindow is not null)
+        {
+            try
+            {
+                _messageWindow.Invoke(_ => Win32Api.UnhookWinEvent(hook));
+            }
+            catch
+            {
+                // Message window may already be torn down on shutdown
+            }
+        }
+
+        _winEventDelegate = null;
     }
 
     public string? GetForegroundProcessName()

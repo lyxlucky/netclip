@@ -17,16 +17,24 @@ namespace NetClip.App.Services;
 /// </summary>
 public static class ThemeAppearanceService
 {
-    private static readonly List<WeakReference<Window>> TrackedWindows = new();
+    private sealed record TrackedWindowEntry(WeakReference<Window> WindowRef, bool AllowBackdropMaterial);
+
+    private static readonly List<TrackedWindowEntry> TrackedWindows = new();
 
     public static Action<nint>? NativeRoundedShadowHook { get; set; }
 
-    public static void RegisterWindow(Window window, AppSettings? currentSettings = null, bool enableNativeRoundedShadow = true)
+    public static void RegisterWindow(
+        Window window,
+        AppSettings? currentSettings = null,
+        bool enableNativeRoundedShadow = true,
+        bool allowBackdropMaterial = true)
     {
-        TrackedWindows.RemoveAll(wr => !wr.TryGetTarget(out _));
-        if (!TrackedWindows.Any(wr => wr.TryGetTarget(out var w) && ReferenceEquals(w, window)))
+        TrackedWindows.RemoveAll(entry => !entry.WindowRef.TryGetTarget(out _));
+        var existingIndex = TrackedWindows.FindIndex(entry =>
+            entry.WindowRef.TryGetTarget(out var w) && ReferenceEquals(w, window));
+        if (existingIndex < 0)
         {
-            TrackedWindows.Add(new WeakReference<Window>(window));
+            TrackedWindows.Add(new TrackedWindowEntry(new WeakReference<Window>(window), allowBackdropMaterial));
             if (enableNativeRoundedShadow)
             {
                 void ApplyNativeChrome()
@@ -42,10 +50,21 @@ public static class ThemeAppearanceService
                 ApplyNativeChrome();
             }
         }
-
-        if (currentSettings is not null)
+        else
         {
-            ApplyWindowMaterial(window, currentSettings);
+            TrackedWindows[existingIndex] = TrackedWindows[existingIndex] with
+            {
+                AllowBackdropMaterial = allowBackdropMaterial
+            };
+        }
+
+        if (!allowBackdropMaterial)
+        {
+            ApplyWindowMaterial(window, currentSettings ?? new AppSettings(), allowBackdropMaterial: false);
+        }
+        else if (currentSettings is not null)
+        {
+            ApplyWindowMaterial(window, currentSettings, allowBackdropMaterial: true);
         }
     }
 
@@ -100,24 +119,36 @@ public static class ThemeAppearanceService
         ApplySurfaceOpacity(app.Resources, settings);
 
         // 6. Apply Window Material to every tracked window
-        TrackedWindows.RemoveAll(wr => !wr.TryGetTarget(out _));
-        foreach (var wr in TrackedWindows)
+        TrackedWindows.RemoveAll(entry => !entry.WindowRef.TryGetTarget(out _));
+        foreach (var entry in TrackedWindows)
         {
-            if (wr.TryGetTarget(out var win))
+            if (entry.WindowRef.TryGetTarget(out var win))
             {
-                ApplyWindowMaterial(win, settings);
+                ApplyWindowMaterial(win, settings, entry.AllowBackdropMaterial);
             }
         }
     }
 
-    public static void ApplyWindowMaterial(Window window, AppSettings settings)
+    public static IReadOnlyList<WindowTransparencyLevel> ResolveTransparencyLevels(
+        AppSettings settings,
+        bool allowBackdropMaterial = true)
     {
-        window.TransparencyLevelHint = settings.WindowMaterial switch
+        if (!allowBackdropMaterial)
+        {
+            return [WindowTransparencyLevel.Transparent];
+        }
+
+        return settings.WindowMaterial switch
         {
             WindowBackdropMaterial.Mica => [WindowTransparencyLevel.Mica, WindowTransparencyLevel.AcrylicBlur, WindowTransparencyLevel.Transparent],
             WindowBackdropMaterial.Acrylic => [WindowTransparencyLevel.AcrylicBlur, WindowTransparencyLevel.Blur, WindowTransparencyLevel.Transparent],
             _ => [WindowTransparencyLevel.Transparent, WindowTransparencyLevel.None]
         };
+    }
+
+    public static void ApplyWindowMaterial(Window window, AppSettings settings, bool allowBackdropMaterial = true)
+    {
+        window.TransparencyLevelHint = ResolveTransparencyLevels(settings, allowBackdropMaterial);
 
         // Keep window opacity at 1.0 so text/icons never wash out; translucency is applied to background surface brushes.
         window.Opacity = 1.0;

@@ -65,8 +65,22 @@ internal static class Win32Api
     public const int ERROR_ACCESS_DENIED = 5;
     public const uint OBJID_CARET = 0xFFFFFFF8;
 
+    public const uint EVENT_SYSTEM_FOREGROUND = 0x0003;
+    public const uint WINEVENT_OUTOFCONTEXT = 0x0000;
+    public const uint WINEVENT_SKIPOWNPROCESS = 0x0002;
+
     [UnmanagedFunctionPointer(CallingConvention.StdCall)]
     public delegate nint WndProcDelegate(nint hWnd, uint msg, nuint wParam, nint lParam);
+
+    [UnmanagedFunctionPointer(CallingConvention.StdCall)]
+    public delegate void WinEventDelegate(
+        nint hWinEventHook,
+        uint eventType,
+        nint hwnd,
+        int idObject,
+        int idChild,
+        uint dwEventThread,
+        uint dwmsEventTime);
 
     [UnmanagedFunctionPointer(CallingConvention.StdCall)]
     [return: MarshalAs(UnmanagedType.Bool)]
@@ -353,6 +367,25 @@ internal static class Win32Api
 
     [DllImport("user32.dll")]
     public static extern bool IsWindow(nint hWnd);
+
+    [DllImport("user32.dll")]
+    public static extern bool IsWindowVisible(nint hWnd);
+
+    [DllImport("user32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
+    public static extern int GetClassNameW(nint hWnd, [Out] char[] lpClassName, int nMaxCount);
+
+    [DllImport("user32.dll", SetLastError = true)]
+    public static extern nint SetWinEventHook(
+        uint eventMin,
+        uint eventMax,
+        nint hmodWinEventProc,
+        WinEventDelegate lpfnWinEventProc,
+        uint idProcess,
+        uint idThread,
+        uint dwFlags);
+
+    [DllImport("user32.dll", SetLastError = true)]
+    public static extern bool UnhookWinEvent(nint hWinEventHook);
 
     [DllImport("user32.dll", SetLastError = true)]
     public static extern uint GetWindowThreadProcessId(nint hWnd, out uint lpdwProcessId);

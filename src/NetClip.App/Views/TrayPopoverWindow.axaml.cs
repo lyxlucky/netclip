@@ -20,7 +20,10 @@ public partial class TrayPopoverWindow : Window
     private const double ExpandedWidth = CollapsedWidth + SubmenuExpansionWidth;
 
     private readonly IForegroundWindowService? _foregroundWindowService;
+    private nint _capturedTargetWindowHandle;
     private bool _allowClose;
+
+    public nint CapturedTargetWindowHandle => _capturedTargetWindowHandle;
 
     public TrayPopoverWindow()
     {
@@ -107,6 +110,7 @@ public partial class TrayPopoverWindow : Window
         }
 
         ResetTransientStates();
+        _capturedTargetWindowHandle = _foregroundWindowService?.GetLastExternalForegroundWindow() ?? nint.Zero;
         if (DataContext is MainWindowViewModel vm)
         {
             _ = vm.RefreshAsync();
@@ -211,8 +215,16 @@ public partial class TrayPopoverWindow : Window
 
     private void OnPasteLatestPlainClicked(object? sender, RoutedEventArgs e)
     {
+        var targetHwnd = _capturedTargetWindowHandle != nint.Zero
+            ? _capturedTargetWindowHandle
+            : (_foregroundWindowService?.GetLastExternalForegroundWindow() ?? nint.Zero);
         Hide();
-        if (DataContext is MainWindowViewModel vm) vm.PasteLatestPlainTextCommand.Execute(null);
+        if (DataContext is MainWindowViewModel vm)
+        {
+            _ = vm.ExecuteLatestPlainTextAsync(
+                allowAutoPaste: targetHwnd != nint.Zero,
+                explicitTargetHwnd: targetHwnd != nint.Zero ? targetHwnd : null);
+        }
     }
 
     private void OnToggleLanSubmenuClicked(object? sender, RoutedEventArgs e)

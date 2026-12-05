@@ -48,7 +48,10 @@ public partial class App : Application
     private TrayIcon? _trayIcon;
     private NativeMenuItem? _openQuickMenuItem;
     private NativeMenuItem? _openWorkbenchMenuItem;
+    private NativeMenuItem? _plainTextLatestMenuItem;
+    private NativeMenuItem? _broadcastLanMenuItem;
     private NativeMenuItem? _togglePauseMenuItem;
+    private NativeMenuItem? _pause15MinMenuItem;
     private ResolvedStoragePaths? _storagePaths;
 
     private readonly SemaphoreSlim _hotkeySyncGate = new(1, 1);
@@ -116,7 +119,8 @@ public partial class App : Application
             services.AddSingleton<IClipboardPrivacyInspector, WindowsClipboardPrivacyInspector>();
             services.AddSingleton<IRichClipboardFormatService, WindowsRichClipboardFormatService>();
             services.AddSingleton<IGlobalHotkeyService, WindowsGlobalHotkeyService>();
-            services.AddSingleton<IForegroundWindowService, WindowsForegroundWindowService>();
+            services.AddSingleton<IForegroundWindowService>(sp =>
+                new WindowsForegroundWindowService(sp.GetRequiredService<WindowsMessageWindow>()));
             services.AddSingleton<IStartupRegistrationService, WindowsStartupService>();
         }
         else
@@ -191,7 +195,7 @@ public partial class App : Application
         ThemeAppearanceService.NativeRoundedShadowHook = hwnd => _foregroundWindowService?.TryEnableRoundedGlassWindow(hwnd);
         ThemeAppearanceService.RegisterWindow(_mainWindow);
         ThemeAppearanceService.RegisterWindow(_quickPasteWindow);
-        ThemeAppearanceService.RegisterWindow(_trayPopoverWindow, enableNativeRoundedShadow: false);
+        ThemeAppearanceService.RegisterWindow(_trayPopoverWindow, enableNativeRoundedShadow: false, allowBackdropMaterial: false);
 
         WireViewModelEvents(desktop, _mainViewModel);
         WireViewModelEvents(desktop, _quickPasteViewModel);
@@ -239,12 +243,7 @@ public partial class App : Application
             _mainWindow?.ShowWorkbench();
         };
 
-        vm.OpenQuickPasteWindowRequested += (_, _) =>
-        {
-            var hwnd = _foregroundWindowService?.CaptureForegroundWindow() ?? nint.Zero;
-            var appName = _foregroundWindowService?.GetProcessNameForWindow(hwnd);
-            _quickPasteWindow?.ShowForQuickPaste(hwnd, appName);
-        };
+        vm.OpenQuickPasteWindowRequested += (_, _) => ShowQuickPasteUsingLastExternalWindow();
 
         vm.OpenSettingsWindowRequested += (_, tabKey) => ShowSettingsWindow(tabKey ?? "general");
         vm.OpenClipEditorRequested += (_, entry) => _ = RunUiTaskSafelyAsync(() => ShowClipEditorAsync(entry), "打开剪辑编辑器");
@@ -256,9 +255,27 @@ public partial class App : Application
         vm.HideAndPasteRequested += (_, e) => _ = RunUiTaskSafelyAsync(async () =>
         {
             var isQuickPasteVisible = _quickPasteWindow?.IsVisible == true;
-            var targetHwnd = isQuickPasteVisible
-                ? _quickPasteWindow!.CapturedTargetWindowHandle
-                : (_mainWindow?.CapturedTargetWindowHandle ?? nint.Zero);
+            nint targetHwnd;
+            if (e.TargetWindowHandle.HasValue)
+            {
+                targetHwnd = e.TargetWindowHandle.Value;
+            }
+            else if (e.UseLastExternalForeground)
+            {
+                targetHwnd = _foregroundWindowService?.GetLastExternalForegroundWindow() ?? nint.Zero;
+            }
+            else if (isQuickPasteVisible)
+            {
+                targetHwnd = _quickPasteWindow!.CapturedTargetWindowHandle;
+            }
+            else if (_mainWindow?.IsVisible == true)
+            {
+                targetHwnd = _mainWindow.CapturedTargetWindowHandle;
+            }
+            else
+            {
+                targetHwnd = _foregroundWindowService?.GetLastExternalForegroundWindow() ?? nint.Zero;
+            }
 
             var autoHide = _historyService?.CurrentSettings.AutoHideQuickPasteAfterPaste ?? true;
             if (isQuickPasteVisible && autoHide && !(_quickPasteViewModel?.IsAlwaysOpenLocked ?? false))
@@ -495,6 +512,7 @@ public partial class App : Application
             if (_lanSyncService is not null)
             {
                 _lanSyncService.ClipReceivedFromPeer += OnLanClipReceivedForAutoClipboard;
+                _lanSyncService.PeersChanged += OnLanPeersChangedForTrayMenu;
             }
 
             if (settings.LanSyncEnabled && _lanSyncService is not null)
@@ -593,6 +611,11 @@ public partial class App : Application
     {
         if (_foregroundWindowService is null) return;
         var prevHwnd = _foregroundWindowService.CaptureForegroundWindow();
+        if (prevHwnd == nint.Zero)
+        {
+            prevHwnd = _foregroundWindowService.GetLastExternalForegroundWindow();
+        }
+
         var procName = _foregroundWindowService.GetProcessNameForWindow(prevHwnd);
 
         if (string.Equals(e.ActionId, HotkeyActionIds.QuickPaste, StringComparison.Ordinal))
@@ -799,19 +822,113 @@ public partial class App : Application
         }
     }
 
+    private void ShowQuickPasteUsingLastExternalWindow(nint explicitHwnd = 0)
+    {
+        var hwnd = explicitHwnd != nint.Zero
+            ? explicitHwnd
+            : (_foregroundWindowService?.GetLastExternalForegroundWindow() ?? nint.Zero);
+        var appName = hwnd != nint.Zero
+            ? _foregroundWindowService?.GetProcessNameForWindow(hwnd)
+            : null;
+        _quickPasteWindow?.ShowForQuickPaste(hwnd, appName);
+    }
+
+    private void HandleTrayLeftClick()
+    {
+        var action = _historyService?.CurrentSettings.TrayLeftClickAction ?? TrayLeftClickAction.OpenTrayPopover;
+        switch (action)
+        {
+            case TrayLeftClickAction.OpenQuickPaste:
+                _trayPopoverWindow?.Hide();
+                ShowQuickPasteUsingLastExternalWindow();
+                break;
+
+            case TrayLeftClickAction.OpenWorkbench:
+                _trayPopoverWindow?.Hide();
+                var prevHwnd = _foregroundWindowService?.GetLastExternalForegroundWindow() ?? nint.Zero;
+                _mainWindow?.ShowWorkbench(prevHwnd);
+                break;
+
+            default:
+                _trayPopoverWindow?.ToggleNearTray();
+                break;
+        }
+    }
+
+    private void OnLanPeersChangedForTrayMenu(object? sender, EventArgs e)
+    {
+        if (_historyService is null) return;
+        Dispatcher.UIThread.Post(() => UpdateTrayLanBroadcastMenuHeader(_historyService.CurrentSettings));
+    }
+
+    private void UpdateTrayLanBroadcastMenuHeader(AppSettings settings)
+    {
+        if (_broadcastLanMenuItem is null)
+        {
+            return;
+        }
+
+        var onlinePeers = _mainViewModel?.OnlineLanPeerCount ?? 0;
+        _broadcastLanMenuItem.Header = settings.LanSyncEnabled
+            ? (onlinePeers > 0
+                ? $"立即广播最新剪辑到局域网 ({onlinePeers} 台在线)"
+                : "立即广播最新剪辑到局域网")
+            : "立即广播最新剪辑到局域网 (未启用同步)";
+    }
+
     private void SetupTrayIcon(IClassicDesktopStyleApplicationLifetime desktop, WindowIcon icon)
     {
         _openQuickMenuItem = new NativeMenuItem("打开快捷粘贴弹窗 (Ctrl+~)");
-        _openQuickMenuItem.Click += (_, _) => _mainViewModel?.RequestOpenQuickPasteWindowCommand.Execute(null);
+        _openQuickMenuItem.Click += (_, _) =>
+        {
+            _trayPopoverWindow?.Hide();
+            ShowQuickPasteUsingLastExternalWindow();
+        };
 
         _openWorkbenchMenuItem = new NativeMenuItem("打开完整管理主窗口 (Ctrl+Alt+V)");
-        _openWorkbenchMenuItem.Click += (_, _) => _mainWindow?.ShowWorkbench();
+        _openWorkbenchMenuItem.Click += (_, _) =>
+        {
+            _trayPopoverWindow?.Hide();
+            var prevHwnd = _foregroundWindowService?.GetLastExternalForegroundWindow() ?? nint.Zero;
+            _mainWindow?.ShowWorkbench(prevHwnd);
+        };
+
+        _plainTextLatestMenuItem = new NativeMenuItem("纯文本粘贴最近一条 (Ctrl+Shift+V)");
+        _plainTextLatestMenuItem.Click += (_, _) =>
+        {
+            _trayPopoverWindow?.Hide();
+            var targetHwnd = _foregroundWindowService?.GetLastExternalForegroundWindow() ?? nint.Zero;
+            if (_mainViewModel is not null)
+            {
+                _ = RunUiTaskSafelyAsync(
+                    () => _mainViewModel.ExecuteLatestPlainTextAsync(
+                        allowAutoPaste: targetHwnd != nint.Zero,
+                        explicitTargetHwnd: targetHwnd != nint.Zero ? targetHwnd : null),
+                    "纯文本粘贴最近一条");
+            }
+        };
+
+        _broadcastLanMenuItem = new NativeMenuItem("立即广播最新剪辑到局域网");
+        _broadcastLanMenuItem.Click += (_, _) =>
+        {
+            _trayPopoverWindow?.Hide();
+            _mainViewModel?.BroadcastLatestClipToAllPeersCommand.Execute(null);
+        };
+
+        var openPopoverItem = new NativeMenuItem("打开托盘快捷状态面板");
+        openPopoverItem.Click += (_, _) => _trayPopoverWindow?.ToggleNearTray();
 
         _togglePauseMenuItem = new NativeMenuItem("暂停剪贴板监听");
         _togglePauseMenuItem.Click += (_, _) => _mainViewModel?.ToggleMonitoringCaptureCommand.Execute(null);
 
-        var settingsItem = new NativeMenuItem("全局设置与快捷键 (Ctrl+,)");
+        _pause15MinMenuItem = new NativeMenuItem("临时暂停监听 15 分钟");
+        _pause15MinMenuItem.Click += (_, _) => _mainViewModel?.PauseFor15MinutesCommand.Execute(null);
+
+        var settingsItem = new NativeMenuItem("全局设置与快捷键");
         settingsItem.Click += (_, _) => ShowSettingsWindow("general");
+
+        var aboutItem = new NativeMenuItem("关于 NetClip & 检查更新");
+        aboutItem.Click += (_, _) => ShowAboutDialog();
 
         var exitItem = new NativeMenuItem("退出 NetClip");
         exitItem.Click += (_, _) => desktop.Shutdown();
@@ -819,9 +936,16 @@ public partial class App : Application
         var menu = new NativeMenu();
         menu.Items.Add(_openQuickMenuItem);
         menu.Items.Add(_openWorkbenchMenuItem);
+        menu.Items.Add(_plainTextLatestMenuItem);
+        menu.Items.Add(new NativeMenuItemSeparator());
+        menu.Items.Add(_broadcastLanMenuItem);
+        menu.Items.Add(openPopoverItem);
         menu.Items.Add(new NativeMenuItemSeparator());
         menu.Items.Add(_togglePauseMenuItem);
+        menu.Items.Add(_pause15MinMenuItem);
+        menu.Items.Add(new NativeMenuItemSeparator());
         menu.Items.Add(settingsItem);
+        menu.Items.Add(aboutItem);
         menu.Items.Add(new NativeMenuItemSeparator());
         menu.Items.Add(exitItem);
 
@@ -832,7 +956,7 @@ public partial class App : Application
             Menu = menu,
             IsVisible = true
         };
-        _trayIcon.Clicked += (_, _) => _trayPopoverWindow?.ToggleNearTray();
+        _trayIcon.Clicked += (_, _) => HandleTrayLeftClick();
 
         TrayIcon.SetIcons(this, new TrayIcons { _trayIcon });
     }
@@ -841,23 +965,46 @@ public partial class App : Application
     {
         ThemeAppearanceService.ApplyAll(settings);
 
-        var isTemporarilyPaused = _historyService?.CapturePausedUntilUtc.HasValue == true;
+        var pausedUntilUtc = _historyService?.CapturePausedUntilUtc;
+        var isTemporarilyPaused = pausedUntilUtc.HasValue;
         var isActivelyListening = settings.CaptureEnabled && !isTemporarilyPaused;
 
         if (_openQuickMenuItem is not null)
         {
-            _openQuickMenuItem.Header = $"打开快捷粘贴弹窗 ({settings.FormatHotkeyDisplay()})";
+            var qp = settings.FormatHotkeyDisplay();
+            _openQuickMenuItem.Header = qp == "未绑定" ? "打开快捷粘贴弹窗" : $"打开快捷粘贴弹窗 ({qp})";
         }
 
         if (_openWorkbenchMenuItem is not null)
         {
             var wb = AppSettings.FormatHotkey(settings.WorkbenchHotkeyModifiers, settings.WorkbenchHotkeyKey);
-            _openWorkbenchMenuItem.Header = string.IsNullOrEmpty(wb) ? "打开完整管理主窗口" : $"打开完整管理主窗口 ({wb})";
+            _openWorkbenchMenuItem.Header = wb == "未绑定" ? "打开完整管理主窗口" : $"打开完整管理主窗口 ({wb})";
         }
+
+        if (_plainTextLatestMenuItem is not null)
+        {
+            var pt = AppSettings.FormatHotkey(settings.PlainTextPasteHotkeyModifiers, settings.PlainTextPasteHotkeyKey);
+            _plainTextLatestMenuItem.Header = pt == "未绑定" ? "纯文本粘贴最近一条" : $"纯文本粘贴最近一条 ({pt})";
+        }
+
+        UpdateTrayLanBroadcastMenuHeader(settings);
 
         if (_togglePauseMenuItem is not null)
         {
             _togglePauseMenuItem.Header = isActivelyListening ? "暂停剪贴板监听" : "恢复剪贴板监听";
+        }
+
+        if (_pause15MinMenuItem is not null)
+        {
+            if (isTemporarilyPaused && pausedUntilUtc.HasValue)
+            {
+                var remainingMin = Math.Max(1, (int)Math.Ceiling((pausedUntilUtc.Value - DateTimeOffset.UtcNow).TotalMinutes));
+                _pause15MinMenuItem.Header = $"延长临时暂停 15 分钟（当前剩余约 {remainingMin} 分钟）";
+            }
+            else
+            {
+                _pause15MinMenuItem.Header = "临时暂停监听 15 分钟";
+            }
         }
 
         if (_trayIcon is not null)
@@ -883,6 +1030,7 @@ public partial class App : Application
         if (_lanSyncService is not null)
         {
             _lanSyncService.ClipReceivedFromPeer -= OnLanClipReceivedForAutoClipboard;
+            _lanSyncService.PeersChanged -= OnLanPeersChangedForTrayMenu;
         }
 
         try { _lanSyncService?.StopAsync().GetAwaiter().GetResult(); } catch { }

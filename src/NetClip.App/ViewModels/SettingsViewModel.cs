@@ -60,6 +60,14 @@ public sealed partial class SettingsViewModel : ObservableObject
     [ObservableProperty] private bool _autoPasteOnSelect = true;
     [ObservableProperty] private bool _pasteAsPlainTextByDefault;
     [ObservableProperty] private int _pasteDelayMs = 70;
+    [ObservableProperty] private int _selectedTrayLeftClickActionIndex;
+
+    public IReadOnlyList<string> TrayLeftClickActionOptions { get; } =
+    [
+        "打开托盘快捷状态面板",
+        "打开快捷粘贴弹窗",
+        "打开完整管理主窗口"
+    ];
 
     // --- Tab 2: Hotkeys & Shortcuts (Screen 20/21) ---
     [ObservableProperty] private string _hotkeyPreset = "NetClip";
@@ -360,6 +368,7 @@ public sealed partial class SettingsViewModel : ObservableObject
         AutoPasteOnSelect = s.AutoPasteOnSelect;
         PasteAsPlainTextByDefault = s.PasteAsPlainTextByDefault;
         PasteDelayMs = s.PasteDelayMs;
+        SelectedTrayLeftClickActionIndex = Math.Clamp((int)s.TrayLeftClickAction, 0, TrayLeftClickActionOptions.Count - 1);
 
         HotkeyPreset = s.HotkeyPreset;
         SelectedHotkeyPresetIndex = s.HotkeyPreset switch
@@ -962,6 +971,7 @@ public sealed partial class SettingsViewModel : ObservableObject
             AutoPasteOnSelect = AutoPasteOnSelect,
             PasteAsPlainTextByDefault = PasteAsPlainTextByDefault,
             PasteDelayMs = Math.Clamp(PasteDelayMs, 0, 1000),
+            TrayLeftClickAction = (TrayLeftClickAction)Math.Clamp(SelectedTrayLeftClickActionIndex, 0, TrayLeftClickActionOptions.Count - 1),
             HotkeyPreset = HotkeyPreset,
             HotkeyModifiers = qpMod,
             HotkeyKey = qpKey,

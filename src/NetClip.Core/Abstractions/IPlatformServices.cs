@@ -101,6 +101,7 @@ public interface IGlobalHotkeyService : IDisposable
 public interface IForegroundWindowService
 {
     nint CaptureForegroundWindow();
+    nint GetLastExternalForegroundWindow() => CaptureForegroundWindow();
     string? GetForegroundProcessName();
     string? GetProcessNameForWindow(nint windowHandle) => GetForegroundProcessName();
     ScreenPoint? TryGetCaretScreenPosition(nint targetWindowHandle) => null;
