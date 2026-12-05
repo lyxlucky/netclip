@@ -49,6 +49,10 @@
               <TextBlock Text="{Binding CurrentVersionLabel}" Classes="MonoSm"
                          Foreground="{DynamicResource OnSecondaryContainerBrush}" />
             </Border>
+            <Button Classes="BtnIconClose" AutomationProperties.Name="关闭引导窗口"
+                    ToolTip.Tip="关闭 (Esc)" Command="{Binding DismissCommand}">
+              <PathIcon Data="{StaticResource IconClose}" Width="14" Height="14" />
+            </Button>
           </StackPanel>
         </Grid>
       </Border>
@@ -146,7 +150,7 @@
           <Grid ColumnDefinitions="Auto,*">
             <TextBlock Grid.Column="0" Text="常用快捷键速览" Classes="LabelMd" VerticalAlignment="Center" />
             <StackPanel Grid.Column="1" Orientation="Horizontal" HorizontalAlignment="Right" Spacing="12" VerticalAlignment="Center">
-              <TextBlock Text="Ctrl+1..6 直贴" Classes="MonoSm" Foreground="{DynamicResource OnSurfaceVariantBrush}" />
+              <TextBlock Text="Ctrl+1..9 直贴" Classes="MonoSm" Foreground="{DynamicResource OnSurfaceVariantBrush}" />
               <TextBlock Text="Shift+Enter 纯文本" Classes="MonoSm" Foreground="{DynamicResource OnSurfaceVariantBrush}" />
               <TextBlock Text="Space 图片大图" Classes="MonoSm" Foreground="{DynamicResource OnSurfaceVariantBrush}" />
               <TextBlock Text="Ctrl+M 合并粘贴" Classes="MonoSm" Foreground="{DynamicResource OnSurfaceVariantBrush}" />
@@ -158,9 +162,14 @@
           <TextBlock Text="{Binding ImportStatusText}" Classes="BodySm"
                      Foreground="{DynamicResource SuccessTextBrush}"
                      IsVisible="{Binding ImportStatusText, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
-          <TextBlock Text="{Binding UpdateStatusText}" Classes="BodySm"
-                     Foreground="{DynamicResource SecondaryBrush}"
-                     IsVisible="{Binding UpdateStatusText, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+          <StackPanel Orientation="Horizontal" Spacing="10" VerticalAlignment="Center"
+                      IsVisible="{Binding UpdateStatusText, Converter={x:Static StringConverters.IsNotNullOrEmpty}}">
+            <TextBlock Text="{Binding UpdateStatusText}" Classes="BodySm"
+                       Foreground="{DynamicResource SecondaryBrush}" VerticalAlignment="Center" />
+            <Button Classes="BtnLinkSecondary" Content="前往下载新版" Padding="6,2"
+                    IsVisible="{Binding HasLatestReleaseUrl}"
+                    Command="{Binding OpenLatestReleaseCommand}" />
+          </StackPanel>
         </StackPanel>
       </Grid>
 

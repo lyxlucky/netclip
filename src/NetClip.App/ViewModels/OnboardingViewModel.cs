@@ -1,5 +1,6 @@
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
+using NetClip.App.Services;
 using NetClip.Core.Abstractions;
 using NetClip.Core.Models;
 using NetClip.Infrastructure.Sync;
@@ -18,6 +19,7 @@ public sealed partial class OnboardingViewModel : ObservableObject
     private readonly IUpdateCheckService? _updateCheckService;
 
     public event EventHandler<bool>? Completed; // bool minimizeToTray
+    public event EventHandler? Dismissed;
     public event EventHandler? RequestPickDittoDatabase;
 
     [ObservableProperty] private bool _launchAtStartup = true;
@@ -26,7 +28,12 @@ public sealed partial class OnboardingViewModel : ObservableObject
     [ObservableProperty] private string _importStatusText = string.Empty;
     [ObservableProperty] private bool _isCheckingUpdates;
     [ObservableProperty] private string _updateStatusText = string.Empty;
-    [ObservableProperty] private string? _latestReleaseUrl;
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasLatestReleaseUrl))]
+    private string? _latestReleaseUrl;
+
+    public bool HasLatestReleaseUrl => !string.IsNullOrWhiteSpace(LatestReleaseUrl);
 
     public string CurrentVersionLabel => $"v{_updateCheckService?.CurrentVersion ?? "1.0.0"} · Win11";
 
@@ -42,6 +49,14 @@ public sealed partial class OnboardingViewModel : ObservableObject
         _lanSyncService = lanSyncService;
         _dataTransferService = dataTransferService;
         _updateCheckService = updateCheckService;
+
+        var cur = _historyService.CurrentSettings;
+        if (cur.HasCompletedOnboarding)
+        {
+            LaunchAtStartup = cur.LaunchAtStartup;
+            EnablePasswordManagerShield = cur.IgnoredApps.Count > 0;
+            EnableLanDiscovery = cur.LanSyncEnabled;
+        }
     }
 
     public async Task ImportDittoDatabaseAsync(string dittoDbPath)
@@ -76,6 +91,18 @@ public sealed partial class OnboardingViewModel : ObservableObject
     }
 
     [RelayCommand]
+    private void OpenLatestRelease()
+    {
+        if (!ShellFileHelper.OpenExternalUrl(LatestReleaseUrl, out var error) && !string.IsNullOrWhiteSpace(error))
+        {
+            UpdateStatusText = error;
+        }
+    }
+
+    [RelayCommand]
+    private void Dismiss() => Dismissed?.Invoke(this, EventArgs.Empty);
+
+    [RelayCommand]
     private void TriggerDittoImport() => RequestPickDittoDatabase?.Invoke(this, EventArgs.Empty);
 
     [RelayCommand]
@@ -91,11 +118,20 @@ public sealed partial class OnboardingViewModel : ObservableObject
             ? LanCryptoHelper.GenerateRandomSharedKey()
             : cur.LanSyncSharedKey;
 
+        // Preserve any user-customized ignored apps when toggling the default password manager shield
+        var mergedIgnoredApps = EnablePasswordManagerShield
+            ? cur.IgnoredApps
+                .Union(AppSettings.DefaultIgnoredApps, StringComparer.OrdinalIgnoreCase)
+                .ToArray()
+            : cur.IgnoredApps
+                .Except(AppSettings.DefaultIgnoredApps, StringComparer.OrdinalIgnoreCase)
+                .ToArray();
+
         var updated = cur with
         {
             HasCompletedOnboarding = true,
             LaunchAtStartup = LaunchAtStartup,
-            IgnoredApps = EnablePasswordManagerShield ? AppSettings.DefaultIgnoredApps : Array.Empty<string>(),
+            IgnoredApps = mergedIgnoredApps,
             LanSyncEnabled = EnableLanDiscovery,
             LanSyncSharedKey = sharedKey,
             LanDeviceName = string.IsNullOrWhiteSpace(cur.LanDeviceName) ? Environment.MachineName : cur.LanDeviceName

@@ -1,5 +1,6 @@
 using Avalonia;
 using Avalonia.Controls;
+using Avalonia.Markup.Xaml.Styling;
 using Avalonia.Media;
 using Avalonia.Styling;
 using NetClip.Core.Models;
@@ -59,7 +60,7 @@ public static class ThemeAppearanceService
             }
         }
 
-        ApplyAccentColor(app, effectiveHex);
+        ApplyAccentColor(app.Resources, effectiveHex);
 
         // 3. Dynamic Font Families
         app.Resources["AppFontFamily"] = ResolveUiFontFamily(settings.UiFontFamily);
@@ -80,7 +81,7 @@ public static class ThemeAppearanceService
         app.Resources["DynamicWorkbenchRowPadding"] = wbPad;
 
         // 5. Apply surface backdrop alpha (keeping Window.Opacity = 1.0 so text & icons stay razor-sharp!)
-        ApplySurfaceOpacity(app, settings);
+        ApplySurfaceOpacity(app.Resources, settings);
 
         // 6. Apply Window Material to every tracked window
         TrackedWindows.RemoveAll(wr => !wr.TryGetTarget(out _));
@@ -115,17 +116,46 @@ public static class ThemeAppearanceService
         ("ListSurfaceBrush", "#FFFFFF", "#111415")
     ];
 
-    private static void ApplySurfaceOpacity(Application app, AppSettings settings)
+    public static void ApplySurfaceOpacity(IResourceDictionary rootResources, AppSettings settings)
     {
         var alpha = settings.WindowMaterial == WindowBackdropMaterial.Solid
             ? (byte)255
             : (byte)Math.Clamp((int)Math.Round(Math.Clamp(settings.WindowOpacityPercent, 60, 100) * 2.55), 153, 255);
 
-        foreach (var provider in app.Resources.MergedDictionaries)
+        foreach (var dict in EnumerateResourceDictionaries(rootResources))
         {
-            if (provider is not ResourceDictionary dict) continue;
             ApplySurfaceAlphaToVariant(dict, ThemeVariant.Light, alpha, isDark: false);
             ApplySurfaceAlphaToVariant(dict, ThemeVariant.Dark, alpha, isDark: true);
+        }
+    }
+
+    private static IEnumerable<ResourceDictionary> EnumerateResourceDictionaries(IResourceProvider? provider)
+    {
+        if (provider is null)
+        {
+            yield break;
+        }
+
+        if (provider is ResourceInclude include)
+        {
+            foreach (var nested in EnumerateResourceDictionaries(include.Loaded))
+            {
+                yield return nested;
+            }
+
+            yield break;
+        }
+
+        if (provider is ResourceDictionary dict)
+        {
+            yield return dict;
+            foreach (var merged in dict.MergedDictionaries)
+            {
+                foreach (var nested in EnumerateResourceDictionaries(merged))
+                {
+                    yield return nested;
+                }
+            }
         }
     }
 
@@ -144,7 +174,7 @@ public static class ThemeAppearanceService
         }
     }
 
-    private static void ApplyAccentColor(Application app, string? hex)
+    public static void ApplyAccentColor(IResourceDictionary rootResources, string? hex)
     {
         if (string.IsNullOrWhiteSpace(hex) || !Color.TryParse(hex.Trim(), out var lightPrimary))
         {
@@ -174,22 +204,21 @@ public static class ThemeAppearanceService
             ? Color.Parse("#FFDAD5")
             : Blend(lightPrimary, Colors.White, 0.82);
 
-        UpdateThemeDict(app, ThemeVariant.Light, lightPrimary, lightOnPrimary, lightContainer, lightOnContainer);
-        UpdateThemeDict(app, ThemeVariant.Dark, darkPrimary, darkOnPrimary, darkContainer, darkOnContainer);
+        UpdateThemeDict(rootResources, ThemeVariant.Light, lightPrimary, lightOnPrimary, lightContainer, lightOnContainer);
+        UpdateThemeDict(rootResources, ThemeVariant.Dark, darkPrimary, darkOnPrimary, darkContainer, darkOnContainer);
     }
 
     private static void UpdateThemeDict(
-        Application app,
+        IResourceDictionary rootResources,
         ThemeVariant variant,
         Color primary,
         Color onPrimary,
         Color container,
         Color onContainer)
     {
-        foreach (var provider in app.Resources.MergedDictionaries)
+        foreach (var dict in EnumerateResourceDictionaries(rootResources))
         {
-            if (provider is ResourceDictionary dict &&
-                dict.ThemeDictionaries.TryGetValue(variant, out var themeProvider) &&
+            if (dict.ThemeDictionaries.TryGetValue(variant, out var themeProvider) &&
                 themeProvider is ResourceDictionary themeDict)
             {
                 themeDict["PrimaryBrush"] = new SolidColorBrush(primary);

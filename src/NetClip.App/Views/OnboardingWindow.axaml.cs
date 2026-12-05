@@ -34,6 +34,11 @@ public partial class OnboardingWindow : Window
             MinimizeToTray = minimize;
             Close(minimize);
         };
+        vm.Dismissed += (_, _) =>
+        {
+            MinimizeToTray = true;
+            Close(true);
+        };
     }
 
     private void OnHeaderPointerPressed(object? sender, PointerPressedEventArgs e)

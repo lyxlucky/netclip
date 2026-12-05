@@ -273,6 +273,14 @@ public partial class QuickPasteWindow : Window
 
         if (e.Key == Key.Escape)
         {
+            if (!string.IsNullOrEmpty(vm.SearchText))
+            {
+                vm.ClearSearchInputCommand.Execute(null);
+                QuickSearchBox.Focus();
+                e.Handled = true;
+                return;
+            }
+
             PersistQuickPastePositionIfRemembered();
             Hide();
             e.Handled = true;
@@ -282,6 +290,7 @@ public partial class QuickPasteWindow : Window
         if (e.Key == Key.Down)
         {
             vm.MoveSelection(+1);
+            ScrollSelectedEntryIntoView(vm);
             e.Handled = true;
             return;
         }
@@ -289,6 +298,23 @@ public partial class QuickPasteWindow : Window
         if (e.Key == Key.Up)
         {
             vm.MoveSelection(-1);
+            ScrollSelectedEntryIntoView(vm);
+            e.Handled = true;
+            return;
+        }
+
+        if (e.Key == Key.PageDown)
+        {
+            vm.MoveSelection(+6);
+            ScrollSelectedEntryIntoView(vm);
+            e.Handled = true;
+            return;
+        }
+
+        if (e.Key == Key.PageUp)
+        {
+            vm.MoveSelection(-6);
+            ScrollSelectedEntryIntoView(vm);
             e.Handled = true;
             return;
         }
@@ -400,6 +426,14 @@ public partial class QuickPasteWindow : Window
                 _ = vm.QuickPasteByIndexAsync(digit, allowAutoPaste: true);
                 e.Handled = true;
             }
+        }
+    }
+
+    private void ScrollSelectedEntryIntoView(MainWindowViewModel vm)
+    {
+        if (vm.SelectedEntry is not null)
+        {
+            QuickClipList.ScrollIntoView(vm.SelectedEntry);
         }
     }
 

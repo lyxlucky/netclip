@@ -96,4 +96,33 @@ public static class ShellFileHelper
             return false;
         }
     }
+
+    public static bool OpenExternalUrl(string? url) => OpenExternalUrl(url, out _);
+
+    public static bool OpenExternalUrl(string? url, out string? errorMessage)
+    {
+        errorMessage = null;
+        if (string.IsNullOrWhiteSpace(url) ||
+            !Uri.TryCreate(url.Trim(), UriKind.Absolute, out var uri) ||
+            (uri.Scheme != Uri.UriSchemeHttps && uri.Scheme != Uri.UriSchemeHttp))
+        {
+            errorMessage = "无效的网页链接地址";
+            return false;
+        }
+
+        try
+        {
+            Process.Start(new ProcessStartInfo
+            {
+                FileName = uri.AbsoluteUri,
+                UseShellExecute = true
+            });
+            return true;
+        }
+        catch (Exception ex)
+        {
+            errorMessage = $"无法打开链接：{ex.Message}";
+            return false;
+        }
+    }
 }

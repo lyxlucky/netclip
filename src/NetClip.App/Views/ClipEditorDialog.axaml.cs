@@ -1,6 +1,7 @@
 using Avalonia.Controls;
 using Avalonia.Input;
 using Avalonia.Interactivity;
+using NetClip.App.Controls;
 using NetClip.App.Services;
 using NetClip.App.ViewModels;
 using NetClip.Core.Models;
@@ -44,6 +45,18 @@ public partial class ClipEditorDialog : Window
 
         if (e.Key == Key.Escape)
         {
+            if (HotkeyRecorderBox.IsAnyRecording)
+            {
+                return;
+            }
+
+            if (vm.IsAddingGroup)
+            {
+                vm.ToggleAddGroupCommand.Execute(null);
+                e.Handled = true;
+                return;
+            }
+
             Close(null);
             e.Handled = true;
         }

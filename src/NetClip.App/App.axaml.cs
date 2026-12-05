@@ -42,6 +42,7 @@ public partial class App : Application
     private QuickPasteWindow? _quickPasteWindow;
     private TrayPopoverWindow? _trayPopoverWindow;
     private SettingsWindow? _settingsWindow;
+    private AboutDialog? _aboutDialog;
     private MainWindowViewModel? _mainViewModel;
     private MainWindowViewModel? _quickPasteViewModel;
     private TrayIcon? _trayIcon;
@@ -249,6 +250,7 @@ public partial class App : Application
         vm.OpenLightboxRequested += (_, entryVm) => _ = RunUiTaskSafelyAsync(() => ShowLightboxAsync(entryVm), "打开图片预览");
         vm.OpenLanPairingRequested += (_, _) => _ = RunUiTaskSafelyAsync(() => ShowLanPairingDialogAsync(GetBestActiveOwner()), "打开局域网配对");
         vm.OpenOnboardingRequested += (_, _) => _ = RunUiTaskSafelyAsync(() => ShowOnboardingWindowAsync(isManualOpen: true), "打开引导向导");
+        vm.OpenAboutRequested += (_, _) => ShowAboutDialog();
 
         vm.HideAndPasteRequested += (_, e) => _ = RunUiTaskSafelyAsync(async () =>
         {
@@ -420,6 +422,26 @@ public partial class App : Application
         {
             await _mainViewModel.RefreshLanPeersAsync();
         }
+    }
+
+    private void ShowAboutDialog()
+    {
+        if (_aboutDialog is not null && _aboutDialog.IsVisible)
+        {
+            _aboutDialog.Activate();
+            return;
+        }
+
+        var vm = new AboutViewModel(_updateCheckService, _storagePaths);
+        _aboutDialog = new AboutDialog(vm);
+        if (_historyService is not null)
+        {
+            ThemeAppearanceService.RegisterWindow(_aboutDialog, _historyService.CurrentSettings);
+        }
+
+        _aboutDialog.Closed += (_, _) => _aboutDialog = null;
+        _aboutDialog.Show();
+        _aboutDialog.Activate();
     }
 
     private async Task ShowOnboardingWindowAsync(bool isManualOpen)
@@ -817,6 +839,7 @@ public partial class App : Application
         _trayPopoverWindow?.Close();
         _quickPasteWindow?.AllowFinalClose();
         _quickPasteWindow?.Close();
+        _aboutDialog?.Close();
         _settingsWindow?.Close();
         _mainWindow?.AllowFinalClose();
         _mainWindow?.Close();

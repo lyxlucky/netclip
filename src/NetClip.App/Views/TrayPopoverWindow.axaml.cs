@@ -1,5 +1,6 @@
 using Avalonia;
 using Avalonia.Controls;
+using Avalonia.Input;
 using Avalonia.Interactivity;
 using NetClip.App.Services;
 using NetClip.App.ViewModels;
@@ -23,14 +24,39 @@ public partial class TrayPopoverWindow : Window
     public TrayPopoverWindow()
     {
         InitializeComponent();
+        AddHandler(KeyDownEvent, OnPopoverKeyDown, RoutingStrategies.Tunnel);
         Deactivated += (_, _) =>
         {
             if (IsVisible)
             {
-                SetLanSubmenuExpanded(false, reposition: false);
+                ResetTransientStates();
                 Hide();
             }
         };
+    }
+
+    private void OnPopoverKeyDown(object? sender, KeyEventArgs e)
+    {
+        if (e.Key != Key.Escape) return;
+        if (DataContext is MainWindowViewModel { IsConfirmingClearHistory: true } vm)
+        {
+            vm.CancelClearUnpinnedCommand.Execute(null);
+            e.Handled = true;
+            return;
+        }
+
+        ResetTransientStates();
+        Hide();
+        e.Handled = true;
+    }
+
+    private void ResetTransientStates()
+    {
+        SetLanSubmenuExpanded(false, reposition: false);
+        if (DataContext is MainWindowViewModel { IsConfirmingClearHistory: true } vm)
+        {
+            vm.CancelClearUnpinnedCommand.Execute(null);
+        }
     }
 
     public TrayPopoverWindow(MainWindowViewModel viewModel, IForegroundWindowService foregroundWindowService)
@@ -47,12 +73,12 @@ public partial class TrayPopoverWindow : Window
     {
         if (IsVisible)
         {
-            SetLanSubmenuExpanded(false, reposition: false);
+            ResetTransientStates();
             Hide();
             return;
         }
 
-        SetLanSubmenuExpanded(false, reposition: false);
+        ResetTransientStates();
         if (DataContext is MainWindowViewModel vm)
         {
             _ = vm.RefreshAsync();
@@ -190,13 +216,13 @@ public partial class TrayPopoverWindow : Window
     private void OnOpenAboutClicked(object? sender, RoutedEventArgs e)
     {
         Hide();
-        if (DataContext is MainWindowViewModel vm) vm.RequestOpenOnboardingCommand.Execute(null);
+        if (DataContext is MainWindowViewModel vm) vm.RequestOpenAboutCommand.Execute(null);
     }
 
-    private void OnClearUnpinnedClicked(object? sender, RoutedEventArgs e)
+    private void OnConfirmClearUnpinnedClicked(object? sender, RoutedEventArgs e)
     {
         Hide();
-        if (DataContext is MainWindowViewModel vm) vm.ClearUnpinnedDirectCommand.Execute(null);
+        if (DataContext is MainWindowViewModel vm) vm.ClearUnpinnedCommand.Execute(null);
     }
 
     private void OnExitClicked(object? sender, RoutedEventArgs e)
