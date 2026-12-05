@@ -81,7 +81,7 @@ public sealed partial class MainWindowViewModel
     public string QuickPastePinnedChipLabel => $"置顶常驻 ({PinnedCount:N0})";
     public string QuickPasteMatchHint => $"匹配 {Entries.Count:N0} 条 · ↑↓ 移动 · Enter 粘贴";
     public string QuickPasteFooterStatus => IsActivelyListening
-        ? "剪贴板监听中 · SQLite 本地已加密"
+        ? "剪贴板监听中 · SQLite 本地存储"
         : "剪贴板监听已暂停 · 点击恢复监听";
     public string QuickPasteTextPreviewTitle => SelectedEntry is not null
         ? $"文本实时预览 · 第 {Math.Max(1, Entries.IndexOf(SelectedEntry) + 1)} 项 ({SelectedEntry.ShortFormatBadge})"
@@ -218,25 +218,61 @@ public sealed partial class MainWindowViewModel
 
     public void AttachFluentServices(ILanSyncService lanSyncService, IOcrService? ocrService = null)
     {
+        DetachFluentServices();
         _lanSyncService = lanSyncService;
         if (ocrService is not null)
         {
             _ocrService = ocrService;
         }
 
-        _lanSyncService.PeersChanged += (_, _) => _ = RefreshLanPeersAsync();
-        _lanSyncService.SyncErrorOccurred += (_, err) => _uiPost(() =>
+        _lanSyncService.PeersChanged += OnLanPeersChanged;
+        _lanSyncService.SyncErrorOccurred += OnLanSyncErrorOccurred;
+        _lanSyncService.ClipReceivedFromPeer += OnLanClipReceivedFromPeer;
+
+        _ = RefreshLanPeersAsync();
+    }
+
+    private void DetachFluentServices()
+    {
+        if (_lanSyncService is null)
         {
+            return;
+        }
+
+        _lanSyncService.PeersChanged -= OnLanPeersChanged;
+        _lanSyncService.SyncErrorOccurred -= OnLanSyncErrorOccurred;
+        _lanSyncService.ClipReceivedFromPeer -= OnLanClipReceivedFromPeer;
+        _lanSyncService = null;
+    }
+
+    private void OnLanPeersChanged(object? sender, EventArgs e)
+    {
+        if (!_disposed)
+        {
+            _ = RefreshLanPeersAsync();
+        }
+    }
+
+    private void OnLanSyncErrorOccurred(object? sender, LanSyncErrorState err)
+    {
+        if (_disposed) return;
+        _uiPost(() =>
+        {
+            if (_disposed) return;
             ActiveLanSyncError = err;
             OnPropertyChanged(nameof(HasLanSyncError));
             ShowTransientStatus($"局域网同步异常 ({err.ErrorCode}): {err.PeerName}");
         });
-        _lanSyncService.ClipReceivedFromPeer += (_, entry) => _uiPost(() =>
+    }
+
+    private void OnLanClipReceivedFromPeer(object? sender, ClipboardEntry entry)
+    {
+        if (_disposed) return;
+        _uiPost(() =>
         {
+            if (_disposed) return;
             ShowTransientStatus($"收到来自 {entry.OriginDeviceName ?? "局域网节点"} 的加密剪辑");
         });
-
-        _ = RefreshLanPeersAsync();
     }
 
     public async Task RefreshLanPeersAsync()
@@ -1170,7 +1206,10 @@ public sealed partial class MainWindowViewModel
         if (_lanSyncService is null || ActiveLanSyncError is null) return;
         var peer = LanPeers.FirstOrDefault(p => p.Id == ActiveLanSyncError.PeerId);
         if (peer is null) return;
-        var res = await _lanSyncService.TestHandshakeAsync(peer.Host, peer.Port, peer.SharedKey);
+        var effectiveKey = string.IsNullOrWhiteSpace(peer.SharedKey)
+            ? _historyService.CurrentSettings.LanSyncSharedKey
+            : peer.SharedKey;
+        var res = await _lanSyncService.TestHandshakeAsync(peer.Host, peer.Port, effectiveKey);
         if (res.Success)
         {
             await _lanSyncService.AddOrUpdatePeerAsync(peer with

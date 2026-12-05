@@ -1,6 +1,4 @@
 using System.Collections.ObjectModel;
-using System.Net.NetworkInformation;
-using System.Net.Sockets;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using NetClip.App.Services;
@@ -609,47 +607,23 @@ public sealed partial class SettingsViewModel : ObservableObject
     [RelayCommand]
     private async Task CopyLocalPairingCodeAsync()
     {
-        if (string.IsNullOrWhiteSpace(LanSharedKey))
+        if (string.IsNullOrWhiteSpace(LanSharedKey) || LanSharedKey.Trim().Length < LanCryptoHelper.MinSharedKeyLength)
         {
-            StatusBannerText = "请先生成或填写有效的 AES-256-GCM 共享密钥。";
+            StatusBannerText = $"请先生成或填写有效的 AES-256-GCM 共享密钥（至少 {LanCryptoHelper.MinSharedKeyLength} 位）。";
             return;
         }
 
-        var localHost = ResolvePreferredLanHost();
+        var localHost = LanNetworkHelper.ResolvePreferredLanHost();
         var deviceName = string.IsNullOrWhiteSpace(LanDeviceName) ? Environment.MachineName : LanDeviceName.Trim();
         var port = Math.Clamp(LanSyncPort, 1024, 65534);
-        var code = LanPairingCodeHelper.Encode(localHost, port, deviceName, LanSharedKey);
-        await _historyService.CopyTransientTextAsync(code);
-        StatusBannerText = $"已复制本机短配对码（{localHost}:{port}），可在另一台设备配对窗口一键粘贴。";
-    }
-
-    private static string ResolvePreferredLanHost()
-    {
-        try
-        {
-            foreach (var ni in NetworkInterface.GetAllNetworkInterfaces())
-            {
-                if (ni.OperationalStatus != OperationalStatus.Up) continue;
-                if (ni.NetworkInterfaceType is NetworkInterfaceType.Loopback or NetworkInterfaceType.Tunnel) continue;
-                foreach (var uni in ni.GetIPProperties().UnicastAddresses)
-                {
-                    if (uni.Address.AddressFamily == AddressFamily.InterNetwork &&
-                        !System.Net.IPAddress.IsLoopback(uni.Address))
-                    {
-                        var text = uni.Address.ToString();
-                        if (!text.StartsWith("169.254.", StringComparison.Ordinal))
-                        {
-                            return text;
-                        }
-                    }
-                }
-            }
-        }
-        catch
-        {
-        }
-
-        return Environment.MachineName;
+        var code = LanPairingCodeHelper.Encode(localHost, port, deviceName, LanSharedKey.Trim());
+        await _historyService.CopySensitiveTransientTextAsync(code);
+        var unsavedHint = !LanSyncEnabled ||
+                          !string.Equals(LanSharedKey.Trim(), _historyService.CurrentSettings.LanSyncSharedKey.Trim(), StringComparison.Ordinal) ||
+                          port != _historyService.CurrentSettings.LanSyncPort
+            ? "（注意：当前有未保存的局域网设置变更，请点击「保存并应用」使配对码生效）"
+            : string.Empty;
+        StatusBannerText = $"已安全复制本机短配对码（{localHost}:{port}，已屏蔽系统云剪贴板历史）{unsavedHint}";
     }
 
     [RelayCommand]
@@ -760,9 +734,15 @@ public sealed partial class SettingsViewModel : ObservableObject
         var loaded = await _dataTransferService.ImportSettingsJsonAsync(filePath);
         if (loaded is not null)
         {
+            // Exported config.json redacts LanSyncSharedKey; preserve the existing local key so paired peers stay connected
+            if (string.IsNullOrWhiteSpace(loaded.LanSyncSharedKey) && !string.IsNullOrWhiteSpace(LanSharedKey))
+            {
+                loaded = loaded with { LanSyncSharedKey = LanSharedKey };
+            }
+
             LoadFromSettings(loaded);
             PreviewAppearanceLive();
-            StatusBannerText = "已加载配置 JSON，点击「保存并应用设置」生效。";
+            StatusBannerText = "已加载配置 JSON（已保留本机现有局域网密钥），点击「保存并应用设置」生效。";
         }
     }
 
@@ -860,6 +840,17 @@ public sealed partial class SettingsViewModel : ObservableObject
         if (updated.LanSyncEnabled)
         {
             await _lanSyncService.StartAsync(updated.LanSyncPort, updated.LanSyncSharedKey, updated.LanDeviceName);
+            if (!_lanSyncService.IsRunning)
+            {
+                var bindMsg = _lanSyncService.LastError?.ErrorMessage ?? $"无法监听 TCP 端口 {updated.LanSyncPort}";
+                ActiveLanError = _lanSyncService.LastError;
+                OnPropertyChanged(nameof(HasActiveLanError));
+                StatusBannerText = bindMsg;
+                StatusFeedback?.Invoke(this, $"设置已保存，但局域网监听启动失败：{bindMsg}");
+                _hasSaved = true;
+                SettingsApplied?.Invoke(this, updated);
+                return;
+            }
         }
         else
         {

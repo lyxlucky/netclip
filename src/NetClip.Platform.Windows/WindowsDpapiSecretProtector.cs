@@ -1,4 +1,5 @@
 using System.Runtime.InteropServices;
+using System.Security.Cryptography;
 using System.Text;
 using NetClip.Core.Abstractions;
 
@@ -8,12 +9,21 @@ namespace NetClip.Platform.Windows;
 /// Protects secrets at rest using Windows DPAPI (CurrentUser scope) via crypt32.dll.
 /// Stored format: "dpapi:v1:&lt;base64&gt;". Legacy plaintext values are returned as-is on Unprotect
 /// so existing databases migrate seamlessly on next save.
+/// Fail-closed on Protect failures (never silently degrades to plaintext) and zeroes unmanaged buffers before freeing.
 /// </summary>
 public sealed class WindowsDpapiSecretProtector : ISecretProtector
 {
+    private const string LogCategory = nameof(WindowsDpapiSecretProtector);
     private const string Prefix = "dpapi:v1:";
     private const uint CryptProtectUiForbidden = 0x01;
     private static readonly byte[] EntropyBytes = Encoding.UTF8.GetBytes("NetClip.SecretProtector.v1");
+
+    private readonly IAppLogger _logger;
+
+    public WindowsDpapiSecretProtector(IAppLogger? logger = null)
+    {
+        _logger = logger ?? NullAppLogger.Instance;
+    }
 
     public string Protect(string plaintext)
     {
@@ -29,7 +39,7 @@ public sealed class WindowsDpapiSecretProtector : ISecretProtector
 
         if (!OperatingSystem.IsWindows())
         {
-            return plaintext;
+            throw new PlatformNotSupportedException("Windows DPAPI secret protection requires Windows.");
         }
 
         var inputBytes = Encoding.UTF8.GetBytes(plaintext);
@@ -55,12 +65,15 @@ public sealed class WindowsDpapiSecretProtector : ISecretProtector
                     CryptProtectUiForbidden,
                     out outBlob))
             {
-                return plaintext;
+                var win32Error = Marshal.GetLastWin32Error();
+                _logger.LogError(LogCategory, $"Windows DPAPI CryptProtectData failed (Win32 error {win32Error}). Refusing to persist plaintext secret.");
+                throw new CryptographicException($"Windows DPAPI CryptProtectData failed with Win32 error {win32Error}.");
             }
 
             if (outBlob.cbData <= 0 || outBlob.pbData == IntPtr.Zero)
             {
-                return plaintext;
+                _logger.LogError(LogCategory, "Windows DPAPI CryptProtectData returned an empty buffer.");
+                throw new CryptographicException("Windows DPAPI CryptProtectData returned an empty buffer.");
             }
 
             var protectedBytes = new byte[outBlob.cbData];
@@ -69,10 +82,23 @@ public sealed class WindowsDpapiSecretProtector : ISecretProtector
         }
         finally
         {
-            Array.Clear(inputBytes);
-            if (inPtr != IntPtr.Zero) Marshal.FreeHGlobal(inPtr);
-            if (entropyPtr != IntPtr.Zero) Marshal.FreeHGlobal(entropyPtr);
-            if (outBlob.pbData != IntPtr.Zero) LocalFree(outBlob.pbData);
+            CryptographicOperations.ZeroMemory(inputBytes);
+            if (inPtr != IntPtr.Zero)
+            {
+                ZeroUnmanagedBuffer(inPtr, inputBytes.Length);
+                Marshal.FreeHGlobal(inPtr);
+            }
+
+            if (entropyPtr != IntPtr.Zero)
+            {
+                ZeroUnmanagedBuffer(entropyPtr, EntropyBytes.Length);
+                Marshal.FreeHGlobal(entropyPtr);
+            }
+
+            if (outBlob.pbData != IntPtr.Zero)
+            {
+                LocalFree(outBlob.pbData);
+            }
         }
     }
 
@@ -85,7 +111,7 @@ public sealed class WindowsDpapiSecretProtector : ISecretProtector
 
         if (!storedValue.StartsWith(Prefix, StringComparison.Ordinal))
         {
-            // Legacy plaintext value
+            // Legacy plaintext value (migrated to DPAPI on next Save)
             return storedValue;
         }
 
@@ -101,6 +127,7 @@ public sealed class WindowsDpapiSecretProtector : ISecretProtector
         }
         catch (FormatException)
         {
+            _logger.LogWarning(LogCategory, "Stored DPAPI secret has invalid Base64 payload.");
             return string.Empty;
         }
 
@@ -131,6 +158,10 @@ public sealed class WindowsDpapiSecretProtector : ISecretProtector
                     CryptProtectUiForbidden,
                     out outBlob))
             {
+                var win32Error = Marshal.GetLastWin32Error();
+                _logger.LogWarning(
+                    LogCategory,
+                    $"Windows DPAPI CryptUnprotectData failed (Win32 error {win32Error}). Database may have been migrated from another user/machine.");
                 return string.Empty;
             }
 
@@ -147,14 +178,52 @@ public sealed class WindowsDpapiSecretProtector : ISecretProtector
             }
             finally
             {
-                Array.Clear(plainBytes);
+                CryptographicOperations.ZeroMemory(plainBytes);
             }
         }
         finally
         {
-            if (inPtr != IntPtr.Zero) Marshal.FreeHGlobal(inPtr);
-            if (entropyPtr != IntPtr.Zero) Marshal.FreeHGlobal(entropyPtr);
-            if (outBlob.pbData != IntPtr.Zero) LocalFree(outBlob.pbData);
+            if (inPtr != IntPtr.Zero)
+            {
+                Marshal.FreeHGlobal(inPtr);
+            }
+
+            if (entropyPtr != IntPtr.Zero)
+            {
+                ZeroUnmanagedBuffer(entropyPtr, EntropyBytes.Length);
+                Marshal.FreeHGlobal(entropyPtr);
+            }
+
+            if (outBlob.pbData != IntPtr.Zero)
+            {
+                if (outBlob.cbData > 0)
+                {
+                    ZeroUnmanagedBuffer(outBlob.pbData, outBlob.cbData);
+                }
+
+                LocalFree(outBlob.pbData);
+            }
+        }
+    }
+
+    private static void ZeroUnmanagedBuffer(IntPtr ptr, int length)
+    {
+        if (ptr == IntPtr.Zero || length <= 0)
+        {
+            return;
+        }
+
+        // Overwrite unmanaged buffer in bounded chunks without large allocations
+        var chunkSize = Math.Min(length, 256);
+        var zeros = new byte[chunkSize];
+        var remaining = length;
+        var offset = 0;
+        while (remaining > 0)
+        {
+            var count = Math.Min(remaining, chunkSize);
+            Marshal.Copy(zeros, 0, ptr + offset, count);
+            offset += count;
+            remaining -= count;
         }
     }
 

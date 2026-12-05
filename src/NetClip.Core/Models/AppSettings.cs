@@ -109,6 +109,7 @@ public sealed record AppSettings
     public int LanSyncPort { get; init; } = DefaultLanSyncPort;
     public string LanSyncSharedKey { get; init; } = string.Empty;
     public string LanDeviceName { get; init; } = string.Empty;
+    public bool LanRequirePairedPeerWhitelist { get; init; } = false;
 
     public long MaxClipSizeBytes => (long)Math.Clamp(MaxClipSizeMB, MinMaxClipSizeMB, MaxAllowedClipSizeMB) * 1024L * 1024L;
 

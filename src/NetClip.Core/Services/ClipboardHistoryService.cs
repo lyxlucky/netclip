@@ -358,7 +358,13 @@ public sealed class ClipboardHistoryService : IClipboardHistoryService, IDisposa
         return true;
     }
 
-    public async Task<bool> CopyTransientTextAsync(string text, CancellationToken ct = default)
+    public Task<bool> CopyTransientTextAsync(string text, CancellationToken ct = default)
+        => CopyTransientTextCoreAsync(text, isSensitive: false, ct);
+
+    public Task<bool> CopySensitiveTransientTextAsync(string text, CancellationToken ct = default)
+        => CopyTransientTextCoreAsync(text, isSensitive: true, ct);
+
+    private async Task<bool> CopyTransientTextCoreAsync(string text, bool isSensitive, CancellationToken ct)
     {
         var hash = ContentHashHelper.ComputeTextHash(text);
         var transient = new ClipboardEntry
@@ -366,7 +372,9 @@ public sealed class ClipboardHistoryService : IClipboardHistoryService, IDisposa
             ContentType = ClipboardContentType.Text,
             ContentHash = hash,
             TextContent = text,
-            PreviewText = text
+            PreviewText = isSensitive ? "[Sensitive]" : text,
+            AllowLanBroadcast = !isSensitive,
+            IsSensitive = isSensitive
         };
 
         SuppressNextCapture(hash, ClipboardContentType.Text, DefaultSuppressionWindow);

@@ -325,6 +325,17 @@ public sealed class WindowsClipboardGateway : IClipboardGateway
                 }
             }
 
+            if (wroteAny && entry.IsSensitive)
+            {
+                // Attach Windows standard privacy & anti-cloud-sync clipboard formats so sensitive secrets
+                // (e.g. NC2 pairing codes) are excluded from Win+V history, cloud sync, and third-party monitors.
+                var zeroDword = new byte[4];
+                if (_excludeMonitorFormatId != 0) _ = TrySetFormatLocked(_excludeMonitorFormatId, zeroDword);
+                if (_canIncludeHistoryFormatId != 0) _ = TrySetFormatLocked(_canIncludeHistoryFormatId, zeroDword);
+                if (_canUploadCloudFormatId != 0) _ = TrySetFormatLocked(_canUploadCloudFormatId, zeroDword);
+                if (_viewerIgnoreFormatId != 0) _ = TrySetFormatLocked(_viewerIgnoreFormatId, zeroDword);
+            }
+
             return wroteAny;
         }
         finally

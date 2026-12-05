@@ -2546,6 +2546,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         try
         {
             OnPropertyChanged(nameof(IsHoverBubblePreviewEnabled));
+            OnPropertyChanged(nameof(LanListenPortBadge));
             IsCaptureEnabled = s.CaptureEnabled;
             IsTemporarilyPaused = _historyService.CapturePausedUntilUtc.HasValue;
             HotkeyHint = string.IsNullOrWhiteSpace(s.FormatHotkeyDisplay()) ? "未绑定" : s.FormatHotkeyDisplay();
@@ -2757,6 +2758,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         _disposed = true;
         _historyService.HistoryChanged -= OnHistoryChanged;
         _historyService.SettingsChanged -= OnSettingsChanged;
+        DetachFluentServices();
         _searchCts?.Cancel();
         _searchCts?.Dispose();
         _statusCts?.Cancel();

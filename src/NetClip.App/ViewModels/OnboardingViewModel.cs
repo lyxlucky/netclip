@@ -24,7 +24,7 @@ public sealed partial class OnboardingViewModel : ObservableObject
 
     [ObservableProperty] private bool _launchAtStartup = true;
     [ObservableProperty] private bool _enablePasswordManagerShield = true;
-    [ObservableProperty] private bool _enableLanDiscovery = true;
+    [ObservableProperty] private bool _enableLanDiscovery = false;
     [ObservableProperty] private string _importStatusText = string.Empty;
     [ObservableProperty] private bool _isCheckingUpdates;
     [ObservableProperty] private string _updateStatusText = string.Empty;
@@ -143,6 +143,10 @@ public sealed partial class OnboardingViewModel : ObservableObject
         if (updated.LanSyncEnabled)
         {
             await _lanSyncService.StartAsync(updated.LanSyncPort, updated.LanSyncSharedKey, updated.LanDeviceName);
+        }
+        else
+        {
+            await _lanSyncService.StopAsync();
         }
 
         Completed?.Invoke(this, minimizeToTray);

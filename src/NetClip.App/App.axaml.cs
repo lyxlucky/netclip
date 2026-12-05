@@ -102,7 +102,7 @@ public partial class App : Application
         if (OperatingSystem.IsWindows())
         {
             services.AddSingleton<IOcrService, WindowsMediaOcrService>();
-            services.AddSingleton<ISecretProtector, WindowsDpapiSecretProtector>();
+            services.AddSingleton<ISecretProtector>(sp => new WindowsDpapiSecretProtector(sp.GetRequiredService<IAppLogger>()));
             services.AddSingleton<WindowsMessageWindow>();
             services.AddSingleton<WindowsClipboardGateway>(sp => new WindowsClipboardGateway(
                 sp.GetRequiredService<WindowsMessageWindow>(),
@@ -482,6 +482,14 @@ public partial class App : Application
 
             if (settings.LanSyncEnabled && _lanSyncService is not null)
             {
+                // Persist auto-generated shared key before starting listener so UI & daemon never diverge
+                if (string.IsNullOrWhiteSpace(settings.LanSyncSharedKey) ||
+                    settings.LanSyncSharedKey.Trim().Length < LanCryptoHelper.MinSharedKeyLength)
+                {
+                    settings = settings with { LanSyncSharedKey = LanCryptoHelper.GenerateRandomSharedKey() };
+                    await _historyService.UpdateSettingsAsync(settings);
+                }
+
                 await _lanSyncService.StartAsync(settings.LanSyncPort, settings.LanSyncSharedKey, settings.LanDeviceName);
             }
 
