@@ -14,6 +14,7 @@ public partial class ClipEditorDialog : Window
     public ClipEditorDialog()
     {
         InitializeComponent();
+        BorderlessWindowResizeHelper.Attach(this);
         AddHandler(KeyDownEvent, OnDialogKeyDown, RoutingStrategies.Tunnel);
     }
 

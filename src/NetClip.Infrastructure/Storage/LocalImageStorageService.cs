@@ -15,17 +15,74 @@ public sealed class LocalImageStorageService : IImageStorageService
 
     public async Task<string> SavePngAsync(string contentHash, byte[] pngBytes, CancellationToken ct = default)
     {
+        if (!IsSafeContentHash(contentHash))
+        {
+            throw new ArgumentException("Invalid image content hash.", nameof(contentHash));
+        }
+
+        if (pngBytes is null || pngBytes.Length == 0)
+        {
+            throw new ArgumentException("Image payload cannot be empty.", nameof(pngBytes));
+        }
+
         Directory.CreateDirectory(ImagesDirectory);
         var fileName = $"{contentHash}.png";
-        var fullPath = Path.Combine(ImagesDirectory, fileName);
+        var fullPath = ResolveSafePath(fileName);
         if (!File.Exists(fullPath))
         {
-            var tempPath = fullPath + ".tmp";
-            await File.WriteAllBytesAsync(tempPath, pngBytes, ct).ConfigureAwait(false);
-            File.Move(tempPath, fullPath, overwrite: true);
+            var tempPath = $"{fullPath}.{Guid.NewGuid():N}.tmp";
+            try
+            {
+                await File.WriteAllBytesAsync(tempPath, pngBytes, ct).ConfigureAwait(false);
+                File.Move(tempPath, fullPath, overwrite: true);
+            }
+            catch
+            {
+                try { if (File.Exists(tempPath)) File.Delete(tempPath); } catch { }
+                throw;
+            }
         }
 
         return fileName;
+    }
+
+    private string ResolveSafePath(string fileName)
+    {
+        var fullDir = Path.GetFullPath(ImagesDirectory);
+        if (!fullDir.EndsWith(Path.DirectorySeparatorChar))
+        {
+            fullDir += Path.DirectorySeparatorChar;
+        }
+
+        var fullPath = Path.GetFullPath(Path.Combine(fullDir, fileName));
+        if (!fullPath.StartsWith(fullDir, StringComparison.OrdinalIgnoreCase))
+        {
+            throw new UnauthorizedAccessException("Image path escapes images directory.");
+        }
+
+        return fullPath;
+    }
+
+    private static bool IsSafeContentHash(string contentHash)
+    {
+        if (string.IsNullOrWhiteSpace(contentHash) || contentHash.Length < 8 || contentHash.Length > 128)
+        {
+            return false;
+        }
+
+        foreach (var ch in contentHash)
+        {
+            var isHexOrSafe = (ch >= '0' && ch <= '9') ||
+                              (ch >= 'a' && ch <= 'f') ||
+                              (ch >= 'A' && ch <= 'F') ||
+                              ch == '-' || ch == '_';
+            if (!isHexOrSafe)
+            {
+                return false;
+            }
+        }
+
+        return true;
     }
 
     public string GetFullPath(string relativeImagePath)
@@ -69,40 +126,65 @@ public sealed class LocalImageStorageService : IImageStorageService
         IReadOnlySet<string> referencedImageNames,
         CancellationToken ct = default)
     {
-        if (!Directory.Exists(ImagesDirectory))
+        return Task.Run(() =>
         {
-            return Task.FromResult(new OrphanImageCleanupResult(0, 0));
-        }
-
-        var deletedCount = 0;
-        long reclaimedBytes = 0;
-
-        foreach (var filePath in Directory.EnumerateFiles(ImagesDirectory, "*.png", SearchOption.TopDirectoryOnly))
-        {
-            ct.ThrowIfCancellationRequested();
-            var fileName = Path.GetFileName(filePath);
-            if (referencedImageNames.Contains(fileName))
+            if (!Directory.Exists(ImagesDirectory))
             {
-                continue;
+                return new OrphanImageCleanupResult(0, 0);
             }
 
-            try
-            {
-                var length = new FileInfo(filePath).Length;
-                File.Delete(filePath);
-                deletedCount++;
-                reclaimedBytes += length;
-            }
-            catch (IOException)
-            {
-                // Skip files currently locked by thumbnail decoding or external drag
-            }
-            catch (UnauthorizedAccessException)
-            {
-                // Skip files without delete permission
-            }
-        }
+            var deletedCount = 0;
+            long reclaimedBytes = 0;
 
-        return Task.FromResult(new OrphanImageCleanupResult(deletedCount, reclaimedBytes));
+            foreach (var filePath in Directory.EnumerateFiles(ImagesDirectory, "*.png", SearchOption.TopDirectoryOnly))
+            {
+                ct.ThrowIfCancellationRequested();
+                var fileName = Path.GetFileName(filePath);
+                if (referencedImageNames.Contains(fileName))
+                {
+                    continue;
+                }
+
+                try
+                {
+                    var length = new FileInfo(filePath).Length;
+                    File.Delete(filePath);
+                    deletedCount++;
+                    reclaimedBytes += length;
+                }
+                catch (IOException)
+                {
+                }
+                catch (UnauthorizedAccessException)
+                {
+                }
+            }
+
+            // Also clean stale *.tmp files older than 10 minutes left behind by abrupt crashes
+            var staleCutoffUtc = DateTime.UtcNow.AddMinutes(-10);
+            foreach (var tmpPath in Directory.EnumerateFiles(ImagesDirectory, "*.tmp", SearchOption.TopDirectoryOnly))
+            {
+                ct.ThrowIfCancellationRequested();
+                try
+                {
+                    var info = new FileInfo(tmpPath);
+                    if (info.LastWriteTimeUtc < staleCutoffUtc)
+                    {
+                        var length = info.Length;
+                        info.Delete();
+                        deletedCount++;
+                        reclaimedBytes += length;
+                    }
+                }
+                catch (IOException)
+                {
+                }
+                catch (UnauthorizedAccessException)
+                {
+                }
+            }
+
+            return new OrphanImageCleanupResult(deletedCount, reclaimedBytes);
+        }, ct);
     }
 }

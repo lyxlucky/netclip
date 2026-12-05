@@ -13,6 +13,7 @@ public sealed partial class LightboxViewModel : ObservableObject, IDisposable
 {
     private readonly IOcrService _ocrService;
     private readonly IClipboardHistoryService _historyService;
+    private readonly bool _ownsPreviewBitmap;
 
     public event EventHandler? RequestClose;
     public event EventHandler<ClipboardEntryViewModel>? RequestPasteImage;
@@ -57,6 +58,7 @@ public sealed partial class LightboxViewModel : ObservableObject, IDisposable
             {
                 using var fs = File.OpenRead(entry.FullImagePath);
                 PreviewBitmap = new Bitmap(fs);
+                _ownsPreviewBitmap = true;
             }
             catch
             {
@@ -143,17 +145,28 @@ public sealed partial class LightboxViewModel : ObservableObject, IDisposable
     }
 
     [RelayCommand]
+    private async Task CopyOriginalImageAsync()
+    {
+        await _historyService.CopyToClipboardAsync(Entry.Model, countAsPaste: false);
+        StatusMessage = "已复制原图到系统剪贴板";
+    }
+
+    [RelayCommand]
     private void SaveAsPng() => RequestSaveAsPng?.Invoke(this, Entry);
 
     [RelayCommand]
-    private void PasteImageNow() => RequestPasteImage?.Invoke(this, Entry);
+    private void PasteImageNow()
+    {
+        RequestPasteImage?.Invoke(this, Entry);
+        RequestClose?.Invoke(this, EventArgs.Empty);
+    }
 
     [RelayCommand]
     private void Close() => RequestClose?.Invoke(this, EventArgs.Empty);
 
     public void Dispose()
     {
-        if (!ReferenceEquals(PreviewBitmap, Entry.FullImage))
+        if (_ownsPreviewBitmap)
         {
             PreviewBitmap?.Dispose();
         }

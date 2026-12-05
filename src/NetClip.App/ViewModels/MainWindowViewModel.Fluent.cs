@@ -254,9 +254,24 @@ public sealed partial class MainWindowViewModel
         }
     }
 
+    private CancellationTokenSource? _fileInspectCts;
+    private string? _eyedropperBitmapPath;
+
+    public double ScaledInspectorImageWidth =>
+        SelectedEntry?.Model.ImageWidth is > 0
+            ? SelectedEntry.Model.ImageWidth.Value * InspectorImageZoom
+            : 520 * InspectorImageZoom;
+
+    public double ScaledInspectorImageHeight =>
+        SelectedEntry?.Model.ImageHeight is > 0
+            ? SelectedEntry.Model.ImageHeight.Value * InspectorImageZoom
+            : 260 * InspectorImageZoom;
+
     partial void OnInspectorImageZoomChanged(double value)
     {
         OnPropertyChanged(nameof(InspectorZoomLabel));
+        OnPropertyChanged(nameof(ScaledInspectorImageWidth));
+        OnPropertyChanged(nameof(ScaledInspectorImageHeight));
     }
 
     private void SyncFluentInspectorForEntry(ClipboardEntryViewModel? entry)
@@ -267,8 +282,13 @@ public sealed partial class MainWindowViewModel
             item.IsSelectedInList = ReferenceEquals(item, entry);
         }
 
+        _fileInspectCts?.Cancel();
+        _fileInspectCts?.Dispose();
+        _fileInspectCts = null;
+
         _eyedropperBitmap?.Dispose();
         _eyedropperBitmap = null;
+        _eyedropperBitmapPath = null;
         InspectedFiles.Clear();
         InspectorFormatsList.Clear();
         HasBrokenFilePaths = false;
@@ -300,29 +320,20 @@ public sealed partial class MainWindowViewModel
         }
         else if (entry.IsImage)
         {
-            _eyedropperBitmap = ImageInspectionHelper.LoadWriteableBitmap(entry.FullImagePath);
+            // Defer full-resolution WriteableBitmap decode until the user actually activates/clicks eyedropper
+            _eyedropperBitmapPath = entry.FullImagePath;
             QuickPreviewImageEntry = entry;
             InspectorFormatsList.Add(new FormatListRow("PNG / CF_DIB", $"{entry.ImageDimensionsLabel ?? "位图"} · 32-bit RGBA", entry.SizeLabel));
             _ = RunInspectorOcrAsync(entry);
         }
         else if (entry.IsFiles)
         {
-            var inspected = ImageInspectionHelper.InspectFiles(entry.FilePaths);
-            long totalSize = 0;
-            var validCount = 0;
-            foreach (var fi in inspected)
-            {
-                InspectedFiles.Add(fi);
-                totalSize += fi.SizeBytes;
-                if (fi.Exists) validCount++;
-                else if (string.IsNullOrEmpty(FirstMissingFilePath)) FirstMissingFilePath = fi.FullPath;
-            }
-
-            FileValidityBadge = $"{validCount}/{inspected.Count} 路径有效";
-            FileTotalSizeLabel = $"共 {inspected.Count} 项 · {ImageInspectionHelper.FormatBytes(totalSize)}";
-            HasBrokenFilePaths = inspected.Count > 0 && validCount < inspected.Count;
+            FileValidityBadge = "正在检测路径...";
+            FileTotalSizeLabel = $"共 {entry.FilePaths.Count} 项";
             FormattedFilePathsPreview = ImageInspectionHelper.FormatFilePaths(entry.FilePaths, FilePathFormatMode);
-            InspectorFormatsList.Add(new FormatListRow("CF_HDROP", $"{inspected.Count} 个 Windows 文件路径引用", FileTotalSizeLabel));
+            InspectorFormatsList.Add(new FormatListRow("CF_HDROP", $"{entry.FilePaths.Count} 个 Windows 文件路径引用", FileTotalSizeLabel));
+            _fileInspectCts = new CancellationTokenSource();
+            _ = InspectSelectedFilesAsync(entry, _fileInspectCts.Token);
         }
 
         // Update QuickPaste image preview to latest image entry if current isn't image
@@ -343,6 +354,51 @@ public sealed partial class MainWindowViewModel
         OnPropertyChanged(nameof(QuickPasteImagePreviewTitle));
         OnPropertyChanged(nameof(HasQuickPreviewImage));
         OnPropertyChanged(nameof(ImageCompressionStatusLabel));
+        OnPropertyChanged(nameof(ScaledInspectorImageWidth));
+        OnPropertyChanged(nameof(ScaledInspectorImageHeight));
+    }
+
+    private async Task InspectSelectedFilesAsync(ClipboardEntryViewModel entry, CancellationToken ct)
+    {
+        try
+        {
+            using var timeoutCts = CancellationTokenSource.CreateLinkedTokenSource(ct);
+            timeoutCts.CancelAfter(TimeSpan.FromSeconds(5));
+            var inspected = await Task.Run(
+                () => ImageInspectionHelper.InspectFiles(entry.FilePaths, timeoutCts.Token),
+                timeoutCts.Token).ConfigureAwait(false);
+
+            if (ct.IsCancellationRequested) return;
+
+            _uiPost(() =>
+            {
+                if (_disposed || !ReferenceEquals(SelectedEntry, entry)) return;
+
+                InspectedFiles.Clear();
+                long totalSize = 0;
+                var validCount = 0;
+                FirstMissingFilePath = string.Empty;
+                foreach (var fi in inspected)
+                {
+                    InspectedFiles.Add(fi);
+                    totalSize += fi.SizeBytes;
+                    if (fi.Exists) validCount++;
+                    else if (string.IsNullOrEmpty(FirstMissingFilePath)) FirstMissingFilePath = fi.FullPath;
+                }
+
+                FileValidityBadge = $"{validCount}/{inspected.Count} 路径有效";
+                FileTotalSizeLabel = $"共 {inspected.Count} 项 · {ImageInspectionHelper.FormatBytes(totalSize)}";
+                HasBrokenFilePaths = inspected.Count > 0 && validCount < inspected.Count;
+                NotifyFluentInspectorChanged();
+            });
+        }
+        catch (OperationCanceledException)
+        {
+        }
+        catch
+        {
+            // Ignore transient UNC/network file inspection timeouts
+        }
     }
 
     private async Task RunInspectorOcrAsync(ClipboardEntryViewModel entry)
@@ -380,6 +436,11 @@ public sealed partial class MainWindowViewModel
 
     public bool TryPickInspectorPixel(double normalizedX, double normalizedY)
     {
+        if (_eyedropperBitmap is null && !string.IsNullOrWhiteSpace(_eyedropperBitmapPath))
+        {
+            _eyedropperBitmap = ImageInspectionHelper.LoadWriteableBitmap(_eyedropperBitmapPath);
+        }
+
         if (_eyedropperBitmap is null) return false;
         if (ImageInspectionHelper.TryPickPixelHex(_eyedropperBitmap, normalizedX, normalizedY, out var hex))
         {
@@ -755,6 +816,77 @@ public sealed partial class MainWindowViewModel
         IsSidebarNewGroupOpen = false;
         await RefreshAsync();
         ShowTransientStatus($"已创建分组「{created.Name}」");
+    }
+
+    public bool IsHoverBubblePreviewEnabled => _historyService.CurrentSettings.HoverBubblePreviewEnabled;
+
+    [ObservableProperty] private bool _isSidebarRenameGroupOpen;
+    [ObservableProperty] private long _renamingGroupId;
+    [ObservableProperty] private string _renamingGroupName = string.Empty;
+
+    [RelayCommand]
+    private void BeginRenameSidebarGroup(ClipGroupViewModel? group)
+    {
+        if (group is null || group.Id <= 0) return;
+        IsSidebarNewGroupOpen = false;
+        RenamingGroupId = group.Id;
+        RenamingGroupName = group.Name;
+        IsSidebarRenameGroupOpen = true;
+    }
+
+    [RelayCommand]
+    private void CancelRenameSidebarGroup()
+    {
+        IsSidebarRenameGroupOpen = false;
+        RenamingGroupId = 0;
+        RenamingGroupName = string.Empty;
+    }
+
+    [RelayCommand]
+    private async Task CommitRenameSidebarGroupAsync()
+    {
+        var name = RenamingGroupName?.Trim();
+        if (RenamingGroupId <= 0 || string.IsNullOrWhiteSpace(name)) return;
+        await _historyService.RenameGroupAsync(RenamingGroupId, name);
+        IsSidebarRenameGroupOpen = false;
+        RenamingGroupId = 0;
+        RenamingGroupName = string.Empty;
+        await RefreshAsync();
+        ShowTransientStatus($"已重命名分组为「{name}」");
+    }
+
+    [RelayCommand]
+    private async Task DeleteSidebarGroupAsync(ClipGroupViewModel? group)
+    {
+        if (group is null || group.Id <= 0) return;
+        await _historyService.DeleteGroupAsync(group.Id);
+        if (ActiveNavKey == $"group:{group.Id}")
+        {
+            SelectNav("all");
+        }
+        else
+        {
+            await RefreshAsync();
+        }
+
+        ShowTransientStatus($"已删除分组「{group.Name}」");
+    }
+
+    [RelayCommand]
+    private async Task SendLatestClipToLanPeerAsync(LanPeer? peer)
+    {
+        if (peer is null || _lanSyncService is null) return;
+        var latest = (await _historyService.QueryAsync(new ClipboardQuery { Limit = 1 })).FirstOrDefault();
+        if (latest is null)
+        {
+            ShowTransientStatus("暂无可发送的本地剪辑");
+            return;
+        }
+
+        var (ok, errCode, errMsg) = await _lanSyncService.SendClipToPeerAsync(peer, latest);
+        ShowTransientStatus(ok
+            ? $"已将最新剪辑加密发送至 {peer.DeviceName}"
+            : $"发送失败 ({errCode}): {errMsg}");
     }
 
     [RelayCommand]

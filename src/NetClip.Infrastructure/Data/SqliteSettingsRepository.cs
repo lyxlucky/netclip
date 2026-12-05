@@ -9,10 +9,14 @@ public sealed class SqliteSettingsRepository : ISettingsRepository
 {
     private const string SettingsKey = "app_settings_v1";
     private readonly SqliteConnectionFactory _connectionFactory;
+    private readonly ISecretProtector _secretProtector;
 
-    public SqliteSettingsRepository(SqliteConnectionFactory connectionFactory)
+    public SqliteSettingsRepository(
+        SqliteConnectionFactory connectionFactory,
+        ISecretProtector? secretProtector = null)
     {
         _connectionFactory = connectionFactory;
+        _secretProtector = secretProtector ?? NullSecretProtector.Instance;
     }
 
     public async Task<AppSettings> LoadAsync(CancellationToken ct = default)
@@ -31,7 +35,22 @@ public sealed class SqliteSettingsRepository : ISettingsRepository
 
         try
         {
-            return JsonSerializer.Deserialize<AppSettings>(raw) ?? new AppSettings();
+            var loaded = JsonSerializer.Deserialize<AppSettings>(raw) ?? new AppSettings();
+            if (!string.IsNullOrEmpty(loaded.LanSyncSharedKey))
+            {
+                loaded = loaded with { LanSyncSharedKey = _secretProtector.Unprotect(loaded.LanSyncSharedKey) };
+            }
+
+            if (loaded.IgnoredApps is null || loaded.CustomPasteRules is null)
+            {
+                loaded = loaded with
+                {
+                    IgnoredApps = loaded.IgnoredApps ?? new AppSettings().IgnoredApps,
+                    CustomPasteRules = loaded.CustomPasteRules ?? new AppSettings().CustomPasteRules
+                };
+            }
+
+            return loaded;
         }
         catch (JsonException)
         {
@@ -44,7 +63,11 @@ public sealed class SqliteSettingsRepository : ISettingsRepository
         await using var conn = await _connectionFactory.CreateOpenConnectionAsync(ct).ConfigureAwait(false);
         await SchemaMigrator.MigrateAsync(conn, ct).ConfigureAwait(false);
 
-        var json = JsonSerializer.Serialize(settings);
+        var toPersist = string.IsNullOrEmpty(settings.LanSyncSharedKey)
+            ? settings
+            : settings with { LanSyncSharedKey = _secretProtector.Protect(settings.LanSyncSharedKey) };
+
+        var json = JsonSerializer.Serialize(toPersist);
         await using var cmd = conn.CreateCommand();
         cmd.CommandText = """
             INSERT INTO app_settings (key, value) VALUES (@key, @value)

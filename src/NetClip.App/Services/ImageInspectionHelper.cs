@@ -87,6 +87,25 @@ public static class ImageInspectionHelper
         }
     }
 
+    /// <summary>
+    /// Computes the actual rendered image rectangle inside a Stretch="Uniform" Image control
+    /// so eyedropper coordinates remain pixel-accurate regardless of letterboxing.
+    /// </summary>
+    public static Rect ComputeUniformRenderedImageRect(Size controlSize, Size pixelSize)
+    {
+        if (controlSize.Width <= 0 || controlSize.Height <= 0 || pixelSize.Width <= 0 || pixelSize.Height <= 0)
+        {
+            return new Rect(0, 0, Math.Max(0, controlSize.Width), Math.Max(0, controlSize.Height));
+        }
+
+        var scale = Math.Min(controlSize.Width / pixelSize.Width, controlSize.Height / pixelSize.Height);
+        var renderedW = pixelSize.Width * scale;
+        var renderedH = pixelSize.Height * scale;
+        var offsetX = (controlSize.Width - renderedW) * 0.5;
+        var offsetY = (controlSize.Height - renderedH) * 0.5;
+        return new Rect(offsetX, offsetY, renderedW, renderedH);
+    }
+
     public static string BuildNumberedCode(string? text, int maxLines = 400)
     {
         if (string.IsNullOrEmpty(text))
@@ -94,22 +113,44 @@ public static class ImageInspectionHelper
             return string.Empty;
         }
 
-        var lines = text.Replace("\r\n", "\n").Split('\n');
-        var count = Math.Min(lines.Length, maxLines);
-        var padWidth = Math.Max(2, count.ToString().Length);
-        var sb = new StringBuilder(Math.Min(text.Length + count * 6, 128_000));
-        for (var i = 0; i < count; i++)
+        // Count total lines without allocating a Split() array over multi-MB text
+        var span = text.AsSpan();
+        var totalLines = 1;
+        for (var i = 0; i < span.Length; i++)
         {
-            if (i > 0) sb.AppendLine();
-            sb.Append((i + 1).ToString().PadLeft(padWidth));
-            sb.Append("  ");
-            sb.Append(lines[i]);
+            if (span[i] == '\n') totalLines++;
         }
 
-        if (lines.Length > maxLines)
+        var displayCount = Math.Min(totalLines, maxLines);
+        var padWidth = Math.Max(2, displayCount.ToString().Length);
+        var sb = new StringBuilder(Math.Min(text.Length + displayCount * 6, 128_000));
+
+        var pos = 0;
+        var lineIdx = 0;
+        while (pos <= span.Length && lineIdx < displayCount)
+        {
+            var lineEnd = pos;
+            while (lineEnd < span.Length && span[lineEnd] != '\n' && span[lineEnd] != '\r')
+            {
+                lineEnd++;
+            }
+
+            if (lineIdx > 0) sb.AppendLine();
+            sb.Append((lineIdx + 1).ToString().PadLeft(padWidth));
+            sb.Append("  ");
+            sb.Append(span.Slice(pos, lineEnd - pos));
+            lineIdx++;
+
+            pos = lineEnd;
+            if (pos < span.Length && span[pos] == '\r') pos++;
+            if (pos < span.Length && span[pos] == '\n') pos++;
+            else if (pos == span.Length) break;
+        }
+
+        if (totalLines > maxLines)
         {
             sb.AppendLine();
-            sb.Append($"... 共 {lines.Length} 行（已折叠剩余 {lines.Length - maxLines} 行）");
+            sb.Append($"... 共 {totalLines:N0} 行（已折叠剩余 {totalLines - maxLines:N0} 行）");
         }
 
         return sb.ToString();
@@ -117,7 +158,26 @@ public static class ImageInspectionHelper
 
     public static string BuildHexDump(string? text, byte[]? binaryBytes = null, int maxBytes = 1024)
     {
-        var bytes = binaryBytes ?? Encoding.UTF8.GetBytes(text ?? string.Empty);
+        byte[] bytes;
+        long totalByteLength;
+        if (binaryBytes is not null)
+        {
+            bytes = binaryBytes;
+            totalByteLength = binaryBytes.Length;
+        }
+        else if (string.IsNullOrEmpty(text))
+        {
+            bytes = Array.Empty<byte>();
+            totalByteLength = 0;
+        }
+        else
+        {
+            // Only UTF-8 encode at most maxBytes characters instead of encoding a 50 MB string!
+            var sliceLen = Math.Min(text.Length, maxBytes);
+            bytes = Encoding.UTF8.GetBytes(text.AsSpan(0, sliceLen).ToArray());
+            totalByteLength = text.Length <= maxBytes ? bytes.Length : Encoding.UTF8.GetByteCount(text);
+        }
+
         if (bytes.Length == 0)
         {
             return "(空载荷 · 0 Bytes)";
@@ -152,9 +212,9 @@ public static class ImageInspectionHelper
             sb.AppendLine("|");
         }
 
-        if (bytes.Length > maxBytes)
+        if (totalByteLength > maxBytes)
         {
-            sb.Append($"... 已显示前 {maxBytes:N0} / {bytes.Length:N0} 字节");
+            sb.Append($"... 已显示前 {maxBytes:N0} / {totalByteLength:N0} 字节");
         }
 
         return sb.ToString().TrimEnd();
@@ -201,14 +261,17 @@ public static class ImageInspectionHelper
                upper.StartsWith("WITH ", StringComparison.Ordinal);
     }
 
-    public static IReadOnlyList<FileInspectItem> InspectFiles(IReadOnlyList<string> paths)
+    public static IReadOnlyList<FileInspectItem> InspectFiles(IReadOnlyList<string> paths, CancellationToken ct = default)
     {
         var items = new List<FileInspectItem>(paths.Count);
         foreach (var path in paths)
         {
-            var exists = File.Exists(path) || Directory.Exists(path);
+            ct.ThrowIfCancellationRequested();
+            var isFile = File.Exists(path);
+            var isDir = !isFile && Directory.Exists(path);
+            var exists = isFile || isDir;
             long size = 0;
-            if (File.Exists(path))
+            if (isFile)
             {
                 try { size = new FileInfo(path).Length; } catch { }
             }
@@ -219,7 +282,7 @@ public static class ImageInspectionHelper
                 ".cs" or ".axaml" or ".xaml" or ".ts" or ".js" or ".json" or ".xml" or ".sql" => "IconCode",
                 ".csproj" or ".sln" or ".config" or ".yml" or ".yaml" => "IconSettings",
                 ".db" or ".ncbak" or ".sqlite" or ".zip" => "IconDatabase",
-                _ => Directory.Exists(path) ? "IconFolder" : "IconDescription"
+                _ => isDir ? "IconFolder" : "IconDescription"
             };
 
             items.Add(new FileInspectItem(
@@ -227,7 +290,7 @@ public static class ImageInspectionHelper
                 FullPath: path,
                 Exists: exists,
                 SizeBytes: size,
-                FormattedSize: Directory.Exists(path) ? "文件夹" : FormatBytes(size),
+                FormattedSize: isDir ? "文件夹" : FormatBytes(size),
                 IconKey: iconKey));
         }
 

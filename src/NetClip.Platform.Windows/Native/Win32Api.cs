@@ -1,5 +1,7 @@
 using System.Runtime.InteropServices;
 
+[assembly: DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
+
 namespace NetClip.Platform.Windows.Native;
 
 internal static class Win32Api
@@ -11,12 +13,17 @@ internal static class Win32Api
     public const uint WM_APP_INVOKE = 0x8001;
 
     public static readonly nint HWND_MESSAGE = new(-3);
+    public static readonly nint HWND_NOTOPMOST = new(-2);
     public static readonly nint HWND_TOPMOST = new(-1);
 
     public const uint SWP_NOSIZE = 0x0001;
     public const uint SWP_NOMOVE = 0x0002;
+    public const uint SWP_NOACTIVATE = 0x0010;
     public const uint SWP_SHOWWINDOW = 0x0040;
     public const int SW_RESTORE = 9;
+
+    public const int GWL_EXSTYLE = -20;
+    public const nint WS_EX_TOPMOST = 0x00000008;
 
     public const uint MOD_ALT = 0x0001;
     public const uint MOD_CONTROL = 0x0002;
@@ -27,6 +34,7 @@ internal static class Win32Api
     public const uint INPUT_KEYBOARD = 1;
     public const uint KEYEVENTF_EXTENDEDKEY = 0x0001;
     public const uint KEYEVENTF_KEYUP = 0x0002;
+    public const uint MAPVK_VK_TO_VSC = 0;
 
     public const ushort VK_SHIFT = 0x10;
     public const ushort VK_CONTROL = 0x11;
@@ -34,18 +42,35 @@ internal static class Win32Api
     public const ushort VK_INSERT = 0x2D;
     public const ushort VK_LWIN = 0x5B;
     public const ushort VK_RWIN = 0x5C;
+    public const ushort VK_LSHIFT = 0xA0;
+    public const ushort VK_RSHIFT = 0xA1;
+    public const ushort VK_LCONTROL = 0xA2;
+    public const ushort VK_RCONTROL = 0xA3;
+    public const ushort VK_LMENU = 0xA4;
+    public const ushort VK_RMENU = 0xA5;
+    public const ushort VK_MASK_DUMMY = 0xFF;
     public const ushort VK_C = 0x43;
     public const ushort VK_V = 0x56;
 
+    public const uint CF_DIB = 8;
     public const uint CF_UNICODETEXT = 13;
+    public const uint CF_HDROP = 15;
+    public const uint CF_DIBV5 = 17;
     public const uint GMEM_MOVEABLE = 0x0002;
+    public const uint DROPEFFECT_COPY = 1;
 
     public const uint PROCESS_QUERY_LIMITED_INFORMATION = 0x1000;
     public const uint TOKEN_QUERY = 0x0008;
     public const int TokenElevation = 20;
     public const int ERROR_ACCESS_DENIED = 5;
+    public const uint OBJID_CARET = 0xFFFFFFF8;
 
+    [UnmanagedFunctionPointer(CallingConvention.StdCall)]
     public delegate nint WndProcDelegate(nint hWnd, uint msg, nuint wParam, nint lParam);
+
+    [UnmanagedFunctionPointer(CallingConvention.StdCall)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    public delegate bool EnumWindowsProc(nint hWnd, nint lParam);
 
     [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
     public struct WNDCLASSEXW
@@ -188,7 +213,7 @@ internal static class Win32Api
     [DllImport("user32.dll")]
     public static extern nint DefWindowProcW(nint hWnd, uint msg, nuint wParam, nint lParam);
 
-    [DllImport("user32.dll")]
+    [DllImport("user32.dll", SetLastError = true)]
     public static extern int GetMessageW(out MSG lpMsg, nint hWnd, uint wMsgFilterMin, uint wMsgFilterMax);
 
     [DllImport("user32.dll")]
@@ -212,8 +237,14 @@ internal static class Win32Api
     [DllImport("user32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
     public static extern uint RegisterClipboardFormatW(string lpszFormat);
 
-    [DllImport("user32.dll")]
+    [DllImport("user32.dll", SetLastError = true)]
     public static extern bool IsClipboardFormatAvailable(uint format);
+
+    [DllImport("user32.dll")]
+    public static extern uint GetClipboardSequenceNumber();
+
+    [DllImport("shell32.dll", CharSet = CharSet.Unicode)]
+    public static extern uint DragQueryFileW(nint hDrop, uint iFile, [Out] char[]? lpszFile, uint cch);
 
     [DllImport("user32.dll", SetLastError = true)]
     public static extern bool OpenClipboard(nint hWndNewOwner);
@@ -257,6 +288,19 @@ internal static class Win32Api
     [DllImport("kernel32.dll", SetLastError = true)]
     public static extern nint OpenProcess(uint dwDesiredAccess, bool bInheritHandle, uint dwProcessId);
 
+    [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
+    public static extern bool QueryFullProcessImageNameW(nint hProcess, uint dwFlags, [Out] char[] lpExeName, ref uint lpdwSize);
+
+    [DllImport("user32.dll", SetLastError = true)]
+    public static extern bool EnumChildWindows(nint hWndParent, EnumWindowsProc lpEnumFunc, nint lParam);
+
+    [DllImport("oleacc.dll")]
+    public static extern int AccessibleObjectFromWindow(
+        nint hwnd,
+        uint dwObjectID,
+        ref Guid riid,
+        [MarshalAs(UnmanagedType.Interface)] out object? ppvObject);
+
     [DllImport("kernel32.dll", SetLastError = true)]
     public static extern bool CloseHandle(nint hObject);
 
@@ -283,6 +327,9 @@ internal static class Win32Api
     [DllImport("user32.dll")]
     public static extern bool SetForegroundWindow(nint hWnd);
 
+    [DllImport("user32.dll", SetLastError = true)]
+    public static extern bool AllowSetForegroundWindow(uint dwProcessId);
+
     [DllImport("user32.dll")]
     public static extern bool BringWindowToTop(nint hWnd);
 
@@ -295,17 +342,29 @@ internal static class Win32Api
     [DllImport("user32.dll", SetLastError = true)]
     public static extern bool SetWindowPos(nint hWnd, nint hWndInsertAfter, int x, int y, int cx, int cy, uint uFlags);
 
+    [DllImport("user32.dll", EntryPoint = "GetWindowLongPtrW", SetLastError = true)]
+    private static extern nint GetWindowLongPtr64(nint hWnd, int nIndex);
+
+    [DllImport("user32.dll", EntryPoint = "GetWindowLongW", SetLastError = true)]
+    private static extern int GetWindowLong32(nint hWnd, int nIndex);
+
+    public static nint GetWindowLongPtr(nint hWnd, int nIndex) =>
+        IntPtr.Size == 8 ? GetWindowLongPtr64(hWnd, nIndex) : GetWindowLong32(hWnd, nIndex);
+
     [DllImport("user32.dll")]
     public static extern bool IsWindow(nint hWnd);
 
-    [DllImport("user32.dll")]
+    [DllImport("user32.dll", SetLastError = true)]
     public static extern uint GetWindowThreadProcessId(nint hWnd, out uint lpdwProcessId);
 
-    [DllImport("user32.dll")]
+    [DllImport("user32.dll", SetLastError = true)]
     public static extern bool AttachThreadInput(uint idAttach, uint idAttachTo, bool fAttach);
 
     [DllImport("user32.dll")]
     public static extern short GetAsyncKeyState(int vKey);
+
+    [DllImport("user32.dll")]
+    public static extern uint MapVirtualKeyW(uint uCode, uint uMapType);
 
     [DllImport("user32.dll", SetLastError = true)]
     public static extern uint SendInput(uint nInputs, INPUT[] pInputs, int cbSize);

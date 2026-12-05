@@ -11,6 +11,7 @@ public partial class QuickPasteLightboxWindow : Window
     public QuickPasteLightboxWindow()
     {
         InitializeComponent();
+        BorderlessWindowResizeHelper.Attach(this);
         AddHandler(KeyDownEvent, OnLightboxKeyDown, RoutingStrategies.Tunnel);
     }
 
@@ -19,7 +20,17 @@ public partial class QuickPasteLightboxWindow : Window
         DataContext = vm;
         Icon = AppIconFactory.CreateWindowIcon();
         vm.RequestClose += (_, _) => Close();
-        Opened += async (_, _) => await vm.RunOcrAsync();
+        Opened += async (_, _) =>
+        {
+            try
+            {
+                await vm.RunOcrAsync();
+            }
+            catch (Exception ex)
+            {
+                vm.StatusMessage = $"OCR 初始化失败：{ex.Message}";
+            }
+        };
         Closed += (_, _) => vm.Dispose();
     }
 
@@ -51,6 +62,11 @@ public partial class QuickPasteLightboxWindow : Window
         {
             vm.PasteImageNowCommand.Execute(null);
             Close();
+            e.Handled = true;
+        }
+        else if (e.KeyModifiers == KeyModifiers.Control && e.Key == Key.C)
+        {
+            vm.CopyOriginalImageCommand.Execute(null);
             e.Handled = true;
         }
     }

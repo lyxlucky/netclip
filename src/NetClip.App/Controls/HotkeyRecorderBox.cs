@@ -116,7 +116,7 @@ public sealed class HotkeyRecorderBox : UserControl
     public HotkeyRecorderBox()
     {
         Focusable = true;
-        HorizontalAlignment = HorizontalAlignment.Right;
+        HorizontalAlignment = HorizontalAlignment.Stretch;
 
         _statusDot = new Ellipse
         {
@@ -169,10 +169,11 @@ public sealed class HotkeyRecorderBox : UserControl
 
         _capsuleBorder = new Border
         {
-            CornerRadius = new CornerRadius(999),
-            BorderThickness = new Thickness(1.2),
-            Padding = new Thickness(11, 5, 8, 5),
-            MinWidth = 152,
+            CornerRadius = new CornerRadius(4),
+            BorderThickness = new Thickness(1),
+            Padding = new Thickness(10, 5, 8, 5),
+            MinHeight = 30,
+            HorizontalAlignment = HorizontalAlignment.Stretch,
             Cursor = new Cursor(StandardCursorType.Hand),
             Child = innerGrid
         };
@@ -361,8 +362,8 @@ public sealed class HotkeyRecorderBox : UserControl
         }
         else
         {
-            _capsuleBorder.Background = ResolveBrush("SurfaceWellBrush", Brushes.Transparent);
-            _capsuleBorder.BorderBrush = ResolveBrush("OutlineSubtleBrush", Brushes.Gray);
+            _capsuleBorder.Background = ResolveBrush("InputSurfaceBrush", Brushes.Transparent);
+            _capsuleBorder.BorderBrush = ResolveBrush("OutlineVariantBrush", Brushes.Gray);
             _capsuleBorder.BorderThickness = new Thickness(1);
             _statusDot.IsVisible = false;
             _gestureText.Text = Placeholder;
@@ -423,6 +424,15 @@ public sealed class HotkeyRecorderBox : UserControl
         out HotkeyModifiers hotkeyModifiers,
         out string normalizedKey,
         out string formattedGesture)
+        => TryBuildGestureFromKey(key, modifiers, allowSingleKey: false, out hotkeyModifiers, out normalizedKey, out formattedGesture);
+
+    public static bool TryBuildGestureFromKey(
+        Key key,
+        KeyModifiers modifiers,
+        bool allowSingleKey,
+        out HotkeyModifiers hotkeyModifiers,
+        out string normalizedKey,
+        out string formattedGesture)
     {
         hotkeyModifiers = HotkeyModifiers.None;
         normalizedKey = string.Empty;
@@ -438,14 +448,20 @@ public sealed class HotkeyRecorderBox : UserControl
         if (modifiers.HasFlag(KeyModifiers.Shift)) hotkeyModifiers |= HotkeyModifiers.Shift;
         if (modifiers.HasFlag(KeyModifiers.Meta)) hotkeyModifiers |= HotkeyModifiers.Win;
 
-        if (hotkeyModifiers == HotkeyModifiers.None)
+        if (!TryMapKey(key, out normalizedKey))
         {
             return false;
         }
 
-        if (!TryMapKey(key, out normalizedKey))
+        if (hotkeyModifiers == HotkeyModifiers.None)
         {
-            return false;
+            if (!allowSingleKey)
+            {
+                return false;
+            }
+
+            formattedGesture = normalizedKey;
+            return true;
         }
 
         formattedGesture = HotkeyParser.FormatGesture(hotkeyModifiers, normalizedKey);
@@ -481,10 +497,11 @@ public sealed class HotkeyRecorderBox : UserControl
         normalizedKey = key switch
         {
             Key.Space => "Space",
+            Key.Enter => "Enter",
             Key.Insert => "Insert",
             Key.Home => "Home",
             Key.End => "End",
-            Key.OemTilde => "`",
+            Key.OemTilde => "~",
             _ => string.Empty
         };
 

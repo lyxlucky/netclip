@@ -5,24 +5,34 @@ using NetClip.Platform.Windows.Native;
 namespace NetClip.Platform.Windows;
 
 /// <summary>
-/// Hosts a lightweight Win32 HWND_MESSAGE window on a dedicated background thread
+/// Hosts a lightweight Win32 HWND_MESSAGE window on a dedicated STA background thread
 /// to receive WM_CLIPBOARDUPDATE and WM_HOTKEY notifications cleanly without WinForms.
 /// </summary>
 public sealed class WindowsMessageWindow : IDisposable
 {
     private readonly ManualResetEventSlim _ready = new(false);
-    private readonly ConcurrentQueue<Action> _pendingActions = new();
+    private readonly object _stateGate = new();
+    private readonly ConcurrentQueue<Action<Exception?>> _pendingActions = new();
     private readonly string _className = $"NetClipMessageWindow_{Guid.NewGuid():N}";
     private readonly Thread _thread;
     private Win32Api.WndProcDelegate? _wndProcDelegate;
     private Exception? _initException;
     private nint _hwnd;
-    private volatile bool _disposed;
+    private bool _disposed;
 
     public event EventHandler? ClipboardUpdated;
     public event EventHandler<int>? HotkeyTriggered;
 
-    public nint Handle => _hwnd;
+    public nint Handle
+    {
+        get
+        {
+            lock (_stateGate)
+            {
+                return _hwnd;
+            }
+        }
+    }
 
     public WindowsMessageWindow()
     {
@@ -46,30 +56,58 @@ public sealed class WindowsMessageWindow : IDisposable
 
     public T Invoke<T>(Func<nint, T> action)
     {
-        if (_disposed || _hwnd == 0)
+        nint targetHwnd;
+        lock (_stateGate)
         {
-            throw new ObjectDisposedException(nameof(WindowsMessageWindow));
-        }
+            if (_disposed || _hwnd == 0)
+            {
+                throw new ObjectDisposedException(nameof(WindowsMessageWindow));
+            }
 
-        if (Thread.CurrentThread.ManagedThreadId == _thread.ManagedThreadId)
-        {
-            return action(_hwnd);
+            targetHwnd = _hwnd;
+            if (Thread.CurrentThread.ManagedThreadId == _thread.ManagedThreadId)
+            {
+                return action(targetHwnd);
+            }
         }
 
         var tcs = new TaskCompletionSource<T>(TaskCreationOptions.RunContinuationsAsynchronously);
-        _pendingActions.Enqueue(() =>
+        bool posted;
+        lock (_stateGate)
         {
-            try
+            if (_disposed || _hwnd == 0)
             {
-                tcs.SetResult(action(_hwnd));
+                throw new ObjectDisposedException(nameof(WindowsMessageWindow));
             }
-            catch (Exception ex)
-            {
-                tcs.SetException(ex);
-            }
-        });
 
-        Win32Api.PostMessageW(_hwnd, Win32Api.WM_APP_INVOKE, 0, 0);
+            targetHwnd = _hwnd;
+            _pendingActions.Enqueue(shutdownError =>
+            {
+                if (shutdownError is not null)
+                {
+                    tcs.TrySetException(shutdownError);
+                    return;
+                }
+
+                try
+                {
+                    tcs.TrySetResult(action(targetHwnd));
+                }
+                catch (Exception ex)
+                {
+                    tcs.TrySetException(ex);
+                }
+            });
+
+            posted = Win32Api.PostMessageW(targetHwnd, Win32Api.WM_APP_INVOKE, 0, 0);
+        }
+
+        if (!posted)
+        {
+            var disposedErr = new ObjectDisposedException(nameof(WindowsMessageWindow));
+            tcs.TrySetException(disposedErr);
+        }
+
         return tcs.Task.GetAwaiter().GetResult();
     }
 
@@ -86,6 +124,7 @@ public sealed class WindowsMessageWindow : IDisposable
     {
         nint hInstance = Win32Api.GetModuleHandleW(null);
         _wndProcDelegate = WndProc;
+        var classRegistered = false;
 
         try
         {
@@ -102,7 +141,9 @@ public sealed class WindowsMessageWindow : IDisposable
                 throw new InvalidOperationException($"RegisterClassExW failed with error {Marshal.GetLastWin32Error()}.");
             }
 
-            _hwnd = Win32Api.CreateWindowExW(
+            classRegistered = true;
+
+            var hwnd = Win32Api.CreateWindowExW(
                 0,
                 _className,
                 "NetClipMessageWindow",
@@ -113,13 +154,23 @@ public sealed class WindowsMessageWindow : IDisposable
                 hInstance,
                 0);
 
-            if (_hwnd == 0)
+            if (hwnd == 0)
             {
                 throw new InvalidOperationException($"CreateWindowExW failed with error {Marshal.GetLastWin32Error()}.");
+            }
+
+            lock (_stateGate)
+            {
+                _hwnd = hwnd;
             }
         }
         catch (Exception ex)
         {
+            if (classRegistered)
+            {
+                Win32Api.UnregisterClassW(_className, hInstance);
+            }
+
             _initException = ex;
             _ready.Set();
             return;
@@ -127,60 +178,114 @@ public sealed class WindowsMessageWindow : IDisposable
 
         _ready.Set();
 
-        while (Win32Api.GetMessageW(out var msg, 0, 0, 0) > 0)
+        try
         {
-            Win32Api.TranslateMessage(ref msg);
-            Win32Api.DispatchMessageW(ref msg);
+            while (Win32Api.GetMessageW(out var msg, 0, 0, 0) > 0)
+            {
+                Win32Api.TranslateMessage(ref msg);
+                Win32Api.DispatchMessageW(ref msg);
+            }
         }
+        finally
+        {
+            nint remainingHwnd;
+            lock (_stateGate)
+            {
+                _disposed = true;
+                remainingHwnd = _hwnd;
+                _hwnd = 0;
+            }
 
-        Win32Api.UnregisterClassW(_className, hInstance);
+            // Fault any pending Invoke<T> callers so they never deadlock on shutdown
+            var disposedEx = new ObjectDisposedException(nameof(WindowsMessageWindow));
+            while (_pendingActions.TryDequeue(out var pending))
+            {
+                pending(disposedEx);
+            }
+
+            if (remainingHwnd != 0 && Win32Api.IsWindow(remainingHwnd))
+            {
+                Win32Api.DestroyWindow(remainingHwnd);
+            }
+
+            if (classRegistered)
+            {
+                Win32Api.UnregisterClassW(_className, hInstance);
+            }
+        }
     }
 
     private nint WndProc(nint hWnd, uint msg, nuint wParam, nint lParam)
     {
-        switch (msg)
+        try
         {
-            case Win32Api.WM_APP_INVOKE:
-                while (_pendingActions.TryDequeue(out var action))
-                {
-                    action();
-                }
-                return 0;
+            switch (msg)
+            {
+                case Win32Api.WM_APP_INVOKE:
+                    while (_pendingActions.TryDequeue(out var action))
+                    {
+                        action(null);
+                    }
+                    return 0;
 
-            case Win32Api.WM_CLIPBOARDUPDATE:
-                ClipboardUpdated?.Invoke(this, EventArgs.Empty);
-                return 0;
+                case Win32Api.WM_CLIPBOARDUPDATE:
+                    ClipboardUpdated?.Invoke(this, EventArgs.Empty);
+                    return 0;
 
-            case Win32Api.WM_HOTKEY:
-                HotkeyTriggered?.Invoke(this, unchecked((int)wParam));
-                return 0;
+                case Win32Api.WM_HOTKEY:
+                    HotkeyTriggered?.Invoke(this, unchecked((int)wParam));
+                    return 0;
 
-            case Win32Api.WM_CLOSE:
-                Win32Api.DestroyWindow(hWnd);
-                return 0;
+                case Win32Api.WM_CLOSE:
+                    Win32Api.DestroyWindow(hWnd);
+                    return 0;
 
-            case Win32Api.WM_DESTROY:
-                Win32Api.PostQuitMessage(0);
-                return 0;
+                case Win32Api.WM_DESTROY:
+                    lock (_stateGate)
+                    {
+                        _hwnd = 0;
+                    }
+                    Win32Api.PostQuitMessage(0);
+                    return 0;
 
-            default:
-                return Win32Api.DefWindowProcW(hWnd, msg, wParam, lParam);
+                default:
+                    return Win32Api.DefWindowProcW(hWnd, msg, wParam, lParam);
+            }
+        }
+        catch
+        {
+            // Never let managed exceptions escape across the native Win32 WndProc boundary
+            return 0;
         }
     }
 
     public void Dispose()
     {
-        if (_disposed)
+        nint hwndToClose;
+        lock (_stateGate)
         {
-            return;
+            if (_disposed)
+            {
+                return;
+            }
+
+            _disposed = true;
+            hwndToClose = _hwnd;
         }
 
-        _disposed = true;
-        if (_hwnd != 0)
+        if (hwndToClose != 0)
         {
-            Win32Api.PostMessageW(_hwnd, Win32Api.WM_CLOSE, 0, 0);
-            _thread.Join(TimeSpan.FromSeconds(2));
-            _hwnd = 0;
+            Win32Api.PostMessageW(hwndToClose, Win32Api.WM_CLOSE, 0, 0);
+            if (Thread.CurrentThread.ManagedThreadId != _thread.ManagedThreadId)
+            {
+                _thread.Join(TimeSpan.FromSeconds(2));
+            }
+        }
+
+        var disposedEx = new ObjectDisposedException(nameof(WindowsMessageWindow));
+        while (_pendingActions.TryDequeue(out var pending))
+        {
+            pending(disposedEx);
         }
 
         _ready.Dispose();

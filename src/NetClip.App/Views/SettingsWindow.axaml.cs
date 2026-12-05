@@ -13,6 +13,7 @@ public partial class SettingsWindow : Window
     public SettingsWindow()
     {
         InitializeComponent();
+        BorderlessWindowResizeHelper.Attach(this);
         AddHandler(KeyDownEvent, OnSettingsKeyDown, RoutingStrategies.Tunnel);
     }
 
@@ -21,7 +22,17 @@ public partial class SettingsWindow : Window
         DataContext = vm;
         Icon = AppIconFactory.CreateWindowIcon();
         vm.RequestClose += (_, _) => Close();
-        Opened += async (_, _) => await vm.RefreshDynamicMetricsAsync();
+        Opened += async (_, _) =>
+        {
+            try
+            {
+                await vm.RefreshDynamicMetricsAsync();
+            }
+            catch (Exception ex)
+            {
+                vm.StatusBannerText = $"加载运行指标失败：{ex.Message}";
+            }
+        };
     }
 
     private void OnHeaderPointerPressed(object? sender, PointerPressedEventArgs e)
@@ -46,7 +57,7 @@ public partial class SettingsWindow : Window
                 return;
             }
 
-            if (HotkeyRecorderBox.TryBuildGestureFromKey(e.Key, e.KeyModifiers, out var mods, out _, out var formatted))
+            if (HotkeyRecorderBox.TryBuildGestureFromKey(e.Key, e.KeyModifiers, vm.IsRecordingInWindow, out var mods, out _, out var formatted))
             {
                 if (mods.HasFlag(NetClip.Core.Models.HotkeyModifiers.Win) && !vm.AllowWinKeyModifier)
                 {
@@ -72,81 +83,116 @@ public partial class SettingsWindow : Window
     private async void OnExportNcbakClicked(object? sender, RoutedEventArgs e)
     {
         if (DataContext is not SettingsViewModel vm) return;
-        var file = await StorageProvider.SaveFilePickerAsync(new FilePickerSaveOptions
+        try
         {
-            Title = "导出 NetClip 全量备份 (.ncbak)",
-            SuggestedFileName = $"netclip_backup_{DateTime.Now:yyyyMMdd}.ncbak",
-            DefaultExtension = "ncbak",
-            FileTypeChoices = [new FilePickerFileType("NetClip 备份包") { Patterns = ["*.ncbak", "*.zip"] }]
-        });
-        var path = file?.TryGetLocalPath();
-        if (!string.IsNullOrWhiteSpace(path))
+            var file = await StorageProvider.SaveFilePickerAsync(new FilePickerSaveOptions
+            {
+                Title = "导出 NetClip 全量备份 (.ncbak)",
+                SuggestedFileName = $"netclip_backup_{DateTime.Now:yyyyMMdd}.ncbak",
+                DefaultExtension = "ncbak",
+                FileTypeChoices = [new FilePickerFileType("NetClip 备份包") { Patterns = ["*.ncbak", "*.zip"] }]
+            });
+            var path = file?.TryGetLocalPath();
+            if (!string.IsNullOrWhiteSpace(path))
+            {
+                await vm.ExportBackupNcbakAsync(path);
+            }
+        }
+        catch (Exception ex)
         {
-            await vm.ExportBackupNcbakAsync(path);
+            vm.StatusBannerText = $"导出备份失败：{ex.Message}";
         }
     }
 
     private async void OnRestoreNcbakClicked(object? sender, RoutedEventArgs e)
     {
         if (DataContext is not SettingsViewModel vm) return;
-        var files = await StorageProvider.OpenFilePickerAsync(new FilePickerOpenOptions
+        try
         {
-            Title = "从 NetClip 备份恢复 (.ncbak / .zip / .json)",
-            AllowMultiple = false,
-            FileTypeFilter = [new FilePickerFileType("NetClip 备份") { Patterns = ["*.ncbak", "*.zip", "*.json"] }]
-        });
-        var path = files.FirstOrDefault()?.TryGetLocalPath();
-        if (!string.IsNullOrWhiteSpace(path))
+            var files = await StorageProvider.OpenFilePickerAsync(new FilePickerOpenOptions
+            {
+                Title = "从 NetClip 备份恢复 (.ncbak / .zip / .json)",
+                AllowMultiple = false,
+                FileTypeFilter = [new FilePickerFileType("NetClip 备份") { Patterns = ["*.ncbak", "*.zip", "*.json"] }]
+            });
+            var path = files.FirstOrDefault()?.TryGetLocalPath();
+            if (!string.IsNullOrWhiteSpace(path))
+            {
+                await vm.RestoreBackupAsync(path);
+            }
+        }
+        catch (Exception ex)
         {
-            await vm.RestoreBackupAsync(path);
+            vm.StatusBannerText = $"恢复备份失败：{ex.Message}";
         }
     }
 
     private async void OnExportConfigJsonClicked(object? sender, RoutedEventArgs e)
     {
         if (DataContext is not SettingsViewModel vm) return;
-        var file = await StorageProvider.SaveFilePickerAsync(new FilePickerSaveOptions
+        try
         {
-            Title = "导出配置 JSON",
-            SuggestedFileName = "netclip_config.json",
-            DefaultExtension = "json",
-            FileTypeChoices = [new FilePickerFileType("JSON 配置") { Patterns = ["*.json"] }]
-        });
-        var path = file?.TryGetLocalPath();
-        if (!string.IsNullOrWhiteSpace(path))
+            var file = await StorageProvider.SaveFilePickerAsync(new FilePickerSaveOptions
+            {
+                Title = "导出配置 JSON",
+                SuggestedFileName = "netclip_config.json",
+                DefaultExtension = "json",
+                FileTypeChoices = [new FilePickerFileType("JSON 配置") { Patterns = ["*.json"] }]
+            });
+            var path = file?.TryGetLocalPath();
+            if (!string.IsNullOrWhiteSpace(path))
+            {
+                await vm.ExportConfigJsonAsync(path);
+            }
+        }
+        catch (Exception ex)
         {
-            await vm.ExportConfigJsonAsync(path);
+            vm.StatusBannerText = $"导出配置失败：{ex.Message}";
         }
     }
 
     private async void OnImportConfigJsonClicked(object? sender, RoutedEventArgs e)
     {
         if (DataContext is not SettingsViewModel vm) return;
-        var files = await StorageProvider.OpenFilePickerAsync(new FilePickerOpenOptions
+        try
         {
-            Title = "导入配置 JSON",
-            AllowMultiple = false,
-            FileTypeFilter = [new FilePickerFileType("JSON 配置") { Patterns = ["*.json"] }]
-        });
-        var path = files.FirstOrDefault()?.TryGetLocalPath();
-        if (!string.IsNullOrWhiteSpace(path))
+            var files = await StorageProvider.OpenFilePickerAsync(new FilePickerOpenOptions
+            {
+                Title = "导入配置 JSON",
+                AllowMultiple = false,
+                FileTypeFilter = [new FilePickerFileType("JSON 配置") { Patterns = ["*.json"] }]
+            });
+            var path = files.FirstOrDefault()?.TryGetLocalPath();
+            if (!string.IsNullOrWhiteSpace(path))
+            {
+                await vm.ImportConfigJsonAsync(path);
+            }
+        }
+        catch (Exception ex)
         {
-            await vm.ImportConfigJsonAsync(path);
+            vm.StatusBannerText = $"导入配置失败：{ex.Message}";
         }
     }
 
     private async void OnMigrateDbPathClicked(object? sender, RoutedEventArgs e)
     {
         if (DataContext is not SettingsViewModel vm) return;
-        var folders = await StorageProvider.OpenFolderPickerAsync(new FolderPickerOpenOptions
+        try
         {
-            Title = "选择新的数据库存放目录",
-            AllowMultiple = false
-        });
-        var dir = folders.FirstOrDefault()?.TryGetLocalPath();
-        if (!string.IsNullOrWhiteSpace(dir))
+            var folders = await StorageProvider.OpenFolderPickerAsync(new FolderPickerOpenOptions
+            {
+                Title = "选择新的数据库存放目录",
+                AllowMultiple = false
+            });
+            var dir = folders.FirstOrDefault()?.TryGetLocalPath();
+            if (!string.IsNullOrWhiteSpace(dir))
+            {
+                await vm.MigrateDatabasePathAsync(dir);
+            }
+        }
+        catch (Exception ex)
         {
-            await vm.MigrateDatabasePathAsync(dir);
+            vm.StatusBannerText = $"迁移数据库路径失败：{ex.Message}";
         }
     }
 }

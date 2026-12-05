@@ -150,21 +150,28 @@ public static class SearchHighlightMatcher
         return spans;
     }
 
-    private static string WildcardToRegexPattern(string wildcard)
+    public static string WildcardToRegexPattern(string wildcard)
     {
         var sb = new StringBuilder(wildcard.Length * 2);
+        var prevWasStar = false;
         foreach (var ch in wildcard)
         {
             switch (ch)
             {
                 case '*':
-                    sb.Append(".*?");
+                    if (!prevWasStar)
+                    {
+                        sb.Append(".*?");
+                        prevWasStar = true;
+                    }
                     break;
                 case '?':
                     sb.Append('.');
+                    prevWasStar = false;
                     break;
                 default:
                     sb.Append(Regex.Escape(ch.ToString()));
+                    prevWasStar = false;
                     break;
             }
         }

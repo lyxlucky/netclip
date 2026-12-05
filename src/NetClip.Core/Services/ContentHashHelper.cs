@@ -1,3 +1,4 @@
+using System.Buffers;
 using System.Security.Cryptography;
 using System.Text;
 using NetClip.Core.Models;
@@ -19,8 +20,38 @@ public static class ContentHashHelper
 
     public static string ComputeTextHash(string text)
     {
-        var bytes = Encoding.UTF8.GetBytes("text:" + text);
-        return Convert.ToHexStringLower(SHA256.HashData(bytes));
+        // Stream UTF-8 encoding via ArrayPool to avoid multi-hundred-MB LOH allocations on large text clips
+        using var sha = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
+        sha.AppendData("text:"u8);
+
+        if (!string.IsNullOrEmpty(text))
+        {
+            var encoder = Encoding.UTF8.GetEncoder();
+            var rented = ArrayPool<byte>.Shared.Rent(16 * 1024);
+            try
+            {
+                var span = text.AsSpan();
+                var offset = 0;
+                while (offset < span.Length)
+                {
+                    var slice = span.Slice(offset, Math.Min(4096, span.Length - offset));
+                    var isFinal = offset + slice.Length >= span.Length;
+                    encoder.Convert(slice, rented, isFinal, out var charsUsed, out var bytesUsed, out _);
+                    if (bytesUsed > 0)
+                    {
+                        sha.AppendData(rented, 0, bytesUsed);
+                    }
+
+                    offset += charsUsed;
+                }
+            }
+            finally
+            {
+                ArrayPool<byte>.Shared.Return(rented);
+            }
+        }
+
+        return Convert.ToHexStringLower(sha.GetHashAndReset());
     }
 
     public static string ComputeImageHash(byte[] pngBytes)
@@ -47,14 +78,7 @@ public static class ContentHashHelper
         switch (payload.ContentType)
         {
             case ClipboardContentType.Text:
-            {
-                var raw = (payload.TextContent ?? string.Empty).Replace("\r\n", "\n").Replace('\r', '\n').Trim();
-                var lines = raw.Split('\n', StringSplitOptions.RemoveEmptyEntries)
-                    .Take(4)
-                    .Select(l => l.Trim());
-                var compact = string.Join(" ↵ ", lines);
-                return compact.Length <= maxLength ? compact : compact[..maxLength] + "…";
-            }
+                return BuildCompactTextPreview(payload.TextContent, maxLength);
             case ClipboardContentType.Image:
             {
                 var dims = payload.ImageWidth is > 0 && payload.ImageHeight is > 0
@@ -83,5 +107,68 @@ public static class ContentHashHelper
             default:
                 return string.Empty;
         }
+    }
+
+    /// <summary>
+    /// Scans at most 4 non-empty lines or maxLength characters without allocating or splitting the entire source string.
+    /// </summary>
+    public static string BuildCompactTextPreview(string? text, int maxLength = 300)
+    {
+        if (string.IsNullOrWhiteSpace(text) || maxLength <= 0)
+        {
+            return string.Empty;
+        }
+
+        var span = text.AsSpan().Trim();
+        var sb = new StringBuilder(Math.Min(span.Length, maxLength + 4));
+        var nonEmptyLines = 0;
+        var pos = 0;
+        var truncated = false;
+
+        while (pos < span.Length && nonEmptyLines < 4)
+        {
+            var lineEnd = pos;
+            while (lineEnd < span.Length && span[lineEnd] != '\n' && span[lineEnd] != '\r')
+            {
+                lineEnd++;
+            }
+
+            var line = span.Slice(pos, lineEnd - pos).Trim();
+            if (!line.IsEmpty)
+            {
+                if (nonEmptyLines > 0)
+                {
+                    if (sb.Length + 3 > maxLength)
+                    {
+                        truncated = true;
+                        break;
+                    }
+
+                    sb.Append(" ↵ ");
+                }
+
+                var remaining = maxLength - sb.Length;
+                if (line.Length > remaining)
+                {
+                    sb.Append(line.Slice(0, remaining));
+                    truncated = true;
+                    break;
+                }
+
+                sb.Append(line);
+                nonEmptyLines++;
+            }
+
+            pos = lineEnd;
+            if (pos < span.Length && span[pos] == '\r') pos++;
+            if (pos < span.Length && span[pos] == '\n') pos++;
+        }
+
+        if (truncated)
+        {
+            sb.Append('…');
+        }
+
+        return sb.ToString();
     }
 }

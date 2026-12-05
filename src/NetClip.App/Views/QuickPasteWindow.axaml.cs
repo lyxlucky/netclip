@@ -23,8 +23,29 @@ public partial class QuickPasteWindow : Window
     public QuickPasteWindow()
     {
         InitializeComponent();
+        BorderlessWindowResizeHelper.Attach(this);
         AddHandler(KeyDownEvent, OnWindowKeyDown, RoutingStrategies.Tunnel);
+        QuickClipList.AddHandler(ScrollViewer.ScrollChangedEvent, OnQuickListScrollChanged);
         Deactivated += OnWindowDeactivated;
+    }
+
+    private void OnQuickListScrollChanged(object? sender, ScrollChangedEventArgs e)
+    {
+        if (e.Source is not ScrollViewer sv || DataContext is not MainWindowViewModel vm)
+        {
+            return;
+        }
+
+        if (!vm.HasMoreEntries || vm.IsLoadingMore)
+        {
+            return;
+        }
+
+        var remaining = sv.Extent.Height - sv.Viewport.Height - sv.Offset.Y;
+        if (sv.Extent.Height > sv.Viewport.Height && remaining <= 120)
+        {
+            vm.LoadNextPageCommand.Execute(null);
+        }
     }
 
     public QuickPasteWindow(
@@ -96,7 +117,15 @@ public partial class QuickPasteWindow : Window
         var ph = (int)(Height * scale);
 
         int x, y;
-        if (mode == NetClip.Core.Models.WindowPositionMode.AtCaret && caret.HasValue)
+        if (mode == NetClip.Core.Models.WindowPositionMode.RememberLast &&
+            settings.SavedQuickPasteX.HasValue && settings.SavedQuickPasteY.HasValue)
+        {
+            x = settings.SavedQuickPasteX.Value;
+            y = settings.SavedQuickPasteY.Value;
+            targetScreen = Screens.ScreenFromPoint(new PixelPoint(x, y)) ?? targetScreen;
+            work = targetScreen.WorkingArea;
+        }
+        else if (mode == NetClip.Core.Models.WindowPositionMode.AtCaret && caret.HasValue)
         {
             x = caret.Value.X;
             y = caret.Value.Y + (int)(24 * scale);
@@ -116,6 +145,15 @@ public partial class QuickPasteWindow : Window
         x = Math.Clamp(x, work.X + 8, Math.Max(work.X + 8, work.Right - pw - 8));
         y = Math.Clamp(y, work.Y + 8, Math.Max(work.Y + 8, work.Bottom - ph - 8));
         Position = new PixelPoint(x, y);
+    }
+
+    private void PersistQuickPastePositionIfRemembered()
+    {
+        if (_historyService is null || DataContext is not MainWindowViewModel vm) return;
+        var s = _historyService.CurrentSettings;
+        if (s.WindowPositionMode != NetClip.Core.Models.WindowPositionMode.RememberLast) return;
+        if (s.SavedQuickPasteX == Position.X && s.SavedQuickPasteY == Position.Y) return;
+        _ = vm.SaveWindowBoundsAsync(AppScreenMode.QuickPaste, Position.X, Position.Y, Width, Height);
     }
 
     protected override void OnClosing(WindowClosingEventArgs e)
@@ -140,6 +178,7 @@ public partial class QuickPasteWindow : Window
         // Only auto-hide when another top-level app gains focus (not our own modal lightbox/editor)
         if (IsVisible && OwnedWindows.Count == 0)
         {
+            PersistQuickPastePositionIfRemembered();
             Hide();
         }
     }
@@ -230,9 +269,11 @@ public partial class QuickPasteWindow : Window
         if (DataContext is not MainWindowViewModel vm) return;
 
         var isSearchFocused = QuickSearchBox.IsFocused;
+        var s = _historyService?.CurrentSettings;
 
         if (e.Key == Key.Escape)
         {
+            PersistQuickPastePositionIfRemembered();
             Hide();
             e.Handled = true;
             return;
@@ -252,17 +293,16 @@ public partial class QuickPasteWindow : Window
             return;
         }
 
-        if (e.Key == Key.Enter)
+        if (InWindowShortcutMatcher.Matches(e, s?.InWindowPlainPasteShortcut, Key.Enter, KeyModifiers.Shift))
         {
-            if (e.KeyModifiers == KeyModifiers.Shift)
-            {
-                vm.CopyPlainSelectedCommand.Execute(null);
-            }
-            else
-            {
-                vm.PasteSelectedCommand.Execute(null);
-            }
+            vm.CopyPlainSelectedCommand.Execute(null);
+            e.Handled = true;
+            return;
+        }
 
+        if (e.Key == Key.Enter && e.KeyModifiers == KeyModifiers.None)
+        {
+            vm.PasteSelectedCommand.Execute(null);
             e.Handled = true;
             return;
         }
@@ -282,7 +322,9 @@ public partial class QuickPasteWindow : Window
             return;
         }
 
-        if (!isSearchFocused && e.Key == Key.Space && vm.SelectedEntry is { IsImage: true })
+        if (!isSearchFocused &&
+            InWindowShortcutMatcher.Matches(e, s?.InWindowLightboxShortcut, Key.Space, KeyModifiers.None) &&
+            vm.SelectedEntry is { IsImage: true })
         {
             vm.RequestOpenLightboxCommand.Execute(vm.SelectedEntry);
             e.Handled = true;
@@ -318,7 +360,7 @@ public partial class QuickPasteWindow : Window
             return;
         }
 
-        if (e.KeyModifiers == KeyModifiers.Control && e.Key == Key.P)
+        if (InWindowShortcutMatcher.Matches(e, s?.InWindowPinShortcut, Key.P, KeyModifiers.Control))
         {
             vm.TogglePinCommand.Execute(vm.SelectedEntry);
             e.Handled = true;
@@ -328,6 +370,13 @@ public partial class QuickPasteWindow : Window
         if (e.KeyModifiers == KeyModifiers.Control && e.Key == Key.OemComma)
         {
             vm.RequestOpenSettingsWindowCommand.Execute("general");
+            e.Handled = true;
+            return;
+        }
+
+        if (InWindowShortcutMatcher.Matches(e, s?.InWindowMergePasteShortcut, Key.M, KeyModifiers.Control))
+        {
+            vm.MergePasteCheckedCommand.Execute(null);
             e.Handled = true;
             return;
         }

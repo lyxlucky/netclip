@@ -5,7 +5,7 @@ namespace NetClip.Infrastructure.Data;
 public static class SchemaMigrator
 {
     public const int FtsMaxIndexedChars = 65536;
-    public const int LatestSchemaVersion = 6;
+    public const int LatestSchemaVersion = 7;
 
     public static async Task MigrateAsync(SqliteConnection connection, CancellationToken ct = default)
     {
@@ -48,12 +48,17 @@ public static class SchemaMigrator
                 await ApplyVersion6Async(connection, tx, ct).ConfigureAwait(false);
             }
 
+            if (currentVersion < 7)
+            {
+                await ApplyVersion7Async(connection, tx, ct).ConfigureAwait(false);
+            }
+
             await SetUserVersionAsync(connection, tx, LatestSchemaVersion, ct).ConfigureAwait(false);
             await tx.CommitAsync(ct).ConfigureAwait(false);
         }
         catch
         {
-            await tx.RollbackAsync(ct).ConfigureAwait(false);
+            await tx.RollbackAsync(CancellationToken.None).ConfigureAwait(false);
             throw;
         }
     }
@@ -369,6 +374,35 @@ public static class SchemaMigrator
                 COALESCE(alias, '') || ' ' || preview_text,
                 COALESCE(source_app, COALESCE(origin_device_name, ''))
             FROM clipboard_entries;
+            """;
+        await cmd.ExecuteNonQueryAsync(ct).ConfigureAwait(false);
+    }
+
+    private static async Task ApplyVersion7Async(SqliteConnection connection, SqliteTransaction tx, CancellationToken ct)
+    {
+        await using var cmd = connection.CreateCommand();
+        cmd.Transaction = tx;
+        cmd.CommandText = """
+            CREATE INDEX IF NOT EXISTS idx_entries_image_path
+                ON clipboard_entries (image_path)
+                WHERE image_path IS NOT NULL AND image_path != '';
+
+            CREATE INDEX IF NOT EXISTS idx_entries_hotkey_gesture
+                ON clipboard_entries (hotkey_gesture)
+                WHERE hotkey_gesture IS NOT NULL AND hotkey_gesture != '';
+
+            CREATE INDEX IF NOT EXISTS idx_entries_unprotected
+                ON clipboard_entries (last_used_at_utc DESC, id DESC)
+                WHERE is_pinned = 0 AND group_id IS NULL AND never_auto_delete = 0 AND (hotkey_gesture IS NULL OR hotkey_gesture = '');
+
+            CREATE INDEX IF NOT EXISTS idx_entries_created_at
+                ON clipboard_entries (created_at_utc DESC);
+
+            CREATE INDEX IF NOT EXISTS idx_entries_most_pasted
+                ON clipboard_entries (is_pinned DESC, paste_count DESC, last_used_at_utc DESC, id DESC);
+
+            CREATE INDEX IF NOT EXISTS idx_auto_rules_group
+                ON auto_rules (target_group_id, is_enabled, priority);
             """;
         await cmd.ExecuteNonQueryAsync(ct).ConfigureAwait(false);
     }

@@ -1,6 +1,8 @@
 using Avalonia.Media.Imaging;
+using Avalonia.Threading;
 using CommunityToolkit.Mvvm.ComponentModel;
 using NetClip.App.Converters;
+using NetClip.App.Services;
 using NetClip.Core.Models;
 
 namespace NetClip.App.ViewModels;
@@ -10,8 +12,9 @@ public sealed partial class ClipboardEntryViewModel : ObservableObject, IDisposa
     private readonly string? _fullImagePath;
     private Bitmap? _thumbnail;
     private Bitmap? _fullImage;
-    private bool _thumbnailLoaded;
-    private bool _fullImageLoaded;
+    private bool _thumbnailRequested;
+    private bool _fullImageRequested;
+    private bool _disposed;
 
     [ObservableProperty]
     private bool _isChecked;
@@ -74,7 +77,7 @@ public sealed partial class ClipboardEntryViewModel : ObservableObject, IDisposa
     public string WorkbenchMetaLeft => HasGroup ? $"{SourceApp} · {GroupName}" : SourceApp;
     public string WorkbenchMetaRight => $"{TimeOnlyDisplay} · {SizeLabel}";
     public string SizeAndPasteCount => $"{SizeLabel} · {PasteCount} 次";
-    public int LineCount => string.IsNullOrEmpty(FullText) ? 0 : FullText.Replace("\r\n", "\n").Split('\n').Length;
+    public int LineCount { get; }
     public string InspectorCodeSubHeader => $"{MimeLabel} · UTF-8 · {LineCount} 行";
     public bool IsSecondaryFormatBadge => ShortFormatBadge is "PNG" or "SQL" or "CODE";
     public bool IsTertiaryFormatBadge => ShortFormatBadge is "JSON" or "CMD" or "HDROP" or "同步";
@@ -99,6 +102,9 @@ public sealed partial class ClipboardEntryViewModel : ObservableObject, IDisposa
     public string SingleLineSummary { get; }
     public string PreviewText => Model.PreviewText;
     public string FullText => Model.TextContent ?? Model.PreviewText;
+    public string HoverTooltipText => FullText.Length <= 500
+        ? FullText
+        : string.Concat(FullText.AsSpan(0, 500), "…");
     public IReadOnlyList<string> FilePaths => Model.FilePaths;
     public string SourceApp => string.IsNullOrWhiteSpace(Model.SourceApp) ? "系统剪贴板" : Model.SourceApp!;
     public string RelativeTime { get; }
@@ -170,10 +176,20 @@ public sealed partial class ClipboardEntryViewModel : ObservableObject, IDisposa
     {
         get
         {
-            if (!_thumbnailLoaded)
+            if (_thumbnail is not null) return _thumbnail;
+            if (string.IsNullOrWhiteSpace(_fullImagePath) || _disposed) return null;
+
+            var cached = AsyncBitmapCache.Shared.TryGetCached(_fullImagePath, decodeWidth: 220);
+            if (cached is not null)
             {
-                _thumbnailLoaded = true;
-                _thumbnail = TryLoadBitmap(_fullImagePath, decodeWidth: 220);
+                _thumbnail = cached;
+                return _thumbnail;
+            }
+
+            if (!_thumbnailRequested)
+            {
+                _thumbnailRequested = true;
+                _ = LoadBitmapAsync(decodeWidth: 220, isThumbnail: true);
             }
 
             return _thumbnail;
@@ -184,10 +200,20 @@ public sealed partial class ClipboardEntryViewModel : ObservableObject, IDisposa
     {
         get
         {
-            if (!_fullImageLoaded)
+            if (_fullImage is not null) return _fullImage;
+            if (string.IsNullOrWhiteSpace(_fullImagePath) || _disposed) return null;
+
+            var cached = AsyncBitmapCache.Shared.TryGetCached(_fullImagePath, decodeWidth: 760);
+            if (cached is not null)
             {
-                _fullImageLoaded = true;
-                _fullImage = TryLoadBitmap(_fullImagePath, decodeWidth: 760);
+                _fullImage = cached;
+                return _fullImage;
+            }
+
+            if (!_fullImageRequested)
+            {
+                _fullImageRequested = true;
+                _ = LoadBitmapAsync(decodeWidth: 760, isThumbnail: false);
             }
 
             return _fullImage;
@@ -201,18 +227,15 @@ public sealed partial class ClipboardEntryViewModel : ObservableObject, IDisposa
         QuickIndex = quickIndex;
         RelativeTime = ClipboardConverters.FormatRelativeTime(model.LastUsedAtUtc, nowUtc);
 
+        var fullText = model.TextContent ?? model.PreviewText;
+        LineCount = CountLinesFast(fullText);
+
         if (model.ContentType == ClipboardContentType.Text && !string.IsNullOrWhiteSpace(model.TextContent))
         {
-            var lines = model.TextContent
-                .Replace("\r\n", "\n")
-                .Replace('\r', '\n')
-                .Split('\n', StringSplitOptions.RemoveEmptyEntries)
-                .Select(l => l.Trim())
-                .ToArray();
-
-            TitleLine = lines.Length > 0 ? lines[0] : model.PreviewText;
-            SubtitleLine = lines.Length > 1 ? lines[1] : model.PreviewText;
-            SingleLineSummary = string.Join(" ", lines.Take(2));
+            ExtractFirstTwoNonEmptyLines(model.TextContent, model.PreviewText, out var first, out var second, out var summary);
+            TitleLine = first;
+            SubtitleLine = second;
+            SingleLineSummary = summary;
         }
         else
         {
@@ -224,29 +247,94 @@ public sealed partial class ClipboardEntryViewModel : ObservableObject, IDisposa
         }
     }
 
-    private static Bitmap? TryLoadBitmap(string? path, int decodeWidth)
+    private async Task LoadBitmapAsync(int decodeWidth, bool isThumbnail)
     {
-        if (string.IsNullOrWhiteSpace(path) || !File.Exists(path))
+        var bmp = await AsyncBitmapCache.Shared.LoadAsync(_fullImagePath, decodeWidth).ConfigureAwait(false);
+        if (bmp is null || _disposed) return;
+
+        void Apply()
         {
-            return null;
+            if (_disposed) return;
+            if (isThumbnail)
+            {
+                _thumbnail = bmp;
+                OnPropertyChanged(nameof(Thumbnail));
+            }
+            else
+            {
+                _fullImage = bmp;
+                OnPropertyChanged(nameof(FullImage));
+            }
         }
 
-        try
+        if (Dispatcher.UIThread.CheckAccess())
         {
-            using var fs = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite);
-            return Bitmap.DecodeToWidth(fs, decodeWidth);
+            Apply();
         }
-        catch
+        else
         {
-            return null;
+            Dispatcher.UIThread.Post(Apply);
         }
+    }
+
+    private static int CountLinesFast(string? text)
+    {
+        if (string.IsNullOrEmpty(text)) return 0;
+        var span = text.AsSpan();
+        var count = 1;
+        for (var i = 0; i < span.Length; i++)
+        {
+            if (span[i] == '\n') count++;
+        }
+
+        return count;
+    }
+
+    private static void ExtractFirstTwoNonEmptyLines(
+        string text,
+        string fallback,
+        out string firstLine,
+        out string secondLine,
+        out string summary)
+    {
+        firstLine = fallback;
+        secondLine = fallback;
+        string? line1 = null;
+        string? line2 = null;
+        var span = text.AsSpan();
+        var pos = 0;
+
+        while (pos < span.Length && line2 is null)
+        {
+            var end = pos;
+            while (end < span.Length && span[end] != '\n' && span[end] != '\r')
+            {
+                end++;
+            }
+
+            var slice = span.Slice(pos, end - pos).Trim();
+            if (!slice.IsEmpty)
+            {
+                var capped = slice.Length > 200 ? slice.Slice(0, 200).ToString() : slice.ToString();
+                if (line1 is null) line1 = capped;
+                else line2 = capped;
+            }
+
+            pos = end;
+            if (pos < span.Length && span[pos] == '\r') pos++;
+            if (pos < span.Length && span[pos] == '\n') pos++;
+        }
+
+        firstLine = line1 ?? fallback;
+        secondLine = line2 ?? firstLine;
+        summary = line2 is not null ? $"{firstLine} {line2}" : firstLine;
     }
 
     public void Dispose()
     {
-        _thumbnail?.Dispose();
+        _disposed = true;
+        // Cached bitmaps are managed by AsyncBitmapCache; clear references cleanly without breaking bound views
         _thumbnail = null;
-        _fullImage?.Dispose();
         _fullImage = null;
     }
 }

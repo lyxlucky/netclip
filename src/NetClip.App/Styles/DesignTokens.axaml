@@ -1,4 +1,4 @@
-<ResourceDictionary xmlns="https://github.com/avaloniaui"
+﻿<ResourceDictionary xmlns="https://github.com/avaloniaui"
                     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
                     xmlns:sys="using:System">
 
@@ -133,6 +133,25 @@
       <SolidColorBrush x:Key="InverseSurfaceBrush" Color="#2E3132" />
       <SolidColorBrush x:Key="InverseOnSurfaceBrush" Color="#F0F1F2" />
 
+      <!-- Exact Stitch Light/Dark Elevation, Input & Contrast Tokens -->
+      <SolidColorBrush x:Key="SuccessTextBrush" Color="#146C2E" />
+      <SolidColorBrush x:Key="InfoIconBrush" Color="#004978" />
+      <SolidColorBrush x:Key="ElevatedControlBrush" Color="#FFFFFF" />
+      <SolidColorBrush x:Key="ElevatedControlHoverBrush" Color="#F3F4F5" />
+      <SolidColorBrush x:Key="ActiveTabBrush" Color="#FFFFFF" />
+      <SolidColorBrush x:Key="ToolbarSurfaceBrush" Color="#FFFFFF" />
+      <SolidColorBrush x:Key="ListSurfaceBrush" Color="#FFFFFF" />
+      <SolidColorBrush x:Key="MetaCardBrush" Color="#F3F4F5" />
+      <SolidColorBrush x:Key="DialogSurfaceBrush" Color="#FFFFFF" />
+      <SolidColorBrush x:Key="InputSurfaceBrush" Color="#F3F4F5" />
+      <SolidColorBrush x:Key="SubtleButtonBrush" Color="#F3F4F5" />
+      <SolidColorBrush x:Key="SubtleButtonHoverBrush" Color="#E7E8E9" />
+      <SolidColorBrush x:Key="CheckedRowBrush" Color="#F3F4F5" />
+      <SolidColorBrush x:Key="ShortcutStripBrush" Color="#EDEEEF" />
+      <SolidColorBrush x:Key="BadgeNeutralBgBrush" Color="#FFFFFF" />
+      <BoxShadows x:Key="DialogBoxShadow">0 12 32 0 #2E000000</BoxShadows>
+      <BoxShadows x:Key="MenuBoxShadow">0 8 24 0 #26000000</BoxShadows>
+
       <!-- Compatibility aliases for existing controls (HotkeyRecorderBox, SearchHighlight) -->
       <SolidColorBrush x:Key="PrimaryTextBrush" Color="#191C1D" />
       <SolidColorBrush x:Key="SecondaryTextBrush" Color="#454748" />
@@ -186,6 +205,25 @@
       <SolidColorBrush x:Key="InverseSurfaceBrush" Color="#E1E3E4" />
       <SolidColorBrush x:Key="InverseOnSurfaceBrush" Color="#2E3132" />
 
+      <!-- Exact Stitch Light/Dark Elevation, Input & Contrast Tokens -->
+      <SolidColorBrush x:Key="SuccessTextBrush" Color="#9ECBFA" />
+      <SolidColorBrush x:Key="InfoIconBrush" Color="#9BCBFF" />
+      <SolidColorBrush x:Key="ElevatedControlBrush" Color="#1D2021" />
+      <SolidColorBrush x:Key="ElevatedControlHoverBrush" Color="#282A2B" />
+      <SolidColorBrush x:Key="ActiveTabBrush" Color="#282A2B" />
+      <SolidColorBrush x:Key="ToolbarSurfaceBrush" Color="#191C1D" />
+      <SolidColorBrush x:Key="ListSurfaceBrush" Color="#111415" />
+      <SolidColorBrush x:Key="MetaCardBrush" Color="#1D2021" />
+      <SolidColorBrush x:Key="DialogSurfaceBrush" Color="#1D2021" />
+      <SolidColorBrush x:Key="InputSurfaceBrush" Color="#0C0F10" />
+      <SolidColorBrush x:Key="SubtleButtonBrush" Color="#282A2B" />
+      <SolidColorBrush x:Key="SubtleButtonHoverBrush" Color="#323536" />
+      <SolidColorBrush x:Key="CheckedRowBrush" Color="#191C1D" />
+      <SolidColorBrush x:Key="ShortcutStripBrush" Color="#0C0F10" />
+      <SolidColorBrush x:Key="BadgeNeutralBgBrush" Color="#1D2021" />
+      <BoxShadows x:Key="DialogBoxShadow">0 16 36 0 #66000000</BoxShadows>
+      <BoxShadows x:Key="MenuBoxShadow">0 10 28 0 #5C000000</BoxShadows>
+
       <!-- Compatibility aliases -->
       <SolidColorBrush x:Key="PrimaryTextBrush" Color="#E1E3E4" />
       <SolidColorBrush x:Key="SecondaryTextBrush" Color="#C5C7C8" />
@@ -201,3 +239,4 @@
     </ResourceDictionary>
   </ResourceDictionary.ThemeDictionaries>
 </ResourceDictionary>
+

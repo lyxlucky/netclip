@@ -8,10 +8,14 @@ namespace NetClip.Infrastructure.Data;
 public sealed class SqliteLanPeerRepository : ILanPeerRepository
 {
     private readonly SqliteConnectionFactory _connectionFactory;
+    private readonly ISecretProtector _secretProtector;
 
-    public SqliteLanPeerRepository(SqliteConnectionFactory connectionFactory)
+    public SqliteLanPeerRepository(
+        SqliteConnectionFactory connectionFactory,
+        ISecretProtector? secretProtector = null)
     {
         _connectionFactory = connectionFactory;
+        _secretProtector = secretProtector ?? NullSecretProtector.Instance;
     }
 
     public async Task<IReadOnlyList<LanPeer>> GetAllAsync(CancellationToken ct = default)
@@ -71,7 +75,7 @@ public sealed class SqliteLanPeerRepository : ILanPeerRepository
         cmd.Parameters.AddWithValue("@device_name", peer.DeviceName);
         cmd.Parameters.AddWithValue("@host", peer.Host.Trim());
         cmd.Parameters.AddWithValue("@port", peer.Port);
-        cmd.Parameters.AddWithValue("@shared_key", peer.SharedKey);
+        cmd.Parameters.AddWithValue("@shared_key", _secretProtector.Protect(peer.SharedKey));
         cmd.Parameters.AddWithValue("@key_fingerprint", peer.KeyFingerprint);
         cmd.Parameters.AddWithValue("@direction", (int)peer.Direction);
         cmd.Parameters.AddWithValue("@is_online", peer.IsOnline ? 1 : 0);
@@ -125,7 +129,7 @@ public sealed class SqliteLanPeerRepository : ILanPeerRepository
         await cmd.ExecuteNonQueryAsync(ct).ConfigureAwait(false);
     }
 
-    private static LanPeer ReadPeer(SqliteDataReader reader)
+    private LanPeer ReadPeer(SqliteDataReader reader)
     {
         return new LanPeer
         {
@@ -133,7 +137,7 @@ public sealed class SqliteLanPeerRepository : ILanPeerRepository
             DeviceName = reader.GetString(1),
             Host = reader.GetString(2),
             Port = reader.GetInt32(3),
-            SharedKey = reader.GetString(4),
+            SharedKey = _secretProtector.Unprotect(reader.GetString(4)),
             KeyFingerprint = reader.GetString(5),
             Direction = (LanSyncDirection)reader.GetInt32(6),
             IsOnline = reader.GetInt32(7) != 0,

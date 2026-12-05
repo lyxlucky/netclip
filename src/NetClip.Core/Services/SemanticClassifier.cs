@@ -6,6 +6,14 @@ namespace NetClip.Core.Services;
 
 public static partial class SemanticClassifier
 {
+    private const int MaxJsonParseChars = 512 * 1024;
+    private const int MaxHeuristicScanChars = 16 * 1024;
+
+    private static readonly Regex SafeCodeKeywordRegex = new(
+        @"\b((public|private|internal|protected|export)\s+((sealed|abstract|partial|static|async|default)\s+)*(class|record|interface|struct|function|const|void|Task)|function\s+\w+|const\s+\w+\s*=|SELECT\s+[^\r\n]{1,200}\s+FROM|import\s+[^\r\n]{1,200}\s+from|def\s+\w+\(|namespace\s+[\w\.]+)",
+        RegexOptions.IgnoreCase | RegexOptions.CultureInvariant | RegexOptions.NonBacktracking | RegexOptions.Compiled,
+        TimeSpan.FromMilliseconds(100));
+
     public static SemanticClipKind Classify(ClipboardContentType contentType, string? textContent)
     {
         if (contentType == ClipboardContentType.Image) return SemanticClipKind.Image;
@@ -23,17 +31,20 @@ public static partial class SemanticClassifier
             return SemanticClipKind.Json;
         }
 
-        if (UrlRegex().IsMatch(text))
+        // Bound heuristic regex scanning on very large clips (e.g. multi-MB logs) to prevent UI/capture stalls
+        var sample = text.Length <= MaxHeuristicScanChars ? text : text[..MaxHeuristicScanChars];
+
+        if (text.Length <= 2048 && UrlRegex().IsMatch(sample))
         {
             return SemanticClipKind.Link;
         }
 
-        if (CliRegex().IsMatch(text))
+        if (CliRegex().IsMatch(sample))
         {
             return SemanticClipKind.Cli;
         }
 
-        if (LooksLikeCode(text))
+        if (LooksLikeCode(sample))
         {
             return SemanticClipKind.Code;
         }
@@ -43,7 +54,7 @@ public static partial class SemanticClassifier
 
     public static bool IsValidJson(string? text)
     {
-        if (string.IsNullOrWhiteSpace(text)) return false;
+        if (string.IsNullOrWhiteSpace(text) || text.Length > MaxJsonParseChars) return false;
         var trimmed = text.Trim();
         if (!(trimmed.StartsWith('{') && trimmed.EndsWith('}')) &&
             !(trimmed.StartsWith('[') && trimmed.EndsWith(']')))
@@ -85,7 +96,8 @@ public static partial class SemanticClassifier
 
             var matched = rule.ConditionType switch
             {
-                AutoRuleConditionType.Json => semanticKind == SemanticClipKind.Json || IsValidJson(text),
+                // Avoid re-parsing large invalid JSON strings when Classify already determined SemanticClipKind
+                AutoRuleConditionType.Json => semanticKind == SemanticClipKind.Json,
                 AutoRuleConditionType.UrlContains => !string.IsNullOrWhiteSpace(rule.Pattern) &&
                     text.Contains(rule.Pattern, StringComparison.OrdinalIgnoreCase),
                 AutoRuleConditionType.SourceApp => !string.IsNullOrWhiteSpace(rule.Pattern) &&
@@ -110,9 +122,21 @@ public static partial class SemanticClassifier
             return false;
         }
 
+        var sample = input.Length <= MaxHeuristicScanChars ? input : input[..MaxHeuristicScanChars];
         try
         {
-            return Regex.IsMatch(input, pattern, RegexOptions.IgnoreCase | RegexOptions.CultureInvariant, TimeSpan.FromMilliseconds(80));
+            return Regex.IsMatch(sample, pattern, RegexOptions.IgnoreCase | RegexOptions.CultureInvariant | RegexOptions.NonBacktracking, TimeSpan.FromMilliseconds(80));
+        }
+        catch (NotSupportedException)
+        {
+            try
+            {
+                return Regex.IsMatch(sample, pattern, RegexOptions.IgnoreCase | RegexOptions.CultureInvariant, TimeSpan.FromMilliseconds(80));
+            }
+            catch
+            {
+                return false;
+            }
         }
         catch
         {
@@ -122,9 +146,15 @@ public static partial class SemanticClassifier
 
     private static bool LooksLikeCode(string text)
     {
-        if (CodeKeywordRegex().IsMatch(text))
+        try
         {
-            return true;
+            if (SafeCodeKeywordRegex.IsMatch(text))
+            {
+                return true;
+            }
+        }
+        catch (RegexMatchTimeoutException)
+        {
         }
 
         return text.Contains('\n') &&
@@ -133,12 +163,9 @@ public static partial class SemanticClassifier
                 text.Contains("</", StringComparison.Ordinal));
     }
 
-    [GeneratedRegex(@"^https?://\S+$", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    [GeneratedRegex(@"^https?://\S+$", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant, matchTimeoutMilliseconds: 100)]
     private static partial Regex UrlRegex();
 
-    [GeneratedRegex(@"^(docker|git|kubectl|npm|pnpm|yarn|dotnet|curl|python|pip|cargo|go|ssh|winget|choco|cd|ls|dir|az|aws|gh)\s+\S+", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    [GeneratedRegex(@"^(docker|git|kubectl|npm|pnpm|yarn|dotnet|curl|python|pip|cargo|go|ssh|winget|choco|cd|ls|dir|az|aws|gh)\s+\S+", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant, matchTimeoutMilliseconds: 100)]
     private static partial Regex CliRegex();
-
-    [GeneratedRegex(@"\b((public|private|internal|protected|export)\s+((sealed|abstract|partial|static|async|default)\s+)*(class|record|interface|struct|function|const|void|Task)|function\s+\w+|const\s+\w+\s*=|SELECT\s+.+\s+FROM|import\s+.+\s+from|def\s+\w+\(|namespace\s+[\w\.]+)", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
-    private static partial Regex CodeKeywordRegex();
 }

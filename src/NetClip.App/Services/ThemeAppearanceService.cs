@@ -79,7 +79,10 @@ public static class ThemeAppearanceService
         app.Resources["DynamicListRowPadding"] = qpPad;
         app.Resources["DynamicWorkbenchRowPadding"] = wbPad;
 
-        // 5. Apply Window Material & Opacity to every tracked window
+        // 5. Apply surface backdrop alpha (keeping Window.Opacity = 1.0 so text & icons stay razor-sharp!)
+        ApplySurfaceOpacity(app, settings);
+
+        // 6. Apply Window Material to every tracked window
         TrackedWindows.RemoveAll(wr => !wr.TryGetTarget(out _));
         foreach (var wr in TrackedWindows)
         {
@@ -99,8 +102,46 @@ public static class ThemeAppearanceService
             _ => [WindowTransparencyLevel.Transparent, WindowTransparencyLevel.None]
         };
 
-        var opacity = Math.Clamp(settings.WindowOpacityPercent, 60, 100) / 100.0;
-        window.Opacity = settings.WindowMaterial == WindowBackdropMaterial.Solid ? 1.0 : opacity;
+        // Keep window opacity at 1.0 so text/icons never wash out; translucency is applied to background surface brushes.
+        window.Opacity = 1.0;
+    }
+
+    private static readonly (string Key, string LightHex, string DarkHex)[] TranslucentSurfaceTokens =
+    [
+        ("SurfaceBrush", "#F8F9FA", "#111415"),
+        ("SurfaceContainerLowBrush", "#F3F4F5", "#191C1D"),
+        ("SurfaceContainerLowestBrush", "#FFFFFF", "#0C0F10"),
+        ("ToolbarSurfaceBrush", "#FFFFFF", "#191C1D"),
+        ("ListSurfaceBrush", "#FFFFFF", "#111415")
+    ];
+
+    private static void ApplySurfaceOpacity(Application app, AppSettings settings)
+    {
+        var alpha = settings.WindowMaterial == WindowBackdropMaterial.Solid
+            ? (byte)255
+            : (byte)Math.Clamp((int)Math.Round(Math.Clamp(settings.WindowOpacityPercent, 60, 100) * 2.55), 153, 255);
+
+        foreach (var provider in app.Resources.MergedDictionaries)
+        {
+            if (provider is not ResourceDictionary dict) continue;
+            ApplySurfaceAlphaToVariant(dict, ThemeVariant.Light, alpha, isDark: false);
+            ApplySurfaceAlphaToVariant(dict, ThemeVariant.Dark, alpha, isDark: true);
+        }
+    }
+
+    private static void ApplySurfaceAlphaToVariant(ResourceDictionary dict, ThemeVariant variant, byte alpha, bool isDark)
+    {
+        if (!dict.ThemeDictionaries.TryGetValue(variant, out var themeProvider) ||
+            themeProvider is not ResourceDictionary themeDict)
+        {
+            return;
+        }
+
+        foreach (var (key, lightHex, darkHex) in TranslucentSurfaceTokens)
+        {
+            var baseColor = Color.Parse(isDark ? darkHex : lightHex);
+            themeDict[key] = new SolidColorBrush(Color.FromArgb(alpha, baseColor.R, baseColor.G, baseColor.B));
+        }
     }
 
     private static void ApplyAccentColor(Application app, string? hex)

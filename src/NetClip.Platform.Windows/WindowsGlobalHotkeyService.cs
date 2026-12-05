@@ -8,17 +8,22 @@ namespace NetClip.Platform.Windows;
 
 /// <summary>
 /// Multi-hotkey Win32 global hotkey manager supporting primary QuickPaste, Workbench,
-/// Plain-Text Paste, Copy Buffers (1-3), and per-clip dedicated hotkeys concurrently.
+/// Plain-Text Paste, Pause/Resume, and per-clip dedicated hotkeys concurrently.
+/// Recycles Win32 hotkey IDs strictly within 0x0001..0xBFFF and rolls back failed re-registrations.
 /// </summary>
 public sealed class WindowsGlobalHotkeyService : IGlobalHotkeyService
 {
     private const int PrimaryHotkeyId = 0x4E43; // "NC"
+    private const int MinDynamicHotkeyId = 0x4E44;
+    private const int MaxWin32HotkeyId = 0xBFFF;
 
     private readonly WindowsMessageWindow _messageWindow;
     private readonly object _lock = new();
     private readonly Dictionary<string, int> _actionToId = new(StringComparer.Ordinal);
     private readonly Dictionary<int, string> _idToAction = new();
-    private int _nextHotkeyId = PrimaryHotkeyId + 1;
+    private readonly Dictionary<string, (uint NativeModifiers, uint VirtualKey)> _actionToBinding = new(StringComparer.Ordinal);
+    private readonly Queue<int> _recycledIds = new();
+    private int _nextHotkeyId = MinDynamicHotkeyId;
     private bool _disposed;
 
     public event EventHandler? HotkeyPressed;
@@ -61,64 +66,111 @@ public sealed class WindowsGlobalHotkeyService : IGlobalHotkeyService
         if (modifiers.HasFlag(HotkeyModifiers.Shift)) nativeModifiers |= Win32Api.MOD_SHIFT;
         if (modifiers.HasFlag(HotkeyModifiers.Win)) nativeModifiers |= Win32Api.MOD_WIN;
 
-        return _messageWindow.Invoke(hwnd =>
+        try
         {
-            int targetId;
-            lock (_lock)
+            return _messageWindow.Invoke(hwnd =>
             {
-                if (_actionToId.TryGetValue(actionId, out var existingId))
+                int targetId;
+                (uint NativeModifiers, uint VirtualKey)? previousBinding = null;
+                var hadPrevious = false;
+
+                lock (_lock)
                 {
-                    Win32Api.UnregisterHotKey(hwnd, existingId);
-                    _actionToId.Remove(actionId);
-                    _idToAction.Remove(existingId);
-                    targetId = existingId;
+                    if (_actionToId.TryGetValue(actionId, out var existingId))
+                    {
+                        if (_actionToBinding.TryGetValue(actionId, out var prev))
+                        {
+                            // Exact same binding already active -> no-op success
+                            if (prev.NativeModifiers == nativeModifiers && prev.VirtualKey == vk)
+                            {
+                                return new HotkeyRegistrationResult(true);
+                            }
+
+                            previousBinding = prev;
+                            hadPrevious = true;
+                        }
+
+                        Win32Api.UnregisterHotKey(hwnd, existingId);
+                        _actionToId.Remove(actionId);
+                        _idToAction.Remove(existingId);
+                        _actionToBinding.Remove(actionId);
+                        targetId = existingId;
+                    }
+                    else
+                    {
+                        targetId = AllocateHotkeyIdLocked(actionId);
+                    }
+                }
+
+                if (Win32Api.RegisterHotKey(hwnd, targetId, nativeModifiers, vk))
+                {
+                    lock (_lock)
+                    {
+                        _actionToId[actionId] = targetId;
+                        _idToAction[targetId] = actionId;
+                        _actionToBinding[actionId] = (nativeModifiers, vk);
+                    }
+
+                    return new HotkeyRegistrationResult(true);
+                }
+
+                var err = Marshal.GetLastWin32Error();
+
+                // Roll back to previous working hotkey so failed rebind never leaves user without a hotkey
+                if (hadPrevious && previousBinding.HasValue &&
+                    Win32Api.RegisterHotKey(hwnd, targetId, previousBinding.Value.NativeModifiers, previousBinding.Value.VirtualKey))
+                {
+                    lock (_lock)
+                    {
+                        _actionToId[actionId] = targetId;
+                        _idToAction[targetId] = actionId;
+                        _actionToBinding[actionId] = previousBinding.Value;
+                    }
                 }
                 else
                 {
-                    targetId = string.Equals(actionId, HotkeyActionIds.QuickPaste, StringComparison.Ordinal)
-                        ? PrimaryHotkeyId
-                        : _nextHotkeyId++;
-                }
-            }
-
-            if (Win32Api.RegisterHotKey(hwnd, targetId, nativeModifiers, vk))
-            {
-                lock (_lock)
-                {
-                    _actionToId[actionId] = targetId;
-                    _idToAction[targetId] = actionId;
+                    lock (_lock)
+                    {
+                        RecycleIdLocked(targetId);
+                    }
                 }
 
-                return new HotkeyRegistrationResult(true);
-            }
-
-            var err = Marshal.GetLastWin32Error();
-            var reason = err == 1409
-                ? "该快捷键已被其他程序占用，请更换组合键。"
-                : $"注册全局热键失败 (Win32 错误码: {err})。";
-            return new HotkeyRegistrationResult(false, reason);
-        });
+                var reason = err == 1409
+                    ? "该快捷键已被其他程序占用，请更换组合键。"
+                    : $"注册全局热键失败 (Win32 错误码: {err})。";
+                return new HotkeyRegistrationResult(false, reason);
+            });
+        }
+        catch (ObjectDisposedException)
+        {
+            return new HotkeyRegistrationResult(false, "热键服务已释放。");
+        }
     }
 
     public void Unregister() => UnregisterNamed(HotkeyActionIds.QuickPaste);
 
     public void UnregisterNamed(string actionId)
     {
-        int existingId;
-        lock (_lock)
-        {
-            if (!_actionToId.TryGetValue(actionId, out existingId))
-            {
-                return;
-            }
-
-            _actionToId.Remove(actionId);
-            _idToAction.Remove(existingId);
-        }
-
         try
         {
-            _messageWindow.Invoke(hwnd => Win32Api.UnregisterHotKey(hwnd, existingId));
+            _messageWindow.Invoke(hwnd =>
+            {
+                int existingId;
+                lock (_lock)
+                {
+                    if (!_actionToId.TryGetValue(actionId, out existingId))
+                    {
+                        return;
+                    }
+
+                    _actionToId.Remove(actionId);
+                    _idToAction.Remove(existingId);
+                    _actionToBinding.Remove(actionId);
+                    RecycleIdLocked(existingId);
+                }
+
+                Win32Api.UnregisterHotKey(hwnd, existingId);
+            });
         }
         catch (ObjectDisposedException)
         {
@@ -127,29 +179,31 @@ public sealed class WindowsGlobalHotkeyService : IGlobalHotkeyService
 
     public void UnregisterByPrefix(string prefix)
     {
-        List<int> idsToUnregister;
-        lock (_lock)
-        {
-            var keys = _actionToId.Keys.Where(k => k.StartsWith(prefix, StringComparison.Ordinal)).ToList();
-            if (keys.Count == 0)
-            {
-                return;
-            }
-
-            idsToUnregister = new List<int>(keys.Count);
-            foreach (var key in keys)
-            {
-                var id = _actionToId[key];
-                idsToUnregister.Add(id);
-                _actionToId.Remove(key);
-                _idToAction.Remove(id);
-            }
-        }
-
         try
         {
             _messageWindow.Invoke(hwnd =>
             {
+                List<int> idsToUnregister;
+                lock (_lock)
+                {
+                    var keys = _actionToId.Keys.Where(k => k.StartsWith(prefix, StringComparison.Ordinal)).ToList();
+                    if (keys.Count == 0)
+                    {
+                        return;
+                    }
+
+                    idsToUnregister = new List<int>(keys.Count);
+                    foreach (var key in keys)
+                    {
+                        var id = _actionToId[key];
+                        idsToUnregister.Add(id);
+                        _actionToId.Remove(key);
+                        _idToAction.Remove(id);
+                        _actionToBinding.Remove(key);
+                        RecycleIdLocked(id);
+                    }
+                }
+
                 foreach (var id in idsToUnregister)
                 {
                     Win32Api.UnregisterHotKey(hwnd, id);
@@ -163,23 +217,26 @@ public sealed class WindowsGlobalHotkeyService : IGlobalHotkeyService
 
     public void UnregisterAll()
     {
-        List<int> ids;
-        lock (_lock)
-        {
-            if (_actionToId.Count == 0)
-            {
-                return;
-            }
-
-            ids = _actionToId.Values.ToList();
-            _actionToId.Clear();
-            _idToAction.Clear();
-        }
-
         try
         {
             _messageWindow.Invoke(hwnd =>
             {
+                List<int> ids;
+                lock (_lock)
+                {
+                    if (_actionToId.Count == 0)
+                    {
+                        return;
+                    }
+
+                    ids = _actionToId.Values.ToList();
+                    _actionToId.Clear();
+                    _idToAction.Clear();
+                    _actionToBinding.Clear();
+                    _recycledIds.Clear();
+                    _nextHotkeyId = MinDynamicHotkeyId;
+                }
+
                 foreach (var id in ids)
                 {
                     Win32Api.UnregisterHotKey(hwnd, id);
@@ -188,6 +245,53 @@ public sealed class WindowsGlobalHotkeyService : IGlobalHotkeyService
         }
         catch (ObjectDisposedException)
         {
+        }
+    }
+
+    private int AllocateHotkeyIdLocked(string actionId)
+    {
+        if (string.Equals(actionId, HotkeyActionIds.QuickPaste, StringComparison.Ordinal) &&
+            !_idToAction.ContainsKey(PrimaryHotkeyId))
+        {
+            return PrimaryHotkeyId;
+        }
+
+        while (_recycledIds.Count > 0)
+        {
+            var recycled = _recycledIds.Dequeue();
+            if (recycled >= MinDynamicHotkeyId && recycled <= MaxWin32HotkeyId && !_idToAction.ContainsKey(recycled))
+            {
+                return recycled;
+            }
+        }
+
+        // Scan within valid Win32 user hotkey ID range (0x0001..0xBFFF)
+        var start = _nextHotkeyId;
+        while (true)
+        {
+            if (_nextHotkeyId > MaxWin32HotkeyId)
+            {
+                _nextHotkeyId = MinDynamicHotkeyId;
+            }
+
+            var candidate = _nextHotkeyId++;
+            if (!_idToAction.ContainsKey(candidate))
+            {
+                return candidate;
+            }
+
+            if (_nextHotkeyId == start)
+            {
+                throw new InvalidOperationException("No available Win32 hotkey IDs remain.");
+            }
+        }
+    }
+
+    private void RecycleIdLocked(int id)
+    {
+        if (id >= MinDynamicHotkeyId && id <= MaxWin32HotkeyId)
+        {
+            _recycledIds.Enqueue(id);
         }
     }
 
@@ -231,7 +335,7 @@ public sealed class WindowsGlobalHotkeyService : IGlobalHotkeyService
             }
         }
 
-        if (k.StartsWith('F') && int.TryParse(k[1..], out var fn) && fn is >= 1 and <= 12)
+        if (k.StartsWith('F') && int.TryParse(k[1..], out var fn) && fn is >= 1 and <= 24)
         {
             virtualKey = (uint)(0x70 + (fn - 1));
             return true;
@@ -240,10 +344,30 @@ public sealed class WindowsGlobalHotkeyService : IGlobalHotkeyService
         virtualKey = k switch
         {
             "SPACE" => 0x20,
-            "INSERT" => 0x2D,
+            "ENTER" or "RETURN" => 0x0D,
+            "TAB" => 0x09,
+            "BACKSPACE" or "BACK" => 0x08,
+            "DELETE" or "DEL" => 0x2E,
+            "INSERT" or "INS" => 0x2D,
             "HOME" => 0x24,
             "END" => 0x23,
+            "PAGEUP" or "PRIOR" => 0x21,
+            "PAGEDOWN" or "NEXT" => 0x22,
+            "LEFT" => 0x25,
+            "UP" => 0x26,
+            "RIGHT" => 0x27,
+            "DOWN" => 0x28,
             "OEM3" or "OEMTILDE" or "TILDE" or "`" or "~" => 0xC0,
+            "OEMMINUS" or "-" => 0xBD,
+            "OEMPLUS" or "=" => 0xBB,
+            "OEMOPENBRACKETS" or "[" => 0xDB,
+            "OEMCLOSEBRACKETS" or "]" => 0xDD,
+            "OEMPIPE" or "\\" => 0xDC,
+            "OEMSEMICOLON" or ";" => 0xBA,
+            "OEMQUOTES" or "'" => 0xDE,
+            "OEMCOMMA" or "," => 0xBC,
+            "OEMPERIOD" or "." => 0xBE,
+            "OEMQUESTION" or "/" => 0xBF,
             _ => 0
         };
 

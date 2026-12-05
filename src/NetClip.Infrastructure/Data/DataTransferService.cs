@@ -16,6 +16,8 @@ namespace NetClip.Infrastructure.Data;
 public sealed class DataTransferService : IDataTransferService
 {
     private const string ManifestFileName = "manifest.json";
+    private const long MaxManifestBytes = 64L * 1024 * 1024;
+    private const long MaxImageEntryBytes = 64L * 1024 * 1024;
 
     private static readonly JsonSerializerOptions JsonOptions = new()
     {
@@ -55,7 +57,7 @@ public sealed class DataTransferService : IDataTransferService
 
     public async Task<int> ExportSelectedJsonAsync(IReadOnlyList<long> entryIds, string filePath, CancellationToken ct = default)
     {
-        var manifest = await BuildManifestAsync(ct).ConfigureAwait(false);
+        var groups = await _repository.GetGroupsAsync(ct).ConfigureAwait(false);
         var idSet = new HashSet<long>(entryIds);
         var entries = new List<ExportEntryDto>();
         foreach (var id in idSet)
@@ -63,41 +65,20 @@ public sealed class DataTransferService : IDataTransferService
             var entry = await _repository.GetByIdAsync(id, ct).ConfigureAwait(false);
             if (entry is null) continue;
             var formats = await _repository.GetFormatsAsync(entry.Id, ct).ConfigureAwait(false);
-            entries.Add(new ExportEntryDto
-            {
-                ContentType = entry.ContentType,
-                SemanticKind = entry.SemanticKind,
-                ContentHash = entry.ContentHash,
-                TextContent = entry.TextContent,
-                PreviewText = entry.PreviewText,
-                ImageFileName = entry.ImagePath,
-                ImageWidth = entry.ImageWidth,
-                ImageHeight = entry.ImageHeight,
-                FilePaths = entry.FilePaths.ToArray(),
-                ByteSize = entry.ByteSize,
-                SourceApp = entry.SourceApp,
-                IsPinned = entry.IsPinned,
-                NeverAutoDelete = entry.NeverAutoDelete,
-                HotkeyGesture = entry.HotkeyGesture,
-                PasteCount = entry.PasteCount,
-                GroupName = entry.GroupName,
-                CreatedAtUtc = entry.CreatedAtUtc,
-                LastUsedAtUtc = entry.LastUsedAtUtc,
-                Formats = formats.Select(f => new ExportFormatDto(f.FormatName, Convert.ToBase64String(f.Data))).ToArray()
-            });
+            entries.Add(ToExportEntryDto(entry, formats));
         }
 
         var selectedManifest = new ExportManifest
         {
-            FormatVersion = manifest.FormatVersion,
+            FormatVersion = 2,
             ExportedAtUtc = DateTimeOffset.UtcNow,
-            Groups = manifest.Groups,
+            Groups = groups.Select(g => new ExportGroupDto(g.Name, g.Description, g.IconKey, g.AccentKind)).ToArray(),
             Entries = entries
         };
 
         var dir = Path.GetDirectoryName(filePath);
         if (!string.IsNullOrWhiteSpace(dir)) Directory.CreateDirectory(dir);
-        await File.WriteAllTextAsync(filePath, JsonSerializer.Serialize(selectedManifest, JsonOptions), Encoding.UTF8, ct).ConfigureAwait(false);
+        await WriteTextAtomicallyAsync(filePath, JsonSerializer.Serialize(selectedManifest, JsonOptions), ct).ConfigureAwait(false);
         return entries.Count;
     }
 
@@ -105,15 +86,30 @@ public sealed class DataTransferService : IDataTransferService
     {
         var dir = Path.GetDirectoryName(filePath);
         if (!string.IsNullOrWhiteSpace(dir)) Directory.CreateDirectory(dir);
-        var json = JsonSerializer.Serialize(settings, JsonOptions);
-        await File.WriteAllTextAsync(filePath, json, Encoding.UTF8, ct).ConfigureAwait(false);
+        // Never export sensitive LAN PSK in cleartext configuration JSON
+        var sanitized = settings with { LanSyncSharedKey = string.Empty };
+        var json = JsonSerializer.Serialize(sanitized, JsonOptions);
+        await WriteTextAtomicallyAsync(filePath, json, ct).ConfigureAwait(false);
     }
 
     public async Task<AppSettings?> ImportSettingsJsonAsync(string filePath, CancellationToken ct = default)
     {
         if (!File.Exists(filePath)) return null;
+        var fileInfo = new FileInfo(filePath);
+        if (fileInfo.Length > MaxManifestBytes)
+        {
+            throw new InvalidDataException("配置文件体积超出允许上限。");
+        }
+
         var json = await File.ReadAllTextAsync(filePath, Encoding.UTF8, ct).ConfigureAwait(false);
-        return JsonSerializer.Deserialize<AppSettings>(json, JsonOptions);
+        var loaded = JsonSerializer.Deserialize<AppSettings>(json, JsonOptions);
+        if (loaded is null) return null;
+
+        return loaded with
+        {
+            IgnoredApps = loaded.IgnoredApps ?? new AppSettings().IgnoredApps,
+            CustomPasteRules = loaded.CustomPasteRules ?? new AppSettings().CustomPasteRules
+        };
     }
 
     public async Task<int> ExportZipAsync(string zipFilePath, CancellationToken ct = default)
@@ -125,39 +121,52 @@ public sealed class DataTransferService : IDataTransferService
             Directory.CreateDirectory(dir);
         }
 
-        if (File.Exists(zipFilePath))
+        var tempZipPath = $"{zipFilePath}.{Guid.NewGuid():N}.tmp";
+        try
         {
-            File.Delete(zipFilePath);
-        }
-
-        using var archive = ZipFile.Open(zipFilePath, ZipArchiveMode.Create);
-        var manifestEntry = archive.CreateEntry(ManifestFileName, CompressionLevel.Optimal);
-        await using (var writer = new StreamWriter(manifestEntry.Open(), new UTF8Encoding(false)))
-        {
-            await writer.WriteAsync(JsonSerializer.Serialize(manifest, JsonOptions)).ConfigureAwait(false);
-        }
-
-        var addedImages = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-        foreach (var entry in manifest.Entries)
-        {
-            if (string.IsNullOrWhiteSpace(entry.ImageFileName) || !addedImages.Add(entry.ImageFileName))
+            var addedImages = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            using (var archive = ZipFile.Open(tempZipPath, ZipArchiveMode.Create))
             {
-                continue;
+                var manifestEntry = archive.CreateEntry(ManifestFileName, CompressionLevel.Optimal);
+                await using (var writer = new StreamWriter(manifestEntry.Open(), new UTF8Encoding(false)))
+                {
+                    await writer.WriteAsync(JsonSerializer.Serialize(manifest, JsonOptions)).ConfigureAwait(false);
+                }
+
+                foreach (var entry in manifest.Entries)
+                {
+                    if (string.IsNullOrWhiteSpace(entry.ImageFileName))
+                    {
+                        continue;
+                    }
+
+                    var safeImageFileName = Path.GetFileName(entry.ImageFileName);
+                    if (string.IsNullOrWhiteSpace(safeImageFileName) || !addedImages.Add(safeImageFileName))
+                    {
+                        continue;
+                    }
+
+                    var bytes = await _imageStorage.ReadPngAsync(safeImageFileName, ct).ConfigureAwait(false);
+                    if (bytes is null || bytes.Length == 0)
+                    {
+                        continue;
+                    }
+
+                    var zipImg = archive.CreateEntry($"images/{safeImageFileName}", CompressionLevel.NoCompression);
+                    await using var imgStream = zipImg.Open();
+                    await imgStream.WriteAsync(bytes, ct).ConfigureAwait(false);
+                }
             }
 
-            var bytes = await _imageStorage.ReadPngAsync(entry.ImageFileName, ct).ConfigureAwait(false);
-            if (bytes is null || bytes.Length == 0)
-            {
-                continue;
-            }
-
-            var zipImg = archive.CreateEntry($"images/{entry.ImageFileName}", CompressionLevel.NoCompression);
-            await using var imgStream = zipImg.Open();
-            await imgStream.WriteAsync(bytes, ct).ConfigureAwait(false);
+            File.Move(tempZipPath, zipFilePath, overwrite: true);
+            _logger.LogInfo(nameof(DataTransferService), $"Exported {manifest.Entries.Count} entries and {addedImages.Count} images to ZIP '{zipFilePath}'.");
+            return manifest.Entries.Count;
         }
-
-        _logger.LogInfo(nameof(DataTransferService), $"Exported {manifest.Entries.Count} entries and {addedImages.Count} images to ZIP '{zipFilePath}'.");
-        return manifest.Entries.Count;
+        catch
+        {
+            try { if (File.Exists(tempZipPath)) File.Delete(tempZipPath); } catch { }
+            throw;
+        }
     }
 
     public async Task<DataImportResult> ImportAsync(string filePath, CancellationToken ct = default)
@@ -351,10 +360,16 @@ public sealed class DataTransferService : IDataTransferService
 
         ExportManifest manifest;
         await using (var stream = manifestEntry.Open())
-        using (var reader = new StreamReader(stream, Encoding.UTF8))
         {
-            var json = await reader.ReadToEndAsync(ct).ConfigureAwait(false);
-            manifest = JsonSerializer.Deserialize<ExportManifest>(json, JsonOptions)
+            var manifestBytes = await ReadStreamBoundedAsync(stream, MaxManifestBytes, "manifest.json 超过允许体积上限（可能是损坏或恶意压缩包）。", ct)
+                .ConfigureAwait(false);
+            var jsonSpan = manifestBytes.AsSpan();
+            if (jsonSpan.Length >= 3 && jsonSpan[0] == 0xEF && jsonSpan[1] == 0xBB && jsonSpan[2] == 0xBF)
+            {
+                jsonSpan = jsonSpan[3..];
+            }
+
+            manifest = JsonSerializer.Deserialize<ExportManifest>(jsonSpan, JsonOptions)
                        ?? throw new InvalidDataException("无法解析 ZIP 中的 manifest.json。");
         }
 
@@ -362,12 +377,16 @@ public sealed class DataTransferService : IDataTransferService
             manifest,
             imageResolver: fileName =>
             {
-                var imgEntry = archive.GetEntry($"images/{fileName}");
+                var safeName = Path.GetFileName(fileName);
+                if (string.IsNullOrWhiteSpace(safeName))
+                {
+                    return null;
+                }
+
+                var imgEntry = archive.GetEntry($"images/{safeName}");
                 if (imgEntry is null) return null;
                 using var s = imgEntry.Open();
-                using var ms = new MemoryStream();
-                s.CopyTo(ms);
-                return ms.ToArray();
+                return ReadStreamBoundedSync(s, MaxImageEntryBytes, $"图片条目 {safeName} 超过最大允许解压体积。");
             },
             ct).ConfigureAwait(false);
     }
@@ -394,33 +413,12 @@ public sealed class DataTransferService : IDataTransferService
         foreach (var e in allEntries)
         {
             var formats = await _repository.GetFormatsAsync(e.Id, ct).ConfigureAwait(false);
-            exportedEntries.Add(new ExportEntryDto
-            {
-                ContentType = e.ContentType,
-                SemanticKind = e.SemanticKind,
-                ContentHash = e.ContentHash,
-                TextContent = e.TextContent,
-                PreviewText = e.PreviewText,
-                ImageFileName = e.ImagePath,
-                ImageWidth = e.ImageWidth,
-                ImageHeight = e.ImageHeight,
-                FilePaths = e.FilePaths.ToArray(),
-                ByteSize = e.ByteSize,
-                SourceApp = e.SourceApp,
-                IsPinned = e.IsPinned,
-                NeverAutoDelete = e.NeverAutoDelete,
-                HotkeyGesture = e.HotkeyGesture,
-                PasteCount = e.PasteCount,
-                GroupName = e.GroupName,
-                CreatedAtUtc = e.CreatedAtUtc,
-                LastUsedAtUtc = e.LastUsedAtUtc,
-                Formats = formats.Select(f => new ExportFormatDto(f.FormatName, Convert.ToBase64String(f.Data))).ToArray()
-            });
+            exportedEntries.Add(ToExportEntryDto(e, formats));
         }
 
         return new ExportManifest
         {
-            FormatVersion = 1,
+            FormatVersion = 2,
             ExportedAtUtc = DateTimeOffset.UtcNow,
             Groups = groups.Select(g => new ExportGroupDto(g.Name, g.Description, g.IconKey, g.AccentKind)).ToArray(),
             Entries = exportedEntries
@@ -471,14 +469,25 @@ public sealed class DataTransferService : IDataTransferService
                 continue;
             }
 
-            string? savedImagePath = dto.ImageFileName;
-            if (dto.ContentType == ClipboardContentType.Image && !string.IsNullOrWhiteSpace(dto.ImageFileName))
+            string? savedImagePath = string.IsNullOrWhiteSpace(dto.ImageFileName)
+                ? null
+                : Path.GetFileName(dto.ImageFileName);
+            var effectiveContentHash = dto.ContentHash;
+            if (dto.ContentType == ClipboardContentType.Image && !string.IsNullOrWhiteSpace(savedImagePath))
             {
-                var imgBytes = imageResolver?.Invoke(dto.ImageFileName);
-                if (imgBytes is { Length: > 0 })
+                var imgBytes = imageResolver?.Invoke(savedImagePath);
+                if (imgBytes is { Length: >= 4 } && HasPngSignature(imgBytes))
                 {
-                    savedImagePath = await _imageStorage.SavePngAsync(dto.ContentHash, imgBytes, ct).ConfigureAwait(false);
+                    // Recompute hash from trusted image bytes instead of trusting dto.ContentHash for disk filename
+                    var safeImageHash = ContentHashHelper.ComputeImageHash(imgBytes);
+                    savedImagePath = await _imageStorage.SavePngAsync(safeImageHash, imgBytes, ct).ConfigureAwait(false);
+                    effectiveContentHash = safeImageHash;
                     importedImages++;
+                }
+                else if (imgBytes is not null)
+                {
+                    _logger.LogWarning(nameof(DataTransferService), $"Skipped non-PNG image entry '{savedImagePath}' during import.");
+                    savedImagePath = null;
                 }
             }
 
@@ -490,9 +499,10 @@ public sealed class DataTransferService : IDataTransferService
             {
                 ContentType = dto.ContentType,
                 SemanticKind = dto.SemanticKind,
-                ContentHash = dto.ContentHash,
+                ContentHash = effectiveContentHash,
                 TextContent = dto.TextContent,
                 PreviewText = dto.PreviewText ?? string.Empty,
+                Alias = dto.Alias,
                 ImagePath = savedImagePath,
                 ImageWidth = dto.ImageWidth,
                 ImageHeight = dto.ImageHeight,
@@ -504,6 +514,9 @@ public sealed class DataTransferService : IDataTransferService
                 HotkeyGesture = dto.HotkeyGesture,
                 PasteCount = dto.PasteCount,
                 GroupId = groupId,
+                IsFromLan = dto.IsFromLan,
+                OriginDeviceName = dto.OriginDeviceName,
+                OriginDeviceIp = dto.OriginDeviceIp,
                 CreatedAtUtc = dto.CreatedAtUtc == default ? DateTimeOffset.UtcNow : dto.CreatedAtUtc,
                 LastUsedAtUtc = dto.LastUsedAtUtc == default ? DateTimeOffset.UtcNow : dto.LastUsedAtUtc
             };
@@ -659,6 +672,94 @@ public sealed class DataTransferService : IDataTransferService
     private sealed record ExportGroupDto(string Name, string? Description, string? IconKey, string? AccentKind);
     private sealed record ExportFormatDto(string FormatName, string Base64Data);
 
+    private static ExportEntryDto ToExportEntryDto(ClipboardEntry entry, IReadOnlyList<ClipboardFormatData> formats) => new()
+    {
+        ContentType = entry.ContentType,
+        SemanticKind = entry.SemanticKind,
+        ContentHash = entry.ContentHash,
+        TextContent = entry.TextContent,
+        PreviewText = entry.PreviewText,
+        Alias = entry.Alias,
+        ImageFileName = entry.ImagePath,
+        ImageWidth = entry.ImageWidth,
+        ImageHeight = entry.ImageHeight,
+        FilePaths = entry.FilePaths.ToArray(),
+        ByteSize = entry.ByteSize,
+        SourceApp = entry.SourceApp,
+        IsPinned = entry.IsPinned,
+        NeverAutoDelete = entry.NeverAutoDelete,
+        HotkeyGesture = entry.HotkeyGesture,
+        PasteCount = entry.PasteCount,
+        GroupName = entry.GroupName,
+        IsFromLan = entry.IsFromLan,
+        OriginDeviceName = entry.OriginDeviceName,
+        OriginDeviceIp = entry.OriginDeviceIp,
+        CreatedAtUtc = entry.CreatedAtUtc,
+        LastUsedAtUtc = entry.LastUsedAtUtc,
+        Formats = formats.Select(f => new ExportFormatDto(f.FormatName, Convert.ToBase64String(f.Data))).ToArray()
+    };
+
+    private static bool HasPngSignature(byte[] bytes) =>
+        bytes.Length >= 4 &&
+        bytes[0] == 0x89 && bytes[1] == 0x50 && bytes[2] == 0x4E && bytes[3] == 0x47;
+
+    private static async Task WriteTextAtomicallyAsync(string targetPath, string content, CancellationToken ct)
+    {
+        var tempPath = $"{targetPath}.{Guid.NewGuid():N}.tmp";
+        try
+        {
+            await File.WriteAllTextAsync(tempPath, content, Encoding.UTF8, ct).ConfigureAwait(false);
+            File.Move(tempPath, targetPath, overwrite: true);
+        }
+        catch
+        {
+            try { if (File.Exists(tempPath)) File.Delete(tempPath); } catch { }
+            throw;
+        }
+    }
+
+    private static async Task<byte[]> ReadStreamBoundedAsync(Stream stream, long maxBytes, string errorMessage, CancellationToken ct)
+    {
+        using var ms = new MemoryStream();
+        var buffer = new byte[81920];
+        long total = 0;
+        while (true)
+        {
+            var read = await stream.ReadAsync(buffer, ct).ConfigureAwait(false);
+            if (read == 0) break;
+            total += read;
+            if (total > maxBytes)
+            {
+                throw new InvalidDataException(errorMessage);
+            }
+
+            ms.Write(buffer, 0, read);
+        }
+
+        return ms.ToArray();
+    }
+
+    private static byte[] ReadStreamBoundedSync(Stream stream, long maxBytes, string errorMessage)
+    {
+        using var ms = new MemoryStream();
+        var buffer = new byte[81920];
+        long total = 0;
+        while (true)
+        {
+            var read = stream.Read(buffer, 0, buffer.Length);
+            if (read == 0) break;
+            total += read;
+            if (total > maxBytes)
+            {
+                throw new InvalidDataException(errorMessage);
+            }
+
+            ms.Write(buffer, 0, read);
+        }
+
+        return ms.ToArray();
+    }
+
     private sealed class ExportEntryDto
     {
         public ClipboardContentType ContentType { get; set; }
@@ -666,6 +767,7 @@ public sealed class DataTransferService : IDataTransferService
         public string ContentHash { get; set; } = string.Empty;
         public string? TextContent { get; set; }
         public string? PreviewText { get; set; }
+        public string? Alias { get; set; }
         public string? ImageFileName { get; set; }
         public int? ImageWidth { get; set; }
         public int? ImageHeight { get; set; }
@@ -677,6 +779,9 @@ public sealed class DataTransferService : IDataTransferService
         public string? HotkeyGesture { get; set; }
         public int PasteCount { get; set; }
         public string? GroupName { get; set; }
+        public bool IsFromLan { get; set; }
+        public string? OriginDeviceName { get; set; }
+        public string? OriginDeviceIp { get; set; }
         public DateTimeOffset CreatedAtUtc { get; set; }
         public DateTimeOffset LastUsedAtUtc { get; set; }
         public ExportFormatDto[]? Formats { get; set; }

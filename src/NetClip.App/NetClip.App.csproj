@@ -3,6 +3,10 @@
     <OutputType>WinExe</OutputType>
     <RootNamespace>NetClip.App</RootNamespace>
     <AssemblyName>NetClip</AssemblyName>
+    <Version>1.0.0</Version>
+    <AssemblyVersion>1.0.0.0</AssemblyVersion>
+    <FileVersion>1.0.0.0</FileVersion>
+    <Product>NetClip</Product>
     <BuiltInComInteropSupport>true</BuiltInComInteropSupport>
     <ApplicationManifest>app.manifest</ApplicationManifest>
     <ApplicationIcon>Assets\netclip-logo.ico</ApplicationIcon>

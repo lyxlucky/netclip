@@ -29,11 +29,14 @@ public static class QueryPrefixParser
         IReadOnlyList<SemanticClipKind>? semanticFilter = null;
         var fromLan = false;
 
-        // Inline /regex/ literal (only when at least 3 chars like /a/)
+        // Inline /regex/ literal — avoid misclassifying Unix paths like "/usr/local/bin/" as regex
         if (trimmed.Length >= 3 && trimmed.StartsWith('/') && trimmed.EndsWith('/'))
         {
             var inner = trimmed[1..^1];
-            return new ParsedSearchQuery(inner, SearchMatchMode.Regex, null, null, false);
+            if (!LooksLikeUnixPath(inner))
+            {
+                return new ParsedSearchQuery(inner, SearchMatchMode.Regex, null, null, false);
+            }
         }
 
         var tokens = trimmed.Split(' ', StringSplitOptions.RemoveEmptyEntries);
@@ -88,5 +91,24 @@ public static class QueryPrefixParser
 
         var searchText = remaining.Count > 0 ? string.Join(' ', remaining) : null;
         return new ParsedSearchQuery(searchText, mode, typeFilter, semanticFilter, fromLan);
+    }
+
+    private static bool LooksLikeUnixPath(string inner)
+    {
+        if (!inner.Contains('/'))
+        {
+            return false;
+        }
+
+        // If it has multiple slash-separated path segments and zero regex metacharacters, treat as path
+        foreach (var ch in inner)
+        {
+            if (ch is '^' or '$' or '\\' or '[' or ']' or '(' or ')' or '{' or '}' or '*' or '+' or '?' or '|')
+            {
+                return false;
+            }
+        }
+
+        return true;
     }
 }

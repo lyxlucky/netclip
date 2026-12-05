@@ -27,7 +27,17 @@ public partial class LanPeerPairingDialog : Window
             Close(peer);
         };
         vm.Cancelled += (_, _) => Close(null);
-        Opened += async (_, _) => await vm.RescanCommand.ExecuteAsync(null);
+        Opened += async (_, _) =>
+        {
+            try
+            {
+                await vm.RescanCommand.ExecuteAsync(null);
+            }
+            catch
+            {
+                // Ignore transient UDP scan errors on dialog open
+            }
+        };
     }
 
     private void OnHeaderPointerPressed(object? sender, PointerPressedEventArgs e)

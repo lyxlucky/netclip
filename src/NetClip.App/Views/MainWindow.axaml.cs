@@ -15,14 +15,16 @@ namespace NetClip.App.Views;
 /// </summary>
 public partial class MainWindow : Window
 {
-    private const double ResizeGripSize = 6;
     private readonly IForegroundWindowService? _foregroundWindowService;
     private readonly IDataTransferService? _dataTransferService;
     private bool _allowClose;
 
+    public nint CapturedTargetWindowHandle { get; private set; }
+
     public MainWindow()
     {
         InitializeComponent();
+        BorderlessWindowResizeHelper.Attach(this);
         AddHandler(KeyDownEvent, OnWindowKeyDown, RoutingStrategies.Tunnel);
     }
 
@@ -44,8 +46,20 @@ public partial class MainWindow : Window
 
     public void AllowFinalClose() => _allowClose = true;
 
-    public void ShowWorkbench()
+    public void ShowWorkbench(nint previousForegroundHwnd = 0)
     {
+        if (previousForegroundHwnd != 0)
+        {
+            CapturedTargetWindowHandle = previousForegroundHwnd;
+        }
+        else
+        {
+            var fg = _foregroundWindowService?.CaptureForegroundWindow() ?? nint.Zero;
+            if (fg != 0)
+            {
+                CapturedTargetWindowHandle = fg;
+            }
+        }
         if (DataContext is MainWindowViewModel vm)
         {
             vm.ScreenMode = AppScreenMode.Workbench;
@@ -87,6 +101,7 @@ public partial class MainWindow : Window
         if (DataContext is not MainWindowViewModel vm) return;
 
         var isEditingText = e.Source is TextBox;
+        var s = vm.CurrentSettingsSnapshot;
 
         if (e.KeyModifiers == KeyModifiers.Control && e.Key == Key.F)
         {
@@ -109,14 +124,14 @@ public partial class MainWindow : Window
             return;
         }
 
-        if (e.KeyModifiers == KeyModifiers.Control && e.Key == Key.P)
+        if (InWindowShortcutMatcher.Matches(e, s.InWindowPinShortcut, Key.P, KeyModifiers.Control))
         {
             vm.TogglePinCommand.Execute(vm.SelectedEntry);
             e.Handled = true;
             return;
         }
 
-        if (e.KeyModifiers == KeyModifiers.Control && e.Key == Key.M)
+        if (InWindowShortcutMatcher.Matches(e, s.InWindowMergePasteShortcut, Key.M, KeyModifiers.Control))
         {
             vm.MergePasteCheckedCommand.Execute(null);
             e.Handled = true;
@@ -130,7 +145,9 @@ public partial class MainWindow : Window
             return;
         }
 
-        if (!isEditingText && e.Key == Key.Space && vm.SelectedEntry is { IsImage: true })
+        if (!isEditingText &&
+            InWindowShortcutMatcher.Matches(e, s.InWindowLightboxShortcut, Key.Space, KeyModifiers.None) &&
+            vm.SelectedEntry is { IsImage: true })
         {
             vm.RequestOpenLightboxCommand.Execute(vm.SelectedEntry);
             e.Handled = true;
@@ -144,127 +161,105 @@ public partial class MainWindow : Window
             return;
         }
 
-        if (!isEditingText && e.Key == Key.Enter)
+        if (!isEditingText && InWindowShortcutMatcher.Matches(e, s.InWindowPlainPasteShortcut, Key.Enter, KeyModifiers.Shift))
         {
-            if (e.KeyModifiers == KeyModifiers.Shift)
-            {
-                vm.CopyPlainSelectedCommand.Execute(null);
-            }
-            else
-            {
-                vm.PasteSelectedCommand.Execute(null);
-            }
+            vm.CopyPlainSelectedCommand.Execute(null);
+            e.Handled = true;
+            return;
+        }
 
+        if (!isEditingText && e.Key == Key.Enter && e.KeyModifiers == KeyModifiers.None)
+        {
+            vm.PasteSelectedCommand.Execute(null);
             e.Handled = true;
         }
     }
 
     private async Task HandleSaveImageAsAsync(ClipboardEntryViewModel entry)
     {
-        if (string.IsNullOrWhiteSpace(entry.FullImagePath) || !File.Exists(entry.FullImagePath)) return;
-        var file = await StorageProvider.SaveFilePickerAsync(new FilePickerSaveOptions
+        try
         {
-            Title = "另存为 PNG 图片",
-            SuggestedFileName = $"NetClip_{DateTime.Now:yyyyMMdd_HHmmss}.png",
-            DefaultExtension = "png",
-            FileTypeChoices = [new FilePickerFileType("PNG 图片") { Patterns = ["*.png"] }]
-        });
-        if (file is null) return;
-        var dst = file.TryGetLocalPath();
-        if (!string.IsNullOrWhiteSpace(dst))
+            if (string.IsNullOrWhiteSpace(entry.FullImagePath) || !File.Exists(entry.FullImagePath)) return;
+            var file = await StorageProvider.SaveFilePickerAsync(new FilePickerSaveOptions
+            {
+                Title = "另存为 PNG 图片",
+                SuggestedFileName = $"NetClip_{DateTime.Now:yyyyMMdd_HHmmss}.png",
+                DefaultExtension = "png",
+                FileTypeChoices = [new FilePickerFileType("PNG 图片") { Patterns = ["*.png"] }]
+            });
+            if (file is null) return;
+            var dst = file.TryGetLocalPath();
+            if (!string.IsNullOrWhiteSpace(dst))
+            {
+                File.Copy(entry.FullImagePath, dst, overwrite: true);
+                if (DataContext is MainWindowViewModel vm)
+                {
+                    vm.NotifyStatus($"已保存图片至 {Path.GetFileName(dst)}");
+                }
+            }
+        }
+        catch (Exception ex)
         {
-            File.Copy(entry.FullImagePath, dst, overwrite: true);
+            if (DataContext is MainWindowViewModel vm)
+            {
+                vm.NotifyStatus($"保存图片失败：{ex.Message}");
+            }
         }
     }
 
     private async Task HandleExportSelectedAsync(IReadOnlyList<long> ids)
     {
-        if (_dataTransferService is null || ids.Count == 0) return;
-        var file = await StorageProvider.SaveFilePickerAsync(new FilePickerSaveOptions
+        try
         {
-            Title = "导出选中剪辑",
-            SuggestedFileName = $"NetClip_Selected_{DateTime.Now:yyyyMMdd_HHmm}.json",
-            DefaultExtension = "json",
-            FileTypeChoices = [new FilePickerFileType("JSON 文件") { Patterns = ["*.json"] }]
-        });
-        if (file is null) return;
-        var dst = file.TryGetLocalPath();
-        if (!string.IsNullOrWhiteSpace(dst))
+            if (_dataTransferService is null || ids.Count == 0) return;
+            var file = await StorageProvider.SaveFilePickerAsync(new FilePickerSaveOptions
+            {
+                Title = "导出选中剪辑",
+                SuggestedFileName = $"NetClip_Selected_{DateTime.Now:yyyyMMdd_HHmm}.json",
+                DefaultExtension = "json",
+                FileTypeChoices = [new FilePickerFileType("JSON 文件") { Patterns = ["*.json"] }]
+            });
+            if (file is null) return;
+            var dst = file.TryGetLocalPath();
+            if (!string.IsNullOrWhiteSpace(dst))
+            {
+                var count = await _dataTransferService.ExportSelectedJsonAsync(ids, dst);
+                if (DataContext is MainWindowViewModel vm)
+                {
+                    vm.NotifyStatus($"已导出 {count} 条选中剪辑");
+                }
+            }
+        }
+        catch (Exception ex)
         {
-            var count = await _dataTransferService.ExportSelectedJsonAsync(ids, dst);
             if (DataContext is MainWindowViewModel vm)
             {
-                vm.StatusMessage = $"已导出 {count} 条选中剪辑";
-                vm.HasStatusMessage = true;
+                vm.NotifyStatus($"导出选中剪辑失败：{ex.Message}");
             }
         }
     }
 
     private async Task HandleRelocateBrokenFileAsync()
     {
-        var files = await StorageProvider.OpenFilePickerAsync(new FilePickerOpenOptions
+        try
         {
-            Title = "重新定位失效文件",
-            AllowMultiple = false
-        });
-        var picked = files.FirstOrDefault()?.TryGetLocalPath();
-        if (!string.IsNullOrWhiteSpace(picked) && DataContext is MainWindowViewModel vm)
-        {
-            await vm.RelocateSelectedBrokenFileAsync(picked);
+            var files = await StorageProvider.OpenFilePickerAsync(new FilePickerOpenOptions
+            {
+                Title = "重新定位失效文件",
+                AllowMultiple = false
+            });
+            var picked = files.FirstOrDefault()?.TryGetLocalPath();
+            if (!string.IsNullOrWhiteSpace(picked) && DataContext is MainWindowViewModel vm)
+            {
+                await vm.RelocateSelectedBrokenFileAsync(picked);
+            }
         }
-    }
-
-    private void OnWindowEdgePointerMoved(object? sender, PointerEventArgs e)
-    {
-        if (WindowState == WindowState.Maximized)
+        catch (Exception ex)
         {
-            Cursor = Cursor.Default;
-            return;
+            if (DataContext is MainWindowViewModel vm)
+            {
+                vm.NotifyStatus($"重新定位文件失败：{ex.Message}");
+            }
         }
-
-        var edge = HitTestResizeEdge(e.GetPosition(this));
-        Cursor = edge switch
-        {
-            WindowEdge.North or WindowEdge.South => new Cursor(StandardCursorType.SizeNorthSouth),
-            WindowEdge.East or WindowEdge.West => new Cursor(StandardCursorType.SizeWestEast),
-            WindowEdge.NorthWest or WindowEdge.SouthEast => new Cursor(StandardCursorType.TopLeftCorner),
-            WindowEdge.NorthEast or WindowEdge.SouthWest => new Cursor(StandardCursorType.TopRightCorner),
-            _ => Cursor.Default
-        };
-    }
-
-    private void OnWindowEdgePointerPressed(object? sender, PointerPressedEventArgs e)
-    {
-        if (WindowState == WindowState.Maximized || !e.GetCurrentPoint(this).Properties.IsLeftButtonPressed)
-        {
-            return;
-        }
-
-        var edge = HitTestResizeEdge(e.GetPosition(this));
-        if (edge.HasValue)
-        {
-            BeginResizeDrag(edge.Value, e);
-            e.Handled = true;
-        }
-    }
-
-    private WindowEdge? HitTestResizeEdge(Point p)
-    {
-        var w = Bounds.Width;
-        var h = Bounds.Height;
-        var left = p.X <= ResizeGripSize;
-        var right = p.X >= w - ResizeGripSize;
-        var top = p.Y <= ResizeGripSize;
-        var bottom = p.Y >= h - ResizeGripSize;
-
-        if (top && left) return WindowEdge.NorthWest;
-        if (top && right) return WindowEdge.NorthEast;
-        if (bottom && left) return WindowEdge.SouthWest;
-        if (bottom && right) return WindowEdge.SouthEast;
-        if (left) return WindowEdge.West;
-        if (right) return WindowEdge.East;
-        if (top) return WindowEdge.North;
-        if (bottom) return WindowEdge.South;
-        return null;
     }
 }

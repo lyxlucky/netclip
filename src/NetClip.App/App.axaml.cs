@@ -2,6 +2,7 @@ using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Controls.ApplicationLifetimes;
 using Avalonia.Markup.Xaml;
+using Avalonia.Media.Imaging;
 using Avalonia.Threading;
 using Microsoft.Extensions.DependencyInjection;
 using NetClip.App.Services;
@@ -40,7 +41,10 @@ public partial class App : Application
     private TrayPopoverWindow? _trayPopoverWindow;
     private SettingsWindow? _settingsWindow;
     private MainWindowViewModel? _mainViewModel;
+    private MainWindowViewModel? _quickPasteViewModel;
     private TrayIcon? _trayIcon;
+    private NativeMenuItem? _openQuickMenuItem;
+    private NativeMenuItem? _openWorkbenchMenuItem;
     private NativeMenuItem? _togglePauseMenuItem;
     private ResolvedStoragePaths? _storagePaths;
 
@@ -90,14 +94,21 @@ public partial class App : Application
         services.AddSingleton<ILanPeerRepository, SqliteLanPeerRepository>();
         services.AddSingleton<IImageStorageService>(_ => new LocalImageStorageService(_storagePaths.ImagesDirectory));
         services.AddSingleton<IDataTransferService, DataTransferService>();
-        services.AddSingleton<IOcrService>(_ => PluggablePlaceholderOcrService.Instance);
-        services.AddSingleton<AvaloniaClipboardGateway>();
-        services.AddSingleton<IClipboardGateway>(sp => sp.GetRequiredService<AvaloniaClipboardGateway>());
 
         if (OperatingSystem.IsWindows())
         {
+            services.AddSingleton<IOcrService, WindowsMediaOcrService>();
+            services.AddSingleton<ISecretProtector, WindowsDpapiSecretProtector>();
             services.AddSingleton<WindowsMessageWindow>();
-            services.AddSingleton<IClipboardMonitor, WindowsClipboardMonitor>();
+            services.AddSingleton<WindowsClipboardGateway>(sp => new WindowsClipboardGateway(
+                sp.GetRequiredService<WindowsMessageWindow>(),
+                bmpToPngConverter: ConvertBmpBytesToPng,
+                pngToDibConverter: null,
+                logger: sp.GetRequiredService<IAppLogger>()));
+            services.AddSingleton<IClipboardGateway>(sp => sp.GetRequiredService<WindowsClipboardGateway>());
+            services.AddSingleton<IClipboardMonitor>(sp => new WindowsClipboardMonitor(
+                sp.GetRequiredService<WindowsMessageWindow>(),
+                sp.GetRequiredService<WindowsClipboardGateway>().IsSelfWrittenSequence));
             services.AddSingleton<IClipboardPrivacyInspector, WindowsClipboardPrivacyInspector>();
             services.AddSingleton<IRichClipboardFormatService, WindowsRichClipboardFormatService>();
             services.AddSingleton<IGlobalHotkeyService, WindowsGlobalHotkeyService>();
@@ -106,6 +117,10 @@ public partial class App : Application
         }
         else
         {
+            services.AddSingleton<IOcrService>(_ => PluggablePlaceholderOcrService.Instance);
+            services.AddSingleton<ISecretProtector>(NullSecretProtector.Instance);
+            services.AddSingleton<AvaloniaClipboardGateway>();
+            services.AddSingleton<IClipboardGateway>(sp => sp.GetRequiredService<AvaloniaClipboardGateway>());
             services.AddSingleton<IClipboardMonitor>(_ => new PollingClipboardMonitor());
             services.AddSingleton<IClipboardPrivacyInspector>(NullClipboardPrivacyInspector.Instance);
             services.AddSingleton<IRichClipboardFormatService>(NullRichClipboardFormatService.Instance);
@@ -145,21 +160,50 @@ public partial class App : Application
         Dispatcher.UIThread.UnhandledException += OnUiThreadUnhandledException;
 
         _mainViewModel = _serviceProvider.GetRequiredService<MainWindowViewModel>();
+        _mainViewModel.IsFluentWindowMode = true;
         _mainViewModel.AttachFluentServices(_lanSyncService, _ocrService);
+
+        // Dedicated QuickPaste ViewModel so Workbench & QuickPaste filters/search/selection never contaminate each other
+        _quickPasteViewModel = new MainWindowViewModel(
+            _historyService,
+            _serviceProvider.GetRequiredService<IImageStorageService>(),
+            _hotkeyService,
+            _startupService,
+            _storagePaths.DataDirectory,
+            uiPost: action => Dispatcher.UIThread.Post(action),
+            dataTransferService: _dataTransferService,
+            storagePaths: _storagePaths)
+        {
+            IsFluentWindowMode = true
+        };
+        _quickPasteViewModel.AttachFluentServices(_lanSyncService, _ocrService);
 
         var appIcon = AppIconFactory.CreateWindowIcon();
         _mainWindow = new MainWindow(_mainViewModel, _foregroundWindowService, _dataTransferService) { Icon = appIcon };
-        _quickPasteWindow = new QuickPasteWindow(_mainViewModel, _foregroundWindowService, _historyService) { Icon = appIcon };
+        _quickPasteWindow = new QuickPasteWindow(_quickPasteViewModel, _foregroundWindowService, _historyService) { Icon = appIcon };
         _trayPopoverWindow = new TrayPopoverWindow(_mainViewModel, _foregroundWindowService) { Icon = appIcon };
 
         ThemeAppearanceService.RegisterWindow(_mainWindow);
         ThemeAppearanceService.RegisterWindow(_quickPasteWindow);
         ThemeAppearanceService.RegisterWindow(_trayPopoverWindow);
 
-        WireViewModelEvents(desktop);
+        WireViewModelEvents(desktop, _mainViewModel);
+        WireViewModelEvents(desktop, _quickPasteViewModel);
 
-        var gateway = _serviceProvider.GetRequiredService<AvaloniaClipboardGateway>();
-        gateway.AttachTopLevelProvider(() => _mainWindow);
+        if (_clipboardGateway is AvaloniaClipboardGateway avaloniaGateway)
+        {
+            avaloniaGateway.AttachTopLevelProvider(() =>
+            {
+                if (_mainWindow?.Clipboard is not null) return _mainWindow;
+                if (_quickPasteWindow?.Clipboard is not null) return _quickPasteWindow;
+                foreach (var win in desktop.Windows)
+                {
+                    if (win.Clipboard is not null) return win;
+                }
+
+                return _mainWindow;
+            });
+        }
 
         _historyService.SettingsChanged += (_, settings) =>
         {
@@ -179,51 +223,77 @@ public partial class App : Application
         _ = BootstrapAsync();
     }
 
-    private void WireViewModelEvents(IClassicDesktopStyleApplicationLifetime desktop)
+    private void WireViewModelEvents(IClassicDesktopStyleApplicationLifetime desktop, MainWindowViewModel vm)
     {
-        if (_mainViewModel is null) return;
+        vm.RequestExitApplication += (_, _) => desktop.Shutdown();
 
-        _mainViewModel.RequestExitApplication += (_, _) => desktop.Shutdown();
-
-        _mainViewModel.OpenWorkbenchWindowRequested += (_, _) =>
+        vm.OpenWorkbenchWindowRequested += (_, _) =>
         {
             _quickPasteWindow?.Hide();
             _mainWindow?.ShowWorkbench();
         };
 
-        _mainViewModel.OpenQuickPasteWindowRequested += (_, _) =>
+        vm.OpenQuickPasteWindowRequested += (_, _) =>
         {
             var hwnd = _foregroundWindowService?.CaptureForegroundWindow() ?? nint.Zero;
             var appName = _foregroundWindowService?.GetProcessNameForWindow(hwnd);
             _quickPasteWindow?.ShowForQuickPaste(hwnd, appName);
         };
 
-        _mainViewModel.OpenSettingsWindowRequested += (_, tabKey) => ShowSettingsWindow(tabKey ?? "general");
-        _mainViewModel.OpenClipEditorRequested += async (_, entry) => await ShowClipEditorAsync(entry);
-        _mainViewModel.OpenLightboxRequested += async (_, entryVm) => await ShowLightboxAsync(entryVm);
-        _mainViewModel.OpenLanPairingRequested += async (_, _) => await ShowLanPairingDialogAsync(GetBestActiveOwner());
-        _mainViewModel.OpenOnboardingRequested += async (_, _) => await ShowOnboardingWindowAsync(isManualOpen: true);
+        vm.OpenSettingsWindowRequested += (_, tabKey) => ShowSettingsWindow(tabKey ?? "general");
+        vm.OpenClipEditorRequested += (_, entry) => _ = RunUiTaskSafelyAsync(() => ShowClipEditorAsync(entry), "打开剪辑编辑器");
+        vm.OpenLightboxRequested += (_, entryVm) => _ = RunUiTaskSafelyAsync(() => ShowLightboxAsync(entryVm), "打开图片预览");
+        vm.OpenLanPairingRequested += (_, _) => _ = RunUiTaskSafelyAsync(() => ShowLanPairingDialogAsync(GetBestActiveOwner()), "打开局域网配对");
+        vm.OpenOnboardingRequested += (_, _) => _ = RunUiTaskSafelyAsync(() => ShowOnboardingWindowAsync(isManualOpen: true), "打开引导向导");
 
-        _mainViewModel.HideAndPasteRequested += async (_, e) =>
+        vm.HideAndPasteRequested += (_, e) => _ = RunUiTaskSafelyAsync(async () =>
         {
-            var targetHwnd = _quickPasteWindow?.IsVisible == true
-                ? _quickPasteWindow.CapturedTargetWindowHandle
-                : nint.Zero;
+            var isQuickPasteVisible = _quickPasteWindow?.IsVisible == true;
+            var targetHwnd = isQuickPasteVisible
+                ? _quickPasteWindow!.CapturedTargetWindowHandle
+                : (_mainWindow?.CapturedTargetWindowHandle ?? nint.Zero);
 
             var autoHide = _historyService?.CurrentSettings.AutoHideQuickPasteAfterPaste ?? true;
-            if (_quickPasteWindow?.IsVisible == true && autoHide && !(_mainViewModel?.IsAlwaysOpenLocked ?? false))
+            if (isQuickPasteVisible && autoHide && !(_quickPasteViewModel?.IsAlwaysOpenLocked ?? false))
             {
-                _quickPasteWindow.Hide();
+                _quickPasteWindow!.Hide();
             }
 
-            if (e.AutoPaste && targetHwnd != nint.Zero && _foregroundWindowService is not null && _historyService is not null)
+            if (e.AutoPaste && targetHwnd != nint.Zero && _pasteCoordinator is not null)
             {
-                var targetProc = _foregroundWindowService.GetProcessNameForWindow(targetHwnd);
-                var shortcut = _historyService.CurrentSettings.ResolvePasteShortcut(targetProc);
-                var delay = _historyService.CurrentSettings.PasteDelayMs;
-                await _foregroundWindowService.RestoreAndPasteAsync(targetHwnd, shortcut, delay);
+                if (!isQuickPasteVisible && _mainWindow?.IsVisible == true)
+                {
+                    _mainWindow.Hide();
+                }
+
+                var result = await _pasteCoordinator.RestoreAndPasteToTargetAsync(targetHwnd, ct: _shutdownCts.Token);
+                if (!result.Succeeded && !result.BlockedByElevation)
+                {
+                    vm.NotifyStatus("已复制到剪贴板，请按 Ctrl+V 粘贴");
+                }
             }
-        };
+            else if (e.AutoPaste && targetHwnd == nint.Zero)
+            {
+                vm.NotifyStatus("已复制到剪贴板（未检测到外部目标窗口）");
+            }
+        }, "执行自动粘贴");
+    }
+
+    private static (byte[] PngBytes, int Width, int Height)? ConvertBmpBytesToPng(byte[] bmpBytes)
+    {
+        try
+        {
+            using var src = new MemoryStream(bmpBytes, writable: false);
+            using var bitmap = new Bitmap(src);
+            using var dst = new MemoryStream();
+            bitmap.Save(dst, PngBitmapEncoderOptions.Default);
+            var png = dst.ToArray();
+            return png.Length > 0 ? (png, bitmap.PixelSize.Width, bitmap.PixelSize.Height) : null;
+        }
+        catch
+        {
+            return null;
+        }
     }
 
     private Window? GetBestActiveOwner()
@@ -259,13 +329,14 @@ public partial class App : Application
             _dataTransferService,
             _startupService,
             _storagePaths,
-            _hotkeyService);
+            _hotkeyService,
+            _mainViewModel?.ActiveHotkeyConflictCount ?? 0);
         vm.SelectTabCommand.Execute(tabKey);
-        vm.RequestOpenLanPairing += async (_, _) =>
+        vm.RequestOpenLanPairing += (_, _) => _ = RunUiTaskSafelyAsync(async () =>
         {
             await ShowLanPairingDialogAsync(_settingsWindow);
             await vm.RefreshDynamicMetricsAsync();
-        };
+        }, "局域网配对");
         vm.StatusFeedback += (_, msg) => _mainViewModel?.NotifyStatus(msg);
 
         _settingsWindow = new SettingsWindow(vm);
@@ -387,25 +458,13 @@ public partial class App : Application
                 await _lanSyncService.StartAsync(settings.LanSyncPort, settings.LanSyncSharedKey, settings.LanDeviceName);
             }
 
-            await Dispatcher.UIThread.InvokeAsync(async () =>
-            {
-                ApplySettings(settings);
-                if (!settings.HasCompletedOnboarding)
-                {
-                    await ShowOnboardingWindowAsync(isManualOpen: false);
-                }
-                else
-                {
-                    _mainWindow?.ShowWorkbench();
-                }
-            });
-
+            // Attach clipboard monitor & global hotkeys BEFORE showing Onboarding so capture and hotkeys work immediately
             _clipboardMonitor.ClipboardChanged += async (_, _) =>
             {
                 try
                 {
                     var captured = await _historyService.CaptureCurrentClipboardAsync();
-                    if (captured is not null && !captured.IsFromLan &&
+                    if (captured is not null && !captured.IsFromLan && captured.AllowLanBroadcast &&
                         _historyService.CurrentSettings.LanSyncEnabled &&
                         _lanSyncService is not null)
                     {
@@ -424,6 +483,20 @@ public partial class App : Application
 
             _clipboardMonitor.Start();
             _ = RunStartupOrphanImageCleanupAsync(_shutdownCts.Token);
+
+            await Dispatcher.UIThread.InvokeAsync(async () =>
+            {
+                ApplySettings(settings);
+                if (!settings.HasCompletedOnboarding)
+                {
+                    await ShowOnboardingWindowAsync(isManualOpen: false);
+                }
+                else
+                {
+                    _mainWindow?.ShowWorkbench();
+                }
+            });
+
             _logger?.LogInfo(LogCategory, $"Bootstrap complete. DB='{_storagePaths?.DatabasePath}'.");
         }
         catch (Exception ex)
@@ -481,7 +554,7 @@ public partial class App : Application
                 }
                 else
                 {
-                    _mainWindow?.ShowWorkbench();
+                    _mainWindow?.ShowWorkbench(prevHwnd);
                 }
             });
             return;
@@ -513,6 +586,25 @@ public partial class App : Application
     private void OnUiThreadUnhandledException(object? sender, DispatcherUnhandledExceptionEventArgs e)
     {
         _logger?.LogError("UIThread", "Unhandled Avalonia UI thread exception.", e.Exception);
+        _mainViewModel?.NotifyStatus($"操作异常：{e.Exception.Message}");
+        e.Handled = true;
+    }
+
+    private async Task RunUiTaskSafelyAsync(Func<Task> action, string context)
+    {
+        try
+        {
+            await action();
+        }
+        catch (OperationCanceledException)
+        {
+            // Expected on shutdown or user cancellation
+        }
+        catch (Exception ex)
+        {
+            _logger?.LogError(LogCategory, $"{context} failed.", ex);
+            Dispatcher.UIThread.Post(() => _mainViewModel?.NotifyStatus($"{context}失败：{ex.Message}"));
+        }
     }
 
     private async Task ExecutePlainTextGlobalPasteAsync(nint targetHwnd)
@@ -554,11 +646,13 @@ public partial class App : Application
 
     private async Task SyncAllGlobalHotkeysAsync()
     {
-        if (_hotkeyService is null || _historyService is null) return;
+        if (_hotkeyService is null || _historyService is null || _shutdownCts.IsCancellationRequested) return;
 
-        await _hotkeySyncGate.WaitAsync();
+        var acquired = false;
         try
         {
+            await _hotkeySyncGate.WaitAsync(_shutdownCts.Token);
+            acquired = true;
             var s = _historyService.CurrentSettings;
 
             RegisterOrUnregister(HotkeyActionIds.QuickPaste, s.HotkeyModifiers, s.HotkeyKey);
@@ -566,9 +660,18 @@ public partial class App : Application
             RegisterOrUnregister(HotkeyActionIds.PlainTextPaste, s.PlainTextPasteHotkeyModifiers, s.PlainTextPasteHotkeyKey);
             RegisterOrUnregister(HotkeyActionIds.PauseCapture, s.PauseCaptureHotkeyModifiers, s.PauseCaptureHotkeyKey);
         }
+        catch (OperationCanceledException)
+        {
+        }
+        catch (ObjectDisposedException)
+        {
+        }
         finally
         {
-            _hotkeySyncGate.Release();
+            if (acquired)
+            {
+                try { _hotkeySyncGate.Release(); } catch (ObjectDisposedException) { }
+            }
         }
     }
 
@@ -590,13 +693,15 @@ public partial class App : Application
 
     private async Task SyncPerClipHotkeysAsync()
     {
-        if (_hotkeyService is null || _historyService is null) return;
+        if (_hotkeyService is null || _historyService is null || _shutdownCts.IsCancellationRequested) return;
 
-        await _hotkeySyncGate.WaitAsync();
+        var acquired = false;
         try
         {
+            await _hotkeySyncGate.WaitAsync(_shutdownCts.Token);
+            acquired = true;
             _hotkeyService.UnregisterByPrefix(HotkeyActionIds.ClipPrefix);
-            var boundEntries = await _historyService.GetEntriesWithHotkeysAsync();
+            var boundEntries = await _historyService.GetEntriesWithHotkeysAsync(_shutdownCts.Token);
             foreach (var entry in boundEntries)
             {
                 if (HotkeyParser.TryParseGesture(entry.HotkeyGesture, out var mods, out var key))
@@ -605,19 +710,28 @@ public partial class App : Application
                 }
             }
         }
+        catch (OperationCanceledException)
+        {
+        }
+        catch (ObjectDisposedException)
+        {
+        }
         finally
         {
-            _hotkeySyncGate.Release();
+            if (acquired)
+            {
+                try { _hotkeySyncGate.Release(); } catch (ObjectDisposedException) { }
+            }
         }
     }
 
     private void SetupTrayIcon(IClassicDesktopStyleApplicationLifetime desktop, WindowIcon icon)
     {
-        var openQuickItem = new NativeMenuItem("打开快捷粘贴弹窗 (Ctrl+~)");
-        openQuickItem.Click += (_, _) => _mainViewModel?.RequestOpenQuickPasteWindowCommand.Execute(null);
+        _openQuickMenuItem = new NativeMenuItem("打开快捷粘贴弹窗 (Ctrl+~)");
+        _openQuickMenuItem.Click += (_, _) => _mainViewModel?.RequestOpenQuickPasteWindowCommand.Execute(null);
 
-        var openWorkbenchItem = new NativeMenuItem("打开完整管理主窗口 (Ctrl+Alt+V)");
-        openWorkbenchItem.Click += (_, _) => _mainWindow?.ShowWorkbench();
+        _openWorkbenchMenuItem = new NativeMenuItem("打开完整管理主窗口 (Ctrl+Alt+V)");
+        _openWorkbenchMenuItem.Click += (_, _) => _mainWindow?.ShowWorkbench();
 
         _togglePauseMenuItem = new NativeMenuItem("暂停剪贴板监听");
         _togglePauseMenuItem.Click += (_, _) => _mainViewModel?.ToggleMonitoringCaptureCommand.Execute(null);
@@ -629,8 +743,8 @@ public partial class App : Application
         exitItem.Click += (_, _) => desktop.Shutdown();
 
         var menu = new NativeMenu();
-        menu.Items.Add(openQuickItem);
-        menu.Items.Add(openWorkbenchItem);
+        menu.Items.Add(_openQuickMenuItem);
+        menu.Items.Add(_openWorkbenchMenuItem);
         menu.Items.Add(new NativeMenuItemSeparator());
         menu.Items.Add(_togglePauseMenuItem);
         menu.Items.Add(settingsItem);
@@ -655,6 +769,17 @@ public partial class App : Application
 
         var isTemporarilyPaused = _historyService?.CapturePausedUntilUtc.HasValue == true;
         var isActivelyListening = settings.CaptureEnabled && !isTemporarilyPaused;
+
+        if (_openQuickMenuItem is not null)
+        {
+            _openQuickMenuItem.Header = $"打开快捷粘贴弹窗 ({settings.FormatHotkeyDisplay()})";
+        }
+
+        if (_openWorkbenchMenuItem is not null)
+        {
+            var wb = AppSettings.FormatHotkey(settings.WorkbenchHotkeyModifiers, settings.WorkbenchHotkeyKey);
+            _openWorkbenchMenuItem.Header = string.IsNullOrEmpty(wb) ? "打开完整管理主窗口" : $"打开完整管理主窗口 ({wb})";
+        }
 
         if (_togglePauseMenuItem is not null)
         {
@@ -692,6 +817,7 @@ public partial class App : Application
         _mainWindow?.AllowFinalClose();
         _mainWindow?.Close();
 
+        _quickPasteViewModel?.Dispose();
         _serviceProvider?.Dispose();
         _hotkeySyncGate.Dispose();
     }

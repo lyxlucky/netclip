@@ -1,4 +1,4 @@
-<Window xmlns="https://github.com/avaloniaui"
+﻿<Window xmlns="https://github.com/avaloniaui"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:vm="using:NetClip.App.ViewModels"
         xmlns:controls="using:NetClip.App.Controls"
@@ -15,10 +15,11 @@
         TransparencyLevelHint="Mica"
         Background="Transparent">
 
-  <Border Background="{DynamicResource SurfaceContainerLowestBrush}"
+  <Border Background="{DynamicResource DialogSurfaceBrush}"
           BorderBrush="{DynamicResource OutlineVariantBrush}"
           BorderThickness="1"
           CornerRadius="12"
+          BoxShadow="{DynamicResource DialogBoxShadow}"
           ClipToBounds="True">
     <Grid RowDefinitions="Auto,*,Auto">
 
@@ -123,6 +124,7 @@
               <!-- Monospace TextArea -->
               <TextBox Grid.Row="1"
                        Text="{Binding ContentText}"
+                       IsReadOnly="{Binding !IsTextEditable}"
                        AcceptsReturn="True"
                        TextWrapping="Wrap"
                        FontFamily="{DynamicResource MonoFontFamily}"
@@ -141,18 +143,18 @@
                    IsVisible="{Binding StatusNote, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
       </Grid>
 
-      <!-- Modal Action Footer -->
+      <!-- Modal Action Footer (exact 04/12: 另存为新剪辑=BtnSecondary, 取消=BtnTertiary) -->
       <Border Grid.Row="2"
-              Background="{DynamicResource SurfaceContainerBrush}"
+              Background="{DynamicResource SurfaceContainerLowBrush}"
               BorderBrush="{DynamicResource OutlineVariantBrush}"
               BorderThickness="0,1,0,0"
-              Padding="16,10">
+              Padding="16,12">
         <Grid ColumnDefinitions="*,Auto">
-          <Button Grid.Column="0" HorizontalAlignment="Left" Classes="BtnTertiary"
+          <Button Grid.Column="0" HorizontalAlignment="Left" Classes="BtnSecondary"
                   Content="另存为新剪辑" IsVisible="{Binding !IsCreateMode}"
                   Command="{Binding SaveAsNewClipCommand}" />
           <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8">
-            <Button Classes="BtnSecondary" Content="取消" Command="{Binding CancelCommand}" />
+            <Button Classes="BtnTertiary" Content="取消" Command="{Binding CancelCommand}" />
             <Button Classes="BtnPrimary" Content="保存修改 (Ctrl+S)" Padding="16,6"
                     Command="{Binding SaveChangesCommand}" />
           </StackPanel>
@@ -161,3 +163,4 @@
     </Grid>
   </Border>
 </Window>
+

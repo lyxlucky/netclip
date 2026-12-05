@@ -26,6 +26,7 @@ public sealed record ClipboardEntry
     public long ByteSize { get; init; }
     public string? SourceApp { get; init; }
     public bool IsFromLan { get; init; }
+    public bool AllowLanBroadcast { get; init; } = true;
     public string? OriginDeviceName { get; init; }
     public string? OriginDeviceIp { get; init; }
     public bool IsPinned { get; init; }

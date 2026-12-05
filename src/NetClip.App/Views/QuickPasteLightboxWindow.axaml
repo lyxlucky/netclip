@@ -1,4 +1,4 @@
-<Window xmlns="https://github.com/avaloniaui"
+﻿<Window xmlns="https://github.com/avaloniaui"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:vm="using:NetClip.App.ViewModels"
         x:Class="NetClip.App.Views.QuickPasteLightboxWindow"
@@ -16,10 +16,11 @@
         TransparencyLevelHint="Mica"
         Background="Transparent">
 
-  <Border Background="{DynamicResource SurfaceContainerLowestBrush}"
+  <Border Background="{DynamicResource DialogSurfaceBrush}"
           BorderBrush="{DynamicResource OutlineVariantBrush}"
           BorderThickness="1"
           CornerRadius="12"
+          BoxShadow="{DynamicResource DialogBoxShadow}"
           ClipToBounds="True">
     <Grid RowDefinitions="Auto,*,Auto">
 
@@ -28,10 +29,10 @@
               Background="{DynamicResource SurfaceContainerLowBrush}"
               BorderBrush="{DynamicResource OutlineVariantBrush}"
               BorderThickness="0,0,0,1"
-              Padding="16,10"
+              Padding="16,8"
               PointerPressed="OnHeaderPointerPressed">
         <Grid ColumnDefinitions="*,Auto">
-          <StackPanel Grid.Column="0" Orientation="Horizontal" Spacing="10" VerticalAlignment="Center">
+          <StackPanel Grid.Column="0" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
             <Border Background="{DynamicResource SecondaryContainerBrush}" CornerRadius="4" Padding="6,2">
               <TextBlock Text="{Binding HeaderBadge}" Classes="MonoSm"
                          Foreground="{DynamicResource OnSecondaryContainerBrush}" />
@@ -39,21 +40,23 @@
             <TextBlock Text="{Binding HeaderTitle}" Classes="HeadlineSm" VerticalAlignment="Center" />
           </StackPanel>
 
-          <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
-            <Button Classes="ChipFilter" Classes.active="{Binding IsFitToWindow}" Content="适应窗口"
-                    Command="{Binding FitToWindowCommand}" />
-            <Button Classes="ChipFilter" Classes.active="{Binding !IsFitToWindow}"
-                    Content="{Binding ZoomPercentLabel}"
-                    Command="{Binding SetZoom100Command}" />
-            <Button Classes="BtnIcon" ToolTip.Tip="缩小" Command="{Binding ZoomOutCommand}">
-              <PathIcon Data="{StaticResource IconZoomOut}" Width="16" Height="16" />
+          <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="4" VerticalAlignment="Center">
+            <Button Classes="ChipFilter" Classes.active="{Binding IsFitToWindow}" Padding="8,4"
+                    Command="{Binding FitToWindowCommand}">
+              <TextBlock Text="适应窗口" Classes="MonoSm" />
             </Button>
-            <Button Classes="BtnIcon" ToolTip.Tip="放大" Command="{Binding ZoomInCommand}">
-              <PathIcon Data="{StaticResource IconZoomIn}" Width="16" Height="16" />
+            <Button Classes="ChipFilter" Classes.active="{Binding !IsFitToWindow}" Padding="8,4"
+                    Command="{Binding SetZoom100Command}">
+              <TextBlock Text="{Binding ZoomPercentLabel}" Classes="MonoSm" />
             </Button>
-            <Border Width="1" Height="18" Background="{DynamicResource OutlineVariantBrush}" Margin="4,0" />
-            <Button Classes="BtnIconClose" ToolTip.Tip="关闭 (Esc)" Command="{Binding CloseCommand}">
-              <PathIcon Data="{StaticResource IconClose}" Width="16" Height="16" />
+            <Button Classes="BtnSubtle" Width="28" Height="28" Padding="0" AutomationProperties.Name="缩小图片" ToolTip.Tip="缩小" Command="{Binding ZoomOutCommand}">
+              <PathIcon Data="{StaticResource IconZoomOut}" Width="14" Height="14" />
+            </Button>
+            <Button Classes="BtnSubtle" Width="28" Height="28" Padding="0" AutomationProperties.Name="放大图片" ToolTip.Tip="放大" Command="{Binding ZoomInCommand}">
+              <PathIcon Data="{StaticResource IconZoomIn}" Width="14" Height="14" />
+            </Button>
+            <Button Classes="BtnIconClose" Margin="4,0,0,0" AutomationProperties.Name="关闭图片预览" ToolTip.Tip="关闭 (Esc)" Command="{Binding CloseCommand}">
+              <PathIcon Data="{StaticResource IconClose}" Width="14" Height="14" />
             </Button>
           </StackPanel>
         </Grid>
@@ -61,88 +64,111 @@
 
       <!-- 2-Column Body: 1.4* Image Canvas | 1* OCR & Metadata Sidebar -->
       <Grid Grid.Row="1" ColumnDefinitions="1.4*,1*">
-        <!-- Left Image Canvas -->
+        <!-- Left Image Canvas with Inner Bordered Frame + Real Scrollable Zoom -->
         <Border Grid.Column="0"
-                Background="{DynamicResource SurfaceContainerBrush}"
+                Background="{DynamicResource InputSurfaceBrush}"
                 BorderBrush="{DynamicResource OutlineVariantBrush}"
                 BorderThickness="0,0,1,0"
                 Padding="16"
                 PointerWheelChanged="OnCanvasPointerWheelChanged">
-          <ScrollViewer HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Auto">
-            <Image Source="{Binding PreviewBitmap}"
-                   Stretch="Uniform"
-                   HorizontalAlignment="Center"
-                   VerticalAlignment="Center">
-              <Image.RenderTransform>
-                <ScaleTransform ScaleX="{Binding ZoomScale}" ScaleY="{Binding ZoomScale}" />
-              </Image.RenderTransform>
-            </Image>
-          </ScrollViewer>
+          <Border CornerRadius="8"
+                  Background="{DynamicResource DialogSurfaceBrush}"
+                  BorderBrush="{DynamicResource OutlineVariantBrush}"
+                  BorderThickness="1"
+                  ClipToBounds="True">
+            <Panel>
+              <!-- Fit-to-Window Mode -->
+              <Image Source="{Binding PreviewBitmap}"
+                     IsVisible="{Binding IsFitToWindow}"
+                     Stretch="Uniform"
+                     Margin="8"
+                     HorizontalAlignment="Center"
+                     VerticalAlignment="Center" />
+
+              <!-- Zoomed Scrollable Mode (100% / 25%..400%) -->
+              <ScrollViewer IsVisible="{Binding !IsFitToWindow}"
+                            HorizontalScrollBarVisibility="Auto"
+                            VerticalScrollBarVisibility="Auto">
+                <Image Source="{Binding PreviewBitmap}"
+                       Width="{Binding ScaledImageWidth}"
+                       Height="{Binding ScaledImageHeight}"
+                       Stretch="Uniform"
+                       HorizontalAlignment="Center"
+                       VerticalAlignment="Center" />
+              </ScrollViewer>
+            </Panel>
+          </Border>
         </Border>
 
         <!-- Right OCR & Metadata Sidebar -->
-        <Grid Grid.Column="1" RowDefinitions="*,Auto" Background="{DynamicResource SurfaceContainerLowestBrush}" Margin="16" RowSpacing="12">
-          <Grid Grid.Row="0" RowDefinitions="Auto,*,Auto" RowSpacing="10">
-            <Grid Grid.Row="0" ColumnDefinitions="*,Auto">
-              <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
-                <PathIcon Data="{StaticResource IconDocumentScanner}" Width="16" Height="16"
-                          Foreground="{DynamicResource SecondaryBrush}" />
-                <TextBlock Text="Windows OCR 文本提取" Classes="TitleMd" />
-              </StackPanel>
-              <Border Grid.Column="1" Background="{DynamicResource SurfaceContainerBrush}"
-                      BorderBrush="{DynamicResource OutlineVariantBrush}" BorderThickness="1"
-                      CornerRadius="4" Padding="6,2">
-                <TextBlock Text="{Binding OcrStatusBadge}" Classes="MonoSm"
-                           Foreground="{DynamicResource SuccessBrush}" />
+        <Border Grid.Column="1" Background="{DynamicResource DialogSurfaceBrush}" Padding="16">
+          <Grid RowDefinitions="*,Auto" RowSpacing="12">
+            <Grid Grid.Row="0" RowDefinitions="Auto,*,Auto,Auto" RowSpacing="10">
+              <Grid Grid.Row="0" ColumnDefinitions="*,Auto">
+                <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+                  <PathIcon Data="{StaticResource IconDocumentScanner}" Width="15" Height="15"
+                            Foreground="{DynamicResource SecondaryBrush}" />
+                  <TextBlock Text="Windows OCR 文本提取" Classes="TitleMd" />
+                </StackPanel>
+                <Border Grid.Column="1" Background="{DynamicResource SubtleButtonBrush}"
+                        BorderBrush="{DynamicResource OutlineVariantBrush}" BorderThickness="1"
+                        CornerRadius="4" Padding="6,2">
+                  <TextBlock Text="{Binding OcrStatusBadge}" Classes="MonoSm"
+                             Foreground="{DynamicResource SuccessTextBrush}" />
+                </Border>
+              </Grid>
+
+              <Border Grid.Row="1" CornerRadius="8" Padding="12"
+                      Background="{DynamicResource InputSurfaceBrush}"
+                      BorderBrush="{DynamicResource OutlineVariantBrush}" BorderThickness="1">
+                <ScrollViewer VerticalScrollBarVisibility="Auto">
+                  <SelectableTextBlock Text="{Binding OcrExtractedText}"
+                                       Classes="MonoMd"
+                                       TextWrapping="Wrap" />
+                </ScrollViewer>
               </Border>
+
+              <Button Grid.Row="2" Classes="BtnSubtle" HorizontalAlignment="Stretch"
+                      Command="{Binding CopyOcrTextCommand}">
+                <StackPanel Orientation="Horizontal" Spacing="6" HorizontalAlignment="Center">
+                  <PathIcon Data="{StaticResource IconContentCopy}" Width="14" Height="14" />
+                  <TextBlock Text="仅复制识别出的文本" Classes="LabelMd" />
+                </StackPanel>
+              </Button>
+
+              <TextBlock Grid.Row="3" Text="{Binding StatusMessage}" Classes="BodySm"
+                         Foreground="{DynamicResource SecondaryBrush}"
+                         IsVisible="{Binding StatusMessage, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
             </Grid>
 
-            <Border Grid.Row="1" CornerRadius="8" Padding="12"
-                    Background="{DynamicResource SurfaceContainerLowBrush}"
+            <!-- 2-Column Metadata Card -->
+            <Border Grid.Row="1" CornerRadius="8" Padding="10"
+                    Background="{DynamicResource InputSurfaceBrush}"
                     BorderBrush="{DynamicResource OutlineVariantBrush}" BorderThickness="1">
-              <ScrollViewer VerticalScrollBarVisibility="Auto">
-                <SelectableTextBlock Text="{Binding OcrExtractedText}"
-                                     Classes="MonoMd"
-                                     TextWrapping="Wrap" />
-              </ScrollViewer>
+              <Grid ColumnDefinitions="*,*" ColumnSpacing="12">
+                <StackPanel Grid.Column="0" Spacing="2">
+                  <TextBlock Text="像素尺寸" Classes="LabelSm" />
+                  <TextBlock Text="{Binding PixelDimensionsText}" Classes="MonoSm" />
+                </StackPanel>
+                <StackPanel Grid.Column="1" Spacing="2">
+                  <TextBlock Text="位图体积" Classes="LabelSm" />
+                  <TextBlock Text="{Binding BitmapSizeText}" Classes="MonoSm" />
+                </StackPanel>
+              </Grid>
             </Border>
-
-            <Button Grid.Row="2" Classes="BtnSecondary" HorizontalAlignment="Stretch"
-                    Command="{Binding CopyOcrTextCommand}">
-              <StackPanel Orientation="Horizontal" Spacing="6" HorizontalAlignment="Center">
-                <PathIcon Data="{StaticResource IconContentCopy}" Width="14" Height="14" />
-                <TextBlock Text="仅复制识别出的文本" Classes="LabelMd" />
-              </StackPanel>
-            </Button>
           </Grid>
-
-          <!-- 2-Column Metadata Card -->
-          <Border Grid.Row="1" CornerRadius="8" Padding="12"
-                  Background="{DynamicResource SurfaceContainerLowBrush}"
-                  BorderBrush="{DynamicResource OutlineVariantBrush}" BorderThickness="1">
-            <Grid ColumnDefinitions="*,*" ColumnSpacing="12">
-              <StackPanel Grid.Column="0" Spacing="2">
-                <TextBlock Text="像素尺寸" Classes="LabelSm" />
-                <TextBlock Text="{Binding PixelDimensionsText}" Classes="MonoMd" FontWeight="SemiBold" />
-              </StackPanel>
-              <StackPanel Grid.Column="1" Spacing="2">
-                <TextBlock Text="位图体积" Classes="LabelSm" />
-                <TextBlock Text="{Binding BitmapSizeText}" Classes="MonoMd" FontWeight="SemiBold" />
-              </StackPanel>
-            </Grid>
-          </Border>
-        </Grid>
+        </Border>
       </Grid>
 
-      <!-- Bottom Action & Shortcut Hint Footer -->
+      <!-- Bottom Action & Shortcut Hint Footer (exact SurfaceContainerLowBrush + MonoSm hint) -->
       <Border Grid.Row="2"
-              Background="{DynamicResource SurfaceContainerBrush}"
+              Background="{DynamicResource SurfaceContainerLowBrush}"
               BorderBrush="{DynamicResource OutlineVariantBrush}"
               BorderThickness="0,1,0,0"
-              Padding="16,10">
+              Padding="16,12">
         <Grid ColumnDefinitions="*,Auto">
           <TextBlock Grid.Column="0" Text="Esc 返回快捷弹窗 · 滚轮缩放 · Ctrl+C 复制原图"
-                     Classes="BodySm" VerticalAlignment="Center" />
+                     Classes="MonoSm" Foreground="{DynamicResource OnSurfaceVariantBrush}" VerticalAlignment="Center" />
           <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8">
             <Button Classes="BtnSecondary" Content="另存为 PNG" Command="{Binding SaveAsPngCommand}" />
             <Button Classes="BtnPrimary" Content="立即粘贴图片 (Enter)" Padding="16,6"

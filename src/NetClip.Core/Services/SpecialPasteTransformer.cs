@@ -136,27 +136,28 @@ public static partial class SpecialPasteTransformer
         return FormatSql(trimmed);
     }
 
+    private static readonly Regex SqlWhitespaceRegex = new(@"\s+", RegexOptions.Compiled, TimeSpan.FromMilliseconds(250));
+    private static readonly Regex SqlClauseBreakRegex = new(
+        @"\b(LEFT\s+OUTER\s+JOIN|RIGHT\s+OUTER\s+JOIN|FULL\s+OUTER\s+JOIN|INNER\s+JOIN|LEFT\s+JOIN|RIGHT\s+JOIN|FULL\s+JOIN|CROSS\s+JOIN|GROUP\s+BY|ORDER\s+BY|UNION\s+ALL|INSERT\s+INTO|DELETE\s+FROM|SELECT|FROM|WHERE|JOIN|HAVING|LIMIT|OFFSET|UNION|VALUES|UPDATE|SET)\b",
+        RegexOptions.IgnoreCase | RegexOptions.CultureInvariant | RegexOptions.Compiled,
+        TimeSpan.FromMilliseconds(250));
+    private static readonly Regex SqlLogicBreakRegex = new(
+        @"\b(AND|OR)\b",
+        RegexOptions.IgnoreCase | RegexOptions.CultureInvariant | RegexOptions.Compiled,
+        TimeSpan.FromMilliseconds(250));
+    private static readonly Regex Base64CharsRegex = new(
+        @"^[A-Za-z0-9+/]*={0,2}$",
+        RegexOptions.Compiled,
+        TimeSpan.FromMilliseconds(250));
+    private static readonly UTF8Encoding StrictUtf8 = new(encoderShouldEmitUTF8Identifier: false, throwOnInvalidBytes: true);
+
     public static string FormatSql(string input)
     {
         if (string.IsNullOrWhiteSpace(input)) return input;
-        var normalized = Regex.Replace(input.Trim(), @"\s+", " ");
-        string[] breakKeywords =
-        [
-            "SELECT", "FROM", "WHERE", "INNER JOIN", "LEFT JOIN", "RIGHT JOIN", "FULL JOIN", "JOIN",
-            "GROUP BY", "ORDER BY", "HAVING", "LIMIT", "OFFSET", "UNION ALL", "UNION",
-            "INSERT INTO", "VALUES", "UPDATE", "SET", "DELETE FROM"
-        ];
-
-        foreach (var kw in breakKeywords)
-        {
-            normalized = Regex.Replace(
-                normalized,
-                $@"\b{Regex.Escape(kw)}\b",
-                $"\n{kw}",
-                RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
-        }
-
-        normalized = Regex.Replace(normalized, @"\b(AND|OR)\b", "\n  $1", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
+        var normalized = SqlWhitespaceRegex.Replace(input.Trim(), " ");
+        normalized = SqlClauseBreakRegex.Replace(normalized, m =>
+            "\n" + SqlWhitespaceRegex.Replace(m.Value.ToUpperInvariant(), " "));
+        normalized = SqlLogicBreakRegex.Replace(normalized, m => "\n  " + m.Value.ToUpperInvariant());
         return normalized.Trim();
     }
 
@@ -172,13 +173,23 @@ public static partial class SpecialPasteTransformer
     {
         if (string.IsNullOrWhiteSpace(input)) return input;
         var trimmed = input.Trim();
-        if (trimmed.Length >= 4 && trimmed.Length % 4 == 0 && Regex.IsMatch(trimmed, @"^[A-Za-z0-9+/]*={0,2}$"))
+
+        // Guard against misclassifying ordinary 4n-char English words ("test", "code", "data", "user") as Base64
+        var looksLikeBase64 =
+            trimmed.Length >= 4 &&
+            trimmed.Length % 4 == 0 &&
+            Base64CharsRegex.IsMatch(trimmed) &&
+            (trimmed.EndsWith('=') ||
+             (trimmed.Length >= 8 && HasBase64CharDiversity(trimmed)));
+
+        if (looksLikeBase64)
         {
             try
             {
                 var decodedBytes = Convert.FromBase64String(trimmed);
-                var decoded = Encoding.UTF8.GetString(decodedBytes);
-                if (!decoded.Contains('\0'))
+                var decoded = StrictUtf8.GetString(decodedBytes);
+                if (IsPrintableDecodedText(decoded) &&
+                    string.Equals(Convert.ToBase64String(decodedBytes), trimmed, StringComparison.Ordinal))
                 {
                     return decoded;
                 }
@@ -190,6 +201,36 @@ public static partial class SpecialPasteTransformer
         }
 
         return Convert.ToBase64String(Encoding.UTF8.GetBytes(input));
+    }
+
+    private static bool HasBase64CharDiversity(string value)
+    {
+        var hasUpper = false;
+        var hasLower = false;
+        var hasDigitOrSymbol = false;
+        foreach (var ch in value)
+        {
+            if (ch is >= 'A' and <= 'Z') hasUpper = true;
+            else if (ch is >= 'a' and <= 'z') hasLower = true;
+            else if (ch is (>= '0' and <= '9') or '+' or '/') hasDigitOrSymbol = true;
+        }
+
+        return (hasUpper && hasLower) || (hasDigitOrSymbol && (hasUpper || hasLower));
+    }
+
+    private static bool IsPrintableDecodedText(string decoded)
+    {
+        if (string.IsNullOrEmpty(decoded)) return false;
+        foreach (var ch in decoded)
+        {
+            if (ch == '\0') return false;
+            if (char.IsControl(ch) && ch is not ('\r' or '\n' or '\t'))
+            {
+                return false;
+            }
+        }
+
+        return true;
     }
 
     private static string ToCapitalizeWords(string input)

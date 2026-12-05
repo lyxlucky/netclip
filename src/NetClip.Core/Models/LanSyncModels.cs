@@ -47,6 +47,7 @@ public sealed record LanPeer
         }
     }
     public bool HasError => !string.IsNullOrWhiteSpace(LastErrorCode);
+    public bool IsOfflineNoError => !IsOnline && !HasError;
 }
 
 public sealed record DiscoveredLanPeer(

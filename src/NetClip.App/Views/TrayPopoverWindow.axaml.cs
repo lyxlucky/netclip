@@ -13,6 +13,10 @@ namespace NetClip.App.Views;
 /// </summary>
 public partial class TrayPopoverWindow : Window
 {
+    private const double CollapsedWidth = 320;
+    private const double SubmenuExpansionWidth = 270;
+    private const double ExpandedWidth = CollapsedWidth + SubmenuExpansionWidth;
+
     private readonly IForegroundWindowService? _foregroundWindowService;
     private bool _allowClose;
 
@@ -23,7 +27,7 @@ public partial class TrayPopoverWindow : Window
         {
             if (IsVisible)
             {
-                LanSubmenuPanel.IsVisible = false;
+                SetLanSubmenuExpanded(false, reposition: false);
                 Hide();
             }
         };
@@ -43,11 +47,12 @@ public partial class TrayPopoverWindow : Window
     {
         if (IsVisible)
         {
+            SetLanSubmenuExpanded(false, reposition: false);
             Hide();
             return;
         }
 
-        LanSubmenuPanel.IsVisible = false;
+        SetLanSubmenuExpanded(false, reposition: false);
         if (DataContext is MainWindowViewModel vm)
         {
             _ = vm.RefreshAsync();
@@ -64,17 +69,66 @@ public partial class TrayPopoverWindow : Window
         }
     }
 
+    private Avalonia.Platform.Screen? ResolveTargetScreen()
+    {
+        var cursor = _foregroundWindowService?.TryGetCursorScreenPosition();
+        if (cursor.HasValue)
+        {
+            var cursorScreen = Screens.ScreenFromPoint(new PixelPoint(cursor.Value.X, cursor.Value.Y));
+            if (cursorScreen is not null)
+            {
+                return cursorScreen;
+            }
+        }
+
+        return Screens.ScreenFromWindow(this) ?? Screens.Primary;
+    }
+
     private void PositionBottomRight()
     {
-        var screen = Screens.Primary;
+        var screen = ResolveTargetScreen();
         if (screen is null) return;
         var work = screen.WorkingArea;
         var scale = screen.Scaling;
-        var pw = (int)(Width * scale);
-        var ph = (int)((Bounds.Height > 10 ? Bounds.Height : 380) * scale);
-        var x = work.Right - pw - (int)(12 * scale);
-        var y = work.Bottom - ph - (int)(12 * scale);
+        var pw = (int)Math.Round(Width * scale);
+        var ph = (int)Math.Round((Bounds.Height > 10 ? Bounds.Height : 380) * scale);
+        var x = work.Right - pw - (int)Math.Round(12 * scale);
+        var y = work.Bottom - ph - (int)Math.Round(12 * scale);
         Position = new PixelPoint(Math.Max(work.X + 8, x), Math.Max(work.Y + 8, y));
+    }
+
+    private void SetLanSubmenuExpanded(bool expanded, bool reposition)
+    {
+        var wasExpanded = LanSubmenuPanel.IsVisible;
+        LanSubmenuPanel.IsVisible = expanded;
+        if (expanded)
+        {
+            LanPeersToggleButton.Classes.Add("active");
+        }
+        else
+        {
+            LanPeersToggleButton.Classes.Remove("active");
+        }
+
+        Width = expanded ? ExpandedWidth : CollapsedWidth;
+
+        if (!reposition || wasExpanded == expanded)
+        {
+            return;
+        }
+
+        var screen = ResolveTargetScreen();
+        var scale = screen?.Scaling ?? 1.0;
+        var deltaPx = (int)Math.Round(SubmenuExpansionWidth * scale);
+        var newX = expanded ? Position.X - deltaPx : Position.X + deltaPx;
+        if (screen is not null)
+        {
+            var work = screen.WorkingArea;
+            var maxX = Math.Max(work.X + 8, work.Right - (int)Math.Round(Width * scale) - (int)Math.Round(8 * scale));
+            newX = Math.Clamp(newX, work.X + 8, maxX);
+        }
+
+        Position = new PixelPoint(newX, Position.Y);
     }
 
     protected override void OnClosing(WindowClosingEventArgs e)
@@ -109,15 +163,7 @@ public partial class TrayPopoverWindow : Window
 
     private void OnToggleLanSubmenuClicked(object? sender, RoutedEventArgs e)
     {
-        LanSubmenuPanel.IsVisible = !LanSubmenuPanel.IsVisible;
-        if (LanSubmenuPanel.IsVisible)
-        {
-            LanPeersToggleButton.Classes.Add("active");
-        }
-        else
-        {
-            LanPeersToggleButton.Classes.Remove("active");
-        }
+        SetLanSubmenuExpanded(!LanSubmenuPanel.IsVisible, reposition: true);
     }
 
     private void OnSendToPeerFromTrayClicked(object? sender, RoutedEventArgs e)
@@ -125,7 +171,7 @@ public partial class TrayPopoverWindow : Window
         if (sender is Button { Tag: LanPeer peer } && DataContext is MainWindowViewModel vm)
         {
             Hide();
-            vm.SendEntryToLanPeerCommand.Execute(peer);
+            vm.SendLatestClipToLanPeerCommand.Execute(peer);
         }
     }
 

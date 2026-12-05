@@ -17,9 +17,11 @@ public sealed class WindowsRichClipboardFormatService : IRichClipboardFormatServ
 
     private readonly uint _htmlFormatId;
     private readonly uint _rtfFormatId;
+    private readonly WindowsMessageWindow? _messageWindow;
 
-    public WindowsRichClipboardFormatService()
+    public WindowsRichClipboardFormatService(WindowsMessageWindow? messageWindow = null)
     {
+        _messageWindow = messageWindow;
         if (OperatingSystem.IsWindows())
         {
             _htmlFormatId = Win32Api.RegisterClipboardFormatW(ClipboardFormatNames.Html);
@@ -74,6 +76,29 @@ public sealed class WindowsRichClipboardFormatService : IRichClipboardFormatServ
             return false;
         }
 
+        // Pre-resolve valid formats BEFORE calling EmptyClipboard() so we never blank the clipboard needlessly
+        var prepared = new List<(uint FormatId, byte[] Payload)>(formats.Count);
+        foreach (var format in formats)
+        {
+            if (format.Data.Length == 0 || string.IsNullOrWhiteSpace(format.FormatName))
+            {
+                continue;
+            }
+
+            var formatId = ResolveFormatId(format.FormatName);
+            if (formatId == 0)
+            {
+                continue;
+            }
+
+            prepared.Add((formatId, EnsureNullTerminated(format.Data)));
+        }
+
+        if (prepared.Count == 0)
+        {
+            return false;
+        }
+
         if (!TryOpenClipboard())
         {
             return false;
@@ -94,20 +119,8 @@ public sealed class WindowsRichClipboardFormatService : IRichClipboardFormatServ
             }
 
             var anyRichWritten = false;
-            foreach (var format in formats)
+            foreach (var (formatId, payload) in prepared)
             {
-                if (format.Data.Length == 0 || string.IsNullOrWhiteSpace(format.FormatName))
-                {
-                    continue;
-                }
-
-                var formatId = ResolveFormatId(format.FormatName);
-                if (formatId == 0)
-                {
-                    continue;
-                }
-
-                var payload = EnsureNullTerminated(format.Data);
                 if (TrySetClipboardFormatLocked(formatId, payload))
                 {
                     anyRichWritten = true;
@@ -174,11 +187,12 @@ public sealed class WindowsRichClipboardFormatService : IRichClipboardFormatServ
         return Win32Api.RegisterClipboardFormatW(formatName);
     }
 
-    private static bool TryOpenClipboard()
+    private bool TryOpenClipboard()
     {
+        var ownerHwnd = _messageWindow?.Handle ?? 0;
         for (var attempt = 0; attempt < 4; attempt++)
         {
-            if (Win32Api.OpenClipboard(0))
+            if (Win32Api.OpenClipboard(ownerHwnd))
             {
                 return true;
             }

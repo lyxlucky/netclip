@@ -18,7 +18,9 @@ public sealed partial class ClipEditorViewModel : ObservableObject
     public event EventHandler? Cancelled;
 
     public long? EditingEntryId { get; }
+    private readonly ClipboardContentType _editingContentType;
     public bool IsCreateMode => !EditingEntryId.HasValue;
+    public bool IsTextEditable => IsCreateMode || _editingContentType == ClipboardContentType.Text;
     public string DialogTitle => IsCreateMode ? "新建剪辑与属性设置" : "编辑剪辑与属性设置";
 
     [ObservableProperty] private string _aliasText = string.Empty;
@@ -45,6 +47,7 @@ public sealed partial class ClipEditorViewModel : ObservableObject
     {
         _historyService = historyService;
         EditingEntryId = entryToEdit?.Id;
+        _editingContentType = entryToEdit?.ContentType ?? ClipboardContentType.Text;
 
         AvailableGroups.Add(new ClipGroupViewModel(new ClipGroup { Id = 0, Name = "未分组" }));
         foreach (var g in groups)
@@ -59,6 +62,10 @@ public sealed partial class ClipEditorViewModel : ObservableObject
             IsPinned = entryToEdit.IsPinned;
             NeverAutoDelete = entryToEdit.NeverAutoDelete;
             ContentText = entryToEdit.TextContent ?? entryToEdit.PreviewText;
+            if (!IsTextEditable)
+            {
+                StatusNote = "当前条目为图片/文件类型，正文为只读预览，仅可修改别名、分组、置顶与快捷热键。";
+            }
             SelectedGroup = AvailableGroups.FirstOrDefault(g => g.Id == (entryToEdit.GroupId ?? 0)) ?? AvailableGroups[0];
         }
         else
@@ -121,7 +128,7 @@ public sealed partial class ClipEditorViewModel : ObservableObject
             {
                 saved = await _historyService.UpdateEntryPropertiesAsync(
                     EditingEntryId.Value,
-                    ContentText,
+                    IsTextEditable ? ContentText : null,
                     AliasText,
                     groupId,
                     IsPinned,

@@ -653,6 +653,12 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         }
     }
 
+    /// <summary>
+    /// When true (Fluent v2 desktop windows), RefreshAsync skips the 5 legacy single-window
+    /// SQLite queries (RecentTop4, AutoRules, CopyBuffers, TopSourceApps, DbSize).
+    /// </summary>
+    public bool IsFluentWindowMode { get; set; }
+
     public async Task RefreshAsync(CancellationToken ct = default, long? preferredSelectedId = null)
     {
         var query = BuildActiveQuery(offset: 0, limit: _pageSize + 1);
@@ -660,13 +666,23 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         var hasMore = rawItems.Count > _pageSize;
         var items = hasMore ? rawItems.Take(_pageSize).ToArray() : rawItems;
 
-        var top4 = await _historyService.QueryAsync(new ClipboardQuery { Limit = 4 }, ct).ConfigureAwait(false);
         var stats = await _historyService.GetStatsAsync(ct).ConfigureAwait(false);
         var groups = await _historyService.GetGroupsAsync(ct).ConfigureAwait(false);
-        var rules = await _historyService.GetAutoRulesAsync(ct).ConfigureAwait(false);
-        var buffers = await _historyService.GetCopyBuffersAsync(ct).ConfigureAwait(false);
-        var topSourceApps = await _historyService.GetTopSourceAppsAsync(15, ct).ConfigureAwait(false);
-        var dbSize = await _historyService.GetDatabaseSizeBytesAsync(ct).ConfigureAwait(false);
+
+        IReadOnlyList<ClipboardEntry> top4 = Array.Empty<ClipboardEntry>();
+        IReadOnlyList<AutoRule> rules = Array.Empty<AutoRule>();
+        IReadOnlyList<CopyBufferItem> buffers = Array.Empty<CopyBufferItem>();
+        IReadOnlyList<string> topSourceApps = Array.Empty<string>();
+        long dbSize = 0;
+
+        if (!IsFluentWindowMode)
+        {
+            top4 = await _historyService.QueryAsync(new ClipboardQuery { Limit = 4 }, ct).ConfigureAwait(false);
+            rules = await _historyService.GetAutoRulesAsync(ct).ConfigureAwait(false);
+            buffers = await _historyService.GetCopyBuffersAsync(ct).ConfigureAwait(false);
+            topSourceApps = await _historyService.GetTopSourceAppsAsync(15, ct).ConfigureAwait(false);
+            dbSize = await _historyService.GetDatabaseSizeBytesAsync(ct).ConfigureAwait(false);
+        }
         if (ct.IsCancellationRequested)
         {
             return;
@@ -2378,6 +2394,13 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         });
     }
 
+    public bool PauseCaptureHotkeyHasConflict { get; private set; }
+    public int ActiveHotkeyConflictCount =>
+        (PrimaryHotkeyHasConflict ? 1 : 0) +
+        (WorkbenchHotkeyHasConflict ? 1 : 0) +
+        (PlainTextHotkeyHasConflict ? 1 : 0) +
+        (PauseCaptureHotkeyHasConflict ? 1 : 0);
+
     public void ReportHotkeyRegistrationStatus(string actionId, HotkeyRegistrationResult result)
     {
         var isConflict = !result.Success && _hotkeyService is not NoOpGlobalHotkeyService;
@@ -2402,6 +2425,9 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
                 PlainTextHotkeyIsActive = result.Success;
                 PlainTextHotkeyStatusText = status;
                 break;
+            case HotkeyActionIds.PauseCapture:
+                PauseCaptureHotkeyHasConflict = isConflict;
+                break;
         }
     }
 
@@ -2423,6 +2449,9 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
                 PlainTextHotkeyHasConflict = false;
                 PlainTextHotkeyIsActive = false;
                 PlainTextHotkeyStatusText = "已禁用";
+                break;
+            case HotkeyActionIds.PauseCapture:
+                PauseCaptureHotkeyHasConflict = false;
                 break;
         }
     }
@@ -2463,17 +2492,17 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         var current = _historyService.CurrentSettings;
         var updated = current with
         {
-            MaxHistoryItems = Math.Clamp(MaxHistoryItems, 20, 10000),
+            MaxHistoryItems = Math.Clamp(MaxHistoryItems, 20, 100000),
             MaxClipSizeMB = Math.Clamp(MaxClipSizeMB, AppSettings.MinMaxClipSizeMB, AppSettings.MaxAllowedClipSizeMB),
             AutoExpireDays = Math.Clamp(AutoExpireDays, 0, 3650),
             EnableCopyBufferHotkeys = EnableCopyBufferHotkeys,
             AutoPasteOnSelect = AutoPasteOnSelect,
             PasteAsPlainTextByDefault = PasteAsPlainTextByDefault,
-            PasteDelayMs = Math.Clamp(PasteDelayMs, 20, 500),
+            PasteDelayMs = Math.Clamp(PasteDelayMs, 0, 1000),
             LaunchAtStartup = LaunchAtStartup,
             ThemeMode = (AppThemeMode)Math.Clamp(SelectedThemeIndex, 0, 2),
             BlurIntensity = SelectedBlurIntensity,
-            WindowOpacityPercent = Math.Clamp(WindowOpacityPercent, 65, 100),
+            WindowOpacityPercent = Math.Clamp(WindowOpacityPercent, 60, 100),
             WindowPositionMode = (WindowPositionMode)Math.Clamp(SelectedWindowPositionModeIndex, 0, 3),
             CaptureEnabled = IsCaptureEnabled,
             IgnoredApps = IgnoredApps.ToArray(),
@@ -2493,11 +2522,14 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         return modifiers;
     }
 
+    public AppSettings CurrentSettingsSnapshot => _historyService.CurrentSettings;
+
     private void SyncFromSettings(AppSettings s)
     {
         _isLoadingSettings = true;
         try
         {
+            OnPropertyChanged(nameof(IsHoverBubblePreviewEnabled));
             IsCaptureEnabled = s.CaptureEnabled;
             IsTemporarilyPaused = _historyService.CapturePausedUntilUtc.HasValue;
             HotkeyHint = string.IsNullOrWhiteSpace(s.FormatHotkeyDisplay()) ? "未绑定" : s.FormatHotkeyDisplay();

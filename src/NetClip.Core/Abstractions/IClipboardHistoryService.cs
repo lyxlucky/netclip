@@ -78,6 +78,7 @@ public interface IClipboardHistoryService
 
     Task<IReadOnlyList<ClipGroup>> GetGroupsAsync(CancellationToken ct = default);
     Task<ClipGroup> CreateGroupAsync(string name, string description, string iconKey = "folder", string accentKind = "secondary", CancellationToken ct = default);
+    Task RenameGroupAsync(long groupId, string newName, CancellationToken ct = default) => Task.CompletedTask;
     Task DeleteGroupAsync(long groupId, CancellationToken ct = default);
     Task<IReadOnlyList<AutoRule>> GetAutoRulesAsync(CancellationToken ct = default);
     Task<AutoRule> CreateAutoRuleAsync(AutoRule rule, CancellationToken ct = default);

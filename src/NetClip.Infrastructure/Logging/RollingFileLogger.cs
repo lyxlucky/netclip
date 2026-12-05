@@ -103,7 +103,6 @@ public sealed class RollingFileLogger : IAppLogger
         {
             _currentLogDate = today;
             _currentSequence = 0;
-            PruneOldLogs(now);
         }
 
         var path = ResolveNextWritablePath(today, ref _currentSequence);
@@ -112,11 +111,36 @@ public sealed class RollingFileLogger : IAppLogger
         {
             AutoFlush = true
         };
+
+        // Prune on both day rollover and intra-day size rotation so runaway error loops cannot fill disk
+        PruneOldLogs(now);
     }
 
     private string ResolveNextWritablePath(DateOnly date, ref int sequence)
     {
         var dateStamp = date.ToString("yyyyMMdd", CultureInfo.InvariantCulture);
+
+        // Resume from the highest existing sequence for this date so a restart after pruning
+        // never creates a lower-numbered log behind newer rotated segments.
+        if (sequence == 0 && Directory.Exists(LogsDirectory))
+        {
+            var maxExisting = -1;
+            foreach (var existing in Directory.EnumerateFiles(LogsDirectory, $"netclip-{dateStamp}*.log"))
+            {
+                if (TryParseLogDateAndSequence(Path.GetFileName(existing), out var parsedDate, out var parsedSeq) &&
+                    parsedDate == date &&
+                    parsedSeq > maxExisting)
+                {
+                    maxExisting = parsedSeq;
+                }
+            }
+
+            if (maxExisting >= 0)
+            {
+                sequence = maxExisting;
+            }
+        }
+
         while (true)
         {
             var fileName = sequence == 0
@@ -145,14 +169,17 @@ public sealed class RollingFileLogger : IAppLogger
             var cutoffDate = DateOnly.FromDateTime(now.DateTime).AddDays(-_retentionDays);
             var files = Directory.GetFiles(LogsDirectory, "netclip-*.log")
                 .Select(path => new FileInfo(path))
-                .OrderByDescending(f => f.Name, StringComparer.OrdinalIgnoreCase)
+                .Select(info => (Info: info, Parsed: TryParseLogDateAndSequence(info.Name, out var d, out var seq) ? (d, seq) : (DateOnly.MinValue, -1)))
+                .OrderByDescending(x => x.Parsed.Item1)
+                .ThenByDescending(x => x.Parsed.Item2)
+                .ThenByDescending(x => x.Info.LastWriteTimeUtc)
                 .ToList();
 
             for (var i = 0; i < files.Count; i++)
             {
-                var file = files[i];
+                var (file, (logDate, _)) = files[i];
                 var tooMany = i >= _maxRetainedFiles;
-                var tooOld = TryParseLogDate(file.Name, out var logDate) && logDate < cutoffDate;
+                var tooOld = logDate != DateOnly.MinValue && logDate < cutoffDate;
 
                 if (tooMany || tooOld)
                 {
@@ -172,17 +199,39 @@ public sealed class RollingFileLogger : IAppLogger
         }
     }
 
-    private static bool TryParseLogDate(string fileName, out DateOnly date)
+    internal static bool TryParseLogDateAndSequence(string fileName, out DateOnly date, out int sequence)
     {
-        // Expected: netclip-YYYYMMDD.log or netclip-YYYYMMDD.N.log
+        // Expected: netclip-YYYYMMDD.log (seq 0) or netclip-YYYYMMDD.N.log (seq N)
         date = default;
-        if (!fileName.StartsWith("netclip-", StringComparison.OrdinalIgnoreCase) || fileName.Length < 16)
+        sequence = 0;
+        if (!fileName.StartsWith("netclip-", StringComparison.OrdinalIgnoreCase) ||
+            !fileName.EndsWith(".log", StringComparison.OrdinalIgnoreCase) ||
+            fileName.Length < 20)
         {
             return false;
         }
 
         var datePart = fileName.AsSpan(8, 8);
-        return DateOnly.TryParseExact(datePart, "yyyyMMdd", CultureInfo.InvariantCulture, DateTimeStyles.None, out date);
+        if (!DateOnly.TryParseExact(datePart, "yyyyMMdd", CultureInfo.InvariantCulture, DateTimeStyles.None, out date))
+        {
+            return false;
+        }
+
+        // Between YYYYMMDD (index 16) and .log (Length - 4)
+        var tail = fileName.AsSpan(16, fileName.Length - 20);
+        if (tail.IsEmpty)
+        {
+            sequence = 0;
+            return true;
+        }
+
+        if (tail[0] == '.' && int.TryParse(tail[1..], NumberStyles.Integer, CultureInfo.InvariantCulture, out var parsedSeq) && parsedSeq >= 0)
+        {
+            sequence = parsedSeq;
+            return true;
+        }
+
+        return false;
     }
 
     private static string FormatEntry(DateTimeOffset timestamp, AppLogLevel level, string category, string message, Exception? exception)

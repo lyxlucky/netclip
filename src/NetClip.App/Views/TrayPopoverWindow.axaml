@@ -1,11 +1,11 @@
-<Window xmlns="https://github.com/avaloniaui"
+﻿<Window xmlns="https://github.com/avaloniaui"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:vm="using:NetClip.App.ViewModels"
         xmlns:models="using:NetClip.Core.Models"
         x:Class="NetClip.App.Views.TrayPopoverWindow"
         x:DataType="vm:MainWindowViewModel"
         Title="NetClip 托盘菜单"
-        Width="590"
+        Width="320"
         SizeToContent="Height"
         CanResize="False"
         Topmost="True"
@@ -14,32 +14,34 @@
         TransparencyLevelHint="Transparent"
         Background="Transparent">
 
-  <!-- Left-Adjacent LAN Submenu (256px) + Right Primary Tray Menu (320px) (Screen 07 / 15) -->
-  <Grid ColumnDefinitions="260,10,320" VerticalAlignment="Bottom">
+  <!-- Dynamic Width: 320px when collapsed, 590px when Left-Adjacent LAN Submenu (260px + 10px gap) is expanded (Screen 07 / 15) -->
+  <Grid ColumnDefinitions="Auto,320" VerticalAlignment="Bottom">
 
     <!-- Cascading LAN Online Devices Submenu (Screen 07 / 15) -->
     <Border x:Name="LanSubmenuPanel"
             Grid.Column="0"
+            Width="260"
+            Margin="0,0,10,0"
             IsVisible="False"
             VerticalAlignment="Center"
-            CornerRadius="10"
+            CornerRadius="8"
             Background="{DynamicResource SurfaceContainerLowestBrush}"
             BorderBrush="{DynamicResource OutlineVariantBrush}"
             BorderThickness="1"
+            BoxShadow="{DynamicResource MenuBoxShadow}"
             ClipToBounds="True">
       <StackPanel>
-        <Border Background="{DynamicResource SurfaceContainerLowBrush}"
-                BorderBrush="{DynamicResource OutlineVariantBrush}"
+        <Border BorderBrush="{DynamicResource OutlineVariantBrush}"
                 BorderThickness="0,0,0,1"
                 Padding="12,8">
           <Grid ColumnDefinitions="*,Auto">
-            <TextBlock Classes="LabelMd" VerticalAlignment="Center">
+            <TextBlock Classes="LabelSm" VerticalAlignment="Center">
               <Run Text="局域网在线设备 (" />
               <Run Text="{Binding OnlineLanPeerCount}" />
               <Run Text=")" />
             </TextBlock>
             <TextBlock Grid.Column="1" Text="{Binding LanListenPortBadge}" Classes="MonoSm"
-                       Foreground="{DynamicResource OnSurfaceVariantBrush}" VerticalAlignment="Center" />
+                       Foreground="{DynamicResource SuccessTextBrush}" VerticalAlignment="Center" />
           </Grid>
         </Border>
 
@@ -67,23 +69,20 @@
           <Border Height="1" Background="{DynamicResource OutlineVariantBrush}" Margin="4,4" />
 
           <Button Classes="MenuItemBtn" Click="OnBroadcastAllClicked">
-            <StackPanel Orientation="Horizontal" Spacing="6">
-              <PathIcon Data="{StaticResource IconLan}" Width="14" Height="14"
-                        Foreground="{DynamicResource PrimaryBrush}" />
-              <TextBlock Text="立即广播本地剪辑到全部设备" Classes="LabelSm"
-                         Foreground="{DynamicResource PrimaryBrush}" />
-            </StackPanel>
+            <TextBlock Text="立即广播本地剪辑到全部设备" Classes="LabelMd"
+                       Foreground="{DynamicResource SecondaryBrush}" />
           </Button>
         </StackPanel>
       </StackPanel>
     </Border>
 
     <!-- Primary System Tray Menu (320px, Screen 07 / 15) -->
-    <Border Grid.Column="2"
+    <Border Grid.Column="1"
             CornerRadius="12"
             Background="{DynamicResource SurfaceContainerLowestBrush}"
             BorderBrush="{DynamicResource OutlineVariantBrush}"
             BorderThickness="1"
+            BoxShadow="{DynamicResource MenuBoxShadow}"
             ClipToBounds="True">
       <StackPanel>
 
@@ -150,7 +149,7 @@
           <Button x:Name="LanPeersToggleButton" Classes="MenuItemBtn" Click="OnToggleLanSubmenuClicked">
             <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="8">
               <PathIcon Grid.Column="0" Data="{StaticResource IconLan}" Width="15" Height="15"
-                        Foreground="{DynamicResource InfoBrush}" />
+                        Foreground="{DynamicResource InfoIconBrush}" />
               <TextBlock Grid.Column="1" Text="{Binding TrayLanMenuLabel}" Classes="LabelMd" VerticalAlignment="Center" />
               <PathIcon Grid.Column="2" Data="{StaticResource IconChevronRight}" Width="14" Height="14"
                         Foreground="{DynamicResource OnSurfaceVariantBrush}" />
@@ -169,7 +168,7 @@
           <Button Classes="MenuItemBtn" Click="OnOpenAboutClicked">
             <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="8">
               <PathIcon Grid.Column="0" Data="{StaticResource IconInfo}" Width="15" Height="15" />
-              <TextBlock Grid.Column="1" Text="关于 NetClip &amp; 引导向导" Classes="LabelMd" VerticalAlignment="Center" />
+              <TextBlock Grid.Column="1" Text="关于 NetClip &amp; 检查更新" Classes="LabelMd" VerticalAlignment="Center" />
               <TextBlock Grid.Column="2" Text="v2.4.0" Classes="MonoSm"
                          Foreground="{DynamicResource OnSurfaceVariantBrush}" VerticalAlignment="Center" />
             </Grid>
@@ -179,9 +178,8 @@
 
           <Button Classes="MenuItemDanger" Click="OnClearUnpinnedClicked">
             <StackPanel Orientation="Horizontal" Spacing="8">
-              <PathIcon Data="{StaticResource IconCleaningServices}" Width="15" Height="15"
-                        Foreground="{DynamicResource ErrorBrush}" />
-              <TextBlock Text="清空全部非置顶历史" Classes="LabelMd" Foreground="{DynamicResource ErrorBrush}" />
+              <PathIcon Data="{StaticResource IconCleaningServices}" Width="15" Height="15" />
+              <TextBlock Text="清空全部非置顶历史" Classes="LabelMd" />
             </StackPanel>
           </Button>
 
@@ -196,3 +194,4 @@
     </Border>
   </Grid>
 </Window>
+

@@ -10,6 +10,7 @@ public sealed record ClipboardPayload
     public IReadOnlyList<string> FilePaths { get; init; } = Array.Empty<string>();
     public IReadOnlyList<ClipboardFormatData> AdditionalFormats { get; init; } = Array.Empty<ClipboardFormatData>();
     public string? SourceApp { get; init; }
+    public bool AllowLanBroadcast { get; init; } = true;
 
     public bool IsEmpty => ContentType switch
     {

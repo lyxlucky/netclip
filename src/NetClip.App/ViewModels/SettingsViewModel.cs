@@ -22,6 +22,7 @@ public sealed partial class SettingsViewModel : ObservableObject
     private readonly IStartupRegistrationService _startupService;
     private readonly IGlobalHotkeyService? _hotkeyService;
     private readonly ResolvedStoragePaths _storagePaths;
+    private readonly int _activeHotkeyConflictCount;
 
     public event EventHandler? RequestClose;
     public event EventHandler? RequestOpenLanPairing;
@@ -99,12 +100,29 @@ public sealed partial class SettingsViewModel : ObservableObject
     [NotifyPropertyChangedFor(nameof(IsRecordingWorkbench))]
     [NotifyPropertyChangedFor(nameof(IsRecordingPlainText))]
     [NotifyPropertyChangedFor(nameof(IsRecordingPauseCapture))]
+    [NotifyPropertyChangedFor(nameof(IsRecordingInWindow))]
+    [NotifyPropertyChangedFor(nameof(RecordingPreviousGesture))]
     private string? _recordingActionKey;
 
     public bool IsRecordingQuickPaste => RecordingActionKey == "quick_paste";
     public bool IsRecordingWorkbench => RecordingActionKey == "workbench";
     public bool IsRecordingPlainText => RecordingActionKey == "plain_text";
     public bool IsRecordingPauseCapture => RecordingActionKey == "pause_capture";
+    public bool IsRecordingInWindow => RecordingActionKey is "in_quick" or "in_plain" or "in_lightbox" or "in_merge" or "in_pin";
+
+    public string RecordingPreviousGesture => RecordingActionKey switch
+    {
+        "quick_paste" => QuickPasteHotkeySpaced,
+        "workbench" => WorkbenchHotkeySpaced,
+        "plain_text" => PlainTextHotkeySpaced,
+        "pause_capture" => PauseCaptureHotkeySpaced,
+        "in_quick" => InWindowQuickRange,
+        "in_plain" => FormatSpaced(InWindowPlainPaste),
+        "in_lightbox" => FormatSpaced(InWindowLightbox),
+        "in_merge" => FormatSpaced(InWindowMergePaste),
+        "in_pin" => FormatSpaced(InWindowPin),
+        _ => string.Empty
+    };
 
     public string QuickPasteHotkeySpaced => FormatSpaced(QuickPasteHotkey);
     public string WorkbenchHotkeySpaced => FormatSpaced(WorkbenchHotkey);
@@ -236,7 +254,8 @@ public sealed partial class SettingsViewModel : ObservableObject
         IDataTransferService dataTransferService,
         IStartupRegistrationService startupService,
         ResolvedStoragePaths storagePaths,
-        IGlobalHotkeyService? hotkeyService = null)
+        IGlobalHotkeyService? hotkeyService = null,
+        int activeHotkeyConflictCount = 0)
     {
         _historyService = historyService;
         _lanSyncService = lanSyncService;
@@ -244,6 +263,7 @@ public sealed partial class SettingsViewModel : ObservableObject
         _startupService = startupService;
         _storagePaths = storagePaths;
         _hotkeyService = hotkeyService;
+        _activeHotkeyConflictCount = Math.Max(0, activeHotkeyConflictCount);
 
         LoadFromSettings(_historyService.CurrentSettings);
     }
@@ -293,10 +313,10 @@ public sealed partial class SettingsViewModel : ObservableObject
         PlainTextHotkey = HotkeyParser.FormatGesture(s.PlainTextPasteHotkeyModifiers, s.PlainTextPasteHotkeyKey);
         PauseCaptureHotkey = HotkeyParser.FormatGesture(s.PauseCaptureHotkeyModifiers, s.PauseCaptureHotkeyKey);
         InWindowQuickRange = s.InWindowQuickPasteRange;
-        InWindowPlainPaste = s.InWindowPlainPasteShortcut;
-        InWindowLightbox = s.InWindowLightboxShortcut;
-        InWindowMergePaste = s.InWindowMergePasteShortcut;
-        InWindowPin = s.InWindowPinShortcut;
+        InWindowPlainPaste = FormatSpaced(s.InWindowPlainPasteShortcut);
+        InWindowLightbox = FormatSpaced(s.InWindowLightboxShortcut);
+        InWindowMergePaste = FormatSpaced(s.InWindowMergePasteShortcut);
+        InWindowPin = FormatSpaced(s.InWindowPinShortcut);
         SingleDigitQuickPaste = s.SingleDigitQuickPaste;
         AllowWinKeyModifier = s.AllowWinKeyModifier;
         NotifyHotkeyStringsChanged();
@@ -334,6 +354,7 @@ public sealed partial class SettingsViewModel : ObservableObject
         MaxClipSizeMB = s.MaxClipSizeMB;
         AutoCompressLargeImages = s.AutoCompressLargeImages;
         DatabaseFilePath = _storagePaths.DatabasePath;
+        UpdateHotkeySummary();
         }
         finally
         {
@@ -408,12 +429,19 @@ public sealed partial class SettingsViewModel : ObservableObject
     [RelayCommand]
     private void ApplyCustomAccentColor()
     {
-        if (!string.IsNullOrWhiteSpace(AccentColorHex))
+        if (string.IsNullOrWhiteSpace(AccentColorHex)) return;
+        var candidate = AccentColorHex.Trim().StartsWith('#')
+            ? AccentColorHex.Trim().ToUpperInvariant()
+            : "#" + AccentColorHex.Trim().ToUpperInvariant();
+        if (!System.Text.RegularExpressions.Regex.IsMatch(candidate, @"^#([0-9A-F]{6}|[0-9A-F]{8})$"))
         {
-            AccentColorHex = AccentColorHex.Trim().StartsWith('#') ? AccentColorHex.Trim().ToUpperInvariant() : "#" + AccentColorHex.Trim().ToUpperInvariant();
-            PreviewAppearanceLive();
-            StatusBannerText = $"已预览主题强调色 {AccentColorHex}";
+            StatusBannerText = "无效的 HEX 颜色格式（示例：#900708）。";
+            return;
         }
+
+        AccentColorHex = candidate;
+        PreviewAppearanceLive();
+        StatusBannerText = $"已预览主题强调色 {AccentColorHex}";
     }
 
     [RelayCommand]
@@ -480,12 +508,30 @@ public sealed partial class SettingsViewModel : ObservableObject
             case "workbench": WorkbenchHotkey = gesture; break;
             case "plain_text": PlainTextHotkey = gesture; break;
             case "pause_capture": PauseCaptureHotkey = gesture; break;
+            case "in_quick": InWindowQuickRange = FormatSpaced(gesture); break;
+            case "in_plain": InWindowPlainPaste = FormatSpaced(gesture); break;
+            case "in_lightbox": InWindowLightbox = FormatSpaced(gesture); break;
+            case "in_merge": InWindowMergePaste = FormatSpaced(gesture); break;
+            case "in_pin": InWindowPin = FormatSpaced(gesture); break;
         }
 
         RecordingActionKey = null;
         SelectedHotkeyPresetIndex = 2;
         HotkeyPreset = "Custom";
         NotifyHotkeyStringsChanged();
+        UpdateHotkeySummary();
+    }
+
+    private void UpdateHotkeySummary()
+    {
+        var count = 5; // 5 in-window shortcuts
+        if (!string.IsNullOrWhiteSpace(QuickPasteHotkey)) count++;
+        if (!string.IsNullOrWhiteSpace(WorkbenchHotkey)) count++;
+        if (!string.IsNullOrWhiteSpace(PlainTextHotkey)) count++;
+        if (!string.IsNullOrWhiteSpace(PauseCaptureHotkey)) count++;
+        HotkeyRegistrationSummary = _activeHotkeyConflictCount > 0
+            ? $"{count} 项热键已配置 · 检测到 {_activeHotkeyConflictCount} 项系统占用冲突"
+            : $"{count} 项热键已注册 · 无系统冲突";
     }
 
     [RelayCommand]
@@ -635,16 +681,25 @@ public sealed partial class SettingsViewModel : ObservableObject
 
     public async Task MigrateDatabasePathAsync(string targetFolder)
     {
-        if (string.IsNullOrWhiteSpace(targetFolder) || _storagePaths.IsPortableMode)
+        if (string.IsNullOrWhiteSpace(targetFolder))
         {
             return;
         }
 
-        var targetDb = Path.Combine(targetFolder, "netclip.db");
-        StoragePathResolver.SaveCustomDatabasePath(targetDb);
-        DatabaseFilePath = targetDb;
-        StatusBannerText = $"已将目标数据库路径指向 {targetDb}（重启应用后切换生效）。";
-        await Task.CompletedTask;
+        if (_storagePaths.IsPortableMode)
+        {
+            StatusBannerText = "当前处于便携模式（portable.flag），不支持迁移数据库路径。";
+            return;
+        }
+
+        StatusBannerText = "正在备份并迁移数据库与图片缓存...";
+        var result = await StoragePathResolver.MigrateStorageDataAsync(_storagePaths, targetFolder);
+        if (result.Succeeded)
+        {
+            DatabaseFilePath = result.TargetDatabasePath;
+        }
+
+        StatusBannerText = result.Message;
     }
 
     public void PreviewAppearanceLive()

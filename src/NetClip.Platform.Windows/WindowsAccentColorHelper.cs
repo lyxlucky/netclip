@@ -4,7 +4,7 @@ namespace NetClip.Platform.Windows;
 
 /// <summary>
 /// Reads the active Windows 11 DWM Accent Color so Settings -> Appearance ("自动同步 Windows 系统强调色")
-/// can match the user's OS color palette in real time.
+/// can match the user's OS color palette.
 /// </summary>
 public static class WindowsAccentColorHelper
 {
@@ -18,15 +18,21 @@ public static class WindowsAccentColorHelper
         try
         {
             using var key = Registry.CurrentUser.OpenSubKey(@"Software\Microsoft\Windows\DWM");
-            var raw = key?.GetValue("AccentColor") ?? key?.GetValue("ColorizationColor");
-            if (raw is int signed)
+            if (key is null)
             {
-                var abgr = unchecked((uint)signed);
-                // DWM AccentColor is stored as 0xAABBGGRR
-                var r = (byte)(abgr & 0xFF);
-                var g = (byte)((abgr >> 8) & 0xFF);
-                var b = (byte)((abgr >> 16) & 0xFF);
-                return $"#{r:X2}{g:X2}{b:X2}";
+                return null;
+            }
+
+            // DWM AccentColor is stored as 0xAABBGGRR (ABGR)
+            if (key.GetValue("AccentColor") is int accentSigned)
+            {
+                return DecodeAbgrToHex(unchecked((uint)accentSigned));
+            }
+
+            // DWM ColorizationColor fallback is stored as 0xAARRGGBB (ARGB)
+            if (key.GetValue("ColorizationColor") is int colorizationSigned)
+            {
+                return DecodeArgbToHex(unchecked((uint)colorizationSigned));
             }
         }
         catch
@@ -35,5 +41,21 @@ public static class WindowsAccentColorHelper
         }
 
         return null;
+    }
+
+    public static string DecodeAbgrToHex(uint abgr)
+    {
+        var r = (byte)(abgr & 0xFF);
+        var g = (byte)((abgr >> 8) & 0xFF);
+        var b = (byte)((abgr >> 16) & 0xFF);
+        return $"#{r:X2}{g:X2}{b:X2}";
+    }
+
+    public static string DecodeArgbToHex(uint argb)
+    {
+        var r = (byte)((argb >> 16) & 0xFF);
+        var g = (byte)((argb >> 8) & 0xFF);
+        var b = (byte)(argb & 0xFF);
+        return $"#{r:X2}{g:X2}{b:X2}";
     }
 }

@@ -20,9 +20,7 @@
           BorderThickness="1"
           CornerRadius="8"
           Background="{DynamicResource SurfaceBrush}"
-          ClipToBounds="True"
-          PointerMoved="OnWindowEdgePointerMoved"
-          PointerPressed="OnWindowEdgePointerPressed">
+          ClipToBounds="True">
     <Panel>
       <views:WorkbenchView x:Name="WorkbenchControl" />
 

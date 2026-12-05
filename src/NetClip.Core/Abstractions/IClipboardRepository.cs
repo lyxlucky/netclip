@@ -6,6 +6,8 @@ public interface IClipboardRepository
 {
     Task InitializeAsync(CancellationToken ct = default);
     Task<ClipboardEntry> UpsertAsync(ClipboardEntry entry, CancellationToken ct = default);
+    Task<ClipboardEntry> UpsertAsync(ClipboardEntry entry, bool promoteOnDuplicate, CancellationToken ct = default)
+        => UpsertAsync(entry, ct);
     Task<IReadOnlyList<ClipboardEntry>> QueryAsync(ClipboardQuery query, CancellationToken ct = default);
     Task<IReadOnlyList<string>> GetTopSourceAppsAsync(int maxCount = 12, CancellationToken ct = default);
     Task<ClipboardEntry?> GetByIdAsync(long id, CancellationToken ct = default);
@@ -53,6 +55,7 @@ public interface IClipboardRepository
     // Custom Groups & Auto-Classification Rules
     Task<IReadOnlyList<ClipGroup>> GetGroupsAsync(CancellationToken ct = default);
     Task<ClipGroup> CreateGroupAsync(string name, string description, string iconKey, string accentKind, CancellationToken ct = default);
+    Task RenameGroupAsync(long groupId, string newName, CancellationToken ct = default) => Task.CompletedTask;
     Task DeleteGroupAsync(long groupId, CancellationToken ct = default);
     Task<IReadOnlyList<AutoRule>> GetAutoRulesAsync(CancellationToken ct = default);
     Task<AutoRule> CreateAutoRuleAsync(AutoRule rule, CancellationToken ct = default);

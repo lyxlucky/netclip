@@ -1,4 +1,5 @@
 using System.Buffers.Binary;
+using System.Collections.Concurrent;
 using System.Diagnostics;
 using System.Net;
 using System.Net.Sockets;
@@ -13,16 +14,37 @@ namespace NetClip.Infrastructure.Sync;
 /// <summary>
 /// Real LAN P2P encrypted clipboard synchronization daemon ("Ditto Friends"):
 /// - UDP broadcast discovery (listenPort + 1)
-/// - TCP framed listener (default :23443) with AES-256-GCM authenticated packets
-/// - Explicit AUTH_TAG_MISMATCH / connection failure diagnostics for Screen 17 Scenario C
+/// - TCP framed listener (default :23443) with AES-256-GCM + AAD authenticated packets
+/// - Replay protection (timestamp window + nonce cache), peer direction enforcement,
+///   pre-allocation magic validation, per-connection timeouts, and bounded concurrency.
 /// </summary>
 public sealed class LanSyncService : ILanSyncService
 {
     private const string LogCategory = nameof(LanSyncService);
     private const string MagicHeader = "NCLP";
+    private const string ErrorMagicHeader = "NCER";
     private const string DiscoveryProbe = "NETCLIP_DISCOVER_V1";
     private const string DiscoveryReplyPrefix = "NETCLIP_HERE_V1|";
     private const int MaxPacketBytes = 64 * 1024 * 1024;
+    private const int MaxErrorPacketBytes = 4096;
+    private const int MaxConcurrentConnections = 16;
+    private const int MaxReplayCacheEntries = 4096;
+    private static readonly TimeSpan MaxClockSkew = TimeSpan.FromSeconds(60);
+    private static readonly TimeSpan IncomingHeaderTimeout = TimeSpan.FromSeconds(5);
+    private static readonly TimeSpan IncomingBodyTimeout = TimeSpan.FromSeconds(30);
+
+    private static readonly byte[] RequestAad = Encoding.ASCII.GetBytes("NCLP|v2|REQ");
+    private static readonly byte[] ResponseAad = Encoding.ASCII.GetBytes("NCLP|v2|ACK");
+
+    private static readonly Dictionary<string, string> SafeRemoteErrorMessages = new(StringComparer.Ordinal)
+    {
+        ["AUTH_TAG_MISMATCH"] = "对端拒绝连接：AES-256 共享密钥不一致（AUTH_TAG_MISMATCH）。",
+        ["DIRECTION_BLOCKED"] = "对端当前同步策略禁止接收外部推送（DIRECTION_BLOCKED）。",
+        ["REPLAY_DETECTED"] = "对端拒绝了过期或重复的数据帧（REPLAY_DETECTED）。",
+        ["UNSUPPORTED_TYPE"] = "对端不支持同步该类型的剪贴板内容。",
+        ["PROTOCOL_ERROR"] = "对端报告协议帧格式无效。",
+        ["SYNC_REJECTED"] = "对端拒绝接收该剪辑。"
+    };
 
     private static readonly JsonSerializerOptions JsonOptions = new()
     {
@@ -34,6 +56,8 @@ public sealed class LanSyncService : ILanSyncService
     private readonly IImageStorageService _imageStorage;
     private readonly IAppLogger _logger;
     private readonly SemaphoreSlim _lifecycleGate = new(1, 1);
+    private readonly SemaphoreSlim _connectionGate = new(MaxConcurrentConnections, MaxConcurrentConnections);
+    private readonly ConcurrentDictionary<string, DateTimeOffset> _seenNonces = new(StringComparer.Ordinal);
 
     private TcpListener? _tcpListener;
     private UdpClient? _udpDiscoveryListener;
@@ -41,6 +65,7 @@ public sealed class LanSyncService : ILanSyncService
     private Task? _tcpAcceptLoop;
     private Task? _udpListenLoop;
     private string _sharedKey = string.Empty;
+    private int _disposed;
 
     public LanSyncService(
         ILanPeerRepository peerRepository,
@@ -69,14 +94,23 @@ public sealed class LanSyncService : ILanSyncService
 
     public async Task StartAsync(int port, string sharedKey, string deviceName, CancellationToken ct = default)
     {
+        if (Volatile.Read(ref _disposed) != 0)
+        {
+            return;
+        }
+
         await _lifecycleGate.WaitAsync(ct).ConfigureAwait(false);
         try
         {
             await StopCoreAsync().ConfigureAwait(false);
 
             ListenPort = Math.Clamp(port, 1024, 65534);
-            _sharedKey = string.IsNullOrWhiteSpace(sharedKey) ? LanCryptoHelper.GenerateRandomSharedKey() : sharedKey;
-            LocalDeviceName = string.IsNullOrWhiteSpace(deviceName) ? Environment.MachineName : deviceName.Trim();
+            _sharedKey = string.IsNullOrWhiteSpace(sharedKey) || sharedKey.Trim().Length < LanCryptoHelper.MinSharedKeyLength
+                ? LanCryptoHelper.GenerateRandomSharedKey()
+                : sharedKey.Trim();
+            LocalDeviceName = string.IsNullOrWhiteSpace(deviceName)
+                ? Environment.MachineName
+                : deviceName.Trim().Replace('|', '-');
             _daemonCts = new CancellationTokenSource();
 
             try
@@ -92,6 +126,7 @@ public sealed class LanSyncService : ILanSyncService
             {
                 IsRunning = false;
                 _logger.LogWarning(LogCategory, $"Unable to bind LAN Sync TCP port {ListenPort}: {ex.Message}");
+                return;
             }
 
             try
@@ -116,6 +151,11 @@ public sealed class LanSyncService : ILanSyncService
 
     public async Task StopAsync(CancellationToken ct = default)
     {
+        if (Volatile.Read(ref _disposed) != 0)
+        {
+            return;
+        }
+
         await _lifecycleGate.WaitAsync(ct).ConfigureAwait(false);
         try
         {
@@ -141,6 +181,16 @@ public sealed class LanSyncService : ILanSyncService
         };
 
         var saved = await _peerRepository.UpsertAsync(normalized, ct).ConfigureAwait(false);
+
+        // Clear stale error banner once the peer recovers cleanly
+        if (saved.IsOnline && string.IsNullOrEmpty(saved.LastErrorCode) &&
+            LastError is not null &&
+            (LastError.PeerId == saved.Id ||
+             string.Equals(LastError.Endpoint, saved.Endpoint, StringComparison.OrdinalIgnoreCase)))
+        {
+            LastError = null;
+        }
+
         PeersChanged?.Invoke(this, EventArgs.Empty);
         return saved;
     }
@@ -244,11 +294,15 @@ public sealed class LanSyncService : ILanSyncService
             return new LanHandshakeResult(false, ErrorCode: "INVALID_HOST", ErrorMessage: "请输入目标主机 IP 或计算机名。");
         }
 
-        if (string.IsNullOrWhiteSpace(sharedKey))
+        if (string.IsNullOrWhiteSpace(sharedKey) || sharedKey.Trim().Length < LanCryptoHelper.MinSharedKeyLength)
         {
-            return new LanHandshakeResult(false, ErrorCode: "EMPTY_KEY", ErrorMessage: "AES-256-GCM 共享配对密钥不能为空。");
+            return new LanHandshakeResult(
+                false,
+                ErrorCode: "EMPTY_KEY",
+                ErrorMessage: $"AES-256-GCM 共享配对密钥长度至少需要 {LanCryptoHelper.MinSharedKeyLength} 位。");
         }
 
+        var trimmedHost = host.Trim();
         var sw = Stopwatch.StartNew();
         try
         {
@@ -256,19 +310,19 @@ public sealed class LanSyncService : ILanSyncService
             using var timeoutCts = CancellationTokenSource.CreateLinkedTokenSource(ct);
             timeoutCts.CancelAfter(TimeSpan.FromSeconds(4));
 
-            await client.ConnectAsync(host.Trim(), port, timeoutCts.Token).ConfigureAwait(false);
+            await client.ConnectAsync(trimmedHost, port, timeoutCts.Token).ConfigureAwait(false);
             await using var stream = client.GetStream();
 
             var req = new WireEnvelope
             {
                 Type = "HANDSHAKE_REQ",
                 DeviceName = LocalDeviceName,
-                AppVersion = "v2.4.0",
+                AppVersion = "v1.0.0",
                 TimestampUtc = DateTimeOffset.UtcNow
             };
 
-            await WriteEncryptedFrameAsync(stream, req, sharedKey, timeoutCts.Token).ConfigureAwait(false);
-            var (ack, errorCode, errorMessage) = await ReadEncryptedFrameAsync(stream, sharedKey, timeoutCts.Token).ConfigureAwait(false);
+            await WriteEncryptedFrameAsync(stream, req, sharedKey, RequestAad, timeoutCts.Token).ConfigureAwait(false);
+            var (ack, errorCode, errorMessage) = await ReadEncryptedFrameAsync(stream, sharedKey, ResponseAad, timeoutCts.Token).ConfigureAwait(false);
             sw.Stop();
 
             if (errorCode is not null)
@@ -281,9 +335,20 @@ public sealed class LanSyncService : ILanSyncService
                 return new LanHandshakeResult(false, LatencyMs: (int)sw.ElapsedMilliseconds, ErrorCode: "PROTOCOL_ERROR", ErrorMessage: "对端返回了无效的握手响应。");
             }
 
+            if (!IsTimestampFresh(ack.TimestampUtc))
+            {
+                return new LanHandshakeResult(false, LatencyMs: (int)sw.ElapsedMilliseconds, ErrorCode: "REPLAY_DETECTED", ErrorMessage: "对端握手响应时间戳已过期或系统时钟偏差过大。");
+            }
+
+            var endpoint = $"{trimmedHost}:{port}";
+            if (LastError is not null && string.Equals(LastError.Endpoint, endpoint, StringComparison.OrdinalIgnoreCase))
+            {
+                LastError = null;
+            }
+
             return new LanHandshakeResult(
                 Success: true,
-                RemoteDeviceName: ack.DeviceName ?? host.Trim(),
+                RemoteDeviceName: ack.DeviceName ?? trimmedHost,
                 KeyFingerprint: ComputeKeyFingerprint(sharedKey),
                 LatencyMs: Math.Max(1, (int)sw.ElapsedMilliseconds));
         }
@@ -301,19 +366,23 @@ public sealed class LanSyncService : ILanSyncService
                 ErrorCode: "AUTH_TAG_MISMATCH",
                 ErrorMessage: "AES-256-GCM 共享密钥校验失败（AUTH_TAG_MISMATCH）。");
         }
+        catch (OperationCanceledException) when (ct.IsCancellationRequested)
+        {
+            return new LanHandshakeResult(false, ErrorCode: "CANCELED", ErrorMessage: "握手测试已取消。");
+        }
         catch (OperationCanceledException)
         {
             return new LanHandshakeResult(
                 false,
                 ErrorCode: "CONNECTION_TIMEOUT",
-                ErrorMessage: $"连接 {host}:{port} 超时，请检查目标主机防火墙是否放行入站 TCP 端口。");
+                ErrorMessage: $"连接 {trimmedHost}:{port} 超时，请检查目标主机防火墙是否放行入站 TCP 端口。");
         }
         catch (SocketException ex)
         {
             return new LanHandshakeResult(
                 false,
                 ErrorCode: "CONNECTION_REFUSED",
-                ErrorMessage: $"无法连接到 {host}:{port}：{ex.SocketErrorCode}");
+                ErrorMessage: $"无法连接到 {trimmedHost}:{port}：{ex.SocketErrorCode}");
         }
         catch (Exception ex)
         {
@@ -334,6 +403,17 @@ public sealed class LanSyncService : ILanSyncService
             return (false, "DIRECTION_BLOCKED", $"节点 {peer.DeviceName} 当前策略为「仅接收对端」，不向外发送。");
         }
 
+        if (entry.ContentType == ClipboardContentType.Files)
+        {
+            return (false, "UNSUPPORTED_TYPE", "局域网同步暂不支持直接传输本地文件路径列表（CF_HDROP）。");
+        }
+
+        var effectiveKey = string.IsNullOrWhiteSpace(peer.SharedKey) ? _sharedKey : peer.SharedKey;
+        if (string.IsNullOrWhiteSpace(effectiveKey) || effectiveKey.Trim().Length < LanCryptoHelper.MinSharedKeyLength)
+        {
+            return (false, "EMPTY_KEY", $"节点 {peer.DeviceName} 未配置有效的 AES-256 共享密钥。");
+        }
+
         var now = DateTimeOffset.UtcNow;
         var sw = Stopwatch.StartNew();
         try
@@ -351,7 +431,6 @@ public sealed class LanSyncService : ILanSyncService
             var formats = await _historyService.GetEntryFormatsAsync(entry.Id, ct).ConfigureAwait(false);
             var wireFormats = formats.Select(f => new WireFormatDto(f.FormatName, Convert.ToBase64String(f.Data))).ToList();
 
-            var effectiveKey = string.IsNullOrWhiteSpace(peer.SharedKey) ? _sharedKey : peer.SharedKey;
             using var client = new TcpClient();
             using var timeoutCts = CancellationTokenSource.CreateLinkedTokenSource(ct);
             timeoutCts.CancelAfter(TimeSpan.FromSeconds(6));
@@ -363,7 +442,7 @@ public sealed class LanSyncService : ILanSyncService
             {
                 Type = "CLIP_PUSH",
                 DeviceName = LocalDeviceName,
-                AppVersion = "v2.4.0",
+                AppVersion = "v1.0.0",
                 TimestampUtc = now,
                 ContentType = (int)entry.ContentType,
                 TextContent = entry.TextContent,
@@ -374,8 +453,8 @@ public sealed class LanSyncService : ILanSyncService
                 Formats = wireFormats
             };
 
-            await WriteEncryptedFrameAsync(stream, envelope, effectiveKey, timeoutCts.Token).ConfigureAwait(false);
-            var (ack, errorCode, errorMessage) = await ReadEncryptedFrameAsync(stream, effectiveKey, timeoutCts.Token).ConfigureAwait(false);
+            await WriteEncryptedFrameAsync(stream, envelope, effectiveKey, RequestAad, timeoutCts.Token).ConfigureAwait(false);
+            var (ack, errorCode, errorMessage) = await ReadEncryptedFrameAsync(stream, effectiveKey, ResponseAad, timeoutCts.Token).ConfigureAwait(false);
             sw.Stop();
 
             if (errorCode is not null || ack is null || !string.Equals(ack.Type, "CLIP_ACK", StringComparison.Ordinal))
@@ -391,13 +470,18 @@ public sealed class LanSyncService : ILanSyncService
                 await _peerRepository.UpdateStatusAsync(peer.Id, true, Math.Max(1, (int)sw.ElapsedMilliseconds), null, null, now, ct).ConfigureAwait(false);
             }
 
-            if (LastError?.PeerId == peer.Id)
+            if (LastError?.PeerId == peer.Id ||
+                string.Equals(LastError?.Endpoint, peer.Endpoint, StringComparison.OrdinalIgnoreCase))
             {
                 LastError = null;
             }
 
             PeersChanged?.Invoke(this, EventArgs.Empty);
             return (true, null, null);
+        }
+        catch (OperationCanceledException) when (ct.IsCancellationRequested)
+        {
+            return (false, "CANCELED", "已取消发送。");
         }
         catch (Exception ex)
         {
@@ -411,17 +495,15 @@ public sealed class LanSyncService : ILanSyncService
     {
         var peers = await _peerRepository.GetAllAsync(ct).ConfigureAwait(false);
         var targets = peers.Where(p => p.Direction != LanSyncDirection.ReceiveOnly).ToList();
-        var sent = 0;
-        var failed = 0;
-
-        foreach (var peer in targets)
+        if (targets.Count == 0)
         {
-            var (ok, _, _) = await SendClipToPeerAsync(peer, entry, ct).ConfigureAwait(false);
-            if (ok) sent++;
-            else failed++;
+            return (0, 0);
         }
 
-        return (sent, failed);
+        var tasks = targets.Select(p => SendClipToPeerAsync(p, entry, ct)).ToArray();
+        var results = await Task.WhenAll(tasks).ConfigureAwait(false);
+        var sent = results.Count(r => r.Succeeded);
+        return (sent, results.Length - sent);
     }
 
     private async Task RecordPeerErrorAsync(LanPeer peer, string errorCode, string errorMessage, DateTimeOffset attemptUtc, CancellationToken ct)
@@ -444,7 +526,24 @@ public sealed class LanSyncService : ILanSyncService
             try
             {
                 var client = await listener.AcceptTcpClientAsync(ct).ConfigureAwait(false);
-                _ = Task.Run(() => HandleIncomingClientAsync(client, ct), ct);
+                if (!await _connectionGate.WaitAsync(0, ct).ConfigureAwait(false))
+                {
+                    _logger.LogWarning(LogCategory, "Max concurrent LAN sync connections reached; rejecting incoming connection.");
+                    client.Dispose();
+                    continue;
+                }
+
+                _ = Task.Run(async () =>
+                {
+                    try
+                    {
+                        await HandleIncomingClientAsync(client, ct).ConfigureAwait(false);
+                    }
+                    finally
+                    {
+                        _connectionGate.Release();
+                    }
+                }, CancellationToken.None);
             }
             catch (OperationCanceledException)
             {
@@ -470,28 +569,41 @@ public sealed class LanSyncService : ILanSyncService
                 var remoteIp = (client.Client.RemoteEndPoint as IPEndPoint)?.Address.ToString() ?? "unknown";
                 await using var stream = client.GetStream();
 
-                // Try local shared key first, then fall back to any configured peer's shared key
-                var rawFrame = await ReadRawFrameAsync(stream, ct).ConfigureAwait(false);
+                var rawFrame = await ReadRawFrameWithTimeoutsAsync(stream, ct).ConfigureAwait(false);
                 if (rawFrame is null)
                 {
                     return;
                 }
 
-                WireEnvelope? envelope = null;
-                var matchedKey = _sharedKey;
+                // Extract 12-byte GCM nonce for replay detection
+                if (rawFrame.Length < LanCryptoHelper.NonceSize + LanCryptoHelper.TagSize)
+                {
+                    return;
+                }
 
-                if (TryDecryptEnvelope(rawFrame, _sharedKey, out envelope))
+                using var ioCts = CancellationTokenSource.CreateLinkedTokenSource(ct);
+                ioCts.CancelAfter(IncomingBodyTimeout);
+
+                var peers = await _peerRepository.GetAllAsync(ioCts.Token).ConfigureAwait(false);
+                WireEnvelope? envelope = null;
+                var matchedKey = string.Empty;
+                LanPeer? matchedPeer = null;
+
+                if (TryDecryptEnvelope(rawFrame, _sharedKey, RequestAad, out envelope))
                 {
                     matchedKey = _sharedKey;
+                    matchedPeer = peers.FirstOrDefault(p =>
+                        string.Equals(p.Host, remoteIp, StringComparison.OrdinalIgnoreCase));
                 }
                 else
                 {
-                    var peers = await _peerRepository.GetAllAsync(ct).ConfigureAwait(false);
                     foreach (var p in peers)
                     {
-                        if (!string.IsNullOrWhiteSpace(p.SharedKey) && TryDecryptEnvelope(rawFrame, p.SharedKey, out envelope))
+                        if (!string.IsNullOrWhiteSpace(p.SharedKey) &&
+                            TryDecryptEnvelope(rawFrame, p.SharedKey, RequestAad, out envelope))
                         {
                             matchedKey = p.SharedKey;
+                            matchedPeer = p;
                             break;
                         }
                     }
@@ -499,7 +611,16 @@ public sealed class LanSyncService : ILanSyncService
 
                 if (envelope is null)
                 {
-                    await WritePlainErrorFrameAsync(stream, "AUTH_TAG_MISMATCH", "AES-256-GCM 共享密钥校验失败。", ct).ConfigureAwait(false);
+                    await WritePlainErrorFrameAsync(stream, "AUTH_TAG_MISMATCH", "AES-256-GCM 共享密钥校验失败。", ioCts.Token).ConfigureAwait(false);
+                    return;
+                }
+
+                // Replay protection: verify timestamp freshness + unique GCM nonce
+                var nonceKey = Convert.ToHexString(rawFrame, 0, LanCryptoHelper.NonceSize);
+                if (!IsTimestampFresh(envelope.TimestampUtc) || !TryRegisterNonce(nonceKey, DateTimeOffset.UtcNow))
+                {
+                    _logger.LogWarning(LogCategory, $"Rejected stale or replayed LAN frame from {remoteIp}.");
+                    await WritePlainErrorFrameAsync(stream, "REPLAY_DETECTED", "拒绝过期或重复的数据帧。", ioCts.Token).ConfigureAwait(false);
                     return;
                 }
 
@@ -509,25 +630,70 @@ public sealed class LanSyncService : ILanSyncService
                     {
                         Type = "HANDSHAKE_ACK",
                         DeviceName = LocalDeviceName,
-                        AppVersion = "v2.4.0",
+                        AppVersion = "v1.0.0",
                         TimestampUtc = DateTimeOffset.UtcNow
                     };
-                    await WriteEncryptedFrameAsync(stream, ack, matchedKey, ct).ConfigureAwait(false);
+                    await WriteEncryptedFrameAsync(stream, ack, matchedKey, ResponseAad, ioCts.Token).ConfigureAwait(false);
                     return;
                 }
 
                 if (string.Equals(envelope.Type, "CLIP_PUSH", StringComparison.Ordinal))
                 {
+                    // Enforce configured peer direction: SendOnly peers must not push into local history
+                    if (matchedPeer is not null && matchedPeer.Direction == LanSyncDirection.SendOnly)
+                    {
+                        _logger.LogWarning(LogCategory, $"Blocked incoming CLIP_PUSH from SendOnly peer '{matchedPeer.DeviceName}' ({remoteIp}).");
+                        await WritePlainErrorFrameAsync(stream, "DIRECTION_BLOCKED", "当前节点策略禁止接收该对端推送。", ioCts.Token).ConfigureAwait(false);
+                        return;
+                    }
+
+                    if (!Enum.IsDefined(typeof(ClipboardContentType), envelope.ContentType))
+                    {
+                        await WritePlainErrorFrameAsync(stream, "PROTOCOL_ERROR", "无效的剪贴板内容类型。", ioCts.Token).ConfigureAwait(false);
+                        return;
+                    }
+
                     var contentType = (ClipboardContentType)envelope.ContentType;
+                    if (contentType == ClipboardContentType.Files)
+                    {
+                        await WritePlainErrorFrameAsync(stream, "UNSUPPORTED_TYPE", "不支持同步本地文件路径列表。", ioCts.Token).ConfigureAwait(false);
+                        return;
+                    }
+
                     byte[]? imageBytes = null;
                     if (contentType == ClipboardContentType.Image && !string.IsNullOrWhiteSpace(envelope.ImageBase64))
                     {
-                        imageBytes = Convert.FromBase64String(envelope.ImageBase64);
+                        try
+                        {
+                            imageBytes = Convert.FromBase64String(envelope.ImageBase64);
+                        }
+                        catch (FormatException)
+                        {
+                            await WritePlainErrorFrameAsync(stream, "PROTOCOL_ERROR", "图片 Base64 数据损坏。", ioCts.Token).ConfigureAwait(false);
+                            return;
+                        }
                     }
 
-                    var formats = envelope.Formats?
-                        .Select(f => new ClipboardFormatData(f.FormatName, Convert.FromBase64String(f.DataBase64)))
-                        .ToList() ?? new List<ClipboardFormatData>();
+                    var formats = new List<ClipboardFormatData>();
+                    if (envelope.Formats is not null)
+                    {
+                        foreach (var f in envelope.Formats)
+                        {
+                            if (string.IsNullOrWhiteSpace(f.FormatName) || string.IsNullOrWhiteSpace(f.DataBase64))
+                            {
+                                continue;
+                            }
+
+                            try
+                            {
+                                formats.Add(new ClipboardFormatData(f.FormatName, Convert.FromBase64String(f.DataBase64)));
+                            }
+                            catch (FormatException)
+                            {
+                                // Skip malformed format entry safely
+                            }
+                        }
+                    }
 
                     var payload = new ClipboardPayload
                     {
@@ -544,7 +710,13 @@ public sealed class LanSyncService : ILanSyncService
                         payload,
                         envelope.DeviceName ?? remoteIp,
                         remoteIp,
-                        ct).ConfigureAwait(false);
+                        ioCts.Token).ConfigureAwait(false);
+
+                    if (saved is null)
+                    {
+                        await WritePlainErrorFrameAsync(stream, "SYNC_REJECTED", "剪辑被本地策略拦截或超出体积上限。", ioCts.Token).ConfigureAwait(false);
+                        return;
+                    }
 
                     var ack = new WireEnvelope
                     {
@@ -552,12 +724,8 @@ public sealed class LanSyncService : ILanSyncService
                         DeviceName = LocalDeviceName,
                         TimestampUtc = DateTimeOffset.UtcNow
                     };
-                    await WriteEncryptedFrameAsync(stream, ack, matchedKey, ct).ConfigureAwait(false);
-
-                    if (saved is not null)
-                    {
-                        ClipReceivedFromPeer?.Invoke(this, saved);
-                    }
+                    await WriteEncryptedFrameAsync(stream, ack, matchedKey, ResponseAad, ioCts.Token).ConfigureAwait(false);
+                    ClipReceivedFromPeer?.Invoke(this, saved);
                 }
             }
             catch (Exception ex)
@@ -565,6 +733,34 @@ public sealed class LanSyncService : ILanSyncService
                 _logger.LogDebug(LogCategory, $"Incoming LAN sync connection ended: {ex.Message}");
             }
         }
+    }
+
+    private static bool IsTimestampFresh(DateTimeOffset timestampUtc)
+    {
+        if (timestampUtc == default)
+        {
+            return false;
+        }
+
+        var delta = (DateTimeOffset.UtcNow - timestampUtc).Duration();
+        return delta <= MaxClockSkew;
+    }
+
+    private bool TryRegisterNonce(string nonceKey, DateTimeOffset nowUtc)
+    {
+        if (_seenNonces.Count >= MaxReplayCacheEntries)
+        {
+            var cutoff = nowUtc - TimeSpan.FromMinutes(2);
+            foreach (var kv in _seenNonces)
+            {
+                if (kv.Value < cutoff)
+                {
+                    _seenNonces.TryRemove(kv.Key, out _);
+                }
+            }
+        }
+
+        return _seenNonces.TryAdd(nonceKey, nowUtc);
     }
 
     private async Task RunUdpDiscoveryLoopAsync(UdpClient udp, CancellationToken ct)
@@ -580,8 +776,11 @@ public sealed class LanSyncService : ILanSyncService
                     continue;
                 }
 
-                var osLabel = OperatingSystem.IsWindows() ? "Windows 11" : Environment.OSVersion.Platform.ToString();
-                var reply = $"{DiscoveryReplyPrefix}{LocalDeviceName}|{ListenPort}|{osLabel}|NetClip v2.4";
+                var osLabel = OperatingSystem.IsWindows()
+                    ? (Environment.OSVersion.Version.Build >= 22000 ? "Windows 11" : "Windows 10")
+                    : Environment.OSVersion.Platform.ToString();
+                var safeName = LocalDeviceName.Replace('|', '-');
+                var reply = $"{DiscoveryReplyPrefix}{safeName}|{ListenPort}|{osLabel}|NetClip v1.0";
                 var replyBytes = Encoding.UTF8.GetBytes(reply);
                 await udp.SendAsync(replyBytes, result.RemoteEndPoint, ct).ConfigureAwait(false);
             }
@@ -600,17 +799,17 @@ public sealed class LanSyncService : ILanSyncService
         }
     }
 
-    private static bool TryDecryptEnvelope(byte[] encryptedFrame, string sharedKey, out WireEnvelope? envelope)
+    private static bool TryDecryptEnvelope(byte[] encryptedFrame, string sharedKey, ReadOnlySpan<byte> aad, out WireEnvelope? envelope)
     {
         envelope = null;
-        if (string.IsNullOrWhiteSpace(sharedKey))
+        if (string.IsNullOrWhiteSpace(sharedKey) || sharedKey.Trim().Length < LanCryptoHelper.MinSharedKeyLength)
         {
             return false;
         }
 
         try
         {
-            var plain = LanCryptoHelper.Decrypt(encryptedFrame, sharedKey);
+            var plain = LanCryptoHelper.Decrypt(encryptedFrame, sharedKey, aad);
             envelope = JsonSerializer.Deserialize<WireEnvelope>(plain, JsonOptions);
             return envelope is not null;
         }
@@ -620,10 +819,15 @@ public sealed class LanSyncService : ILanSyncService
         }
     }
 
-    private static async Task WriteEncryptedFrameAsync(NetworkStream stream, WireEnvelope envelope, string sharedKey, CancellationToken ct)
+    private static async Task WriteEncryptedFrameAsync(
+        NetworkStream stream,
+        WireEnvelope envelope,
+        string sharedKey,
+        ReadOnlyMemory<byte> aad,
+        CancellationToken ct)
     {
         var jsonBytes = JsonSerializer.SerializeToUtf8Bytes(envelope, JsonOptions);
-        var encrypted = LanCryptoHelper.Encrypt(jsonBytes, sharedKey);
+        var encrypted = LanCryptoHelper.Encrypt(jsonBytes, sharedKey, aad.Span);
         var header = new byte[8];
         Encoding.ASCII.GetBytes(MagicHeader, header);
         BinaryPrimitives.WriteInt32BigEndian(header.AsSpan(4, 4), encrypted.Length);
@@ -636,45 +840,55 @@ public sealed class LanSyncService : ILanSyncService
     {
         var errBytes = Encoding.UTF8.GetBytes($"ERR:{errorCode}:{errorMessage}");
         var header = new byte[8];
-        Encoding.ASCII.GetBytes("NCER", header);
+        Encoding.ASCII.GetBytes(ErrorMagicHeader, header);
         BinaryPrimitives.WriteInt32BigEndian(header.AsSpan(4, 4), errBytes.Length);
         await stream.WriteAsync(header, ct).ConfigureAwait(false);
         await stream.WriteAsync(errBytes, ct).ConfigureAwait(false);
         await stream.FlushAsync(ct).ConfigureAwait(false);
     }
 
-    private static async Task<byte[]?> ReadRawFrameAsync(NetworkStream stream, CancellationToken ct)
+    private static async Task<byte[]?> ReadRawFrameWithTimeoutsAsync(NetworkStream stream, CancellationToken ct)
     {
         var header = new byte[8];
-        if (!await ReadExactAsync(stream, header, ct).ConfigureAwait(false))
+        using (var headerCts = CancellationTokenSource.CreateLinkedTokenSource(ct))
+        {
+            headerCts.CancelAfter(IncomingHeaderTimeout);
+            if (!await ReadExactAsync(stream, header, headerCts.Token).ConfigureAwait(false))
+            {
+                return null;
+            }
+        }
+
+        // Validate magic BEFORE allocating any payload buffer to prevent unauthenticated OOM DoS
+        var magic = Encoding.ASCII.GetString(header, 0, 4);
+        if (!string.Equals(magic, MagicHeader, StringComparison.Ordinal))
         {
             return null;
         }
 
-        var magic = Encoding.ASCII.GetString(header, 0, 4);
         var length = BinaryPrimitives.ReadInt32BigEndian(header.AsSpan(4, 4));
-        if (length <= 0 || length > MaxPacketBytes)
+        if (length < LanCryptoHelper.NonceSize + LanCryptoHelper.TagSize || length > MaxPacketBytes)
         {
             return null;
         }
 
         var payload = new byte[length];
-        if (!await ReadExactAsync(stream, payload, ct).ConfigureAwait(false))
+        using (var bodyCts = CancellationTokenSource.CreateLinkedTokenSource(ct))
         {
-            return null;
+            bodyCts.CancelAfter(IncomingBodyTimeout);
+            if (!await ReadExactAsync(stream, payload, bodyCts.Token).ConfigureAwait(false))
+            {
+                return null;
+            }
         }
 
-        if (string.Equals(magic, MagicHeader, StringComparison.Ordinal))
-        {
-            return payload;
-        }
-
-        return null;
+        return payload;
     }
 
     private static async Task<(WireEnvelope? Envelope, string? ErrorCode, string? ErrorMessage)> ReadEncryptedFrameAsync(
         NetworkStream stream,
         string sharedKey,
+        ReadOnlyMemory<byte> aad,
         CancellationToken ct)
     {
         var header = new byte[8];
@@ -685,7 +899,38 @@ public sealed class LanSyncService : ILanSyncService
 
         var magic = Encoding.ASCII.GetString(header, 0, 4);
         var length = BinaryPrimitives.ReadInt32BigEndian(header.AsSpan(4, 4));
-        if (length <= 0 || length > MaxPacketBytes)
+
+        if (string.Equals(magic, ErrorMagicHeader, StringComparison.Ordinal))
+        {
+            if (length <= 0 || length > MaxErrorPacketBytes)
+            {
+                return (null, "PROTOCOL_ERROR", "收到非法长度的错误帧。");
+            }
+
+            var errPayload = new byte[length];
+            if (!await ReadExactAsync(stream, errPayload, ct).ConfigureAwait(false))
+            {
+                return (null, "CONNECTION_CLOSED", "数据帧读取不完整。");
+            }
+
+            var text = Encoding.UTF8.GetString(errPayload);
+            var parts = text.Split(':', 3);
+            var rawCode = parts.Length >= 2 ? parts[1].Trim() : "AUTH_TAG_MISMATCH";
+            if (!SafeRemoteErrorMessages.TryGetValue(rawCode, out var safeMessage))
+            {
+                rawCode = "SYNC_REJECTED";
+                safeMessage = SafeRemoteErrorMessages[rawCode];
+            }
+
+            return (null, rawCode, safeMessage);
+        }
+
+        if (!string.Equals(magic, MagicHeader, StringComparison.Ordinal))
+        {
+            return (null, "PROTOCOL_ERROR", "对端协议头不匹配。");
+        }
+
+        if (length < LanCryptoHelper.NonceSize + LanCryptoHelper.TagSize || length > MaxPacketBytes)
         {
             return (null, "PROTOCOL_ERROR", "收到非法长度的数据帧。");
         }
@@ -696,21 +941,7 @@ public sealed class LanSyncService : ILanSyncService
             return (null, "CONNECTION_CLOSED", "数据帧读取不完整。");
         }
 
-        if (string.Equals(magic, "NCER", StringComparison.Ordinal))
-        {
-            var text = Encoding.UTF8.GetString(payload);
-            var parts = text.Split(':', 3);
-            var code = parts.Length >= 2 ? parts[1] : "AUTH_TAG_MISMATCH";
-            var msg = parts.Length >= 3 ? parts[2] : "对端拒绝连接：AES-256 共享密钥不一致。";
-            return (null, code, msg);
-        }
-
-        if (!string.Equals(magic, MagicHeader, StringComparison.Ordinal))
-        {
-            return (null, "PROTOCOL_ERROR", "对端协议头不匹配。");
-        }
-
-        var plain = LanCryptoHelper.Decrypt(payload, sharedKey);
+        var plain = LanCryptoHelper.Decrypt(payload, sharedKey, aad.Span);
         var env = JsonSerializer.Deserialize<WireEnvelope>(plain, JsonOptions);
         return (env, null, null);
     }
@@ -771,8 +1002,22 @@ public sealed class LanSyncService : ILanSyncService
 
     public async ValueTask DisposeAsync()
     {
-        await StopAsync().ConfigureAwait(false);
-        _lifecycleGate.Dispose();
+        if (Interlocked.Exchange(ref _disposed, 1) != 0)
+        {
+            return;
+        }
+
+        await _lifecycleGate.WaitAsync().ConfigureAwait(false);
+        try
+        {
+            await StopCoreAsync().ConfigureAwait(false);
+        }
+        finally
+        {
+            _lifecycleGate.Release();
+            _lifecycleGate.Dispose();
+            _connectionGate.Dispose();
+        }
     }
 
     private sealed class WireEnvelope

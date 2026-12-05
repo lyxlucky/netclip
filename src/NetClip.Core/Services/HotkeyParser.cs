@@ -131,6 +131,7 @@ public static class HotkeyParser
         return upper switch
         {
             "SPACE" => "Space",
+            "ENTER" or "RETURN" => "Enter",
             "INSERT" or "INS" => "Insert",
             "HOME" => "Home",
             "END" => "End",
