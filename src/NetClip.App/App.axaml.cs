@@ -491,11 +491,9 @@ public partial class App : Application
                 try
                 {
                     var captured = await _historyService.CaptureCurrentClipboardAsync();
-                    if (captured is not null && !captured.IsFromLan && captured.AllowLanBroadcast &&
-                        _historyService.CurrentSettings.LanSyncEnabled &&
-                        _lanSyncService is not null)
+                    if (LanSyncService.ShouldBroadcastCapturedClip(captured, _historyService.CurrentSettings, _lanSyncService))
                     {
-                        _ = _lanSyncService.BroadcastClipAsync(captured);
+                        _ = _lanSyncService!.BroadcastClipAsync(captured!);
                     }
                 }
                 catch (Exception ex)

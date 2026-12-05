@@ -720,7 +720,7 @@ public sealed class ClipboardHistoryService : IClipboardHistoryService, IDisposa
         await CleanupImagesAsync(removedImagePaths, ct).ConfigureAwait(false);
 
         HistoryChanged?.Invoke(this, EventArgs.Empty);
-        return saved;
+        return saved with { AllowLanBroadcast = false };
     }
 
     public async Task TogglePinAsync(long id, bool isPinned, CancellationToken ct = default)
