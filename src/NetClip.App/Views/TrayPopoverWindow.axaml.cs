@@ -2,6 +2,7 @@ using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Interactivity;
 using Avalonia.Threading;
+using NetClip.App.Services;
 using NetClip.App.ViewModels;
 using NetClip.Core.Abstractions;
 
@@ -32,6 +33,7 @@ public partial class TrayPopoverWindow : Window
         _viewModel = viewModel;
         _foregroundWindowService = foregroundWindowService;
         DataContext = _viewModel;
+        ApplyBlurIntensity(_viewModel.SelectedBlurIntensity);
 
         Opened += (_, _) =>
         {
@@ -58,6 +60,11 @@ public partial class TrayPopoverWindow : Window
                 Hide();
             }
         };
+    }
+
+    public void ApplyBlurIntensity(string? blurIntensity)
+    {
+        TransparencyLevelHint = GlassAppearanceHelper.ResolveTransparencyLevels(blurIntensity);
     }
 
     public void ForceCloseForShutdown()

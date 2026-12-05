@@ -63,3 +63,24 @@ public sealed class AutoRuleViewModel
         Model = model;
     }
 }
+
+public sealed class AppPasteRuleViewModel
+{
+    public AppPasteRule Model { get; }
+    public string ProcessName => Model.ProcessName;
+    public PasteShortcutStyle Shortcut => Model.Shortcut;
+    public string ShortcutDisplay => FormatShortcut(Model.Shortcut);
+    public string Summary => $"{ProcessName} → {ShortcutDisplay}";
+
+    public AppPasteRuleViewModel(AppPasteRule model)
+    {
+        Model = model;
+    }
+
+    public static string FormatShortcut(PasteShortcutStyle style) => style switch
+    {
+        PasteShortcutStyle.ShiftInsert => "Shift+Insert",
+        PasteShortcutStyle.CtrlShiftV => "Ctrl+Shift+V",
+        _ => "Ctrl+V"
+    };
+}

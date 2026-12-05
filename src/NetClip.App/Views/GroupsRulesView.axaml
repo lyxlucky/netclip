@@ -187,13 +187,12 @@
                       </StackPanel>
 
                       <Button Grid.Column="2"
+                              Classes="RuleStatusBtn"
+                              Classes.enabled="{Binding IsEnabled}"
                               Command="{Binding $parent[Window].((vm:MainWindowViewModel)DataContext).ToggleAutoRuleCommand}"
                               CommandParameter="{Binding}"
-                              CornerRadius="999" Padding="12,5" BorderThickness="0" Cursor="Hand"
                               VerticalAlignment="Center"
-                              Background="{DynamicResource AccentStrongBrush}">
-                        <TextBlock Text="{Binding StatusBadgeText}" FontSize="11.5" FontWeight="SemiBold" Foreground="White" />
-                      </Button>
+                              Content="{Binding StatusBadgeText}" />
 
                       <Button Grid.Column="3" Classes="GlassIconCircleDanger" Width="30" Height="30"
                               Command="{Binding $parent[Window].((vm:MainWindowViewModel)DataContext).DeleteAutoRuleCommand}"

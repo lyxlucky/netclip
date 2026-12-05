@@ -168,22 +168,22 @@ flowchart LR
 ```
 
 ### Phase P0 — 健壮性与零缺陷修复（最高优先级，1~2 天）
-- [ ] **隐私剪贴板标准格式拦截**：检测 `ExcludeClipboardContentFromMonitorProcessing`、`CanIncludeInClipboardHistory`、`Clipboard Viewer Ignore`，彻底防止浏览器/密码管理器明文密码落库。
-- [ ] **清理保护补齐**：`PruneOverflowAsync` 与 `ClearUnpinnedAsync` 同步保护**已加入分组的条目**，并新增单条 `never_auto_delete` 字段。
-- [ ] **单条大小上限与 FTS 截断**：增加可配置的 `MaxClipSizeMB`（默认 25MB），FTS5 索引正文限制前 64KB 避免大日志拖慢库写入。
-- [ ] **修复 4 处已知 UI/接线细节**：
+- [x] **隐私剪贴板标准格式拦截**：检测 `ExcludeClipboardContentFromMonitorProcessing`、`CanIncludeInClipboardHistory`、`Clipboard Viewer Ignore`，彻底防止浏览器/密码管理器明文密码落库。
+- [x] **清理保护补齐**：`PruneOverflowAsync` 与 `ClearUnpinnedAsync` 同步保护**已加入分组的条目**，并新增单条 `never_auto_delete` 字段。
+- [x] **单条大小上限与 FTS 截断**：增加可配置的 `MaxClipSizeMB`（默认 25MB），FTS5 索引正文限制前 64KB 避免大日志拖慢库写入。
+- [x] **修复 4 处已知 UI/接线细节**：
   - `GroupsRulesView` 规则“已暂停”按钮切换中性灰样式；
   - `DetailEditView` 针对图片/文件条目显示预览与备注编辑区，并隐藏不适用的 JSON 工具条；
   - `BlurIntensity` 真实联动 `TransparencyLevelHint`（高=`AcrylicBlur` / 中=`Blur` / 低=`Transparent`）；
   - 15 分钟暂停补充到期定时器自动刷新托盘与主界面状态。
-- [ ] **结构化文件日志与全局异常捕获**：写入 `%LocalAppData%\NetClip\logs\`，替换 `Console.Error.WriteLine`。
+- [x] **结构化文件日志与全局异常捕获**：写入 `%LocalAppData%\NetClip\logs\`，替换 `Console.Error.WriteLine`。
 
 ### Phase P1 — 核心效率全面追齐 Ditto（3~5 天）
-- [ ] **多格式富文本架构（Schema v3）**：新增 `clipboard_formats` 表支持 `CF_HTML`、`CF_RTF` 与 `CF_UNICODETEXT` 共存，让 `Shift+Enter` 与 `PasteAsPlainTextByDefault` 真正实现“剥离富文本样式”。
-- [ ] **Special Paste 与右键上下文菜单**：在列表与预览区加入完整右键菜单及 12+ 种常用粘贴转换（大小写、去换行、Trim、Posixify 路径、GUID、当前日期时间）。
-- [ ] **窗口定位与自由度升级**：支持 **跟随输入光标 (`At Caret`)**、**跟随鼠标 (`At Cursor`)**、**记忆上次位置**、窗口可缩放与 `Ctrl+Space` 锁定常驻。
-- [ ] **终端兼容与按应用自定义粘贴按键**：支持为 `cmd` / `WindowsTerminal` / `putty` 等配置 `Shift+Insert` 或 `Ctrl+Shift+V`，并检测目标窗口管理员权限（UIPI）给出友好提示。
-- [ ] **分页加载与高级搜索**：突破 `Limit=250` 实现滚动触底分页加载；搜索栏支持通配符 (`*`/`?`)、正则模式开关与命中关键词高亮。
+- [x] **多格式富文本架构（Schema v4）**：新增 `clipboard_formats` 表支持 `CF_HTML`、`CF_RTF` 与 `CF_UNICODETEXT` 共存，让 `Shift+Enter` 与 `PasteAsPlainTextByDefault` 真正实现“剥离富文本样式”。
+- [x] **Special Paste 与右键上下文菜单**：在列表与预览区加入完整右键菜单及 12+ 种常用粘贴转换（大小写、去换行、Trim、Posixify 路径、GUID、当前日期时间）。
+- [x] **窗口定位与自由度升级**：支持 **跟随输入光标 (`At Caret`)**、**跟随鼠标 (`At Cursor`)**、**记忆上次位置**、窗口可缩放与 `Ctrl+Space` 锁定常驻。
+- [x] **终端兼容与按应用自定义粘贴按键**：支持为 `cmd` / `WindowsTerminal` / `putty` 等配置 `Shift+Insert` 或 `Ctrl+Shift+V`，并检测目标窗口管理员权限（UIPI）给出友好提示。
+- [x] **分页加载与高级搜索**：突破 `Limit=250` 实现滚动触底分页加载；搜索栏支持通配符 (`*`/`?`)、正则模式开关与命中关键词高亮。
 
 ### Phase P2 — 高阶生产力特性（5~7 天）
 - [ ] **多选批量操作与合并粘贴**：支持 `Ctrl/Shift` 多选，合并文本粘贴（可选换行/逗号分隔）、批量移入分组与批量删除。

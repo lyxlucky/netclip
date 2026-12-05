@@ -8,6 +8,7 @@ public sealed record ClipboardPayload
     public int? ImageWidth { get; init; }
     public int? ImageHeight { get; init; }
     public IReadOnlyList<string> FilePaths { get; init; } = Array.Empty<string>();
+    public IReadOnlyList<ClipboardFormatData> AdditionalFormats { get; init; } = Array.Empty<ClipboardFormatData>();
     public string? SourceApp { get; init; }
 
     public bool IsEmpty => ContentType switch

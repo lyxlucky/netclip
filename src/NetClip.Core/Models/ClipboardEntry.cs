@@ -1,5 +1,14 @@
 namespace NetClip.Core.Models;
 
+public static class ClipboardFormatNames
+{
+    public const string Html = "HTML Format";
+    public const string Rtf = "Rich Text Format";
+    public const string UnicodeText = "CF_UNICODETEXT";
+}
+
+public sealed record ClipboardFormatData(string FormatName, byte[] Data);
+
 public sealed record ClipboardEntry
 {
     public long Id { get; init; }
@@ -12,14 +21,21 @@ public sealed record ClipboardEntry
     public int? ImageWidth { get; init; }
     public int? ImageHeight { get; init; }
     public IReadOnlyList<string> FilePaths { get; init; } = Array.Empty<string>();
+    public IReadOnlyList<string> AvailableFormats { get; init; } = Array.Empty<string>();
     public long ByteSize { get; init; }
     public string? SourceApp { get; init; }
     public bool IsPinned { get; init; }
+    public bool NeverAutoDelete { get; init; }
     public int PasteCount { get; init; }
     public long? GroupId { get; init; }
     public string? GroupName { get; init; }
     public DateTimeOffset CreatedAtUtc { get; init; }
     public DateTimeOffset LastUsedAtUtc { get; init; }
+
+    public bool IsCleanupProtected => IsPinned || GroupId.HasValue || NeverAutoDelete;
+    public bool HasRichFormats => AvailableFormats.Any(f =>
+        string.Equals(f, ClipboardFormatNames.Html, StringComparison.OrdinalIgnoreCase) ||
+        string.Equals(f, ClipboardFormatNames.Rtf, StringComparison.OrdinalIgnoreCase));
 }
 
 public sealed record ClipGroup

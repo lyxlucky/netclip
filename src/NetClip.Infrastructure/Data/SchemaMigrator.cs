@@ -4,7 +4,8 @@ namespace NetClip.Infrastructure.Data;
 
 public static class SchemaMigrator
 {
-    private const int LatestSchemaVersion = 2;
+    public const int FtsMaxIndexedChars = 65536;
+    private const int LatestSchemaVersion = 4;
 
     public static async Task MigrateAsync(SqliteConnection connection, CancellationToken ct = default)
     {
@@ -25,6 +26,16 @@ public static class SchemaMigrator
             if (currentVersion < 2)
             {
                 await ApplyVersion2Async(connection, tx, ct).ConfigureAwait(false);
+            }
+
+            if (currentVersion < 3)
+            {
+                await ApplyVersion3Async(connection, tx, ct).ConfigureAwait(false);
+            }
+
+            if (currentVersion < 4)
+            {
+                await ApplyVersion4Async(connection, tx, ct).ConfigureAwait(false);
             }
 
             await SetUserVersionAsync(connection, tx, LatestSchemaVersion, ct).ConfigureAwait(false);
@@ -186,6 +197,70 @@ public static class SchemaMigrator
             seedCmd.Parameters.AddWithValue("@now", now);
             await seedCmd.ExecuteNonQueryAsync(ct).ConfigureAwait(false);
         }
+    }
+
+    private static async Task ApplyVersion3Async(SqliteConnection connection, SqliteTransaction tx, CancellationToken ct)
+    {
+        await EnsureColumnExistsAsync(connection, tx, "clipboard_entries", "never_auto_delete", "INTEGER NOT NULL DEFAULT 0", ct)
+            .ConfigureAwait(false);
+
+        // Rebuild FTS5 table as self-contained trigram index capped at FtsMaxIndexedChars (64K chars)
+        // so multi-megabyte log clips never bloat the trigram index or slow down writes,
+        // while clipboard_entries.text_content preserves the full original text.
+        await using var cmd = connection.CreateCommand();
+        cmd.Transaction = tx;
+        cmd.CommandText = $"""
+            DROP TRIGGER IF EXISTS trg_entries_ai;
+            DROP TRIGGER IF EXISTS trg_entries_ad;
+            DROP TRIGGER IF EXISTS trg_entries_au;
+            DROP TABLE IF EXISTS clipboard_entries_fts;
+
+            CREATE VIRTUAL TABLE clipboard_entries_fts USING fts5(
+                text_content,
+                preview_text,
+                source_app,
+                tokenize='trigram'
+            );
+
+            CREATE TRIGGER trg_entries_ai AFTER INSERT ON clipboard_entries BEGIN
+                INSERT INTO clipboard_entries_fts(rowid, text_content, preview_text, source_app)
+                VALUES (new.id, substr(COALESCE(new.text_content, ''), 1, {FtsMaxIndexedChars}), new.preview_text, COALESCE(new.source_app, ''));
+            END;
+
+            CREATE TRIGGER trg_entries_ad AFTER DELETE ON clipboard_entries BEGIN
+                DELETE FROM clipboard_entries_fts WHERE rowid = old.id;
+            END;
+
+            CREATE TRIGGER trg_entries_au AFTER UPDATE OF text_content, preview_text, source_app ON clipboard_entries BEGIN
+                DELETE FROM clipboard_entries_fts WHERE rowid = old.id;
+                INSERT INTO clipboard_entries_fts(rowid, text_content, preview_text, source_app)
+                VALUES (new.id, substr(COALESCE(new.text_content, ''), 1, {FtsMaxIndexedChars}), new.preview_text, COALESCE(new.source_app, ''));
+            END;
+
+            INSERT INTO clipboard_entries_fts(rowid, text_content, preview_text, source_app)
+            SELECT id, substr(COALESCE(text_content, ''), 1, {FtsMaxIndexedChars}), preview_text, COALESCE(source_app, '')
+            FROM clipboard_entries;
+            """;
+        await cmd.ExecuteNonQueryAsync(ct).ConfigureAwait(false);
+    }
+
+    private static async Task ApplyVersion4Async(SqliteConnection connection, SqliteTransaction tx, CancellationToken ct)
+    {
+        await using var cmd = connection.CreateCommand();
+        cmd.Transaction = tx;
+        cmd.CommandText = """
+            CREATE TABLE IF NOT EXISTS clipboard_formats (
+                id           INTEGER PRIMARY KEY AUTOINCREMENT,
+                entry_id     INTEGER NOT NULL REFERENCES clipboard_entries(id) ON DELETE CASCADE,
+                format_name  TEXT    NOT NULL,
+                data_blob    BLOB    NOT NULL,
+                UNIQUE(entry_id, format_name)
+            );
+
+            CREATE INDEX IF NOT EXISTS idx_formats_entry_id
+                ON clipboard_formats (entry_id);
+            """;
+        await cmd.ExecuteNonQueryAsync(ct).ConfigureAwait(false);
     }
 
     private static async Task EnsureColumnExistsAsync(

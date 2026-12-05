@@ -14,9 +14,16 @@ public interface IClipboardHistoryService
     Task<ClipboardEntry?> CaptureCurrentClipboardAsync(CancellationToken ct = default);
     Task<IReadOnlyList<ClipboardEntry>> QueryAsync(ClipboardQuery query, CancellationToken ct = default);
     Task<ClipboardStats> GetStatsAsync(CancellationToken ct = default);
-    Task<bool> CopyToClipboardAsync(ClipboardEntry entry, bool countAsPaste = true, CancellationToken ct = default);
+    Task<bool> CopyToClipboardAsync(
+        ClipboardEntry entry,
+        bool countAsPaste = true,
+        bool forcePlainText = false,
+        string? textOverride = null,
+        CancellationToken ct = default);
+    Task<bool> CopyTransientTextAsync(string text, CancellationToken ct = default);
     Task<ClipboardEntry?> UpdateEntryContentAsync(long id, string newContent, CancellationToken ct = default);
     Task TogglePinAsync(long id, bool isPinned, CancellationToken ct = default);
+    Task ToggleNeverAutoDeleteAsync(long id, bool neverAutoDelete, CancellationToken ct = default);
     Task AssignGroupAsync(long entryId, long? groupId, CancellationToken ct = default);
     Task DeleteAsync(long id, CancellationToken ct = default);
     Task<int> ClearUnpinnedAsync(CancellationToken ct = default);

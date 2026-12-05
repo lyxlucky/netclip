@@ -4,8 +4,9 @@ using NetClip.Core.Models;
 
 namespace NetClip.Core.Services;
 
-public sealed class ClipboardHistoryService : IClipboardHistoryService
+public sealed class ClipboardHistoryService : IClipboardHistoryService, IDisposable
 {
+    private const string LogCategory = nameof(ClipboardHistoryService);
     private static readonly TimeSpan DefaultSuppressionWindow = TimeSpan.FromMilliseconds(1800);
 
     private readonly IClipboardRepository _repository;
@@ -14,13 +15,19 @@ public sealed class ClipboardHistoryService : IClipboardHistoryService
     private readonly IClipboardGateway _clipboardGateway;
     private readonly IForegroundWindowService _foregroundWindowService;
     private readonly TimeProvider _timeProvider;
+    private readonly IClipboardPrivacyInspector _privacyInspector;
+    private readonly IAppLogger _logger;
     private readonly SemaphoreSlim _captureGate = new(1, 1);
 
     private readonly object _suppressionLock = new();
     private string? _suppressedHash;
     private ClipboardContentType? _suppressedType;
     private DateTimeOffset _suppressionExpiresAtUtc;
+
+    private readonly object _pauseLock = new();
     private DateTimeOffset? _pausedUntilUtc;
+    private ITimer? _pauseResumeTimer;
+    private bool _disposed;
 
     public ClipboardHistoryService(
         IClipboardRepository repository,
@@ -28,7 +35,9 @@ public sealed class ClipboardHistoryService : IClipboardHistoryService
         IImageStorageService imageStorage,
         IClipboardGateway clipboardGateway,
         IForegroundWindowService foregroundWindowService,
-        TimeProvider? timeProvider = null)
+        TimeProvider? timeProvider = null,
+        IClipboardPrivacyInspector? privacyInspector = null,
+        IAppLogger? logger = null)
     {
         _repository = repository;
         _settingsRepository = settingsRepository;
@@ -36,6 +45,8 @@ public sealed class ClipboardHistoryService : IClipboardHistoryService
         _clipboardGateway = clipboardGateway;
         _foregroundWindowService = foregroundWindowService;
         _timeProvider = timeProvider ?? TimeProvider.System;
+        _privacyInspector = privacyInspector ?? NullClipboardPrivacyInspector.Instance;
+        _logger = logger ?? NullAppLogger.Instance;
     }
 
     public event EventHandler? HistoryChanged;
@@ -47,12 +58,17 @@ public sealed class ClipboardHistoryService : IClipboardHistoryService
     {
         get
         {
-            if (_pausedUntilUtc.HasValue && _timeProvider.GetUtcNow() >= _pausedUntilUtc.Value)
+            lock (_pauseLock)
             {
-                _pausedUntilUtc = null;
-            }
+                if (_pausedUntilUtc.HasValue && _timeProvider.GetUtcNow() >= _pausedUntilUtc.Value)
+                {
+                    _pausedUntilUtc = null;
+                    _pauseResumeTimer?.Dispose();
+                    _pauseResumeTimer = null;
+                }
 
-            return _pausedUntilUtc;
+                return _pausedUntilUtc;
+            }
         }
     }
 
@@ -60,17 +76,51 @@ public sealed class ClipboardHistoryService : IClipboardHistoryService
     {
         await _repository.InitializeAsync(ct).ConfigureAwait(false);
         CurrentSettings = await _settingsRepository.LoadAsync(ct).ConfigureAwait(false);
+        _logger.LogInfo(
+            LogCategory,
+            $"Initialized history service (MaxHistoryItems={CurrentSettings.MaxHistoryItems}, MaxClipSizeMB={CurrentSettings.MaxClipSizeMB}, CaptureEnabled={CurrentSettings.CaptureEnabled}).");
     }
 
     public void PauseCaptureFor(TimeSpan duration)
     {
-        _pausedUntilUtc = _timeProvider.GetUtcNow().Add(duration);
+        if (duration <= TimeSpan.Zero)
+        {
+            ResumeTemporaryPause();
+            return;
+        }
+
+        DateTimeOffset expiresAt;
+        lock (_pauseLock)
+        {
+            if (_disposed)
+            {
+                return;
+            }
+
+            _pauseResumeTimer?.Dispose();
+            expiresAt = _timeProvider.GetUtcNow().Add(duration);
+            _pausedUntilUtc = expiresAt;
+            _pauseResumeTimer = _timeProvider.CreateTimer(
+                OnTemporaryPauseExpired,
+                expiresAt,
+                duration,
+                Timeout.InfiniteTimeSpan);
+        }
+
+        _logger.LogInfo(LogCategory, $"Temporarily paused clipboard capture for {duration.TotalMinutes:F1} min (until {expiresAt:O}).");
         SettingsChanged?.Invoke(this, CurrentSettings);
     }
 
     public void ResumeTemporaryPause()
     {
-        _pausedUntilUtc = null;
+        lock (_pauseLock)
+        {
+            _pausedUntilUtc = null;
+            _pauseResumeTimer?.Dispose();
+            _pauseResumeTimer = null;
+        }
+
+        _logger.LogInfo(LogCategory, "Temporary clipboard capture pause cleared.");
         SettingsChanged?.Invoke(this, CurrentSettings);
     }
 
@@ -92,6 +142,13 @@ public sealed class ClipboardHistoryService : IClipboardHistoryService
             var sourceApp = _foregroundWindowService.GetForegroundProcessName();
             if (IsIgnoredApp(sourceApp))
             {
+                _logger.LogDebug(LogCategory, $"Skipped clipboard capture from ignored app '{sourceApp}'.");
+                return null;
+            }
+
+            if (_privacyInspector.ShouldIgnoreCurrentClipboard(out var privacyReason))
+            {
+                _logger.LogInfo(LogCategory, $"Skipped clipboard capture due to privacy clipboard format ({privacyReason ?? "unknown"}).");
                 return null;
             }
 
@@ -106,14 +163,6 @@ public sealed class ClipboardHistoryService : IClipboardHistoryService
                 payload = payload with { SourceApp = sourceApp };
             }
 
-            var hash = ContentHashHelper.ComputeHash(payload);
-            if (IsSuppressed(hash, payload.ContentType))
-            {
-                return null;
-            }
-
-            var now = _timeProvider.GetUtcNow();
-            string? imagePath = null;
             string? textContent = payload.TextContent;
             long byteSize;
 
@@ -123,7 +172,6 @@ public sealed class ClipboardHistoryService : IClipboardHistoryService
                     byteSize = Encoding.UTF8.GetByteCount(payload.TextContent ?? string.Empty);
                     break;
                 case ClipboardContentType.Image:
-                    imagePath = await _imageStorage.SavePngAsync(hash, payload.ImagePngBytes!, ct).ConfigureAwait(false);
                     byteSize = payload.ImagePngBytes!.Length;
                     break;
                 case ClipboardContentType.Files:
@@ -132,6 +180,28 @@ public sealed class ClipboardHistoryService : IClipboardHistoryService
                     break;
                 default:
                     return null;
+            }
+
+            var maxBytes = CurrentSettings.MaxClipSizeBytes;
+            if (byteSize > maxBytes)
+            {
+                _logger.LogWarning(
+                    LogCategory,
+                    $"Skipped {payload.ContentType} clipboard capture ({byteSize:N0} bytes) because it exceeds MaxClipSizeMB={CurrentSettings.MaxClipSizeMB} ({maxBytes:N0} bytes).");
+                return null;
+            }
+
+            var hash = ContentHashHelper.ComputeHash(payload);
+            if (IsSuppressed(hash, payload.ContentType))
+            {
+                return null;
+            }
+
+            var now = _timeProvider.GetUtcNow();
+            string? imagePath = null;
+            if (payload.ContentType == ClipboardContentType.Image)
+            {
+                imagePath = await _imageStorage.SavePngAsync(hash, payload.ImagePngBytes!, ct).ConfigureAwait(false);
             }
 
             var semanticKind = SemanticClassifier.Classify(payload.ContentType, textContent);
@@ -152,6 +222,7 @@ public sealed class ClipboardHistoryService : IClipboardHistoryService
                 ByteSize = byteSize,
                 SourceApp = payload.SourceApp,
                 IsPinned = false,
+                NeverAutoDelete = false,
                 PasteCount = 0,
                 GroupId = matchedGroupId,
                 CreatedAtUtc = now,
@@ -159,6 +230,37 @@ public sealed class ClipboardHistoryService : IClipboardHistoryService
             };
 
             var saved = await _repository.UpsertAsync(entry, ct).ConfigureAwait(false);
+
+            if (payload.ContentType == ClipboardContentType.Text && payload.AdditionalFormats.Count > 0)
+            {
+                var remainingBudget = Math.Max(0, maxBytes - byteSize);
+                var validFormats = new List<ClipboardFormatData>(payload.AdditionalFormats.Count);
+                long formatsBytes = 0;
+                foreach (var fmt in payload.AdditionalFormats)
+                {
+                    if (fmt.Data.Length == 0 || string.IsNullOrWhiteSpace(fmt.FormatName))
+                    {
+                        continue;
+                    }
+
+                    if (formatsBytes + fmt.Data.Length > remainingBudget)
+                    {
+                        _logger.LogWarning(
+                            LogCategory,
+                            $"Dropped rich format '{fmt.FormatName}' ({fmt.Data.Length:N0} bytes) to stay within MaxClipSizeMB={CurrentSettings.MaxClipSizeMB}.");
+                        continue;
+                    }
+
+                    formatsBytes += fmt.Data.Length;
+                    validFormats.Add(fmt);
+                }
+
+                if (validFormats.Count > 0)
+                {
+                    await _repository.SaveFormatsAsync(saved.Id, validFormats, ct).ConfigureAwait(false);
+                    saved = await _repository.GetByIdAsync(saved.Id, ct).ConfigureAwait(false) ?? saved;
+                }
+            }
 
             var removedImagePaths = await _repository
                 .PruneOverflowAsync(Math.Max(10, CurrentSettings.MaxHistoryItems), ct)
@@ -180,30 +282,77 @@ public sealed class ClipboardHistoryService : IClipboardHistoryService
     public Task<ClipboardStats> GetStatsAsync(CancellationToken ct = default)
         => _repository.GetStatsAsync(ct);
 
-    public async Task<bool> CopyToClipboardAsync(ClipboardEntry entry, bool countAsPaste = true, CancellationToken ct = default)
+    public async Task<bool> CopyToClipboardAsync(
+        ClipboardEntry entry,
+        bool countAsPaste = true,
+        bool forcePlainText = false,
+        string? textOverride = null,
+        CancellationToken ct = default)
     {
-        byte[]? imageBytes = null;
-        if (entry.ContentType == ClipboardContentType.Image && !string.IsNullOrWhiteSpace(entry.ImagePath))
+        var effectiveEntry = entry;
+        if (textOverride is not null)
         {
-            imageBytes = await _imageStorage.ReadPngAsync(entry.ImagePath, ct).ConfigureAwait(false);
+            effectiveEntry = entry with
+            {
+                ContentType = ClipboardContentType.Text,
+                TextContent = textOverride,
+                ContentHash = ContentHashHelper.ComputeTextHash(textOverride)
+            };
+        }
+
+        byte[]? imageBytes = null;
+        if (effectiveEntry.ContentType == ClipboardContentType.Image && !string.IsNullOrWhiteSpace(effectiveEntry.ImagePath))
+        {
+            imageBytes = await _imageStorage.ReadPngAsync(effectiveEntry.ImagePath, ct).ConfigureAwait(false);
             if (imageBytes is null || imageBytes.Length == 0)
             {
+                _logger.LogWarning(LogCategory, $"Failed to read stored image '{effectiveEntry.ImagePath}' for entry #{effectiveEntry.Id}.");
                 return false;
             }
         }
 
-        SuppressNextCapture(entry.ContentHash, entry.ContentType, DefaultSuppressionWindow);
+        var asPlainText = forcePlainText || CurrentSettings.PasteAsPlainTextByDefault || textOverride is not null;
+        IReadOnlyList<ClipboardFormatData>? richFormats = null;
+        if (effectiveEntry.ContentType == ClipboardContentType.Text && !asPlainText)
+        {
+            richFormats = await _repository.GetFormatsAsync(entry.Id, ct).ConfigureAwait(false);
+        }
 
-        var ok = await _clipboardGateway.WriteAsync(entry, imageBytes, ct).ConfigureAwait(false);
+        SuppressNextCapture(effectiveEntry.ContentHash, effectiveEntry.ContentType, DefaultSuppressionWindow);
+
+        var ok = await _clipboardGateway.WriteAsync(effectiveEntry, imageBytes, richFormats, asPlainText, ct).ConfigureAwait(false);
         if (!ok)
         {
             ClearSuppression();
+            _logger.LogWarning(LogCategory, $"Clipboard gateway failed to write entry #{entry.Id} ({effectiveEntry.ContentType}).");
             return false;
         }
 
         await _repository.TouchLastUsedAsync(entry.Id, _timeProvider.GetUtcNow(), countAsPaste, ct).ConfigureAwait(false);
         HistoryChanged?.Invoke(this, EventArgs.Empty);
         return true;
+    }
+
+    public async Task<bool> CopyTransientTextAsync(string text, CancellationToken ct = default)
+    {
+        var hash = ContentHashHelper.ComputeTextHash(text);
+        var transient = new ClipboardEntry
+        {
+            ContentType = ClipboardContentType.Text,
+            ContentHash = hash,
+            TextContent = text,
+            PreviewText = text
+        };
+
+        SuppressNextCapture(hash, ClipboardContentType.Text, DefaultSuppressionWindow);
+        var ok = await _clipboardGateway.WriteAsync(transient, null, null, asPlainText: true, ct).ConfigureAwait(false);
+        if (!ok)
+        {
+            ClearSuppression();
+            _logger.LogWarning(LogCategory, "Clipboard gateway failed to write transient text.");
+        }
+
+        return ok;
     }
 
     public async Task<ClipboardEntry?> UpdateEntryContentAsync(long id, string newContent, CancellationToken ct = default)
@@ -222,6 +371,15 @@ public sealed class ClipboardHistoryService : IClipboardHistoryService
                 return null;
             }
 
+            var newSize = Encoding.UTF8.GetByteCount(newContent);
+            if (newSize > CurrentSettings.MaxClipSizeBytes)
+            {
+                _logger.LogWarning(
+                    LogCategory,
+                    $"Rejected text edit for entry #{id} ({newSize:N0} bytes) exceeding MaxClipSizeMB={CurrentSettings.MaxClipSizeMB}.");
+                return null;
+            }
+
             var payload = new ClipboardPayload
             {
                 ContentType = ClipboardContentType.Text,
@@ -229,7 +387,6 @@ public sealed class ClipboardHistoryService : IClipboardHistoryService
             };
             var newHash = ContentHashHelper.ComputeTextHash(newContent);
             var newPreview = ContentHashHelper.BuildPreviewText(payload);
-            var newSize = Encoding.UTF8.GetByteCount(newContent);
             var newKind = SemanticClassifier.Classify(ClipboardContentType.Text, newContent);
             updated = await _repository.UpdateTextEntryAsync(
                 id,
@@ -266,6 +423,12 @@ public sealed class ClipboardHistoryService : IClipboardHistoryService
         HistoryChanged?.Invoke(this, EventArgs.Empty);
     }
 
+    public async Task ToggleNeverAutoDeleteAsync(long id, bool neverAutoDelete, CancellationToken ct = default)
+    {
+        await _repository.SetNeverAutoDeleteAsync(id, neverAutoDelete, ct).ConfigureAwait(false);
+        HistoryChanged?.Invoke(this, EventArgs.Empty);
+    }
+
     public async Task AssignGroupAsync(long entryId, long? groupId, CancellationToken ct = default)
     {
         await _repository.SetGroupAsync(entryId, groupId, ct).ConfigureAwait(false);
@@ -296,18 +459,31 @@ public sealed class ClipboardHistoryService : IClipboardHistoryService
         var normalized = settings with
         {
             MaxHistoryItems = Math.Clamp(settings.MaxHistoryItems, 20, 10000),
+            MaxClipSizeMB = Math.Clamp(settings.MaxClipSizeMB, AppSettings.MinMaxClipSizeMB, AppSettings.MaxAllowedClipSizeMB),
+            PasteDelayMs = Math.Clamp(settings.PasteDelayMs, 20, 500),
             WindowOpacityPercent = Math.Clamp(settings.WindowOpacityPercent, 60, 100),
             HotkeyKey = string.IsNullOrWhiteSpace(settings.HotkeyKey) ? "V" : settings.HotkeyKey.Trim().ToUpperInvariant(),
             IgnoredApps = settings.IgnoredApps
                 .Where(a => !string.IsNullOrWhiteSpace(a))
                 .Select(a => a.Trim())
                 .Distinct(StringComparer.OrdinalIgnoreCase)
+                .ToArray(),
+            CustomPasteRules = settings.CustomPasteRules
+                .Where(r => !string.IsNullOrWhiteSpace(r.ProcessName))
+                .Select(r => new AppPasteRule(r.ProcessName.Trim(), r.Shortcut))
+                .GroupBy(r => r.ProcessName, StringComparer.OrdinalIgnoreCase)
+                .Select(g => g.Last())
                 .ToArray()
         };
 
-        if (normalized.CaptureEnabled)
+        if (normalized.CaptureEnabled != CurrentSettings.CaptureEnabled)
         {
-            _pausedUntilUtc = null;
+            lock (_pauseLock)
+            {
+                _pausedUntilUtc = null;
+                _pauseResumeTimer?.Dispose();
+                _pauseResumeTimer = null;
+            }
         }
 
         await _settingsRepository.SaveAsync(normalized, ct).ConfigureAwait(false);
@@ -361,6 +537,33 @@ public sealed class ClipboardHistoryService : IClipboardHistoryService
     {
         await _repository.DeleteAutoRuleAsync(ruleId, ct).ConfigureAwait(false);
         HistoryChanged?.Invoke(this, EventArgs.Empty);
+    }
+
+    private void OnTemporaryPauseExpired(object? state)
+    {
+        var transitioned = false;
+        lock (_pauseLock)
+        {
+            if (_disposed || !_pausedUntilUtc.HasValue)
+            {
+                return;
+            }
+
+            if ((state is DateTimeOffset expected && _pausedUntilUtc.Value == expected) ||
+                _timeProvider.GetUtcNow() >= _pausedUntilUtc.Value)
+            {
+                _pausedUntilUtc = null;
+                _pauseResumeTimer?.Dispose();
+                _pauseResumeTimer = null;
+                transitioned = true;
+            }
+        }
+
+        if (transitioned)
+        {
+            _logger.LogInfo(LogCategory, "Temporary clipboard capture pause expired; resuming capture.");
+            SettingsChanged?.Invoke(this, CurrentSettings);
+        }
     }
 
     private bool IsIgnoredApp(string? processName)
@@ -441,5 +644,22 @@ public sealed class ClipboardHistoryService : IClipboardHistoryService
                 _imageStorage.DeleteIfExists(path);
             }
         }
+    }
+
+    public void Dispose()
+    {
+        lock (_pauseLock)
+        {
+            if (_disposed)
+            {
+                return;
+            }
+
+            _disposed = true;
+            _pauseResumeTimer?.Dispose();
+            _pauseResumeTimer = null;
+        }
+
+        _captureGate.Dispose();
     }
 }

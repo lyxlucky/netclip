@@ -14,8 +14,16 @@ public partial class DetailEditView : UserControl
 
     public void FocusEditor()
     {
-        DetailEditorBox.Focus();
-        DetailEditorBox.CaretIndex = DetailEditorBox.Text?.Length ?? 0;
+        if (DetailEditorBox.IsVisible)
+        {
+            DetailEditorBox.Focus();
+            DetailEditorBox.CaretIndex = DetailEditorBox.Text?.Length ?? 0;
+        }
+        else if (MediaNoteEditorBox.IsVisible)
+        {
+            MediaNoteEditorBox.Focus();
+            MediaNoteEditorBox.CaretIndex = MediaNoteEditorBox.Text?.Length ?? 0;
+        }
     }
 
     private void OnChromePointerPressed(object? sender, PointerPressedEventArgs e)

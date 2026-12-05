@@ -36,6 +36,8 @@
   <StreamGeometry x:Key="IconDashboard">M4 4h7v7H4V4Zm9 0h7v4h-7V4ZM4 13h7v7H4v-7Zm9-3h7v10h-7V10Z</StreamGeometry>
   <StreamGeometry x:Key="IconPauseCircle">M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18Zm0 2a7 7 0 1 1 0 14 7 7 0 0 1 0-14Zm-2.5 4a1 1 0 0 1 1 1v4a1 1 0 1 1-2 0v-4a1 1 0 0 1 1-1Zm5 0a1 1 0 0 1 1 1v4a1 1 0 1 1-2 0v-4a1 1 0 0 1 1-1Z</StreamGeometry>
   <StreamGeometry x:Key="IconClean">M15 4a1 1 0 0 1 1 1v3h2a2 2 0 0 1 2 2v2H4v-2a2 2 0 0 1 2-2h2V5a1 1 0 0 1 1-1h6Zm-5 4h4V6h-4v2Zm-5 6h14l-.9 5.2A2 2 0 0 1 16.13 21H7.87a2 2 0 0 1-1.97-1.8L5 14Z</StreamGeometry>
+  <StreamGeometry x:Key="IconLock">M7 10V7a5 5 0 0 1 10 0v3h1a2 2 0 0 1 2 2v7a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2v-7a2 2 0 0 1 2-2h1Zm2 0h6V7a3 3 0 0 0-6 0v3Z</StreamGeometry>
+  <StreamGeometry x:Key="IconLockOpen">M15 7a3 3 0 0 0-5.83-1 .75.75 0 1 1-1.42-.48A4.5 4.5 0 0 1 16.5 7v3H18a2 2 0 0 1 2 2v7a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2v-7a2 2 0 0 1 2-2h9V7Z</StreamGeometry>
 
   <!-- Exact glassclip_design_system.md Light & Dark Color Tokens -->
   <ResourceDictionary.ThemeDictionaries>

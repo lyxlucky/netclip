@@ -7,7 +7,9 @@
         Title="NetClip"
         Width="660"
         Height="540"
-        CanResize="False"
+        MinWidth="520"
+        MinHeight="400"
+        CanResize="True"
         Topmost="True"
         ShowInTaskbar="False"
         WindowDecorations="None"
@@ -18,7 +20,9 @@
   <Border BorderBrush="{DynamicResource WindowOuterFrameBrush}"
           BorderThickness="1.5"
           CornerRadius="20"
-          ClipToBounds="True">
+          ClipToBounds="True"
+          PointerMoved="OnWindowEdgePointerMoved"
+          PointerPressed="OnWindowEdgePointerPressed">
     <Border Background="{DynamicResource GlassWindowBrush}"
             BorderBrush="{DynamicResource WindowInnerHighlightBrush}"
             BorderThickness="1"

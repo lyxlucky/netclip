@@ -12,6 +12,7 @@ using NetClip.Core.Abstractions;
 using NetClip.Core.Models;
 using NetClip.Core.Services;
 using NetClip.Infrastructure.Data;
+using NetClip.Infrastructure.Logging;
 using NetClip.Infrastructure.Storage;
 using NetClip.Platform.Windows;
 
@@ -19,7 +20,10 @@ namespace NetClip.App;
 
 public partial class App : Application
 {
+    private const string LogCategory = nameof(App);
+
     private ServiceProvider? _serviceProvider;
+    private IAppLogger? _logger;
     private IClipboardHistoryService? _historyService;
     private IClipboardMonitor? _clipboardMonitor;
     private IGlobalHotkeyService? _hotkeyService;
@@ -31,6 +35,7 @@ public partial class App : Application
     private string _dataDirectory = string.Empty;
 
     public static SingleInstanceGuard? InstanceGuard { get; set; }
+    public static IAppLogger? StartupLogger { get; set; }
 
     public override void Initialize()
     {
@@ -55,8 +60,18 @@ public partial class App : Application
         _dataDirectory = SqliteConnectionFactory.GetDefaultDataDirectory();
         var dbPath = Path.Combine(_dataDirectory, "netclip.db");
         var imagesDir = Path.Combine(_dataDirectory, "images");
+        var logsDir = Path.Combine(_dataDirectory, "logs");
 
         var services = new ServiceCollection();
+        if (StartupLogger is not null)
+        {
+            services.AddSingleton<IAppLogger>(StartupLogger);
+        }
+        else
+        {
+            services.AddSingleton<IAppLogger>(_ => new RollingFileLogger(logsDir));
+        }
+
         services.AddSingleton(new SqliteConnectionFactory(dbPath));
         services.AddSingleton<IClipboardRepository, SqliteClipboardRepository>();
         services.AddSingleton<ISettingsRepository, SqliteSettingsRepository>();
@@ -68,6 +83,8 @@ public partial class App : Application
         {
             services.AddSingleton<WindowsMessageWindow>();
             services.AddSingleton<IClipboardMonitor, WindowsClipboardMonitor>();
+            services.AddSingleton<IClipboardPrivacyInspector, WindowsClipboardPrivacyInspector>();
+            services.AddSingleton<IRichClipboardFormatService, WindowsRichClipboardFormatService>();
             services.AddSingleton<IGlobalHotkeyService, WindowsGlobalHotkeyService>();
             services.AddSingleton<IForegroundWindowService, WindowsForegroundWindowService>();
             services.AddSingleton<IStartupRegistrationService, WindowsStartupService>();
@@ -75,6 +92,8 @@ public partial class App : Application
         else
         {
             services.AddSingleton<IClipboardMonitor>(_ => new PollingClipboardMonitor());
+            services.AddSingleton<IClipboardPrivacyInspector>(NullClipboardPrivacyInspector.Instance);
+            services.AddSingleton<IRichClipboardFormatService>(NullRichClipboardFormatService.Instance);
             services.AddSingleton<IGlobalHotkeyService, NoOpGlobalHotkeyService>();
             services.AddSingleton<IForegroundWindowService, NoOpForegroundWindowService>();
             services.AddSingleton<IStartupRegistrationService, NoOpStartupRegistrationService>();
@@ -91,15 +110,18 @@ public partial class App : Application
 
         _serviceProvider = services.BuildServiceProvider();
 
+        _logger = _serviceProvider.GetRequiredService<IAppLogger>();
         _historyService = _serviceProvider.GetRequiredService<IClipboardHistoryService>();
         _clipboardMonitor = _serviceProvider.GetRequiredService<IClipboardMonitor>();
         _hotkeyService = _serviceProvider.GetRequiredService<IGlobalHotkeyService>();
         _foregroundWindowService = _serviceProvider.GetRequiredService<IForegroundWindowService>();
 
+        Dispatcher.UIThread.UnhandledException += OnUiThreadUnhandledException;
+
         var mainVm = _serviceProvider.GetRequiredService<MainWindowViewModel>();
         var appIcon = AppIconFactory.CreateWindowIcon();
 
-        _mainWindow = new MainWindow(mainVm, _foregroundWindowService) { Icon = appIcon };
+        _mainWindow = new MainWindow(mainVm, _foregroundWindowService, _logger) { Icon = appIcon };
         _trayPopoverWindow = new TrayPopoverWindow(mainVm, _foregroundWindowService) { Icon = appIcon };
         _trayPopoverWindow.OpenMainModeRequested += (_, mode) => _mainWindow?.ShowInMode(mode);
 
@@ -119,6 +141,11 @@ public partial class App : Application
         }
 
         _ = BootstrapAsync();
+    }
+
+    private void OnUiThreadUnhandledException(object? sender, DispatcherUnhandledExceptionEventArgs e)
+    {
+        _logger?.LogError("UIThread", "Unhandled Avalonia UI thread exception.", e.Exception);
     }
 
     private async Task BootstrapAsync()
@@ -148,7 +175,7 @@ public partial class App : Application
                 }
                 catch (Exception ex)
                 {
-                    Console.Error.WriteLine($"[NetClip] Capture error: {ex.Message}");
+                    _logger?.LogError(LogCategory, "Clipboard capture failed.", ex);
                 }
             };
 
@@ -162,12 +189,24 @@ public partial class App : Application
                 });
             };
 
-            _hotkeyService.Register(settings.HotkeyModifiers, settings.HotkeyKey);
+            var hotkeyResult = _hotkeyService.Register(settings.HotkeyModifiers, settings.HotkeyKey);
+            if (!hotkeyResult.Success)
+            {
+                _logger?.LogWarning(
+                    LogCategory,
+                    $"Global hotkey registration failed for {settings.FormatHotkeyDisplay()}: {hotkeyResult.ErrorMessage}");
+            }
+            else
+            {
+                _logger?.LogInfo(LogCategory, $"Registered global hotkey {settings.FormatHotkeyDisplay()}.");
+            }
+
             _clipboardMonitor.Start();
+            _logger?.LogInfo(LogCategory, $"Bootstrap complete. DataDir='{_dataDirectory}', LogsDir='{_logger.LogsDirectory}'.");
         }
         catch (Exception ex)
         {
-            Console.Error.WriteLine($"[NetClip] Bootstrap failed: {ex}");
+            _logger?.LogFatal(LogCategory, "Application bootstrap failed.", ex);
         }
     }
 
@@ -186,6 +225,12 @@ public partial class App : Application
         _togglePauseMenuItem.Click += async (_, _) =>
         {
             if (_historyService is null) return;
+            if (_historyService.CapturePausedUntilUtc.HasValue)
+            {
+                _historyService.ResumeTemporaryPause();
+                return;
+            }
+
             var s = _historyService.CurrentSettings;
             await _historyService.UpdateSettingsAsync(s with { CaptureEnabled = !s.CaptureEnabled });
         };
@@ -228,20 +273,30 @@ public partial class App : Application
             _ => ThemeVariant.Default
         };
 
+        _mainWindow?.ApplyBlurIntensity(settings.BlurIntensity);
+        _trayPopoverWindow?.ApplyBlurIntensity(settings.BlurIntensity);
+
+        var isTemporarilyPaused = _historyService?.CapturePausedUntilUtc.HasValue == true;
+        var isActivelyListening = settings.CaptureEnabled && !isTemporarilyPaused;
+
         if (_togglePauseMenuItem is not null)
         {
-            _togglePauseMenuItem.Header = settings.CaptureEnabled ? "暂停剪贴板监听" : "恢复剪贴板监听";
+            _togglePauseMenuItem.Header = isActivelyListening ? "暂停剪贴板监听" : "恢复剪贴板监听";
         }
 
         if (_trayIcon is not null)
         {
-            var status = settings.CaptureEnabled ? settings.FormatHotkeyDisplay() : "已暂停监听";
+            var status = isActivelyListening
+                ? settings.FormatHotkeyDisplay()
+                : (isTemporarilyPaused ? "已暂停监听 15 分钟" : "已暂停监听");
             _trayIcon.ToolTipText = $"NetClip ({status})";
         }
     }
 
     private void OnShutdownRequested(object? sender, ShutdownRequestedEventArgs e)
     {
+        _logger?.LogInfo(LogCategory, "Shutdown requested; releasing services and native hooks.");
+        Dispatcher.UIThread.UnhandledException -= OnUiThreadUnhandledException;
         _clipboardMonitor?.Stop();
         _hotkeyService?.Unregister();
         _trayIcon?.Dispose();

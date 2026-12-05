@@ -26,6 +26,8 @@ public sealed class PasteActionRequestedEventArgs : EventArgs
 
 public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
 {
+    public const int DefaultPageSize = 100;
+
     private readonly IClipboardHistoryService _historyService;
     private readonly IImageStorageService _imageStorage;
     private readonly IGlobalHotkeyService _hotkeyService;
@@ -33,17 +35,20 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
     private readonly Action<Action> _uiPost;
     private readonly TimeProvider _timeProvider;
     private readonly int _searchDebounceMs;
+    private readonly int _pageSize;
 
     private CancellationTokenSource? _searchCts;
     private CancellationTokenSource? _statusCts;
     private bool _disposed;
     private bool _isLoadingSettings;
+    private bool _isLoadingPage;
 
     public ObservableCollection<ClipboardEntryViewModel> Entries { get; } = new();
     public ObservableCollection<ClipboardEntryViewModel> RecentTop4Entries { get; } = new();
     public ObservableCollection<ClipGroupViewModel> Groups { get; } = new();
     public ObservableCollection<AutoRuleViewModel> AutoRules { get; } = new();
     public ObservableCollection<string> IgnoredApps { get; } = new();
+    public ObservableCollection<AppPasteRuleViewModel> CustomPasteRules { get; } = new();
 
     public IReadOnlyList<string> AvailableHotkeyKeys { get; } = new[]
     {
@@ -53,15 +58,33 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
     public IReadOnlyList<string> ThemeOptions { get; } = new[] { "浅色玻璃", "深色玻璃", "跟随系统" };
     public IReadOnlyList<string> BlurOptions { get; } = new[] { "高 (24px)", "中 (16px)", "低 (8px)" };
     public IReadOnlyList<string> RuleConditionOptions { get; } = new[] { "JSON 结构", "正则匹配", "URL 包含", "来源应用" };
+    public IReadOnlyList<string> WindowPositionModeOptions { get; } = new[]
+    {
+        "屏幕居中",
+        "跟随输入光标 (At Caret)",
+        "跟随鼠标位置 (At Cursor)",
+        "记忆上次位置"
+    };
+    public IReadOnlyList<string> PasteShortcutOptions { get; } = new[]
+    {
+        "Ctrl+V",
+        "Shift+Insert",
+        "Ctrl+Shift+V"
+    };
 
     public string DataDirectoryPath { get; }
 
     // Screen Navigation Mode (drives all 5 in-window Stitch screens)
     [ObservableProperty] private AppScreenMode _screenMode = AppScreenMode.QuickPaste;
     [ObservableProperty] private string _searchText = string.Empty;
+    [ObservableProperty] private SearchMatchMode _searchMatchMode = SearchMatchMode.Contains;
+    [ObservableProperty] private bool _hasInvalidRegex;
     [ObservableProperty] private string _activeNavKey = "all"; // all, pinned, code, cli, image, text, group:{id}
     [ObservableProperty] private string _quickChipFilter = "all"; // all, pinned, code, cli, image
     [ObservableProperty] private ClipboardEntryViewModel? _selectedEntry;
+    [ObservableProperty] private bool _hasMoreEntries;
+    [ObservableProperty] private bool _isLoadingMore;
+    [ObservableProperty] private bool _isAlwaysOpenLocked;
 
     // Counts & Status
     [ObservableProperty] private int _allCount;
@@ -95,8 +118,11 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
     // Preferences (_3) state
     [ObservableProperty] private bool _launchAtStartup;
     [ObservableProperty] private int _maxHistoryItems = 2000;
+    [ObservableProperty] private int _maxClipSizeMB = AppSettings.DefaultMaxClipSizeMB;
     [ObservableProperty] private bool _autoPasteOnSelect = true;
     [ObservableProperty] private bool _pasteAsPlainTextByDefault;
+    [ObservableProperty] private int _pasteDelayMs = AppSettings.DefaultPasteDelayMs;
+    [ObservableProperty] private int _selectedWindowPositionModeIndex;
     [ObservableProperty] private bool _hotkeyUseAlt = true;
     [ObservableProperty] private bool _hotkeyUseCtrl;
     [ObservableProperty] private bool _hotkeyUseShift;
@@ -107,6 +133,9 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
     [ObservableProperty] private int _windowOpacityPercent = 82;
     [ObservableProperty] private string _newIgnoredAppInput = string.Empty;
     [ObservableProperty] private bool _isAddingIgnoredApp;
+    [ObservableProperty] private string _newPasteRuleAppInput = string.Empty;
+    [ObservableProperty] private int _newPasteRuleShortcutIndex = 1;
+    [ObservableProperty] private bool _isAddingPasteRule;
     [ObservableProperty] private string _preferencesFeedback = string.Empty;
 
     // Screen mode visibility helpers
@@ -133,10 +162,17 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
     public bool IsChipImage => QuickChipFilter == "image";
 
     public bool HasSearchText => !string.IsNullOrEmpty(SearchText);
+    public bool IsWildcardSearch => SearchMatchMode == SearchMatchMode.Wildcard;
+    public bool IsRegexSearch => SearchMatchMode == SearchMatchMode.Regex;
+    public string AlwaysOpenLockTooltip => IsAlwaysOpenLocked
+        ? "已锁定常驻置顶（Ctrl+Space 取消锁定）"
+        : "锁定悬浮窗常驻（Ctrl+Space）";
     public bool IsEmpty => Entries.Count == 0;
     public bool HasTargetApp => !string.IsNullOrWhiteSpace(TargetAppName);
     public string TargetAppDisplay => HasTargetApp ? $"目标应用：{TargetAppName}" : "实时监听中";
-    public string VisibleCountSummary => $"显示 {Entries.Count} / {AllCount} 条";
+    public string VisibleCountSummary => HasMoreEntries
+        ? $"已加载 {Entries.Count} / {AllCount} 条（滚到底部加载更多）"
+        : $"显示 {Entries.Count} / {AllCount} 条";
     public string RecordCapacitySummary => $"{AllCount}/{MaxHistoryItems}";
     public string TotalRecordsBadge => $"{AllCount} 条记录";
     public string GroupsHeaderTitle => $"自定义分组 ({Groups.Count})";
@@ -150,6 +186,16 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
     public string TrayStatusSubtitle => $"已记录 {AllCount} 条 · 本地 SQLite";
 
     // Editor computed properties (_1)
+    public bool IsSelectedEntryText => SelectedEntry?.IsText ?? true;
+    public bool IsSelectedEntryImage => SelectedEntry?.IsImage ?? false;
+    public bool IsSelectedEntryFiles => SelectedEntry?.IsFiles ?? false;
+    public bool IsSelectedEntryMedia => SelectedEntry is not null && !SelectedEntry.IsText;
+    public string DetailFooterHint => SelectedEntry?.ContentType switch
+    {
+        ClipboardContentType.Image => "修改图片备注后按 Ctrl+S 保存，可直接通过备注关键词检索此图片",
+        ClipboardContentType.Files => "修改文件集合备注后按 Ctrl+S 保存，原始文件路径列表保持不变",
+        _ => "支持实时编辑，保存后自动更新本地 SQLite 与全文检索索引"
+    };
     public bool IsEditValidJson => SemanticClassifier.IsValidJson(EditBufferText);
     public string EditSyntaxStatus => IsEditValidJson ? "JSON 语法有效" : "纯文本 / 非标准 JSON";
     public string EditLineCharStats
@@ -191,7 +237,8 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         string? dataDirectoryPath = null,
         Action<Action>? uiPost = null,
         TimeProvider? timeProvider = null,
-        int searchDebounceMs = 100)
+        int searchDebounceMs = 100,
+        int pageSize = DefaultPageSize)
     {
         _historyService = historyService;
         _imageStorage = imageStorage;
@@ -201,12 +248,17 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         _uiPost = uiPost ?? (action => action());
         _timeProvider = timeProvider ?? TimeProvider.System;
         _searchDebounceMs = searchDebounceMs;
+        _pageSize = Math.Clamp(pageSize, 10, 500);
 
         SyncFromSettings(_historyService.CurrentSettings);
 
         _historyService.HistoryChanged += OnHistoryChanged;
         _historyService.SettingsChanged += OnSettingsChanged;
     }
+
+    public AppSettings CurrentSettings => _historyService.CurrentSettings;
+
+    public void NotifyStatus(string message) => ShowTransientStatus(message);
 
     partial void OnScreenModeChanged(AppScreenMode value)
     {
@@ -222,13 +274,53 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
     partial void OnSearchTextChanged(string value)
     {
         OnPropertyChanged(nameof(HasSearchText));
+        UpdateRegexValidation();
         ScheduleSearchRefresh();
+    }
+
+    partial void OnSearchMatchModeChanged(SearchMatchMode value)
+    {
+        OnPropertyChanged(nameof(IsWildcardSearch));
+        OnPropertyChanged(nameof(IsRegexSearch));
+        UpdateRegexValidation();
+        ScheduleSearchRefresh();
+    }
+
+    partial void OnIsAlwaysOpenLockedChanged(bool value)
+    {
+        OnPropertyChanged(nameof(AlwaysOpenLockTooltip));
+    }
+
+    partial void OnHasMoreEntriesChanged(bool value)
+    {
+        OnPropertyChanged(nameof(VisibleCountSummary));
+    }
+
+    private void UpdateRegexValidation()
+    {
+        if (SearchMatchMode == SearchMatchMode.Regex && !string.IsNullOrWhiteSpace(SearchText))
+        {
+            HasInvalidRegex = !SearchHighlightMatcher.TryValidateRegex(SearchText.Trim(), out _);
+        }
+        else
+        {
+            HasInvalidRegex = false;
+        }
     }
 
     partial void OnTargetAppNameChanged(string value)
     {
         OnPropertyChanged(nameof(HasTargetApp));
         OnPropertyChanged(nameof(TargetAppDisplay));
+    }
+
+    partial void OnSelectedEntryChanged(ClipboardEntryViewModel? value)
+    {
+        OnPropertyChanged(nameof(IsSelectedEntryText));
+        OnPropertyChanged(nameof(IsSelectedEntryImage));
+        OnPropertyChanged(nameof(IsSelectedEntryFiles));
+        OnPropertyChanged(nameof(IsSelectedEntryMedia));
+        OnPropertyChanged(nameof(DetailFooterHint));
     }
 
     partial void OnEditBufferTextChanged(string value)
@@ -273,10 +365,25 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         if (!_isLoadingSettings) _ = PersistPreferencesAsync();
     }
 
+    partial void OnPasteDelayMsChanged(int value)
+    {
+        if (!_isLoadingSettings) _ = PersistPreferencesAsync();
+    }
+
+    partial void OnSelectedWindowPositionModeIndexChanged(int value)
+    {
+        if (!_isLoadingSettings) _ = PersistPreferencesAsync();
+    }
+
     partial void OnMaxHistoryItemsChanged(int value)
     {
         OnPropertyChanged(nameof(MaxHistoryItemsBadge));
         OnPropertyChanged(nameof(RecordCapacitySummary));
+        if (!_isLoadingSettings) _ = PersistPreferencesAsync();
+    }
+
+    partial void OnMaxClipSizeMBChanged(int value)
+    {
         if (!_isLoadingSettings) _ = PersistPreferencesAsync();
     }
 
@@ -314,8 +421,11 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
 
     public async Task RefreshAsync(CancellationToken ct = default, long? preferredSelectedId = null)
     {
-        var query = BuildActiveQuery();
-        var items = await _historyService.QueryAsync(query, ct).ConfigureAwait(false);
+        var query = BuildActiveQuery(offset: 0, limit: _pageSize + 1);
+        var rawItems = await _historyService.QueryAsync(query, ct).ConfigureAwait(false);
+        var hasMore = rawItems.Count > _pageSize;
+        var items = hasMore ? rawItems.Take(_pageSize).ToArray() : rawItems;
+
         var top4 = await _historyService.QueryAsync(new ClipboardQuery { Limit = 4 }, ct).ConfigureAwait(false);
         var stats = await _historyService.GetStatsAsync(ct).ConfigureAwait(false);
         var groups = await _historyService.GetGroupsAsync(ct).ConfigureAwait(false);
@@ -342,6 +452,9 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
                     : null;
                 Entries.Add(new ClipboardEntryViewModel(entry, imgPath, i + 1, now));
             }
+
+            HasMoreEntries = hasMore;
+            IsLoadingMore = false;
 
             foreach (var old in RecentTop4Entries) old.Dispose();
             RecentTop4Entries.Clear();
@@ -395,7 +508,61 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         });
     }
 
-    private ClipboardQuery BuildActiveQuery()
+    [RelayCommand]
+    public async Task LoadNextPageAsync(CancellationToken ct = default)
+    {
+        if (_disposed || _isLoadingPage || !HasMoreEntries)
+        {
+            return;
+        }
+
+        _isLoadingPage = true;
+        _uiPost(() => IsLoadingMore = true);
+        try
+        {
+            var offset = Entries.Count;
+            var query = BuildActiveQuery(offset: offset, limit: _pageSize + 1);
+            var rawItems = await _historyService.QueryAsync(query, ct).ConfigureAwait(false);
+            if (ct.IsCancellationRequested)
+            {
+                return;
+            }
+
+            var hasMore = rawItems.Count > _pageSize;
+            var nextPage = hasMore ? rawItems.Take(_pageSize).ToArray() : rawItems;
+
+            _uiPost(() =>
+            {
+                if (_disposed) return;
+
+                var now = _timeProvider.GetUtcNow();
+                var existingIds = new HashSet<long>(Entries.Select(e => e.Id));
+                foreach (var entry in nextPage)
+                {
+                    if (!existingIds.Add(entry.Id))
+                    {
+                        continue;
+                    }
+
+                    var imgPath = !string.IsNullOrWhiteSpace(entry.ImagePath)
+                        ? _imageStorage.GetFullPath(entry.ImagePath)
+                        : null;
+                    Entries.Add(new ClipboardEntryViewModel(entry, imgPath, Entries.Count + 1, now));
+                }
+
+                HasMoreEntries = hasMore;
+                OnPropertyChanged(nameof(IsEmpty));
+                OnPropertyChanged(nameof(VisibleCountSummary));
+            });
+        }
+        finally
+        {
+            _isLoadingPage = false;
+            _uiPost(() => IsLoadingMore = false);
+        }
+    }
+
+    private ClipboardQuery BuildActiveQuery(int offset = 0, int? limit = null)
     {
         var search = string.IsNullOrWhiteSpace(SearchText) ? null : SearchText.Trim();
         var pinnedOnly = false;
@@ -448,11 +615,13 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         return new ClipboardQuery
         {
             SearchText = search,
+            MatchMode = SearchMatchMode,
             ContentType = contentType,
             SemanticKinds = semanticKinds,
             GroupId = groupId,
             PinnedOnly = pinnedOnly,
-            Limit = 250
+            Limit = limit ?? _pageSize,
+            Offset = Math.Max(0, offset)
         };
     }
 
@@ -551,6 +720,33 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
     [RelayCommand]
     private void ClearSearch() => SearchText = string.Empty;
 
+    [RelayCommand]
+    private void ToggleWildcardSearch()
+    {
+        SearchMatchMode = SearchMatchMode == SearchMatchMode.Wildcard
+            ? SearchMatchMode.Contains
+            : SearchMatchMode.Wildcard;
+        ShowTransientStatus(IsWildcardSearch ? "已启用通配符搜索 (* / ?)" : "已切换回标准搜索");
+    }
+
+    [RelayCommand]
+    private void ToggleRegexSearch()
+    {
+        SearchMatchMode = SearchMatchMode == SearchMatchMode.Regex
+            ? SearchMatchMode.Contains
+            : SearchMatchMode.Regex;
+        ShowTransientStatus(IsRegexSearch ? "已启用正则表达式搜索 (.*)" : "已切换回标准搜索");
+    }
+
+    [RelayCommand]
+    private void ToggleAlwaysOpenLock()
+    {
+        IsAlwaysOpenLocked = !IsAlwaysOpenLocked;
+        ShowTransientStatus(IsAlwaysOpenLocked
+            ? "已锁定悬浮窗常驻 (Ctrl+Space 取消)"
+            : "已取消悬浮窗常驻锁定");
+    }
+
     private void NotifyNavProperties()
     {
         OnPropertyChanged(nameof(IsNavAll));
@@ -573,21 +769,98 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
     // --- Paste & Clipboard Item Commands ---
 
     [RelayCommand]
-    private async Task PasteSelectedAsync() => await ActivateEntryAsync(SelectedEntry, allowAutoPaste: true);
+    private async Task PasteSelectedAsync() => await ActivateEntryAsync(SelectedEntry, allowAutoPaste: true, forcePlainText: false);
 
     [RelayCommand]
-    private async Task CopyPlainSelectedAsync() => await ActivateEntryAsync(SelectedEntry, allowAutoPaste: false);
+    private async Task CopyPlainSelectedAsync() => await ActivateEntryAsync(SelectedEntry, allowAutoPaste: true, forcePlainText: true);
+
+    [RelayCommand]
+    private async Task CopyOnlySelectedAsync(ClipboardEntryViewModel? entry)
+        => await ActivateEntryAsync(entry ?? SelectedEntry, allowAutoPaste: false, forcePlainText: false);
+
+    [RelayCommand]
+    private async Task PastePlainEntryAsync(ClipboardEntryViewModel? entry)
+        => await ActivateEntryAsync(entry ?? SelectedEntry, allowAutoPaste: true, forcePlainText: true);
 
     [RelayCommand]
     private async Task ActivateEntryItemAsync(ClipboardEntryViewModel? entry)
-        => await ActivateEntryAsync(entry ?? SelectedEntry, allowAutoPaste: true);
+        => await ActivateEntryAsync(entry ?? SelectedEntry, allowAutoPaste: true, forcePlainText: false);
 
-    public async Task ActivateEntryAsync(ClipboardEntryViewModel? entry, bool allowAutoPaste)
+    [RelayCommand]
+    private async Task SpecialPasteAsync(string? transformName)
+    {
+        if (string.IsNullOrWhiteSpace(transformName) ||
+            !Enum.TryParse<SpecialPasteTransform>(transformName, ignoreCase: true, out var transform))
+        {
+            return;
+        }
+
+        await ExecuteSpecialPasteAsync(SelectedEntry, transform);
+    }
+
+    public async Task ExecuteSpecialPasteAsync(ClipboardEntryViewModel? entry, SpecialPasteTransform transform)
+    {
+        if (transform == SpecialPasteTransform.PlainText)
+        {
+            await ActivateEntryAsync(entry ?? SelectedEntry, allowAutoPaste: true, forcePlainText: true);
+            return;
+        }
+
+        if (SpecialPasteTransformer.IsDynamicGenerator(transform))
+        {
+            var generated = SpecialPasteTransformer.Transform(null, transform, _timeProvider);
+            var wrote = await _historyService.CopyTransientTextAsync(generated);
+            if (!wrote)
+            {
+                ShowTransientStatus("写入剪贴板失败");
+                return;
+            }
+
+            var autoPaste = _historyService.CurrentSettings.AutoPasteOnSelect;
+            ShowTransientStatus(autoPaste
+                ? $"已粘贴：{SpecialPasteTransformer.GetDisplayName(transform)}"
+                : $"已复制：{SpecialPasteTransformer.GetDisplayName(transform)}");
+            HideAndPasteRequested?.Invoke(this, new PasteActionRequestedEventArgs(autoPaste));
+            return;
+        }
+
+        var target = entry ?? SelectedEntry;
+        if (target is null)
+        {
+            return;
+        }
+
+        SelectedEntry = target;
+        var sourceText = target.IsText ? target.FullText : target.PreviewText;
+        var transformed = SpecialPasteTransformer.Transform(sourceText, transform, _timeProvider);
+
+        var ok = await _historyService.CopyToClipboardAsync(
+            target.Model,
+            countAsPaste: true,
+            forcePlainText: true,
+            textOverride: transformed);
+        if (!ok)
+        {
+            ShowTransientStatus("写入剪贴板失败");
+            return;
+        }
+
+        var shouldAutoPaste = _historyService.CurrentSettings.AutoPasteOnSelect;
+        ShowTransientStatus(shouldAutoPaste
+            ? $"特殊粘贴：{SpecialPasteTransformer.GetDisplayName(transform)}"
+            : $"已复制转换结果：{SpecialPasteTransformer.GetDisplayName(transform)}");
+        HideAndPasteRequested?.Invoke(this, new PasteActionRequestedEventArgs(shouldAutoPaste));
+    }
+
+    public async Task ActivateEntryAsync(ClipboardEntryViewModel? entry, bool allowAutoPaste, bool forcePlainText = false)
     {
         if (entry is null) return;
         SelectedEntry = entry;
 
-        var ok = await _historyService.CopyToClipboardAsync(entry.Model, countAsPaste: allowAutoPaste);
+        var ok = await _historyService.CopyToClipboardAsync(
+            entry.Model,
+            countAsPaste: allowAutoPaste,
+            forcePlainText: forcePlainText);
         if (!ok)
         {
             ShowTransientStatus("写入剪贴板失败（文件或图片可能已移除）");
@@ -595,16 +868,19 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         }
 
         var shouldAutoPaste = allowAutoPaste && _historyService.CurrentSettings.AutoPasteOnSelect;
-        ShowTransientStatus(shouldAutoPaste ? "已粘贴到当前应用" : "已复制到剪贴板");
+        var effectivePlain = forcePlainText || _historyService.CurrentSettings.PasteAsPlainTextByDefault;
+        ShowTransientStatus(shouldAutoPaste
+            ? (effectivePlain ? "已以纯文本粘贴到当前应用" : "已粘贴到当前应用")
+            : (effectivePlain ? "已复制纯文本到剪贴板" : "已复制到剪贴板"));
         HideAndPasteRequested?.Invoke(this, new PasteActionRequestedEventArgs(shouldAutoPaste));
     }
 
-    public async Task QuickPasteByIndexAsync(int oneBasedIndex, bool allowAutoPaste = true)
+    public async Task QuickPasteByIndexAsync(int oneBasedIndex, bool allowAutoPaste = true, bool forcePlainText = false)
     {
         var idx = oneBasedIndex - 1;
         if (idx >= 0 && idx < Entries.Count)
         {
-            await ActivateEntryAsync(Entries[idx], allowAutoPaste);
+            await ActivateEntryAsync(Entries[idx], allowAutoPaste, forcePlainText);
         }
     }
 
@@ -616,6 +892,16 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         var nextPinned = !target.IsPinned;
         await _historyService.TogglePinAsync(target.Id, nextPinned);
         ShowTransientStatus(nextPinned ? "已固定到顶部" : "已取消固定");
+    }
+
+    [RelayCommand]
+    private async Task ToggleNeverAutoDeleteAsync(ClipboardEntryViewModel? entry)
+    {
+        var target = entry ?? SelectedEntry;
+        if (target is null) return;
+        var nextValue = !target.NeverAutoDelete;
+        await _historyService.ToggleNeverAutoDeleteAsync(target.Id, nextValue);
+        ShowTransientStatus(nextValue ? "已开启永不自动删除保护" : "已取消永不自动删除保护");
     }
 
     [RelayCommand]
@@ -877,10 +1163,98 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
     }
 
     [RelayCommand]
+    private void ToggleAddPasteRule()
+    {
+        IsAddingPasteRule = !IsAddingPasteRule;
+        NewPasteRuleAppInput = string.Empty;
+        NewPasteRuleShortcutIndex = 1; // Default to Shift+Insert
+    }
+
+    [RelayCommand]
+    private async Task AddPasteRuleAsync()
+    {
+        var clean = NewPasteRuleAppInput.Trim();
+        if (string.IsNullOrWhiteSpace(clean)) return;
+
+        var style = (PasteShortcutStyle)Math.Clamp(NewPasteRuleShortcutIndex, 0, 2);
+        var existing = CustomPasteRules.FirstOrDefault(r =>
+            string.Equals(r.ProcessName, clean, StringComparison.OrdinalIgnoreCase));
+        if (existing is not null)
+        {
+            CustomPasteRules.Remove(existing);
+        }
+
+        CustomPasteRules.Add(new AppPasteRuleViewModel(new AppPasteRule(clean, style)));
+        NewPasteRuleAppInput = string.Empty;
+        IsAddingPasteRule = false;
+        await PersistPreferencesAsync();
+        ShowTransientStatus($"已配置 {clean} 使用 {AppPasteRuleViewModel.FormatShortcut(style)}");
+    }
+
+    [RelayCommand]
+    private async Task RemovePasteRuleAsync(AppPasteRuleViewModel? rule)
+    {
+        if (rule is null) return;
+        if (CustomPasteRules.Remove(rule))
+        {
+            await PersistPreferencesAsync();
+        }
+    }
+
+    public async Task SaveWindowBoundsAsync(AppScreenMode mode, int x, int y, double width, double height)
+    {
+        if (_disposed || width < 400 || height < 300)
+        {
+            return;
+        }
+
+        var current = _historyService.CurrentSettings;
+        AppSettings updated;
+        if (mode == AppScreenMode.QuickPaste)
+        {
+            if (current.SavedQuickPasteX == x &&
+                current.SavedQuickPasteY == y &&
+                current.SavedQuickPasteWidth == width &&
+                current.SavedQuickPasteHeight == height)
+            {
+                return;
+            }
+
+            updated = current with
+            {
+                SavedQuickPasteX = x,
+                SavedQuickPasteY = y,
+                SavedQuickPasteWidth = width,
+                SavedQuickPasteHeight = height
+            };
+        }
+        else
+        {
+            if (current.SavedWorkbenchX == x &&
+                current.SavedWorkbenchY == y &&
+                current.SavedWorkbenchWidth == width &&
+                current.SavedWorkbenchHeight == height)
+            {
+                return;
+            }
+
+            updated = current with
+            {
+                SavedWorkbenchX = x,
+                SavedWorkbenchY = y,
+                SavedWorkbenchWidth = width,
+                SavedWorkbenchHeight = height
+            };
+        }
+
+        await _historyService.UpdateSettingsAsync(updated);
+    }
+
+    [RelayCommand]
     private async Task ClearUnpinnedAsync()
     {
         var removed = await _historyService.ClearUnpinnedAsync();
-        ShowTransientStatus(removed > 0 ? $"已清空 {removed} 条未固定记录" : "没有可清空的未固定记录");
+        ShowTransientStatus(removed > 0 ? $"已清空 {removed} 条普通记录（已保护固定/分组/永不删除）" : "没有可清空的普通记录");
     }
 
     [RelayCommand]
@@ -942,19 +1316,24 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
             modifiers = _historyService.CurrentSettings.HotkeyModifiers;
         }
 
-        var updated = new AppSettings
+        var current = _historyService.CurrentSettings;
+        var updated = current with
         {
             MaxHistoryItems = Math.Clamp(MaxHistoryItems, 20, 10000),
+            MaxClipSizeMB = Math.Clamp(MaxClipSizeMB, AppSettings.MinMaxClipSizeMB, AppSettings.MaxAllowedClipSizeMB),
             HotkeyModifiers = modifiers,
             HotkeyKey = HotkeySelectedKey,
             AutoPasteOnSelect = AutoPasteOnSelect,
             PasteAsPlainTextByDefault = PasteAsPlainTextByDefault,
+            PasteDelayMs = Math.Clamp(PasteDelayMs, 20, 500),
             LaunchAtStartup = LaunchAtStartup,
             ThemeMode = (AppThemeMode)Math.Clamp(SelectedThemeIndex, 0, 2),
             BlurIntensity = SelectedBlurIntensity,
             WindowOpacityPercent = Math.Clamp(WindowOpacityPercent, 65, 100),
+            WindowPositionMode = (WindowPositionMode)Math.Clamp(SelectedWindowPositionModeIndex, 0, 3),
             CaptureEnabled = IsCaptureEnabled,
-            IgnoredApps = IgnoredApps.ToArray()
+            IgnoredApps = IgnoredApps.ToArray(),
+            CustomPasteRules = CustomPasteRules.Select(r => r.Model).ToArray()
         };
 
         await _historyService.UpdateSettingsAsync(updated);
@@ -980,8 +1359,11 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
             HotkeyHint = s.FormatHotkeyDisplay();
             LaunchAtStartup = s.LaunchAtStartup;
             MaxHistoryItems = s.MaxHistoryItems;
+            MaxClipSizeMB = Math.Clamp(s.MaxClipSizeMB, AppSettings.MinMaxClipSizeMB, AppSettings.MaxAllowedClipSizeMB);
             AutoPasteOnSelect = s.AutoPasteOnSelect;
             PasteAsPlainTextByDefault = s.PasteAsPlainTextByDefault;
+            PasteDelayMs = Math.Clamp(s.PasteDelayMs, 20, 500);
+            SelectedWindowPositionModeIndex = Math.Clamp((int)s.WindowPositionMode, 0, 3);
             HotkeyUseAlt = s.HotkeyModifiers.HasFlag(HotkeyModifiers.Alt);
             HotkeyUseCtrl = s.HotkeyModifiers.HasFlag(HotkeyModifiers.Control);
             HotkeyUseShift = s.HotkeyModifiers.HasFlag(HotkeyModifiers.Shift);
@@ -995,6 +1377,12 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
             foreach (var app in s.IgnoredApps)
             {
                 IgnoredApps.Add(app);
+            }
+
+            CustomPasteRules.Clear();
+            foreach (var rule in s.CustomPasteRules)
+            {
+                CustomPasteRules.Add(new AppPasteRuleViewModel(rule));
             }
         }
         finally

@@ -50,10 +50,10 @@
       </StackPanel>
     </Grid>
 
-    <!-- Two-Column Layout: Editor (2*) + Inspector (*) -->
+    <!-- Two-Column Layout: Editor / Media Preview (2*) + Inspector (*) -->
     <Grid Grid.Row="1" ColumnDefinitions="2*,*" ColumnSpacing="14">
 
-      <!-- Left: Editor & Quick Transform Toolbar (20px Glass Card) -->
+      <!-- Left: Contextual Editor / Media Preview Card (20px Glass Card) -->
       <Border Grid.Column="0"
               Background="{DynamicResource SurfaceCardBrush}"
               BorderBrush="{DynamicResource GlassPaneRimBrush}"
@@ -61,8 +61,13 @@
               CornerRadius="20"
               Padding="16">
         <Grid RowDefinitions="Auto,*,Auto" RowSpacing="12">
-          <!-- Transform Tools Bar -->
-          <Border Grid.Row="0" Padding="0,0,0,10" BorderBrush="{DynamicResource DividerBrush}" BorderThickness="0,0,0,1">
+
+          <!-- Row 0A: Transform Tools Bar (Visible ONLY for Text / Code / JSON / CLI / Link entries) -->
+          <Border Grid.Row="0"
+                  IsVisible="{Binding IsSelectedEntryText}"
+                  Padding="0,0,0,10"
+                  BorderBrush="{DynamicResource DividerBrush}"
+                  BorderThickness="0,0,0,1">
             <Grid ColumnDefinitions="*,Auto">
               <StackPanel Grid.Column="0" Orientation="Horizontal" Spacing="6">
                 <Button Classes="ToolChipPrimary" Command="{Binding FormatJsonCommand}">
@@ -94,9 +99,50 @@
             </Grid>
           </Border>
 
-          <!-- Editable Code / Text Well -->
+          <!-- Row 0B: Image Preview Header (Visible ONLY for Image entries) -->
+          <Border Grid.Row="0"
+                  IsVisible="{Binding IsSelectedEntryImage}"
+                  Padding="0,0,0,10"
+                  BorderBrush="{DynamicResource DividerBrush}"
+                  BorderThickness="0,0,0,1">
+            <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="8">
+              <PathIcon Grid.Column="0" Data="{StaticResource IconImage}" Width="16" Height="16"
+                        Foreground="{DynamicResource AccentBrush}" VerticalAlignment="Center" />
+              <TextBlock Grid.Column="1" Text="图片大图预览与备注标签" FontSize="13.5" FontWeight="SemiBold"
+                         VerticalAlignment="Center" />
+              <TextBlock Grid.Column="2"
+                         Text="{Binding SelectedEntry.CharOrSizeLabel}"
+                         FontFamily="{DynamicResource MonoFontFamily}"
+                         FontSize="11.5"
+                         Foreground="{DynamicResource SecondaryTextBrush}"
+                         VerticalAlignment="Center" />
+            </Grid>
+          </Border>
+
+          <!-- Row 0C: Files Preview Header (Visible ONLY for Files entries) -->
+          <Border Grid.Row="0"
+                  IsVisible="{Binding IsSelectedEntryFiles}"
+                  Padding="0,0,0,10"
+                  BorderBrush="{DynamicResource DividerBrush}"
+                  BorderThickness="0,0,0,1">
+            <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="8">
+              <PathIcon Grid.Column="0" Data="{StaticResource IconFolder}" Width="16" Height="16"
+                        Foreground="{DynamicResource AccentBrush}" VerticalAlignment="Center" />
+              <TextBlock Grid.Column="1" Text="文件路径清单与备注标签" FontSize="13.5" FontWeight="SemiBold"
+                         VerticalAlignment="Center" />
+              <TextBlock Grid.Column="2"
+                         Text="{Binding SelectedEntry.FileCountLabel}"
+                         FontFamily="{DynamicResource MonoFontFamily}"
+                         FontSize="11.5"
+                         Foreground="{DynamicResource SecondaryTextBrush}"
+                         VerticalAlignment="Center" />
+            </Grid>
+          </Border>
+
+          <!-- Row 1A: Editable Code / Text Well (Text entries) -->
           <TextBox x:Name="DetailEditorBox"
                    Grid.Row="1"
+                   IsVisible="{Binding IsSelectedEntryText}"
                    Text="{Binding EditBufferText, Mode=TwoWay}"
                    AcceptsReturn="True"
                    AcceptsTab="True"
@@ -111,11 +157,73 @@
                    CornerRadius="14"
                    Padding="14" />
 
+          <!-- Row 1B: Media Preview + Dedicated Note Editor (Image & Files entries) -->
+          <Grid Grid.Row="1"
+                IsVisible="{Binding IsSelectedEntryMedia}"
+                RowDefinitions="*,Auto"
+                RowSpacing="12">
+            <!-- Visual Preview Well -->
+            <Border Grid.Row="0"
+                    Background="{DynamicResource SurfaceWellBrush}"
+                    BorderBrush="{DynamicResource OutlineSubtleBrush}"
+                    BorderThickness="1"
+                    CornerRadius="14"
+                    Padding="14">
+              <Panel>
+                <!-- Image Full Preview -->
+                <Grid IsVisible="{Binding IsSelectedEntryImage}">
+                  <Image Source="{Binding SelectedEntry.FullImage}"
+                         Stretch="Uniform"
+                         HorizontalAlignment="Center"
+                         VerticalAlignment="Center" />
+                </Grid>
+
+                <!-- Files Path List Preview -->
+                <ScrollViewer IsVisible="{Binding IsSelectedEntryFiles}" VerticalScrollBarVisibility="Auto">
+                  <ItemsControl ItemsSource="{Binding SelectedEntry.FilePaths}">
+                    <ItemsControl.ItemTemplate>
+                      <DataTemplate>
+                        <Border Background="{DynamicResource SurfaceCardBrush}"
+                                BorderBrush="{DynamicResource DividerBrush}"
+                                BorderThickness="1"
+                                CornerRadius="10"
+                                Padding="10,7"
+                                Margin="0,0,0,6">
+                          <TextBlock Text="{Binding}"
+                                     FontFamily="{DynamicResource MonoFontFamily}"
+                                     FontSize="12"
+                                     TextWrapping="Wrap" />
+                        </Border>
+                      </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                  </ItemsControl>
+                </ScrollViewer>
+              </Panel>
+            </Border>
+
+            <!-- Dedicated Searchable Note Editor for Image / Files -->
+            <StackPanel Grid.Row="1" Spacing="6">
+              <TextBlock Text="自定义备注 / 检索标签"
+                         FontSize="12.5"
+                         FontWeight="SemiBold"
+                         Foreground="{DynamicResource SecondaryTextBrush}" />
+              <TextBox x:Name="MediaNoteEditorBox"
+                       Text="{Binding EditBufferText, Mode=TwoWay}"
+                       PlaceholderText="输入易于检索的备注名称（如：报销电子发票截图 / 部署安装包目录）..."
+                       FontSize="13"
+                       Background="{DynamicResource SurfaceInputBrush}"
+                       BorderBrush="{DynamicResource OutlineSubtleBrush}"
+                       CornerRadius="12"
+                       Padding="12,9" />
+            </StackPanel>
+          </Grid>
+
           <!-- Editor Bottom Status -->
           <Grid Grid.Row="2" ColumnDefinitions="*,Auto">
-            <TextBlock Text="支持实时编辑，保存后自动更新本地 SQLite 与全文检索索引"
+            <TextBlock Text="{Binding DetailFooterHint}"
                        FontSize="12" Foreground="{DynamicResource SecondaryTextBrush}" />
             <TextBlock Grid.Column="1"
+                       IsVisible="{Binding IsSelectedEntryText}"
                        Text="{Binding EditLineCharStats}"
                        FontFamily="{DynamicResource MonoFontFamily}"
                        FontSize="11.5" Foreground="{DynamicResource SecondaryTextBrush}" />
@@ -160,6 +268,20 @@
                     <TextBlock Text="粘贴次数" FontSize="12" Foreground="{DynamicResource SecondaryTextBrush}" />
                     <TextBlock Grid.Column="1" Text="{Binding SelectedEntry.PasteCountDisplay}"
                                FontFamily="{DynamicResource MonoFontFamily}" FontSize="12" />
+                  </Grid>
+                  <Border Height="1" Background="{DynamicResource DividerBrush}" />
+                  <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+                    <StackPanel Spacing="2" VerticalAlignment="Center">
+                      <TextBlock Text="永不自动删除" FontSize="12" Foreground="{DynamicResource PrimaryTextBrush}" FontWeight="Medium" />
+                      <TextBlock Text="{Binding SelectedEntry.CleanupProtectionLabel}" FontSize="11" Foreground="{DynamicResource SecondaryTextBrush}" />
+                    </StackPanel>
+                    <Button Grid.Column="1"
+                            Classes="RuleStatusBtn"
+                            Classes.enabled="{Binding SelectedEntry.NeverAutoDelete, FallbackValue=False}"
+                            Command="{Binding ToggleNeverAutoDeleteCommand}"
+                            CommandParameter="{Binding SelectedEntry}"
+                            VerticalAlignment="Center"
+                            Content="{Binding SelectedEntry.NeverAutoDeleteToggleLabel, FallbackValue='未开启'}" />
                   </Grid>
                 </StackPanel>
               </Border>

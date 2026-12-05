@@ -2,6 +2,7 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:vm="using:NetClip.App.ViewModels"
              xmlns:conv="using:NetClip.App.Converters"
+             xmlns:ctrl="using:NetClip.App.Controls"
              x:Class="NetClip.App.Views.WorkbenchView"
              x:DataType="vm:MainWindowViewModel">
 
@@ -206,32 +207,49 @@
               CornerRadius="20"
               Padding="12">
         <Grid RowDefinitions="Auto,Auto,*" RowSpacing="10">
-          <!-- Capsule Search Input -->
-          <Grid Grid.Row="0">
-            <TextBox x:Name="WorkbenchSearchBox"
-                     Classes="SearchInput"
-                     Text="{Binding SearchText, Mode=TwoWay}"
-                     PlaceholderText="搜索关键词、代码或来源..." />
-            <PathIcon Data="{StaticResource IconSearch}"
-                      Width="15" Height="15"
-                      HorizontalAlignment="Left" VerticalAlignment="Center"
-                      Margin="13,0,0,0" IsHitTestVisible="False"
-                      Foreground="{DynamicResource SecondaryTextBrush}" />
-            <Border IsVisible="{Binding !HasSearchText}"
-                    HorizontalAlignment="Right" VerticalAlignment="Center"
-                    Margin="0,0,8,0"
-                    Background="{DynamicResource SurfaceSubtleBrush}"
-                    CornerRadius="999" Padding="7,2" IsHitTestVisible="False">
-              <TextBlock Text="Ctrl+F" FontFamily="{DynamicResource MonoFontFamily}" FontSize="10"
-                         Foreground="{DynamicResource SecondaryTextBrush}" />
-            </Border>
-            <Button IsVisible="{Binding HasSearchText}"
-                    Command="{Binding ClearSearchCommand}"
-                    HorizontalAlignment="Right" VerticalAlignment="Center"
-                    Margin="0,0,6,0" Background="Transparent" BorderThickness="0" Padding="5" Cursor="Hand">
-              <PathIcon Data="{StaticResource IconClose}" Width="12" Height="12" Foreground="{DynamicResource MutedTextBrush}" />
-            </Button>
-          </Grid>
+          <!-- Capsule Search Input + Wildcard (*?) & Regex (.*) Mode Toggles -->
+          <StackPanel Grid.Row="0" Spacing="4">
+            <Grid>
+              <TextBox x:Name="WorkbenchSearchBox"
+                       Classes="SearchInput"
+                       Padding="36,8,108,8"
+                       Text="{Binding SearchText, Mode=TwoWay}"
+                       PlaceholderText="搜索关键词、*? 通配符或 .* 正则..." />
+              <PathIcon Data="{StaticResource IconSearch}"
+                        Width="15" Height="15"
+                        HorizontalAlignment="Left" VerticalAlignment="Center"
+                        Margin="13,0,0,0" IsHitTestVisible="False"
+                        Foreground="{DynamicResource SecondaryTextBrush}" />
+              <StackPanel HorizontalAlignment="Right"
+                          VerticalAlignment="Center"
+                          Orientation="Horizontal"
+                          Spacing="4"
+                          Margin="0,0,7,0">
+                <Button IsVisible="{Binding HasSearchText}"
+                        Command="{Binding ClearSearchCommand}"
+                        Background="Transparent" BorderThickness="0" Padding="4" Cursor="Hand"
+                        ToolTip.Tip="清空搜索">
+                  <PathIcon Data="{StaticResource IconClose}" Width="11" Height="11" Foreground="{DynamicResource MutedTextBrush}" />
+                </Button>
+                <ToggleButton Classes="SearchModeToggle"
+                              Content="*?"
+                              IsChecked="{Binding IsWildcardSearch, Mode=OneWay}"
+                              Command="{Binding ToggleWildcardSearchCommand}"
+                              ToolTip.Tip="通配符模式 (* / ?)" />
+                <ToggleButton Classes="SearchModeToggle"
+                              Content=".*"
+                              IsChecked="{Binding IsRegexSearch, Mode=OneWay}"
+                              Command="{Binding ToggleRegexSearchCommand}"
+                              ToolTip.Tip="正则表达式模式" />
+              </StackPanel>
+            </Grid>
+            <TextBlock IsVisible="{Binding HasInvalidRegex}"
+                       Text="正则表达式语法无效"
+                       FontSize="11"
+                       FontWeight="SemiBold"
+                       Foreground="{DynamicResource DangerBrush}"
+                       Margin="10,0,0,0" />
+          </StackPanel>
 
           <!-- Filter Chips Row -->
           <StackPanel Grid.Row="1" Orientation="Horizontal" Spacing="5">
@@ -256,6 +274,8 @@
                      ItemsSource="{Binding Entries}"
                      SelectedItem="{Binding SelectedEntry, Mode=TwoWay}"
                      DoubleTapped="OnEntryDoubleTapped"
+                     PointerPressed="OnListPointerPressed"
+                     ContextRequested="OnListContextRequested"
                      ScrollViewer.HorizontalScrollBarVisibility="Disabled">
               <ListBox.ItemTemplate>
                 <DataTemplate x:DataType="vm:ClipboardEntryViewModel">
@@ -293,7 +313,10 @@
                         <PathIcon Grid.Column="0" IsVisible="{Binding !IsPinned}"
                                   Data="{Binding SemanticKind, Converter={x:Static conv:ClipboardConverters.SemanticKindToIcon}}"
                                   Width="14" Height="14" Foreground="{DynamicResource SecondaryBrush}" />
-                        <TextBlock Grid.Column="1" Text="{Binding TitleLine}"
+                        <TextBlock Grid.Column="1"
+                                   ctrl:SearchHighlight.SourceText="{Binding TitleLine}"
+                                   ctrl:SearchHighlight.Query="{Binding $parent[UserControl].((vm:MainWindowViewModel)DataContext).SearchText}"
+                                   ctrl:SearchHighlight.MatchMode="{Binding $parent[UserControl].((vm:MainWindowViewModel)DataContext).SearchMatchMode}"
                                    FontSize="13.5" FontWeight="SemiBold"
                                    TextTrimming="CharacterEllipsis" />
                         <TextBlock Grid.Column="2" Text="{Binding CompactShortcutLabel}"
@@ -302,23 +325,34 @@
                                    Foreground="{DynamicResource AccentBrush}" />
                       </Grid>
 
-                      <TextBlock Text="{Binding SubtitleLine}"
+                      <TextBlock ctrl:SearchHighlight.SourceText="{Binding SubtitleLine}"
+                                 ctrl:SearchHighlight.Query="{Binding $parent[UserControl].((vm:MainWindowViewModel)DataContext).SearchText}"
+                                 ctrl:SearchHighlight.MatchMode="{Binding $parent[UserControl].((vm:MainWindowViewModel)DataContext).SearchMatchMode}"
                                  IsVisible="{Binding IsLink}"
                                  FontFamily="{DynamicResource MonoFontFamily}"
                                  FontSize="11.5"
                                  Foreground="{DynamicResource AccentBrush}"
                                  TextTrimming="CharacterEllipsis" />
-                      <TextBlock Text="{Binding SubtitleLine}"
+                      <TextBlock ctrl:SearchHighlight.SourceText="{Binding SubtitleLine}"
+                                 ctrl:SearchHighlight.Query="{Binding $parent[UserControl].((vm:MainWindowViewModel)DataContext).SearchText}"
+                                 ctrl:SearchHighlight.MatchMode="{Binding $parent[UserControl].((vm:MainWindowViewModel)DataContext).SearchMatchMode}"
                                  IsVisible="{Binding !IsLink}"
                                  FontFamily="{DynamicResource MonoFontFamily}"
                                  FontSize="11.5"
                                  Foreground="{DynamicResource SecondaryTextBrush}"
                                  TextTrimming="CharacterEllipsis" />
 
-                      <Grid ColumnDefinitions="*,Auto">
+                      <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="6">
                         <TextBlock Text="{Binding SourceAndKindLine}" FontSize="11.5"
                                    Foreground="{DynamicResource MutedTextBrush}" TextTrimming="CharacterEllipsis" />
-                        <TextBlock Grid.Column="1" Text="{Binding RelativeTime}" FontSize="11.5"
+                        <Border Grid.Column="1" IsVisible="{Binding HasRichFormats}"
+                                Background="{DynamicResource SecondaryContainerBrush}"
+                                CornerRadius="5" Padding="4,1" VerticalAlignment="Center">
+                          <TextBlock Text="{Binding RichFormatBadgeLabel}"
+                                     FontFamily="{DynamicResource MonoFontFamily}" FontSize="9" FontWeight="SemiBold"
+                                     Foreground="{DynamicResource OnSecondaryContainerBrush}" />
+                        </Border>
+                        <TextBlock Grid.Column="2" Text="{Binding RelativeTime}" FontSize="11.5"
                                    Foreground="{DynamicResource MutedTextBrush}" />
                       </Grid>
                     </StackPanel>
@@ -392,18 +426,22 @@
             </Grid>
           </Border>
 
-          <!-- Dynamic Content Preview Well (14px Inset Well) -->
-          <Border Grid.Row="1"
+          <!-- Dynamic Content Preview Well (14px Inset Well) with Search Highlight & Context Menu -->
+          <Border x:Name="PreviewWellBorder"
+                  Grid.Row="1"
                   Background="{DynamicResource SurfaceWellBrush}"
                   BorderBrush="{DynamicResource DividerBrush}"
                   BorderThickness="1"
                   CornerRadius="14"
-                  Padding="14">
+                  Padding="14"
+                  ContextRequested="OnPreviewContextRequested">
             <ScrollViewer VerticalScrollBarVisibility="Auto">
               <Panel>
                 <!-- Code / JSON / CLI Monospace Preview -->
                 <SelectableTextBlock IsVisible="{Binding SelectedEntry.IsCodeOrCli, FallbackValue=False}"
-                                     Text="{Binding SelectedEntry.FullText}"
+                                     ctrl:SearchHighlight.SourceText="{Binding SelectedEntry.FullText}"
+                                     ctrl:SearchHighlight.Query="{Binding SearchText}"
+                                     ctrl:SearchHighlight.MatchMode="{Binding SearchMatchMode}"
                                      FontFamily="{DynamicResource MonoFontFamily}"
                                      FontSize="13"
                                      LineHeight="20"
@@ -412,7 +450,9 @@
 
                 <!-- Plain Text / Link Preview -->
                 <SelectableTextBlock IsVisible="{Binding SelectedEntry.IsPlainTextBody, FallbackValue=False}"
-                                     Text="{Binding SelectedEntry.FullText}"
+                                     ctrl:SearchHighlight.SourceText="{Binding SelectedEntry.FullText}"
+                                     ctrl:SearchHighlight.Query="{Binding SearchText}"
+                                     ctrl:SearchHighlight.MatchMode="{Binding SearchMatchMode}"
                                      FontSize="13.5"
                                      LineHeight="21"
                                      TextWrapping="Wrap"

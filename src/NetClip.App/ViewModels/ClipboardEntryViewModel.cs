@@ -44,6 +44,28 @@ public sealed partial class ClipboardEntryViewModel : ObservableObject, IDisposa
     public bool IsLink => Model.SemanticKind == SemanticClipKind.Link;
     public bool IsPlainTextBody => IsText && !IsCodeOrCli;
     public bool IsPinned => Model.IsPinned;
+    public bool HasRichFormats => Model.HasRichFormats;
+    public string RichFormatBadgeLabel
+    {
+        get
+        {
+            var hasHtml = Model.AvailableFormats.Any(f => string.Equals(f, ClipboardFormatNames.Html, StringComparison.OrdinalIgnoreCase));
+            var hasRtf = Model.AvailableFormats.Any(f => string.Equals(f, ClipboardFormatNames.Rtf, StringComparison.OrdinalIgnoreCase));
+            if (hasHtml && hasRtf) return "HTML+RTF";
+            if (hasHtml) return "HTML";
+            if (hasRtf) return "RTF";
+            return string.Empty;
+        }
+    }
+    public bool NeverAutoDelete => Model.NeverAutoDelete;
+    public bool IsCleanupProtected => Model.IsCleanupProtected;
+    public string CleanupProtectionLabel => Model.NeverAutoDelete
+        ? "已开启永不自动删除"
+        : (Model.IsPinned
+            ? "已固定（免清理）"
+            : (HasGroup ? "已分组（免清理）" : "随上限自动清理"));
+    public string NeverAutoDeleteToggleLabel => Model.NeverAutoDelete ? "已保护" : "未开启";
+    public string FileCountLabel => $"{Model.FilePaths.Count} 个项目";
     public int PasteCount => Model.PasteCount;
     public string PasteCountDisplay => $"{Model.PasteCount} 次";
 

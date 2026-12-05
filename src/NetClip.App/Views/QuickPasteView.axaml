@@ -2,19 +2,21 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:vm="using:NetClip.App.ViewModels"
              xmlns:conv="using:NetClip.App.Converters"
+             xmlns:ctrl="using:NetClip.App.Controls"
              x:Class="NetClip.App.Views.QuickPasteView"
              x:DataType="vm:MainWindowViewModel">
 
   <!-- Exact Stitch glassclip_2: Ditto-Style Liquid Glass Compact Floating Popup -->
   <Grid RowDefinitions="Auto,Auto,*,Auto" RowSpacing="12">
 
-    <!-- Row 0: Instant Capsule Search Bar + Expand Workspace Circular Button -->
-    <Grid Grid.Row="0" ColumnDefinitions="*,Auto" ColumnSpacing="8">
+    <!-- Row 0: Instant Capsule Search Bar + Search Mode Toggles + Lock & Expand Buttons -->
+    <Grid Grid.Row="0" ColumnDefinitions="*,Auto,Auto" ColumnSpacing="8">
       <Grid Grid.Column="0">
         <TextBox x:Name="QuickSearchBox"
                  Classes="SearchInput"
+                 Padding="36,8,118,8"
                  Text="{Binding SearchText, Mode=TwoWay}"
-                 PlaceholderText="输入关键词立即过滤，按 Ctrl+1-9 直达粘贴..." />
+                 PlaceholderText="输入关键词过滤（支持 *? 通配符 / .* 正则），Ctrl+1-9 直达..." />
         <PathIcon Data="{StaticResource IconSearch}"
                   Width="16" Height="16"
                   HorizontalAlignment="Left"
@@ -22,35 +24,48 @@
                   Margin="13,0,0,0"
                   IsHitTestVisible="False"
                   Foreground="{DynamicResource AccentBrush}" />
-        <Border IsVisible="{Binding !HasSearchText}"
-                HorizontalAlignment="Right"
-                VerticalAlignment="Center"
-                Margin="0,0,8,0"
-                Background="{DynamicResource SurfaceSubtleBrush}"
-                CornerRadius="999"
-                Padding="8,2"
-                IsHitTestVisible="False">
-          <TextBlock Text="ESC"
-                     FontFamily="{DynamicResource MonoFontFamily}"
-                     FontSize="10.5"
-                     FontWeight="Medium"
-                     Foreground="{DynamicResource SecondaryTextBrush}" />
-        </Border>
-        <Button IsVisible="{Binding HasSearchText}"
-                Command="{Binding ClearSearchCommand}"
-                HorizontalAlignment="Right"
-                VerticalAlignment="Center"
-                Margin="0,0,6,0"
-                Background="Transparent"
-                BorderThickness="0"
-                Padding="5"
-                Cursor="Hand">
-          <PathIcon Data="{StaticResource IconClose}" Width="12" Height="12" Foreground="{DynamicResource MutedTextBrush}" />
-        </Button>
+
+        <StackPanel HorizontalAlignment="Right"
+                    VerticalAlignment="Center"
+                    Orientation="Horizontal"
+                    Spacing="4"
+                    Margin="0,0,8,0">
+          <Button IsVisible="{Binding HasSearchText}"
+                  Command="{Binding ClearSearchCommand}"
+                  Background="Transparent"
+                  BorderThickness="0"
+                  Padding="4"
+                  Cursor="Hand"
+                  ToolTip.Tip="清空搜索 (Esc)">
+            <PathIcon Data="{StaticResource IconClose}" Width="11" Height="11" Foreground="{DynamicResource MutedTextBrush}" />
+          </Button>
+          <ToggleButton Classes="SearchModeToggle"
+                        Content="*?"
+                        IsChecked="{Binding IsWildcardSearch, Mode=OneWay}"
+                        Command="{Binding ToggleWildcardSearchCommand}"
+                        ToolTip.Tip="通配符模式（* 匹配任意字符，? 匹配单字）" />
+          <ToggleButton Classes="SearchModeToggle"
+                        Content=".*"
+                        IsChecked="{Binding IsRegexSearch, Mode=OneWay}"
+                        Command="{Binding ToggleRegexSearchCommand}"
+                        ToolTip.Tip="正则表达式模式" />
+        </StackPanel>
       </Grid>
 
+      <!-- Keep-Open / Always-On-Top Lock Toggle (Ctrl+Space) -->
+      <ToggleButton Grid.Column="1"
+                    Classes="GlassIconCircleToggle"
+                    IsChecked="{Binding IsAlwaysOpenLocked, Mode=OneWay}"
+                    Command="{Binding ToggleAlwaysOpenLockCommand}"
+                    ToolTip.Tip="{Binding AlwaysOpenLockTooltip}">
+        <Panel>
+          <PathIcon Data="{StaticResource IconLock}" Width="15" Height="15" IsVisible="{Binding IsAlwaysOpenLocked}" />
+          <PathIcon Data="{StaticResource IconLockOpen}" Width="15" Height="15" IsVisible="{Binding !IsAlwaysOpenLocked}" />
+        </Panel>
+      </ToggleButton>
+
       <!-- Expand to 3-Pane Workbench Button (open_in_full) -->
-      <Button Grid.Column="1"
+      <Button Grid.Column="2"
               Classes="GlassIconCircle"
               Width="36" Height="36"
               Command="{Binding OpenWorkbenchCommand}"
@@ -59,7 +74,7 @@
       </Button>
     </Grid>
 
-    <!-- Row 1: Compact Filter Capsules + Target App Label -->
+    <!-- Row 1: Compact Filter Capsules + Regex Error / Target App Label -->
     <Grid Grid.Row="1" ColumnDefinitions="*,Auto">
       <StackPanel Grid.Column="0" Orientation="Horizontal" Spacing="6">
         <ToggleButton Classes="FilterPill"
@@ -84,22 +99,30 @@
                       CommandParameter="image" />
       </StackPanel>
 
-      <TextBlock Grid.Column="1"
-                 Text="{Binding TargetAppDisplay}"
-                 FontSize="12"
-                 Foreground="{DynamicResource SecondaryTextBrush}"
-                 VerticalAlignment="Center"
-                 MaxWidth="160"
-                 TextTrimming="CharacterEllipsis" />
+      <Panel Grid.Column="1" VerticalAlignment="Center">
+        <TextBlock IsVisible="{Binding HasInvalidRegex}"
+                   Text="正则表达式无效"
+                   FontSize="11.5"
+                   FontWeight="SemiBold"
+                   Foreground="{DynamicResource DangerBrush}" />
+        <TextBlock IsVisible="{Binding !HasInvalidRegex}"
+                   Text="{Binding TargetAppDisplay}"
+                   FontSize="12"
+                   Foreground="{DynamicResource SecondaryTextBrush}"
+                   MaxWidth="170"
+                   TextTrimming="CharacterEllipsis" />
+      </Panel>
     </Grid>
 
-    <!-- Row 2: Ditto-Style Dense Quick-Paste Rows (^1 - ^9) -->
+    <!-- Row 2: Ditto-Style Dense Quick-Paste Rows (^1 - ^9) + Infinite Scroll + Context Menu -->
     <Grid Grid.Row="2">
       <ListBox x:Name="QuickPasteListBox"
                Classes="HistoryList"
                ItemsSource="{Binding Entries}"
                SelectedItem="{Binding SelectedEntry, Mode=TwoWay}"
                DoubleTapped="OnEntryDoubleTapped"
+               PointerPressed="OnListPointerPressed"
+               ContextRequested="OnListContextRequested"
                ScrollViewer.HorizontalScrollBarVisibility="Disabled">
         <ListBox.ItemTemplate>
           <DataTemplate x:DataType="vm:ClipboardEntryViewModel">
@@ -130,21 +153,27 @@
                 </PathIcon>
               </Panel>
 
-              <!-- Single-Line Truncated Preview (Monospace for code/cli/link, Body for text) -->
+              <!-- Single-Line Truncated Preview with Search Keyword Highlighting -->
               <Panel Grid.Column="1" VerticalAlignment="Center">
                 <TextBlock IsVisible="{Binding IsLink}"
-                           Text="{Binding SingleLineSummary}"
+                           ctrl:SearchHighlight.SourceText="{Binding SingleLineSummary}"
+                           ctrl:SearchHighlight.Query="{Binding $parent[UserControl].((vm:MainWindowViewModel)DataContext).SearchText}"
+                           ctrl:SearchHighlight.MatchMode="{Binding $parent[UserControl].((vm:MainWindowViewModel)DataContext).SearchMatchMode}"
                            FontFamily="{DynamicResource MonoFontFamily}"
                            FontSize="13"
                            Foreground="{DynamicResource AccentBrush}"
                            TextTrimming="CharacterEllipsis" />
                 <TextBlock IsVisible="{Binding IsCodeOrCli}"
-                           Text="{Binding SingleLineSummary}"
+                           ctrl:SearchHighlight.SourceText="{Binding SingleLineSummary}"
+                           ctrl:SearchHighlight.Query="{Binding $parent[UserControl].((vm:MainWindowViewModel)DataContext).SearchText}"
+                           ctrl:SearchHighlight.MatchMode="{Binding $parent[UserControl].((vm:MainWindowViewModel)DataContext).SearchMatchMode}"
                            FontFamily="{DynamicResource MonoFontFamily}"
                            FontSize="13"
                            Foreground="{DynamicResource PrimaryTextBrush}"
                            TextTrimming="CharacterEllipsis" />
-                <TextBlock Text="{Binding SingleLineSummary}"
+                <TextBlock ctrl:SearchHighlight.SourceText="{Binding SingleLineSummary}"
+                           ctrl:SearchHighlight.Query="{Binding $parent[UserControl].((vm:MainWindowViewModel)DataContext).SearchText}"
+                           ctrl:SearchHighlight.MatchMode="{Binding $parent[UserControl].((vm:MainWindowViewModel)DataContext).SearchMatchMode}"
                            FontSize="13.5"
                            Foreground="{DynamicResource PrimaryTextBrush}"
                            TextTrimming="CharacterEllipsis">
@@ -157,8 +186,19 @@
                 </TextBlock>
               </Panel>
 
-              <!-- Relative Time + Ditto Shortcut Pill (^1 - ^9) -->
-              <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+              <!-- Rich Format Pill + Relative Time + Ditto Shortcut Pill (^1 - ^9) -->
+              <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+                <Border IsVisible="{Binding HasRichFormats}"
+                        Background="{DynamicResource SecondaryContainerBrush}"
+                        CornerRadius="6"
+                        Padding="5,1"
+                        VerticalAlignment="Center">
+                  <TextBlock Text="{Binding RichFormatBadgeLabel}"
+                             FontFamily="{DynamicResource MonoFontFamily}"
+                             FontSize="9.5"
+                             FontWeight="SemiBold"
+                             Foreground="{DynamicResource OnSecondaryContainerBrush}" />
+                </Border>
                 <TextBlock Text="{Binding RelativeTime}"
                            FontSize="12"
                            Foreground="{DynamicResource SecondaryTextBrush}"
@@ -188,7 +228,7 @@
                    FontSize="14" FontWeight="SemiBold"
                    HorizontalAlignment="Center"
                    Foreground="{DynamicResource SecondaryTextBrush}" />
-        <TextBlock Text="复制内容后将自动收录，按 Enter 或双击即可快速粘贴"
+        <TextBlock Text="复制内容后将自动收录，按 Enter 或右键使用特殊粘贴"
                    FontSize="12"
                    HorizontalAlignment="Center"
                    Foreground="{DynamicResource MutedTextBrush}" />
@@ -198,11 +238,11 @@
     <!-- Row 3: Compact Keyboard Hint Bar -->
     <Border Grid.Row="3" Padding="2,10,2,0" BorderBrush="{DynamicResource DividerBrush}" BorderThickness="0,1,0,0">
       <Grid ColumnDefinitions="*,Auto">
-        <StackPanel Grid.Column="0" Orientation="Horizontal" Spacing="14" VerticalAlignment="Center">
-          <TextBlock Text="↩ 立即粘贴" FontSize="12" Foreground="{DynamicResource SecondaryTextBrush}" />
-          <TextBlock Text="⇧↩ 纯文本" FontSize="12" Foreground="{DynamicResource SecondaryTextBrush}" />
-          <TextBlock Text="Space 预览详情" FontSize="12" Foreground="{DynamicResource SecondaryTextBrush}" />
-          <TextBlock Text="Ctrl+E 编辑" FontSize="12" Foreground="{DynamicResource SecondaryTextBrush}" />
+        <StackPanel Grid.Column="0" Orientation="Horizontal" Spacing="12" VerticalAlignment="Center">
+          <TextBlock Text="↩ 粘贴" FontSize="11.5" Foreground="{DynamicResource SecondaryTextBrush}" />
+          <TextBlock Text="⇧↩ 纯文本" FontSize="11.5" Foreground="{DynamicResource SecondaryTextBrush}" />
+          <TextBlock Text="右键 特殊粘贴" FontSize="11.5" Foreground="{DynamicResource SecondaryTextBrush}" />
+          <TextBlock Text="Ctrl+Space 锁定" FontSize="11.5" Foreground="{DynamicResource SecondaryTextBrush}" />
         </StackPanel>
         <TextBlock Grid.Column="1"
                    Text="{Binding VisibleCountSummary}"
