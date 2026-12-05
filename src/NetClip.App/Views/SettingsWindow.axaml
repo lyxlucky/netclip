@@ -664,7 +664,7 @@
                     </StackPanel>
                     <StackPanel Grid.Column="1" Spacing="4">
                       <TextBlock Text="监听 TCP 端口" Classes="LabelMd" />
-                      <NumericUpDown Minimum="1024" Maximum="65534" Value="{Binding LanSyncPort}" />
+                      <NumericUpDown Minimum="1024" Maximum="65534" Increment="1" FormatString="0" ParsingNumberStyle="Integer" Value="{Binding LanSyncPort}" />
                     </StackPanel>
                     <StackPanel Grid.Column="2" Spacing="4">
                       <TextBlock Text="本机对外 IP（配对码首选）" Classes="LabelMd" />
