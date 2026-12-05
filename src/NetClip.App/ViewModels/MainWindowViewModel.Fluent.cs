@@ -18,6 +18,7 @@ public sealed partial class MainWindowViewModel
 {
     private ILanSyncService? _lanSyncService;
     private IOcrService _ocrService = PluggablePlaceholderOcrService.Instance;
+    private IUpdateCheckService? _updateCheckService;
     private WriteableBitmap? _eyedropperBitmap;
 
     // Multi-window / modal request events wired by App.axaml.cs
@@ -71,9 +72,57 @@ public sealed partial class MainWindowViewModel
         _historyService.CurrentSettings.HotkeyKey,
         spaced: true);
 
+    public string TrayQuickPasteHotkeyDisplay => HotkeyParser.FormatGesture(
+        _historyService.CurrentSettings.HotkeyModifiers,
+        _historyService.CurrentSettings.HotkeyKey);
+
+    public string CurrentAppVersionLabel
+    {
+        get
+        {
+            var ver = _updateCheckService?.CurrentVersion;
+            if (string.IsNullOrWhiteSpace(ver))
+            {
+                var asmVer = System.Reflection.Assembly.GetEntryAssembly()?.GetName().Version;
+                ver = asmVer is not null ? $"{asmVer.Major}.{asmVer.Minor}.{Math.Max(0, asmVer.Build)}" : "1.0.0";
+            }
+
+            return ver.StartsWith('v') || ver.StartsWith('V') ? ver : $"v{ver}";
+        }
+    }
+
+    // --- Inline Tray Action Feedback Banner ---
+    [ObservableProperty] private string _trayFeedbackMessage = string.Empty;
+    [ObservableProperty] private bool _hasTrayFeedback;
+    [ObservableProperty] private bool _isTrayFeedbackError;
+
+    public void ShowTrayFeedback(string message, bool isError = false)
+    {
+        _uiPost(() =>
+        {
+            if (_disposed) return;
+            TrayFeedbackMessage = message;
+            IsTrayFeedbackError = isError;
+            HasTrayFeedback = !string.IsNullOrWhiteSpace(message);
+        });
+    }
+
+    public void ClearTrayFeedback()
+    {
+        _uiPost(() =>
+        {
+            if (_disposed) return;
+            HasTrayFeedback = false;
+            IsTrayFeedbackError = false;
+            TrayFeedbackMessage = string.Empty;
+        });
+    }
+
     public string WorkbenchSubtitlePill => $"本地库: {AllCount:N0} 条 · 局域网在线: {OnlineLanPeerCount} 台";
     public string MonitoringToggleLabel => IsActivelyListening ? "监听中 (点击暂停)" : "已暂停 (点击恢复)";
-    public string TrayStatusHeaderTitle => IsActivelyListening ? "NetClip 正在监听" : "NetClip 已暂停监听";
+    public string TrayStatusHeaderTitle => IsActivelyListening
+        ? "NetClip 正在监听"
+        : (IsTemporarilyPaused ? "NetClip 临时暂停中" : "NetClip 已暂停监听");
     public string TrayStatusHeaderSubtitle => $"今日 {TodayCount:N0} 条 · 共 {AllCount:N0} 条";
     public string TrayPauseButtonLabel => IsActivelyListening ? "暂停" : "恢复";
     public string TrayLanMenuLabel => $"局域网同步节点 ({OnlineLanPeerCount} 在线)";
@@ -209,7 +258,9 @@ public sealed partial class MainWindowViewModel
     [ObservableProperty] private int _onlineLanPeerCount;
     [ObservableProperty] private LanSyncErrorState? _activeLanSyncError;
     public bool HasLanSyncError => ActiveLanSyncError is not null;
-    public string LanListenPortBadge => $"端口 {_historyService.CurrentSettings.LanSyncPort}";
+    public string LanListenPortBadge => IsLanSyncActive
+        ? $"端口 {_historyService.CurrentSettings.LanSyncPort}"
+        : "未启用";
     public bool HasAnyLanPeers => LanPeers.Count > 0;
     public bool IsLanSyncActive => _lanSyncService?.IsRunning == true;
     public string LanSidebarBadgeText => IsLanSyncActive ? "AES-256" : "未启用";
@@ -218,13 +269,22 @@ public sealed partial class MainWindowViewModel
     [ObservableProperty] private bool _isSidebarNewGroupOpen;
     [ObservableProperty] private string _sidebarNewGroupName = string.Empty;
 
-    public void AttachFluentServices(ILanSyncService lanSyncService, IOcrService? ocrService = null)
+    public void AttachFluentServices(
+        ILanSyncService lanSyncService,
+        IOcrService? ocrService = null,
+        IUpdateCheckService? updateCheckService = null)
     {
         DetachFluentServices();
         _lanSyncService = lanSyncService;
         if (ocrService is not null)
         {
             _ocrService = ocrService;
+        }
+
+        if (updateCheckService is not null)
+        {
+            _updateCheckService = updateCheckService;
+            OnPropertyChanged(nameof(CurrentAppVersionLabel));
         }
 
         _lanSyncService.PeersChanged += OnLanPeersChanged;
@@ -1174,18 +1234,40 @@ public sealed partial class MainWindowViewModel
     [RelayCommand]
     private async Task SendLatestClipToLanPeerAsync(LanPeer? peer)
     {
-        if (peer is null || _lanSyncService is null) return;
+        _ = await SendLatestClipToLanPeerWithResultAsync(peer);
+    }
+
+    public async Task<(bool Succeeded, string Message)> SendLatestClipToLanPeerWithResultAsync(LanPeer? peer)
+    {
+        if (peer is null || _lanSyncService is null)
+        {
+            return (false, "局域网同步服务未就绪");
+        }
+
+        if (!peer.CanSendFromTray)
+        {
+            var reason = !peer.IsEnabled
+                ? "该节点已停用"
+                : (peer.Direction == LanSyncDirection.ReceiveOnly ? "该节点为仅接收模式" : "该节点当前离线");
+            var blockedMsg = $"无法发送至 {peer.DeviceName}：{reason}";
+            ShowTransientStatus(blockedMsg);
+            return (false, blockedMsg);
+        }
+
         var latest = await QueryTrueLatestEntryAsync();
         if (latest is null)
         {
-            ShowTransientStatus("暂无可发送的本地剪辑");
-            return;
+            const string emptyMsg = "暂无可发送的本地剪辑";
+            ShowTransientStatus(emptyMsg);
+            return (false, emptyMsg);
         }
 
         var (ok, errCode, errMsg) = await _lanSyncService.SendClipToPeerAsync(peer, latest);
-        ShowTransientStatus(ok
-            ? $"已将最新剪辑加密发送至 {peer.DeviceName}"
-            : $"发送失败 ({errCode}): {errMsg}");
+        var msg = ok
+            ? $"✓ 已将最新剪辑加密发送至 {peer.DeviceName}"
+            : $"发送失败 ({errCode}): {errMsg}";
+        ShowTransientStatus(msg);
+        return (ok, msg);
     }
 
     [RelayCommand]
@@ -1201,18 +1283,37 @@ public sealed partial class MainWindowViewModel
     [RelayCommand]
     private async Task BroadcastLatestClipToAllPeersAsync()
     {
-        if (_lanSyncService is null) return;
+        _ = await BroadcastLatestClipWithResultAsync();
+    }
+
+    public async Task<(bool Succeeded, string Message)> BroadcastLatestClipWithResultAsync()
+    {
+        if (_lanSyncService is null)
+        {
+            return (false, "局域网同步服务未就绪");
+        }
+
+        if (!IsLanSyncActive)
+        {
+            const string disabledMsg = "局域网同步未启用，请先在设置中开启";
+            ShowTransientStatus(disabledMsg);
+            return (false, disabledMsg);
+        }
+
         var latest = await QueryTrueLatestEntryAsync();
         if (latest is null)
         {
-            ShowTransientStatus("暂无可广播的本地剪辑");
-            return;
+            const string emptyMsg = "暂无可广播的本地剪辑";
+            ShowTransientStatus(emptyMsg);
+            return (false, emptyMsg);
         }
 
         var (sent, failed) = await _lanSyncService.BroadcastClipAsync(latest);
-        ShowTransientStatus(sent > 0
-            ? $"已广播至 {sent} 台局域网设备" + (failed > 0 ? $"（{failed} 台失败）" : "")
-            : "未发送到任何设备（请先在设置中配对双向/发送节点）");
+        var msg = sent > 0
+            ? $"✓ 已广播至 {sent} 台局域网设备" + (failed > 0 ? $"（{failed} 台失败）" : "")
+            : "未发送到任何设备（请先配对并启用双向/发送节点）";
+        ShowTransientStatus(msg);
+        return (sent > 0, msg);
     }
 
     [RelayCommand]
@@ -1373,10 +1474,16 @@ public sealed partial class MainWindowViewModel
         OnPropertyChanged(nameof(WorkbenchSubtitlePill));
         OnPropertyChanged(nameof(TrayStatusHeaderTitle));
         OnPropertyChanged(nameof(TrayStatusHeaderSubtitle));
+        OnPropertyChanged(nameof(TrayPauseButtonLabel));
+        OnPropertyChanged(nameof(MonitoringToggleLabel));
+        OnPropertyChanged(nameof(QuickPasteFooterStatus));
         OnPropertyChanged(nameof(QuickPasteAllChipLabel));
         OnPropertyChanged(nameof(QuickPastePinnedChipLabel));
         OnPropertyChanged(nameof(QuickPasteMatchHint));
         OnPropertyChanged(nameof(QuickPasteTitleHotkey));
+        OnPropertyChanged(nameof(TrayQuickPasteHotkeyDisplay));
+        OnPropertyChanged(nameof(WorkbenchHotkeyDisplay));
+        OnPropertyChanged(nameof(PlainTextHotkeyDisplay));
         OnPropertyChanged(nameof(ShowSearchNoMatchState));
         OnPropertyChanged(nameof(ShowEmptyLibraryState));
         OnPropertyChanged(nameof(SearchNoMatchDiagnostic));

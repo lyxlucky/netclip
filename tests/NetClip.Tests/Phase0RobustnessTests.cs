@@ -415,7 +415,8 @@ public sealed class Phase0RobustnessTests : IAsyncLifetime
         Assert.True(_service.CapturePausedUntilUtc.HasValue);
         Assert.True(vm.IsTemporarilyPaused);
         Assert.False(vm.IsActivelyListening);
-        Assert.Equal("已暂停监听 (15 分钟)", vm.TrayStatusTitle);
+        Assert.Equal("NetClip 临时暂停中", vm.TrayStatusHeaderTitle);
+        Assert.Equal("恢复", vm.TrayPauseButtonLabel);
 
         // Changing unrelated preference (theme) must NOT cancel the temporary pause
         await _service.UpdateSettingsAsync(_service.CurrentSettings with { ThemeMode = AppThemeMode.Dark });
@@ -428,7 +429,8 @@ public sealed class Phase0RobustnessTests : IAsyncLifetime
         Assert.Null(_service.CapturePausedUntilUtc);
         Assert.False(vm.IsTemporarilyPaused);
         Assert.True(vm.IsActivelyListening);
-        Assert.Equal("正在监听剪贴板", vm.TrayStatusTitle);
+        Assert.Equal("NetClip 正在监听", vm.TrayStatusHeaderTitle);
+        Assert.Equal("暂停", vm.TrayPauseButtonLabel);
         Assert.True(settingsFired >= 2);
     }
 

@@ -235,8 +235,10 @@ public sealed class Sprint1ReliabilityTests : IAsyncLifetime
         Assert.Equal(1, vm.PendingClearCount);
         Assert.Equal("确认清空 1 条？", vm.ClearHistoryConfirmText);
 
-        // 3 seconds without confirmation -> auto-resets without deleting
+        // Still confirming after 3s (prevents accidental collapse), auto-resets after full timeout without deleting
         _clock.Advance(TimeSpan.FromSeconds(3));
+        Assert.True(vm.IsConfirmingClearHistory);
+        _clock.Advance(TimeSpan.FromSeconds(MainWindowViewModel.ClearConfirmTimeoutSeconds - 3));
         Assert.False(vm.IsConfirmingClearHistory);
         Assert.Equal(2, (await _service.QueryAsync(new ClipboardQuery())).Count);
 

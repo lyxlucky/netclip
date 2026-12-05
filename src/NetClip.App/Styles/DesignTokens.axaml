@@ -24,6 +24,7 @@
   <StreamGeometry x:Key="IconBackspace">M9 20a2 2 0 0 1-1.6-.8L2 12l5.4-7.2A2 2 0 0 1 9 4h11a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H9Zm0-2h11V6H9l-4.5 6L9 18Zm2.4-2 2.6-2.6 2.6 2.6 1.4-1.4-2.6-2.6L18 9.4 16.6 8 14 10.6 11.4 8 10 9.4l2.6 2.6-2.6 2.6 1.4 1.4Z</StreamGeometry>
   <StreamGeometry x:Key="IconBackup">M6.5 20A5.5 5.5 0 0 1 6 9.04a7 7 0 0 1 13.56 1.54A4.5 4.5 0 0 1 19 20h-5v-5.15l1.6 1.55L17 15l-4-4-4 4 1.4 1.4L12 14.85V20H6.5Z</StreamGeometry>
   <StreamGeometry x:Key="IconBolt">M11 21h-1l1-7H7.5c-.88 0-.33-.75-.31-.78C8.48 10.94 10.42 7.54 13.01 3h1l-1 7h3.51c.4 0 .62.19.4.66C12.97 17.55 11 21 11 21Z</StreamGeometry>
+  <StreamGeometry x:Key="IconChevronLeft">M14 18 8 12l6-6 1.4 1.4-4.6 4.6 4.6 4.6L14 18Z</StreamGeometry>
   <StreamGeometry x:Key="IconChevronRight">M9.4 18 8 16.6l4.6-4.6L8 7.4 9.4 6l6 6-6 6Z</StreamGeometry>
   <StreamGeometry x:Key="IconCleaningServices">M16 11h-1V3a2 2 0 0 0-2-2h-2a2 2 0 0 0-2 2v8H8a4 4 0 0 0-4 4v6h16v-6a4 4 0 0 0-4-4Zm-5-8h2v8h-2V3Zm7 16H6v-4a2 2 0 0 1 2-2h8a2 2 0 0 1 2 2v4Z</StreamGeometry>
   <StreamGeometry x:Key="IconClose">M6.4 19 5 17.6l5.6-5.6L5 6.4 6.4 5l5.6 5.6L17.6 5 19 6.4 13.4 12l5.6 5.6-1.4 1.4-5.6-5.6L6.4 19Z</StreamGeometry>

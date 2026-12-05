@@ -189,15 +189,27 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
     [ObservableProperty] private string _hotkeySelectedKey = "V";
     [ObservableProperty] private string _primaryHotkeyGesture = "Alt+V";
     [ObservableProperty] private string _primaryHotkeyStatusText = "已生效";
-    [ObservableProperty] private bool _primaryHotkeyHasConflict;
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(ActiveHotkeyConflictCount))]
+    [NotifyPropertyChangedFor(nameof(HasAnyHotkeyConflict))]
+    [NotifyPropertyChangedFor(nameof(TrayHotkeyConflictBadge))]
+    private bool _primaryHotkeyHasConflict;
     [ObservableProperty] private bool _primaryHotkeyIsActive = true;
     [ObservableProperty] private string _workbenchHotkeyGesture = "Ctrl+Alt+V";
     [ObservableProperty] private string _workbenchHotkeyStatusText = "已生效";
-    [ObservableProperty] private bool _workbenchHotkeyHasConflict;
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(ActiveHotkeyConflictCount))]
+    [NotifyPropertyChangedFor(nameof(HasAnyHotkeyConflict))]
+    [NotifyPropertyChangedFor(nameof(TrayHotkeyConflictBadge))]
+    private bool _workbenchHotkeyHasConflict;
     [ObservableProperty] private bool _workbenchHotkeyIsActive = true;
     [ObservableProperty] private string _plainTextHotkeyGesture = "Alt+Shift+V";
     [ObservableProperty] private string _plainTextHotkeyStatusText = "已生效";
-    [ObservableProperty] private bool _plainTextHotkeyHasConflict;
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(ActiveHotkeyConflictCount))]
+    [NotifyPropertyChangedFor(nameof(HasAnyHotkeyConflict))]
+    [NotifyPropertyChangedFor(nameof(TrayHotkeyConflictBadge))]
+    private bool _plainTextHotkeyHasConflict;
     [ObservableProperty] private bool _plainTextHotkeyIsActive = true;
     [ObservableProperty] private bool _enableCopyBufferHotkeys = true;
     [ObservableProperty] private int _selectedThemeIndex;
@@ -305,11 +317,8 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
     public string GroupsHeaderTitle => $"自定义分组 ({Groups.Count})";
     public string RulesHeaderTitle => $"自动归类规则 ({AutoRules.Count})";
 
-    // Tray Popover computed properties (glassclip_3)
+    // Tray Popover computed properties
     public bool IsActivelyListening => IsCaptureEnabled && !IsTemporarilyPaused;
-    public string TrayStatusTitle => IsActivelyListening
-        ? "正在监听剪贴板"
-        : (IsTemporarilyPaused ? "已暂停监听 (15 分钟)" : "已暂停剪贴板监听");
     public string TrayStatusSubtitle => $"已记录 {AllCount} 条 · 本地 SQLite";
 
     // Editor computed properties (_1)
@@ -584,7 +593,6 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
     partial void OnIsCaptureEnabledChanged(bool value)
     {
         OnPropertyChanged(nameof(IsActivelyListening));
-        OnPropertyChanged(nameof(TrayStatusTitle));
         OnPropertyChanged(nameof(TrayStatusHeaderTitle));
         OnPropertyChanged(nameof(TrayPauseButtonLabel));
         OnPropertyChanged(nameof(MonitoringToggleLabel));
@@ -598,7 +606,6 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
     partial void OnIsTemporarilyPausedChanged(bool value)
     {
         OnPropertyChanged(nameof(IsActivelyListening));
-        OnPropertyChanged(nameof(TrayStatusTitle));
         OnPropertyChanged(nameof(TrayStatusHeaderTitle));
         OnPropertyChanged(nameof(TrayPauseButtonLabel));
         OnPropertyChanged(nameof(MonitoringToggleLabel));
@@ -2164,6 +2171,8 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         await _historyService.UpdateSettingsAsync(updated);
     }
 
+    public const int ClearConfirmTimeoutSeconds = 9;
+
     [RelayCommand]
     private async Task RequestClearUnpinnedAsync()
     {
@@ -2172,6 +2181,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         {
             CancelClearUnpinned();
             ShowTransientStatus("没有可清空的普通记录");
+            ShowTrayFeedback("没有可清空的普通记录（置顶/分组/热键项已受保护）", isError: false);
             return;
         }
 
@@ -2185,7 +2195,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
             _clearConfirmTimer = _timeProvider.CreateTimer(
                 OnClearConfirmExpired,
                 token,
-                TimeSpan.FromSeconds(3),
+                TimeSpan.FromSeconds(ClearConfirmTimeoutSeconds),
                 Timeout.InfiniteTimeSpan);
         }
 
@@ -2435,6 +2445,17 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         (WorkbenchHotkeyHasConflict ? 1 : 0) +
         (PlainTextHotkeyHasConflict ? 1 : 0) +
         (PauseCaptureHotkeyHasConflict ? 1 : 0);
+    public bool HasAnyHotkeyConflict => ActiveHotkeyConflictCount > 0;
+    public string TrayHotkeyConflictBadge => ActiveHotkeyConflictCount > 0
+        ? $"{ActiveHotkeyConflictCount} 项热键冲突"
+        : string.Empty;
+
+    private void NotifyHotkeyConflictSummaryChanged()
+    {
+        OnPropertyChanged(nameof(ActiveHotkeyConflictCount));
+        OnPropertyChanged(nameof(HasAnyHotkeyConflict));
+        OnPropertyChanged(nameof(TrayHotkeyConflictBadge));
+    }
 
     public void ReportHotkeyRegistrationStatus(string actionId, HotkeyRegistrationResult result)
     {
@@ -2464,6 +2485,8 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
                 PauseCaptureHotkeyHasConflict = isConflict;
                 break;
         }
+
+        NotifyHotkeyConflictSummaryChanged();
     }
 
     public void ReportHotkeyDisabled(string actionId)
@@ -2489,6 +2512,8 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
                 PauseCaptureHotkeyHasConflict = false;
                 break;
         }
+
+        NotifyHotkeyConflictSummaryChanged();
     }
 
     [RelayCommand]
@@ -2629,6 +2654,8 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         }
 
         OnPropertyChanged(nameof(HotkeyDisplayPill));
+        OnPropertyChanged(nameof(QuickPasteTitleHotkey));
+        OnPropertyChanged(nameof(TrayQuickPasteHotkeyDisplay));
         OnPropertyChanged(nameof(WorkbenchHotkeyDisplay));
         OnPropertyChanged(nameof(PlainTextHotkeyDisplay));
         OnPropertyChanged(nameof(MaxHistoryItemsBadge));
@@ -2636,7 +2663,13 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         OnPropertyChanged(nameof(WindowGlassOpacity));
         OnPropertyChanged(nameof(WindowOpacityLabel));
         OnPropertyChanged(nameof(IsActivelyListening));
-        OnPropertyChanged(nameof(TrayStatusTitle));
+        OnPropertyChanged(nameof(TrayStatusHeaderTitle));
+        OnPropertyChanged(nameof(TrayPauseButtonLabel));
+        OnPropertyChanged(nameof(MonitoringToggleLabel));
+        OnPropertyChanged(nameof(QuickPasteFooterStatus));
+        OnPropertyChanged(nameof(IsLanSyncActive));
+        OnPropertyChanged(nameof(LanListenPortBadge));
+        OnPropertyChanged(nameof(LanSidebarBadgeText));
     }
 
     private void ScheduleSearchRefresh()

@@ -170,7 +170,7 @@ public partial class App : Application
 
         _mainViewModel = _serviceProvider.GetRequiredService<MainWindowViewModel>();
         _mainViewModel.IsFluentWindowMode = true;
-        _mainViewModel.AttachFluentServices(_lanSyncService, _ocrService);
+        _mainViewModel.AttachFluentServices(_lanSyncService, _ocrService, _updateCheckService);
 
         // Dedicated QuickPaste ViewModel so Workbench & QuickPaste filters/search/selection never contaminate each other
         _quickPasteViewModel = new MainWindowViewModel(
@@ -185,7 +185,7 @@ public partial class App : Application
         {
             IsFluentWindowMode = true
         };
-        _quickPasteViewModel.AttachFluentServices(_lanSyncService, _ocrService);
+        _quickPasteViewModel.AttachFluentServices(_lanSyncService, _ocrService, _updateCheckService);
 
         var appIcon = AppIconFactory.CreateWindowIcon();
         _mainWindow = new MainWindow(_mainViewModel, _foregroundWindowService, _dataTransferService) { Icon = appIcon };

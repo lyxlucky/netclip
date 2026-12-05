@@ -56,6 +56,37 @@ public sealed record LanPeer
     }
     public bool HasError => !string.IsNullOrWhiteSpace(LastErrorCode);
     public bool IsOfflineNoError => !IsOnline && !HasError;
+    public bool CanSendFromTray => IsEnabled && IsOnline && Direction != LanSyncDirection.ReceiveOnly;
+    public string TrayTooltipText
+    {
+        get
+        {
+            var lines = new List<string>(4)
+            {
+                $"{DeviceName} ({Endpoint})",
+                $"状态：{StatusSummaryLabel} · {DirectionLabel}"
+            };
+            if (!IsEnabled)
+            {
+                lines.Add("不可发送：该节点已停用");
+            }
+            else if (Direction == LanSyncDirection.ReceiveOnly)
+            {
+                lines.Add("不可发送：该节点配置为仅接收模式");
+            }
+            else if (!IsOnline)
+            {
+                lines.Add("不可发送：节点当前离线");
+            }
+
+            if (!string.IsNullOrWhiteSpace(LastErrorMessage))
+            {
+                lines.Add($"最近错误：{LastErrorMessage}");
+            }
+
+            return string.Join(Environment.NewLine, lines);
+        }
+    }
 }
 
 public sealed record DiscoveredLanPeer(
