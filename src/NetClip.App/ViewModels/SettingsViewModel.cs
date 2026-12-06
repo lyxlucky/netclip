@@ -54,6 +54,7 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable
     private readonly IUrlPreviewService _urlPreviewService;
     private readonly ResolvedStoragePaths _storagePaths;
     private readonly Func<Task<GlobalHotkeySyncSnapshot>>? _syncGlobalHotkeysAsync;
+    private readonly FontCatalogService _fontCatalogService;
     private int _activeHotkeyConflictCount;
     private bool _primaryHotkeyConflict;
     private bool _workbenchHotkeyConflict;
@@ -122,7 +123,7 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable
         new("局域网端到端加密同步", "TCP 端口、共享密钥、短配对码、设备白名单", "lan", "局域网同步与加密", "局域网 同步 端口 加密 密钥 配对 防火墙 lan sync port key peer", "card_lan_core"),
         new("主题模式与强调色", "浅色 / 深色 / 跟随系统、强调色与系统色同步", "appearance", "外观与快捷弹窗", "外观 主题 深色 浅色 强调色 颜色 theme dark light accent color", "card_appearance_theme"),
         new("窗口材质与透明度", "Mica 云母、Acrylic 亚克力、纯色与透明滑块", "appearance", "外观与快捷弹窗", "材质 透明 mica acrylic solid opacity blur", "card_appearance_material"),
-        new("字体与列表行距", "界面字体、等宽字体、字号与紧凑/标准/舒适密度", "appearance", "外观与快捷弹窗", "字体 字号 密度 font mono density", "card_appearance_typography"),
+        new("字体、字号与排版", "界面字体、中文字体回退、等宽字号、字重、行密度与快捷弹窗多行摘要", "appearance", "外观与快捷弹窗", "字体 字号 密度 等宽 中文 回退 粗细 字重 摘要 行数 系统字体 缩放 font mono cjk weight lines zoom", "card_appearance_typography"),
         new("快捷弹窗弹出位置", "跟随光标 Caret / 鼠标 / 屏幕居中 / 记忆位置", "appearance", "外观与快捷弹窗", "位置 光标 弹出 气泡 caret cursor position hover", "card_appearance_popup"),
         new("LaTeX 数学公式渲染", "公式预览、无定界符裸公式识别、字号、DPI 清晰度与透明底导出", "appearance", "外观与快捷弹窗", "latex 数学 公式 渲染 字号 dpi png transparent math formula", "card_appearance_latex"),
         new("自定义 SQLite 数据库路径与迁移", "自定义 .db 文件路径、目录切换、在线迁移与恢复默认路径", "storage", "存储配额与清理", "自定义 数据库 路径 db sqlite custom path migrate 迁移 位置 存储目录 环境变量", "card_storage_overview"),
@@ -275,7 +276,8 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable
         bool plainTextHotkeyConflict = false,
         bool pauseCaptureHotkeyConflict = false,
         IUrlPreviewService? urlPreviewService = null,
-        Func<Task<GlobalHotkeySyncSnapshot>>? syncGlobalHotkeysAsync = null)
+        Func<Task<GlobalHotkeySyncSnapshot>>? syncGlobalHotkeysAsync = null,
+        IFontCatalogProvider? fontCatalogProvider = null)
     {
         _historyService = historyService;
         _lanSyncService = lanSyncService;
@@ -284,6 +286,14 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable
         _storagePaths = storagePaths;
         _hotkeyService = hotkeyService;
         _syncGlobalHotkeysAsync = syncGlobalHotkeysAsync;
+        _fontCatalogService = fontCatalogProvider is not null
+            ? new FontCatalogService(fontCatalogProvider)
+            : FontCatalogService.Default;
+        _fontCatalogSnapshot = _fontCatalogService.TryGetCachedSnapshot();
+        if (_fontCatalogSnapshot is { IsScanned: true })
+        {
+            _installedSystemFontCount = _fontCatalogSnapshot.InstalledCount;
+        }
         _primaryHotkeyConflict = primaryHotkeyConflict;
         _workbenchHotkeyConflict = workbenchHotkeyConflict;
         _plainTextHotkeyConflict = plainTextHotkeyConflict;
@@ -364,9 +374,13 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable
         nameof(WindowMaterialIndex),
         nameof(WindowOpacityPercent),
         nameof(UiFontFamily),
+        nameof(CjkFallbackFontFamily),
         nameof(MonoFontFamily),
         nameof(ListFontSize),
+        nameof(MonoFontSize),
+        nameof(ListFontWeight),
         nameof(RowDensity),
+        nameof(QuickPasteSummaryMaxLines),
         nameof(WindowPositionIndex),
         nameof(AutoHideQuickPasteAfterPaste),
         nameof(HoverBubblePreviewEnabled),
@@ -442,8 +456,34 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable
         RefreshLogStorageSummary();
         RefreshLoggingRuntimeBadges();
         RefreshStartupState();
+        await RefreshFontCatalogAsync(forceRefresh: false);
         await RefreshRecentSourceAppsAsync();
         await RefreshAutoRulesAsync();
+    }
+
+    public bool SyncFromExternalSettingsIfClean(AppSettings externalSettings)
+    {
+        if (_disposed || IsSaving || HasUnsavedChanges)
+        {
+            return false;
+        }
+
+        if (AppSettingsSanitizer.AreEquivalent(externalSettings, _savedSnapshot))
+        {
+            return false;
+        }
+
+        LoadFromSettings(externalSettings, updateSavedSnapshot: true);
+        return true;
+    }
+
+    public void RequestNavigateToTabAndAnchor(string tabKey, string? anchorKey = null)
+    {
+        SelectTab(string.IsNullOrWhiteSpace(tabKey) ? "general" : tabKey);
+        if (!string.IsNullOrWhiteSpace(anchorKey))
+        {
+            ScrollToAnchorRequested?.Invoke(this, anchorKey);
+        }
     }
 
     public void LoadFromSettings(AppSettings s, bool updateSavedSnapshot = false)
@@ -559,9 +599,15 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable
                 MonoFontOptions.Add(sanitized.MonoFontFamily);
             }
             UiFontFamily = sanitized.UiFontFamily;
+            CjkFallbackFontFamily = sanitized.CjkFallbackFontFamily;
             MonoFontFamily = sanitized.MonoFontFamily;
             ListFontSize = sanitized.ListFontSize;
+            MonoFontSize = sanitized.MonoFontSize;
+            ListFontWeight = sanitized.ListFontWeight;
             RowDensity = sanitized.RowDensity;
+            QuickPasteSummaryMaxLines = sanitized.QuickPasteSummaryMaxLines;
+            RebuildFilteredFontLists();
+            NotifyTypographyPreviewChanged();
             WindowPositionIndex = Math.Clamp((int)sanitized.WindowPositionMode, 0, SpawnPositionOptions.Count - 1);
             AutoHideQuickPasteAfterPaste = sanitized.AutoHideQuickPasteAfterPaste;
             HoverBubblePreviewEnabled = sanitized.HoverBubblePreviewEnabled;
@@ -852,9 +898,16 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable
             WindowMaterial = (WindowBackdropMaterial)Math.Clamp(WindowMaterialIndex, 0, 2),
             WindowOpacityPercent = Math.Clamp(WindowOpacityPercent, 60, 100),
             UiFontFamily = UiFontFamily ?? string.Empty,
+            CjkFallbackFontFamily = CjkFallbackFontFamily ?? string.Empty,
             MonoFontFamily = MonoFontFamily ?? string.Empty,
-            ListFontSize = Math.Clamp(ListFontSize, 11, 18),
+            ListFontSize = Math.Clamp(ListFontSize, AppSettings.MinListFontSize, AppSettings.MaxListFontSize),
+            MonoFontSize = Math.Clamp(MonoFontSize, AppSettings.MinMonoFontSize, AppSettings.MaxMonoFontSize),
+            ListFontWeight = ListFontWeight,
             RowDensity = RowDensity,
+            QuickPasteSummaryMaxLines = Math.Clamp(
+                QuickPasteSummaryMaxLines,
+                AppSettings.MinQuickPasteSummaryMaxLines,
+                AppSettings.MaxQuickPasteSummaryMaxLines),
             WindowPositionMode = (WindowPositionMode)Math.Clamp(WindowPositionIndex, 0, 3),
             AutoHideQuickPasteAfterPaste = AutoHideQuickPasteAfterPaste,
             HoverBubblePreviewEnabled = HoverBubblePreviewEnabled,
