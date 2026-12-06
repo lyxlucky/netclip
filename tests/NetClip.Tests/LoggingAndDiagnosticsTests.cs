@@ -6,6 +6,7 @@ using NetClip.Core.Services;
 using NetClip.Infrastructure.Data;
 using NetClip.Infrastructure.Logging;
 using NetClip.Infrastructure.Storage;
+using NetClip.Infrastructure.Sync;
 using NetClip.Tests.TestHelpers;
 using Xunit;
 
@@ -285,6 +286,93 @@ public sealed class LoggingAndDiagnosticsTests : IDisposable
             pid?.ToString()?.StartsWith("paste:") == true);
 
         Assert.All(provider.Records, r => Assert.DoesNotContain(secretText, r.Message));
+    }
+
+    [Fact]
+    public async Task Phase3_LanSync_EmitsAuditAndTransferEventsWithoutLeakingKeyOrPayload()
+    {
+        const string psk = "LAN_SYNC_AUDIT_SUPER_SECRET_KEY_2026!";
+        const string clipSecret = "LAN_SYNC_SECRET_CLIPBOARD_BODY_8842";
+
+        var srvDir = Path.Combine(_tempDir, "lan_srv");
+        var cliDir = Path.Combine(_tempDir, "lan_cli");
+        Directory.CreateDirectory(srvDir);
+        Directory.CreateDirectory(cliDir);
+
+        var srvLogs = new InMemoryLoggerProvider();
+        var cliLogs = new InMemoryLoggerProvider();
+
+        var srvFactory = new SqliteConnectionFactory(Path.Combine(srvDir, "srv.db"), pooling: false);
+        var srvRepo = new SqliteClipboardRepository(srvFactory);
+        var srvSettings = new SqliteSettingsRepository(srvFactory);
+        var srvPeers = new SqliteLanPeerRepository(srvFactory);
+        var srvImg = new LocalImageStorageService(Path.Combine(srvDir, "images"));
+        using var srvHistory = new ClipboardHistoryService(srvRepo, srvSettings, srvImg, new StubGateway(), new StubForeground());
+        await srvHistory.InitializeAsync();
+        await srvHistory.UpdateSettingsAsync(srvHistory.CurrentSettings with { LanDeviceId = "server-device-log-test" });
+
+        var cliFactory = new SqliteConnectionFactory(Path.Combine(cliDir, "cli.db"), pooling: false);
+        var cliRepo = new SqliteClipboardRepository(cliFactory);
+        var cliSettings = new SqliteSettingsRepository(cliFactory);
+        var cliPeers = new SqliteLanPeerRepository(cliFactory);
+        var cliImg = new LocalImageStorageService(Path.Combine(cliDir, "images"));
+        using var cliHistory = new ClipboardHistoryService(cliRepo, cliSettings, cliImg, new StubGateway(), new StubForeground());
+        await cliHistory.InitializeAsync();
+        await cliHistory.UpdateSettingsAsync(cliHistory.CurrentSettings with { LanDeviceId = "client-device-log-test" });
+
+        await using var server = new LanSyncService(srvPeers, srvHistory, srvImg, srvLogs.CreateLogger<LanSyncService>());
+        await using var client = new LanSyncService(cliPeers, cliHistory, cliImg, cliLogs.CreateLogger<LanSyncService>());
+
+        var port = Random.Shared.Next(36000, 46000);
+        await server.StartAsync(port, psk, "ServerNode");
+
+        var peer = await client.AddOrUpdatePeerAsync(new LanPeer
+        {
+            DeviceName = "ServerNode",
+            Host = "127.0.0.1",
+            Port = port,
+            SharedKey = psk,
+            Direction = LanSyncDirection.Bidirectional,
+            IsEnabled = true
+        });
+
+        var clip = new ClipboardEntry
+        {
+            Id = 55,
+            ContentType = ClipboardContentType.Text,
+            ContentHash = ContentHashHelper.ComputeTextHash(clipSecret),
+            TextContent = clipSecret,
+            PreviewText = clipSecret,
+            ByteSize = clipSecret.Length,
+            SourceApp = "Code",
+            CreatedAtUtc = DateTimeOffset.UtcNow,
+            LastUsedAtUtc = DateTimeOffset.UtcNow
+        };
+
+        var sendRes = await client.SendClipToPeerAsync(peer, clip);
+        Assert.True(sendRes.Succeeded, sendRes.ErrorMessage);
+
+        // Trigger a security audit event with wrong key
+        var badPeer = peer with { Id = 0, SharedKey = "WRONG_SECRET_KEY_FOR_AUDIT_TEST_999" };
+        var rejected = await client.SendClipToPeerAsync(badPeer, clip);
+        Assert.False(rejected.Succeeded);
+
+        await server.StopAsync();
+
+        Assert.Contains(srvLogs.Records, r => r.EventId.Id == 5001); // LanTcpListenerStarted
+        Assert.Contains(srvLogs.Records, r => r.EventId.Id == 5030); // LanClipReceived
+        Assert.Contains(srvLogs.Records, r => r.EventId.Id == 5042 && r.Level == LogLevel.Warning); // LanSecurityHandshakeRejected
+        Assert.Contains(srvLogs.Records, r => r.EventId.Id == 5004); // LanSyncStopped
+        Assert.Contains(cliLogs.Records, r => r.EventId.Id == 5021 && r.Properties.TryGetValue(LogCorrelation.CorrelationIdPropertyName, out var sid) && sid?.ToString()?.StartsWith("lan:") == true);
+        Assert.Contains(cliLogs.Records, r => r.EventId.Id == 5022 && r.Level == LogLevel.Warning);
+
+        // Zero leakage of PSK or clipboard plaintext in either node's logs
+        Assert.All(srvLogs.Records.Concat(cliLogs.Records), r =>
+        {
+            Assert.DoesNotContain(psk, r.Message);
+            Assert.DoesNotContain("WRONG_SECRET_KEY_FOR_AUDIT_TEST_999", r.Message);
+            Assert.DoesNotContain(clipSecret, r.Message);
+        });
     }
 
     private sealed class StubGateway : IClipboardGateway

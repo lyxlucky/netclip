@@ -6,8 +6,12 @@ using System.Net.Sockets;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Abstractions;
 using NetClip.Core.Abstractions;
+using NetClip.Core.Logging;
 using NetClip.Core.Models;
+using NetClip.Infrastructure.Logging;
 
 namespace NetClip.Infrastructure.Sync;
 
@@ -23,7 +27,6 @@ namespace NetClip.Infrastructure.Sync;
 /// </summary>
 public sealed class LanSyncService : ILanSyncService
 {
-    private const string LogCategory = nameof(LanSyncService);
     private const string HandshakeMagicHeader = "NC3H";
     private const string DataMagicHeader = "NC3P";
     private const string BinaryDataMagicHeader = "NC3B";
@@ -79,7 +82,7 @@ public sealed class LanSyncService : ILanSyncService
     private readonly ILanPeerRepository _peerRepository;
     private readonly IClipboardHistoryService _historyService;
     private readonly IImageStorageService _imageStorage;
-    private readonly IAppLogger _logger;
+    private readonly ILogger<LanSyncService> _logger;
     private readonly SemaphoreSlim _lifecycleGate = new(1, 1);
     private readonly SemaphoreSlim _connectionGate = new(MaxConcurrentConnections, MaxConcurrentConnections);
     private readonly ConcurrentDictionary<string, DateTimeOffset> _seenNonces = new(StringComparer.Ordinal);
@@ -108,12 +111,12 @@ public sealed class LanSyncService : ILanSyncService
         ILanPeerRepository peerRepository,
         IClipboardHistoryService historyService,
         IImageStorageService imageStorage,
-        IAppLogger? logger = null)
+        ILogger<LanSyncService>? logger = null)
     {
         _peerRepository = peerRepository;
         _historyService = historyService;
         _imageStorage = imageStorage;
-        _logger = logger ?? NullAppLogger.Instance;
+        _logger = logger ?? NullLogger<LanSyncService>.Instance;
         LocalDeviceName = Environment.MachineName;
     }
 
@@ -212,13 +215,13 @@ public sealed class LanSyncService : ILanSyncService
                 }
 
                 _tcpAcceptLoop = Task.Run(() => RunTcpAcceptLoopAsync(_tcpListener, _daemonCts.Token));
-                _logger.LogInfo(LogCategory, $"LAN Sync v3 TCP listener started on 0.0.0.0:{ListenPort} ({LocalDeviceName}).");
+                _logger.LanTcpListenerStarted(ListenPort, LocalDeviceName, LocalDeviceId);
             }
             catch (Exception ex)
             {
                 IsRunning = false;
                 var errMsg = $"无法监听局域网 TCP 端口 {ListenPort}（可能被占用或权限不足）：{ex.Message}";
-                _logger.LogWarning(LogCategory, errMsg);
+                _logger.LanTcpListenerBindFailed(ex, ListenPort, ex.Message);
                 var bindError = new LanSyncErrorState(0, LocalDeviceName, $"0.0.0.0:{ListenPort}", "PORT_BIND_FAILED", errMsg, DateTimeOffset.UtcNow);
                 LastError = bindError;
                 PeersChanged?.Invoke(this, EventArgs.Empty);
@@ -237,7 +240,7 @@ public sealed class LanSyncService : ILanSyncService
             }
             catch (Exception ex)
             {
-                _logger.LogWarning(LogCategory, $"Unable to bind LAN discovery UDP port {ListenPort + 1}: {ex.Message}");
+                _logger.LanUdpBindFailed(ListenPort + 1, ex.Message);
             }
 
             _heartbeatLoop = Task.Run(() => RunHeartbeatLoopAsync(_daemonCts.Token));
@@ -312,6 +315,7 @@ public sealed class LanSyncService : ILanSyncService
     {
         var discoveryPort = Math.Clamp(port, 1024, 65534) + 1;
         var found = new ConcurrentDictionary<string, DiscoveredLanPeer>(StringComparer.OrdinalIgnoreCase);
+        var scanStart = Stopwatch.GetTimestamp();
 
         try
         {
@@ -372,9 +376,10 @@ public sealed class LanSyncService : ILanSyncService
         }
         catch (Exception ex)
         {
-            _logger.LogWarning(LogCategory, $"LAN discovery scan failed: {ex.Message}");
+            _logger.LanDiscoveryFailed(ex.Message);
         }
 
+        _logger.LanDiscoveryCompleted(discoveryPort, found.Count, Stopwatch.GetElapsedTime(scanStart).TotalMilliseconds);
         return found.Values.OrderBy(p => p.LatencyMs).ToList();
     }
 
@@ -570,6 +575,7 @@ public sealed class LanSyncService : ILanSyncService
         bool isBackgroundBroadcast,
         CancellationToken ct)
     {
+        using var syncScope = LogCorrelation.BeginSyncScope(_logger, out _);
         if (!peer.IsEnabled)
         {
             return (false, "PEER_DISABLED", $"节点 {peer.DeviceName} 已暂停同步。");
@@ -632,6 +638,7 @@ public sealed class LanSyncService : ILanSyncService
             {
                 const string code = "CLIP_TOO_LARGE";
                 var msg = $"剪辑体积超出局域网单帧传输上限（{MaxPacketBytes / (1024 * 1024)} MB）。";
+                _logger.LanClipSendFailed(entry.Id, peer.DeviceName, peer.Endpoint, code, sw.Elapsed.TotalMilliseconds);
                 await RecordPeerErrorAsync(peer, code, msg, now, ct).ConfigureAwait(false);
                 return (false, code, msg);
             }
@@ -659,6 +666,7 @@ public sealed class LanSyncService : ILanSyncService
             {
                 var code = hsErrCode ?? "SYNC_REJECTED";
                 var msg = hsErrMsg ?? "对端拒绝接收或密钥不匹配。";
+                _logger.LanClipSendFailed(entry.Id, peer.DeviceName, peer.Endpoint, code, sw.Elapsed.TotalMilliseconds);
                 await RecordPeerErrorAsync(peer, code, msg, now, ct).ConfigureAwait(false);
                 return (false, code, msg);
             }
@@ -721,6 +729,7 @@ public sealed class LanSyncService : ILanSyncService
                 {
                     var code = errorCode ?? "SYNC_REJECTED";
                     var msg = errorMessage ?? "对端拒绝接收或密钥不匹配。";
+                    _logger.LanClipSendFailed(entry.Id, peer.DeviceName, peer.Endpoint, code, sw.Elapsed.TotalMilliseconds);
                     await RecordPeerErrorAsync(peer, code, msg, now, ct).ConfigureAwait(false);
                     return (false, code, msg);
                 }
@@ -730,6 +739,7 @@ public sealed class LanSyncService : ILanSyncService
                 {
                     const string code = "REPLAY_DETECTED";
                     const string msg = "对端确认响应过期或会话挑战不匹配（REPLAY_DETECTED）。";
+                    _logger.LanClipSendFailed(entry.Id, peer.DeviceName, peer.Endpoint, code, sw.Elapsed.TotalMilliseconds);
                     await RecordPeerErrorAsync(peer, code, msg, now, ct).ConfigureAwait(false);
                     return (false, code, msg);
                 }
@@ -749,6 +759,7 @@ public sealed class LanSyncService : ILanSyncService
             }
 
             RecordTransferLog("发送 →", peer.DeviceName, peer.Endpoint, entry.ByteSize, Math.Max(1, (int)sw.ElapsedMilliseconds), succeeded: true);
+            _logger.LanClipSent(entry.Id, peer.DeviceName, peer.Endpoint, entry.ContentType.ToString(), entry.ByteSize, sw.Elapsed.TotalMilliseconds);
 
             if (LastError?.PeerId == peer.Id ||
                 string.Equals(LastError?.Endpoint, peer.Endpoint, StringComparison.OrdinalIgnoreCase))
@@ -774,11 +785,13 @@ public sealed class LanSyncService : ILanSyncService
             {
                 RecordPeerOfflineBackoff(peer.Id);
                 EnqueueOfflineRetry(peer.Id, entry);
+                _logger.LanClipQueuedForOfflineRetry(entry.Id, peer.Id, peer.DeviceName, code);
                 await _peerRepository.UpdateStatusAsync(peer.Id, false, null, null, null, now, ct).ConfigureAwait(false);
                 PeersChanged?.Invoke(this, EventArgs.Empty);
                 return (false, code, msg);
             }
 
+            _logger.LanClipSendFailed(entry.Id, peer.DeviceName, peer.Endpoint, code, sw.Elapsed.TotalMilliseconds);
             await RecordPeerErrorAsync(peer, code, msg, now, ct).ConfigureAwait(false);
             return (false, code, msg);
         }
@@ -793,6 +806,7 @@ public sealed class LanSyncService : ILanSyncService
             return (0, 0);
         }
 
+        var sw = Stopwatch.GetTimestamp();
         var now = DateTimeOffset.UtcNow;
         using var throttle = new SemaphoreSlim(MaxBroadcastConcurrency, MaxBroadcastConcurrency);
         var tasks = targets.Select(async p =>
@@ -816,7 +830,9 @@ public sealed class LanSyncService : ILanSyncService
         }).ToArray();
         var results = await Task.WhenAll(tasks).ConfigureAwait(false);
         var sent = results.Count(r => r.Succeeded);
-        return (sent, results.Length - sent);
+        var failed = results.Length - sent;
+        _logger.LanClipBroadcastCompleted(entry.Id, targets.Count, sent, failed, Stopwatch.GetElapsedTime(sw).TotalMilliseconds);
+        return (sent, failed);
     }
 
     public async Task<int> ProbePeersHealthAsync(CancellationToken ct = default)
@@ -855,6 +871,10 @@ public sealed class LanSyncService : ILanSyncService
                     }
 
                     await _peerRepository.UpdateStatusAsync(peer.Id, true, res.LatencyMs, null, null, now, ct).ConfigureAwait(false);
+                    if (!peer.IsOnline)
+                    {
+                        _logger.LanPeerTransitionedOnline(peer.Id, peer.DeviceName, peer.Endpoint, res.LatencyMs);
+                    }
                     if (LastError?.PeerId == peer.Id)
                     {
                         LastError = null;
@@ -870,9 +890,18 @@ public sealed class LanSyncService : ILanSyncService
                 {
                     RecordPeerOfflineBackoff(peer.Id);
                     await _peerRepository.UpdateStatusAsync(peer.Id, false, null, null, null, now, ct).ConfigureAwait(false);
+                    if (peer.IsOnline)
+                    {
+                        _logger.LanPeerTransitionedOffline(peer.Id, peer.DeviceName, peer.Endpoint, res.ErrorCode ?? "OFFLINE");
+                    }
                 }
                 else
                 {
+                    if (peer.IsOnline)
+                    {
+                        _logger.LanPeerTransitionedOffline(peer.Id, peer.DeviceName, peer.Endpoint, res.ErrorCode ?? "SYNC_ERROR");
+                    }
+
                     await RecordPeerErrorAsync(peer, res.ErrorCode ?? "SYNC_ERROR", res.ErrorMessage ?? "心跳握手失败。", now, ct).ConfigureAwait(false);
                 }
             }
@@ -904,7 +933,7 @@ public sealed class LanSyncService : ILanSyncService
                 }
                 catch (Exception ex)
                 {
-                    _logger.LogDebug(LogCategory, $"Heartbeat cycle skipped: {ex.Message}");
+                    _logger.LanHeartbeatCycleSkipped(ex.Message);
                 }
             }
         }
@@ -1136,7 +1165,7 @@ public sealed class LanSyncService : ILanSyncService
                 var client = await listener.AcceptTcpClientAsync(ct).ConfigureAwait(false);
                 if (!await _connectionGate.WaitAsync(0, ct).ConfigureAwait(false))
                 {
-                    _logger.LogWarning(LogCategory, "Max concurrent LAN sync connections reached; rejecting incoming connection.");
+                    _logger.LanMaxConnectionsRejected();
                     client.Dispose();
                     continue;
                 }
@@ -1166,18 +1195,21 @@ public sealed class LanSyncService : ILanSyncService
             }
             catch (Exception ex)
             {
-                _logger.LogWarning(LogCategory, $"TCP accept error: {ex.Message}");
+                _logger.LanTcpAcceptError(ex.Message);
             }
         }
     }
 
     private async Task HandleIncomingClientAsync(TcpClient client, CancellationToken ct)
     {
+        using var syncScope = LogCorrelation.BeginSyncScope(_logger, out _);
+        var startedAt = Stopwatch.GetTimestamp();
+        var remoteIp = "unknown";
         using (client)
         {
             try
             {
-                var remoteIp = LanNetworkHelper.NormalizeRemoteAddress((client.Client.RemoteEndPoint as IPEndPoint)?.Address);
+                remoteIp = LanNetworkHelper.NormalizeRemoteAddress((client.Client.RemoteEndPoint as IPEndPoint)?.Address);
                 await using var stream = client.GetStream();
 
                 // Phase 1: Strictly enforce NC3H magic and <= 4 KB cap BEFORE allocating any payload buffer
@@ -1207,6 +1239,7 @@ public sealed class LanSyncService : ILanSyncService
                     // O(1) lookup against in-memory pre-derived key cache (ZERO SQLite & ZERO PBKDF2 per incoming packet)
                     if (!TryResolveCachedKey(keyIdHex, remoteIp, remoteDeviceName: null, out var matchedMasterKey, out var matchedPeer))
                     {
+                        _logger.LanSecurityHandshakeRejected(remoteIp, "unknown_key_id");
                         await WritePlainErrorFrameAsync(stream, "AUTH_TAG_MISMATCH", "AES-256-GCM 共享密钥校验失败。", ioCts.Token).ConfigureAwait(false);
                         return;
                     }
@@ -1222,11 +1255,13 @@ public sealed class LanSyncService : ILanSyncService
                         }
                         catch (CryptographicException)
                         {
+                            _logger.LanSecurityHandshakeRejected(remoteIp, "auth_tag_mismatch");
                             await WritePlainErrorFrameAsync(stream, "AUTH_TAG_MISMATCH", "AES-256-GCM 共享密钥校验失败。", ioCts.Token).ConfigureAwait(false);
                             return;
                         }
                         catch (JsonException)
                         {
+                            _logger.LanSecurityHandshakeRejected(remoteIp, "invalid_handshake_json");
                             await WritePlainErrorFrameAsync(stream, "PROTOCOL_ERROR", "握手帧 JSON 格式无效。", ioCts.Token).ConfigureAwait(false);
                             return;
                         }
@@ -1236,6 +1271,7 @@ public sealed class LanSyncService : ILanSyncService
                             !TryDecodeExactBytes(hello.ChallengeBase64, LanCryptoHelper.ChallengeSize, out var clientChallenge) ||
                             !TryDecodeExactBytes(hello.EphemeralPubKeyBase64, LanCryptoHelper.EphemeralPublicKeySize, out var clientPub64))
                         {
+                            _logger.LanSecurityHandshakeRejected(remoteIp, "invalid_session_hello");
                             await WritePlainErrorFrameAsync(stream, "PROTOCOL_ERROR", "无效的握手请求。", ioCts.Token).ConfigureAwait(false);
                             return;
                         }
@@ -1244,7 +1280,7 @@ public sealed class LanSyncService : ILanSyncService
                         if (string.IsNullOrWhiteSpace(hello.DeviceId) ||
                             string.Equals(hello.DeviceId, LocalDeviceId, StringComparison.Ordinal))
                         {
-                            _logger.LogWarning(LogCategory, $"Rejected self-reflected LAN handshake from {remoteIp}.");
+                            _logger.LanSecurityHandshakeRejected(remoteIp, "self_reflection");
                             await WritePlainErrorFrameAsync(stream, "REPLAY_DETECTED", "拒绝自反射数据帧。", ioCts.Token).ConfigureAwait(false);
                             return;
                         }
@@ -1260,7 +1296,7 @@ public sealed class LanSyncService : ILanSyncService
                             Convert.ToHexString(clientChallenge));
                         if (!IsTimestampFresh(hello.TimestampUtc) || !TryRegisterNonce(replayKey, DateTimeOffset.UtcNow))
                         {
-                            _logger.LogWarning(LogCategory, $"Rejected stale or replayed LAN handshake from {remoteIp}.");
+                            _logger.LanSecurityHandshakeRejected(remoteIp, "stale_or_replayed_handshake");
                             await WritePlainErrorFrameAsync(stream, "REPLAY_DETECTED", "拒绝过期或重复的数据帧。", ioCts.Token).ConfigureAwait(false);
                             return;
                         }
@@ -1270,21 +1306,21 @@ public sealed class LanSyncService : ILanSyncService
                         {
                             if (_historyService.CurrentSettings.LanRequirePairedPeerWhitelist && matchedPeer is null)
                             {
-                                _logger.LogWarning(LogCategory, $"Blocked incoming CLIP_PUSH from unpaired host {remoteIp} ('{hello.DeviceName}') under strict whitelist policy.");
+                                _logger.LanSecurityPolicyBlocked(remoteIp, hello.DeviceName ?? "(unknown)", "strict_whitelist");
                                 await WritePlainErrorFrameAsync(stream, "SYNC_REJECTED", "当前策略仅允许已配对白名单设备推送。", ioCts.Token).ConfigureAwait(false);
                                 return;
                             }
 
                             if (matchedPeer is { IsEnabled: false })
                             {
-                                _logger.LogWarning(LogCategory, $"Blocked incoming CLIP_PUSH from disabled peer '{matchedPeer.DeviceName}' ({remoteIp}).");
+                                _logger.LanSecurityPolicyBlocked(remoteIp, matchedPeer.DeviceName, "peer_disabled");
                                 await WritePlainErrorFrameAsync(stream, "DIRECTION_BLOCKED", "当前节点已暂停同步，禁止接收推送。", ioCts.Token).ConfigureAwait(false);
                                 return;
                             }
 
                             if (matchedPeer is { Direction: LanSyncDirection.SendOnly })
                             {
-                                _logger.LogWarning(LogCategory, $"Blocked incoming CLIP_PUSH from SendOnly peer '{matchedPeer.DeviceName}' ({remoteIp}).");
+                                _logger.LanSecurityPolicyBlocked(remoteIp, matchedPeer.DeviceName, "peer_send_only");
                                 await WritePlainErrorFrameAsync(stream, "DIRECTION_BLOCKED", "当前节点策略禁止接收该对端推送。", ioCts.Token).ConfigureAwait(false);
                                 return;
                             }
@@ -1372,13 +1408,14 @@ public sealed class LanSyncService : ILanSyncService
                                     out var binaryAttachment) ||
                                 envelope is null)
                             {
+                                _logger.LanSecurityDataFrameRejected(remoteIp, "phase2_auth_tag_mismatch", isBinaryFrame ? "BINARY" : "JSON");
                                 await WritePlainErrorFrameAsync(stream, "AUTH_TAG_MISMATCH", "会话数据帧认证失败。", ioCts.Token).ConfigureAwait(false);
                                 return;
                             }
 
                             if (!string.Equals(envelope.Type, "CLIP_PUSH", StringComparison.Ordinal))
                             {
-                                _logger.LogWarning(LogCategory, $"Received unknown Phase 2 LAN frame type '{envelope.Type}' from {remoteIp}.");
+                                _logger.LanSecurityDataFrameRejected(remoteIp, "unknown_frame_type", envelope.Type ?? "(null)");
                                 await WritePlainErrorFrameAsync(stream, "PROTOCOL_ERROR", "无效的数据帧类型。", ioCts.Token).ConfigureAwait(false);
                                 return;
                             }
@@ -1386,7 +1423,7 @@ public sealed class LanSyncService : ILanSyncService
                             if (!IsTimestampFresh(envelope.TimestampUtc) ||
                                 !VerifyEchoChallenge(envelope.EchoChallengeBase64, serverChallenge))
                             {
-                                _logger.LogWarning(LogCategory, $"Rejected stale or unauthenticated Phase 2 CLIP_PUSH from {remoteIp}.");
+                                _logger.LanSecurityDataFrameRejected(remoteIp, "stale_or_unauthenticated_phase2", envelope.Type);
                                 await WritePlainErrorFrameAsync(stream, "REPLAY_DETECTED", "拒绝过期或会话不匹配的数据帧。", ioCts.Token).ConfigureAwait(false);
                                 return;
                             }
@@ -1430,7 +1467,7 @@ public sealed class LanSyncService : ILanSyncService
                                         out validatedImgW,
                                         out validatedImgH))
                                 {
-                                    _logger.LogWarning(LogCategory, $"Rejected invalid PNG payload or out-of-range dimensions from {remoteIp}.");
+                                    _logger.LanSecurityInvalidPngRejected(remoteIp);
                                     await WritePlainErrorFrameAsync(stream, "PROTOCOL_ERROR", "图片格式或尺寸校验失败（仅接受合法 PNG）。", ioCts.Token).ConfigureAwait(false);
                                     return;
                                 }
@@ -1498,7 +1535,9 @@ public sealed class LanSyncService : ILanSyncService
                                 return;
                             }
 
-                            RecordTransferLog("接收 ←", envelope.DeviceName ?? hello.DeviceName ?? remoteIp, remoteIp, saved.ByteSize, 1, succeeded: true);
+                            var peerLabel = envelope.DeviceName ?? hello.DeviceName ?? remoteIp;
+                            RecordTransferLog("接收 ←", peerLabel, remoteIp, saved.ByteSize, 1, succeeded: true);
+                            _logger.LanClipReceived(saved.Id, peerLabel, remoteIp, saved.ContentType.ToString(), saved.ByteSize, Stopwatch.GetElapsedTime(startedAt).TotalMilliseconds);
                             await AutoRoamAndMarkIncomingPeerOnlineAsync(matchedPeer, remoteIp, hello.DeviceName, hello.DeviceId, ioCts.Token).ConfigureAwait(false);
 
                             var clipAck = new WireEnvelope
@@ -1534,7 +1573,7 @@ public sealed class LanSyncService : ILanSyncService
             }
             catch (Exception ex)
             {
-                _logger.LogDebug(LogCategory, $"Incoming LAN sync connection ended: {ex.Message}");
+                _logger.LanIncomingConnectionEnded(remoteIp, ex.Message);
             }
         }
     }
@@ -2215,6 +2254,7 @@ public sealed class LanSyncService : ILanSyncService
 
     private async Task StopCoreAsync()
     {
+        var wasRunning = IsRunning;
         IsRunning = false;
         try { _daemonCts?.Cancel(); } catch { }
         try { _tcpListener?.Stop(); } catch { }
@@ -2250,6 +2290,10 @@ public sealed class LanSyncService : ILanSyncService
         _daemonCts?.Dispose();
         _daemonCts = null;
         ClearKeyCache();
+        if (wasRunning)
+        {
+            _logger.LanSyncStopped(ListenPort);
+        }
     }
 
     public async ValueTask DisposeAsync()
