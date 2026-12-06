@@ -448,14 +448,17 @@ public partial class App : Application
         vm.SelectTabCommand.Execute(tabKey);
         vm.RequestOpenLanPairing += (_, _) => _ = RunUiTaskSafelyAsync(async () =>
         {
-            await ShowLanPairingDialogAsync(_settingsWindow, peerToEdit: null);
+            var draft = vm.GetLanPairingDefaults();
+            await ShowLanPairingDialogAsync(_settingsWindow, peerToEdit: null, draftSharedKey: draft.SharedKey, draftPort: draft.Port);
             await vm.RefreshDynamicMetricsAsync();
         }, "局域网配对");
         vm.RequestEditLanPeer += (_, peer) => _ = RunUiTaskSafelyAsync(async () =>
         {
-            await ShowLanPairingDialogAsync(_settingsWindow, peerToEdit: peer);
+            var draft = vm.GetLanPairingDefaults();
+            await ShowLanPairingDialogAsync(_settingsWindow, peerToEdit: peer, draftSharedKey: draft.SharedKey, draftPort: draft.Port);
             await vm.RefreshDynamicMetricsAsync();
         }, "编辑局域网节点");
+        vm.RequestRestartApplication += (_, _) => RestartApplication();
         vm.StatusFeedback += (_, msg) => _mainViewModel?.NotifyStatus(msg);
 
         _settingsWindow = new SettingsWindow(vm);
@@ -513,11 +516,17 @@ public partial class App : Application
         }
     }
 
-    private async Task ShowLanPairingDialogAsync(Window? owner, LanPeer? peerToEdit = null)
+    private async Task ShowLanPairingDialogAsync(
+        Window? owner,
+        LanPeer? peerToEdit = null,
+        string? draftSharedKey = null,
+        int? draftPort = null)
     {
         if (_lanSyncService is null || _historyService is null) return;
         var s = _historyService.CurrentSettings;
-        var vm = new LanPeerPairingViewModel(_lanSyncService, s.LanSyncSharedKey, s.LanSyncPort, peerToEdit);
+        var effectiveKey = !string.IsNullOrWhiteSpace(draftSharedKey) ? draftSharedKey : s.LanSyncSharedKey;
+        var effectivePort = draftPort is >= 1024 and <= 65534 ? draftPort.Value : s.LanSyncPort;
+        var vm = new LanPeerPairingViewModel(_lanSyncService, effectiveKey, effectivePort, peerToEdit);
         var dialog = new LanPeerPairingDialog(vm);
         ThemeAppearanceService.RegisterWindow(dialog, s);
 
@@ -598,6 +607,11 @@ public partial class App : Application
                 settings.LogLevel,
                 settings.AutoRevertDebugLogAfter30Min,
                 settings.EnableStructuredJsonLog);
+            _loggingControl?.PruneExpiredLogs(settings.LogRetentionDays);
+            if (_loggingControl is not null)
+            {
+                _loggingControl.LoggingStateChanged += OnLoggingStateChangedForAutoRevert;
+            }
 
             // Ensure a persistent DeviceId exists for DHCP auto-roam and reliable self-filtering
             if (string.IsNullOrWhiteSpace(settings.LanDeviceId))
@@ -1247,12 +1261,87 @@ public partial class App : Application
         _trayIcon.ToolTipText = _trayPopoverViewModel.BuildTrayToolTip();
     }
 
+    public static async Task<bool> PersistAutoRevertedLogLevelIfNeededAsync(
+        ILoggingControlService loggingControl,
+        IClipboardHistoryService historyService,
+        CancellationToken ct = default)
+    {
+        if (loggingControl.EffectiveLevelSource != LogLevelSource.AutoReverted ||
+            historyService.CurrentSettings.LogLevel < AppLogLevelOption.Debug)
+        {
+            return false;
+        }
+
+        await historyService.UpdateSettingsAsync(
+            historyService.CurrentSettings with { LogLevel = AppLogLevelOption.Information },
+            ct).ConfigureAwait(false);
+        return true;
+    }
+
+    private void OnLoggingStateChangedForAutoRevert(object? sender, EventArgs e)
+    {
+        if (_loggingControl is null || _historyService is null || _shutdownCts.IsCancellationRequested)
+        {
+            return;
+        }
+
+        if (_loggingControl.EffectiveLevelSource == LogLevelSource.AutoReverted &&
+            _historyService.CurrentSettings.LogLevel >= AppLogLevelOption.Debug)
+        {
+            _ = Task.Run(async () =>
+            {
+                try
+                {
+                    await PersistAutoRevertedLogLevelIfNeededAsync(_loggingControl, _historyService, _shutdownCts.Token)
+                        .ConfigureAwait(false);
+                }
+                catch
+                {
+                }
+            });
+        }
+    }
+
+    private void RestartApplication()
+    {
+        var exePath = Environment.ProcessPath;
+        if (!string.IsNullOrWhiteSpace(exePath) &&
+            !string.Equals(Path.GetFileName(exePath), "dotnet.exe", StringComparison.OrdinalIgnoreCase) &&
+            ApplicationLifetime is IClassicDesktopStyleApplicationLifetime desktop)
+        {
+            try
+            {
+                // Release single-instance mutex so the new instance starts cleanly
+                InstanceGuard?.Dispose();
+                InstanceGuard = null;
+                Process.Start(new ProcessStartInfo
+                {
+                    FileName = exePath,
+                    UseShellExecute = true
+                });
+                desktop.Shutdown();
+            }
+            catch (Exception ex)
+            {
+                _mainViewModel?.NotifyStatus($"自动重启失败：{ex.Message}，请手动重启 NetClip。");
+            }
+        }
+        else
+        {
+            _mainViewModel?.NotifyStatus("开发模式下请手动重启 NetClip 使新数据库路径生效。");
+        }
+    }
+
     private void OnShutdownRequested(object? sender, ShutdownRequestedEventArgs e)
     {
         _logger?.ShutdownRequested();
         _shutdownCts.Cancel();
         _shutdownCts.Dispose();
         Dispatcher.UIThread.UnhandledException -= OnUiThreadUnhandledException;
+        if (_loggingControl is not null)
+        {
+            _loggingControl.LoggingStateChanged -= OnLoggingStateChangedForAutoRevert;
+        }
         if (_pasteCoordinator is not null)
         {
             _pasteCoordinator.BlockedByElevation -= OnPasteBlockedByElevation;

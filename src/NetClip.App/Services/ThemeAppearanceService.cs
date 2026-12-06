@@ -302,19 +302,37 @@ public static class ThemeAppearanceService
         }
     }
 
-    private static FontFamily ResolveUiFontFamily(string? selection) => selection switch
+    public static FontFamily ResolveUiFontFamily(string? selection)
     {
-        "Segoe UI Variable" => new FontFamily("Segoe UI Variable, Segoe UI, Microsoft YaHei UI, sans-serif"),
-        "Noto Sans SC 思源黑体" => new FontFamily("Noto Sans SC, Source Han Sans SC, Microsoft YaHei UI, sans-serif"),
-        _ => new FontFamily("avares://NetClip/Assets/Fonts#Reddit Sans, Microsoft YaHei UI, Segoe UI, sans-serif")
-    };
+        if (string.IsNullOrWhiteSpace(selection) ||
+            string.Equals(selection.Trim(), "Reddit Sans + 微软雅黑 UI", StringComparison.OrdinalIgnoreCase))
+        {
+            return new FontFamily("avares://NetClip/Assets/Fonts#Reddit Sans, Microsoft YaHei UI, Segoe UI, sans-serif");
+        }
 
-    private static FontFamily ResolveMonoFontFamily(string? selection) => selection switch
+        return selection.Trim() switch
+        {
+            "Segoe UI Variable" => new FontFamily("Segoe UI Variable, Segoe UI, Microsoft YaHei UI, sans-serif"),
+            "Noto Sans SC 思源黑体" => new FontFamily("Noto Sans SC, Source Han Sans SC, Microsoft YaHei UI, sans-serif"),
+            var custom => new FontFamily($"{custom}, Microsoft YaHei UI, Segoe UI, sans-serif")
+        };
+    }
+
+    public static FontFamily ResolveMonoFontFamily(string? selection)
     {
-        "JetBrains Mono" => new FontFamily("JetBrains Mono, Cascadia Code, Consolas, monospace"),
-        "Cascadia Code" => new FontFamily("Cascadia Code, Consolas, monospace"),
-        _ => new FontFamily("avares://NetClip/Assets/Fonts#Reddit Mono, Cascadia Code, Consolas, monospace")
-    };
+        if (string.IsNullOrWhiteSpace(selection) ||
+            string.Equals(selection.Trim(), "Reddit Mono", StringComparison.OrdinalIgnoreCase))
+        {
+            return new FontFamily("avares://NetClip/Assets/Fonts#Reddit Mono, Cascadia Code, Consolas, monospace");
+        }
+
+        return selection.Trim() switch
+        {
+            "JetBrains Mono" => new FontFamily("JetBrains Mono, Cascadia Code, Consolas, monospace"),
+            "Cascadia Code" => new FontFamily("Cascadia Code, Consolas, monospace"),
+            var custom => new FontFamily($"{custom}, Cascadia Code, Consolas, monospace")
+        };
+    }
 
     private static Color Blend(Color a, Color b, double amountB)
     {

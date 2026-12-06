@@ -42,6 +42,8 @@ public sealed record AppPasteRule(string ProcessName, PasteShortcutStyle Shortcu
 
 public sealed record AppSettings
 {
+    public const int MinMaxHistoryItems = 20;
+    public const int MaxAllowedHistoryItems = 100000;
     public const int DefaultMaxClipSizeMB = 50;
     public const int MinMaxClipSizeMB = 1;
     public const int MaxAllowedClipSizeMB = 500;
@@ -185,7 +187,12 @@ public sealed record AppSettings
                 PlainTextPasteHotkeyModifiers = HotkeyModifiers.Control | HotkeyModifiers.Shift,
                 PlainTextPasteHotkeyKey = "V",
                 PauseCaptureHotkeyModifiers = HotkeyModifiers.Control | HotkeyModifiers.Shift,
-                PauseCaptureHotkeyKey = "P"
+                PauseCaptureHotkeyKey = "P",
+                InWindowQuickPasteRange = Services.HotkeyParser.QuickPasteRangeCtrl,
+                InWindowPlainPasteShortcut = "Shift+Enter",
+                InWindowLightboxShortcut = "Space",
+                InWindowMergePasteShortcut = "Ctrl+M",
+                InWindowPinShortcut = "Ctrl+P"
             };
         }
 
@@ -200,6 +207,7 @@ public sealed record AppSettings
             PlainTextPasteHotkeyKey = "V",
             PauseCaptureHotkeyModifiers = HotkeyModifiers.Control | HotkeyModifiers.Shift,
             PauseCaptureHotkeyKey = "P",
+            InWindowQuickPasteRange = Services.HotkeyParser.QuickPasteRangeCtrl,
             InWindowPlainPasteShortcut = "Shift+Enter",
             InWindowLightboxShortcut = "Space",
             InWindowMergePasteShortcut = "Ctrl+M",

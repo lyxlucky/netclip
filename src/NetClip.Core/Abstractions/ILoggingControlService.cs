@@ -43,6 +43,7 @@ public interface ILoggingControlService
     void ApplySettings(AppLogLevelOption configuredLevel, bool autoRevertDebugAfter30Min, bool enableStructuredJsonLog);
     LogStorageSummary GetLogStorageSummary();
     int CleanupHistoricalLogs();
+    int PruneExpiredLogs(int retentionDays) => 0;
     void Flush();
 }
 

@@ -154,6 +154,31 @@ public sealed partial class MainWindowViewModel
                 return;
             }
 
+            // [TAB3-P1-2] Always evaluate privacy / ignored-domain / SSRF policy BEFORE checking L1 memory cache
+            // so newly added privacy rules or ignored domains take effect immediately without exposing stale cache.
+            var staticPolicy = UrlPrivacyGuard.Evaluate(parsed, settings, allowSensitiveOverride: false);
+            if (!staticPolicy.Allowed)
+            {
+                var now = _timeProvider.GetUtcNow();
+                InspectorUrlPreview.ApplyRecord(
+                    new UrlPreviewRecord
+                    {
+                        UrlHash = parsed.UrlHash,
+                        CanonicalUrl = parsed.CleanUrl,
+                        Host = parsed.Host,
+                        Status = UrlPreviewStatus.BlockedByPolicy,
+                        ErrorCode = staticPolicy.BlockedReason,
+                        FetchedAtUtc = now,
+                        ExpiresAtUtc = now,
+                        LastAccessedAtUtc = now
+                    },
+                    _urlPreviewService.ResolveAssetFullPath,
+                    now,
+                    settings.UrlPreviewLoadImages);
+                NotifyUrlPreviewComputedProperties();
+                return;
+            }
+
             // Check L1 memory cache immediately for zero-latency display
             var memHit = _urlPreviewService.TryGetMemoryCached(parsed.OriginalUrl);
             if (memHit is not null)
@@ -169,31 +194,7 @@ public sealed partial class MainWindowViewModel
 
             if (fetchMode == UrlPreviewFetchMode.OnSelect)
             {
-                // Pre-check static privacy / domain rules locally to surface amber shield instantly without waiting 250ms
-                var staticPolicy = UrlPrivacyGuard.Evaluate(parsed, settings, allowSensitiveOverride: false);
-                if (!staticPolicy.Allowed)
-                {
-                    var now = _timeProvider.GetUtcNow();
-                    InspectorUrlPreview.ApplyRecord(
-                        new UrlPreviewRecord
-                        {
-                            UrlHash = parsed.UrlHash,
-                            CanonicalUrl = parsed.CleanUrl,
-                            Host = parsed.Host,
-                            Status = UrlPreviewStatus.BlockedByPolicy,
-                            ErrorCode = staticPolicy.BlockedReason,
-                            FetchedAtUtc = now,
-                            ExpiresAtUtc = now,
-                            LastAccessedAtUtc = now
-                        },
-                        _urlPreviewService.ResolveAssetFullPath,
-                        now,
-                        settings.UrlPreviewLoadImages);
-                }
-                else
-                {
-                    _ = TriggerUrlPreviewFetchAsync(forceRefresh: false, allowSensitiveOverride: false, debounceMs: UrlPreviewDebounceMs);
-                }
+                _ = TriggerUrlPreviewFetchAsync(forceRefresh: false, allowSensitiveOverride: false, debounceMs: UrlPreviewDebounceMs);
             }
         }
         else

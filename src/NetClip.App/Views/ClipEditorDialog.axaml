@@ -54,7 +54,8 @@
 
           <StackPanel Grid.Column="1" Spacing="4">
             <TextBlock Text="绑定专属全局热键 (Quick Key)" Classes="LabelMd" />
-            <controls:HotkeyRecorderBox Gesture="{Binding QuickKeyGesture, Mode=TwoWay}" />
+            <controls:HotkeyRecorderBox Gesture="{Binding QuickKeyGesture, Mode=TwoWay}"
+                                        AllowWinKeyModifier="{Binding AllowWinKeyModifier}" />
           </StackPanel>
         </Grid>
 

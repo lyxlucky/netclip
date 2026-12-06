@@ -336,6 +336,37 @@ public sealed class NetClipLoggingRuntime : ILoggingControlService, IDisposable
         return deleted;
     }
 
+    public int PruneExpiredLogs(int retentionDays)
+    {
+        if (string.IsNullOrWhiteSpace(LogsDirectory) || !Directory.Exists(LogsDirectory))
+        {
+            return 0;
+        }
+
+        var cutoffUtc = _timeProvider.GetUtcNow().AddDays(-Math.Clamp(retentionDays, 1, 365));
+        var deleted = 0;
+        foreach (var file in EnumerateLogFiles())
+        {
+            try
+            {
+                var info = new FileInfo(file);
+                if (info.Exists && info.LastWriteTimeUtc < cutoffUtc.UtcDateTime)
+                {
+                    info.Delete();
+                    deleted++;
+                }
+            }
+            catch (IOException)
+            {
+            }
+            catch (UnauthorizedAccessException)
+            {
+            }
+        }
+
+        return deleted;
+    }
+
     public void Flush()
     {
         // Note: SerilogLogger.Dispose() drains the async sink queue completely.

@@ -19,7 +19,7 @@ public static partial class AppSettingsSanitizer
 
         return settings with
         {
-            MaxHistoryItems = Math.Clamp(settings.MaxHistoryItems, 20, 100000),
+            MaxHistoryItems = Math.Clamp(settings.MaxHistoryItems, AppSettings.MinMaxHistoryItems, AppSettings.MaxAllowedHistoryItems),
             MaxClipSizeMB = Math.Clamp(settings.MaxClipSizeMB, AppSettings.MinMaxClipSizeMB, AppSettings.MaxAllowedClipSizeMB),
             AutoExpireDays = Math.Clamp(settings.AutoExpireDays, 0, 3650),
             PasteDelayMs = Math.Clamp(settings.PasteDelayMs, 0, 1000),
@@ -59,13 +59,16 @@ public static partial class AppSettingsSanitizer
             IgnoredApps = (settings.IgnoredApps ?? Array.Empty<string>())
                 .Where(a => !string.IsNullOrWhiteSpace(a))
                 .Select(a => a.Trim())
-                .Distinct(StringComparer.OrdinalIgnoreCase)
+                .GroupBy(ProcessNameNormalizer.NormalizeKey, StringComparer.OrdinalIgnoreCase)
+                .Where(g => !string.IsNullOrEmpty(g.Key))
+                .Select(g => g.First())
                 .ToArray(),
             CustomPasteRules = (settings.CustomPasteRules ?? Array.Empty<AppPasteRule>())
                 .Where(r => r is not null && !string.IsNullOrWhiteSpace(r.ProcessName))
                 .Select(r => new AppPasteRule(
-                    r.ProcessName.Trim(),
+                    ProcessNameNormalizer.NormalizeKey(r.ProcessName),
                     Enum.IsDefined(r.Shortcut) ? r.Shortcut : PasteShortcutStyle.CtrlV))
+                .Where(r => !string.IsNullOrEmpty(r.ProcessName))
                 .GroupBy(r => r.ProcessName, StringComparer.OrdinalIgnoreCase)
                 .Select(g => g.Last())
                 .ToArray(),

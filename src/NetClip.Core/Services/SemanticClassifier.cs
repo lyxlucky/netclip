@@ -107,6 +107,7 @@ public static partial class SemanticClassifier
                 // Avoid re-parsing large invalid JSON strings when Classify already determined SemanticClipKind
                 AutoRuleConditionType.Json => semanticKind == SemanticClipKind.Json,
                 AutoRuleConditionType.UrlContains => !string.IsNullOrWhiteSpace(rule.Pattern) &&
+                    (semanticKind == SemanticClipKind.Link || ContainsHttpUrl(text)) &&
                     text.Contains(rule.Pattern, StringComparison.OrdinalIgnoreCase),
                 AutoRuleConditionType.SourceApp => !string.IsNullOrWhiteSpace(rule.Pattern) &&
                     sourceApp.Contains(rule.Pattern, StringComparison.OrdinalIgnoreCase),
@@ -170,6 +171,11 @@ public static partial class SemanticClassifier
                 text.Contains("();", StringComparison.Ordinal) ||
                 text.Contains("</", StringComparison.Ordinal));
     }
+
+    private static bool ContainsHttpUrl(string text)
+        => !string.IsNullOrWhiteSpace(text) &&
+           (text.Contains("http://", StringComparison.OrdinalIgnoreCase) ||
+            text.Contains("https://", StringComparison.OrdinalIgnoreCase));
 
     [GeneratedRegex(@"^https?://\S+$", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant, matchTimeoutMilliseconds: 100)]
     private static partial Regex UrlRegex();

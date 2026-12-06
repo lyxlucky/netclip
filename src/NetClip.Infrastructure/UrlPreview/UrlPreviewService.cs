@@ -95,6 +95,17 @@ public sealed class UrlPreviewService : IUrlPreviewService, IDisposable
             return null;
         }
 
+        var settings = _settingsProvider();
+        if (settings.UrlPreviewFetchMode == UrlPreviewFetchMode.Disabled)
+        {
+            return null;
+        }
+
+        if (!UrlPrivacyGuard.Evaluate(details, settings, allowSensitiveOverride: false).Allowed)
+        {
+            return null;
+        }
+
         var now = _timeProvider.GetUtcNow();
         var mem = TryGetMemoryByHash(details.UrlHash);
         if (mem is not null && mem.ExpiresAtUtc > now)
@@ -103,6 +114,15 @@ public sealed class UrlPreviewService : IUrlPreviewService, IDisposable
         }
 
         return null;
+    }
+
+    public void InvalidateMemoryCache()
+    {
+        lock (_lruGate)
+        {
+            _memMap.Clear();
+            _memLru.Clear();
+        }
     }
 
     public string? ResolveAssetFullPath(string? relativeFileName)

@@ -47,6 +47,9 @@ public sealed class HotkeyRecorderBox : UserControl
     public static readonly StyledProperty<bool> AllowClearProperty =
         AvaloniaProperty.Register<HotkeyRecorderBox, bool>(nameof(AllowClear), defaultValue: true);
 
+    public static readonly StyledProperty<bool> AllowWinKeyModifierProperty =
+        AvaloniaProperty.Register<HotkeyRecorderBox, bool>(nameof(AllowWinKeyModifier), defaultValue: true);
+
     public static readonly StyledProperty<ICommand?> GestureCommittedCommandProperty =
         AvaloniaProperty.Register<HotkeyRecorderBox, ICommand?>(nameof(GestureCommittedCommand));
 
@@ -84,6 +87,12 @@ public sealed class HotkeyRecorderBox : UserControl
     {
         get => GetValue(AllowClearProperty);
         set => SetValue(AllowClearProperty, value);
+    }
+
+    public bool AllowWinKeyModifier
+    {
+        get => GetValue(AllowWinKeyModifierProperty);
+        set => SetValue(AllowWinKeyModifierProperty, value);
     }
 
     public ICommand? GestureCommittedCommand
@@ -299,11 +308,18 @@ public sealed class HotkeyRecorderBox : UserControl
             return;
         }
 
-        if (!TryBuildGestureFromKey(e.Key, e.KeyModifiers, out _, out _, out var formatted))
+        if (!TryBuildGestureFromKey(e.Key, e.KeyModifiers, out var hotkeyMods, out _, out var formatted))
         {
             _transientHint = e.KeyModifiers == KeyModifiers.None
                 ? "需搭配 Ctrl / Alt / Shift / Win"
                 : "不支持该按键，请更换组合";
+            RefreshVisualState();
+            return;
+        }
+
+        if (hotkeyMods.HasFlag(HotkeyModifiers.Win) && !AllowWinKeyModifier)
+        {
+            _transientHint = "未允许 Win 键修饰符（请在设置→快捷键中开启）";
             RefreshVisualState();
             return;
         }

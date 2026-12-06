@@ -23,13 +23,19 @@ public enum SettingsStatusSeverity
     Error = 3
 }
 
-public sealed record SettingsSearchEntry(string Title, string Subtitle, string TabKey, string TabLabel, string Keywords);
+public sealed record SettingsSearchEntry(
+    string Title,
+    string Subtitle,
+    string TabKey,
+    string TabLabel,
+    string Keywords,
+    string AnchorKey = "");
 
 /// <summary>
 /// Dedicated ViewModel for SettingsWindow covering all 6 left-navigation tabs:
 /// 03 General & Rules, 20 Hotkeys, Filters & Privacy, LAN Sync & Encryption, 05 Appearance, 06 Storage & Maintenance.
 /// </summary>
-public sealed partial class SettingsViewModel : ObservableObject
+public sealed partial class SettingsViewModel : ObservableObject, IDisposable
 {
     public static readonly string[] OrderedTabKeys =
     [
@@ -59,6 +65,8 @@ public sealed partial class SettingsViewModel : ObservableObject
     public event EventHandler? RequestClose;
     public event EventHandler? RequestOpenLanPairing;
     public event EventHandler<LanPeer>? RequestEditLanPeer;
+    public event EventHandler? RequestRestartApplication;
+    public event EventHandler<string>? ScrollToAnchorRequested;
     public event EventHandler<AppSettings>? SettingsApplied;
     public event EventHandler<string>? StatusFeedback;
 
@@ -96,27 +104,27 @@ public sealed partial class SettingsViewModel : ObservableObject
     // --- Cross-Tab Settings Command Search (G-ENH-3) ---
     private static readonly SettingsSearchEntry[] AllSearchableSettings =
     [
-        new("随 Windows 开机自启", "系统登录自动启动与路径自检", "general", "常规与规则", "开机 自启 startup launch windows"),
-        new("启动时静默最小化到托盘", "后台常驻与托盘最近 3 条剪辑", "general", "常规与规则", "托盘 最小化 tray minimized recent"),
-        new("自动去重并置顶相同复制", "重复内容合并更新与保留副本策略", "general", "常规与规则", "去重 置顶 deduplicate duplicate promote"),
-        new("托盘左键单击行为", "托盘面板 / 快捷粘贴 / 主工作台切换", "general", "常规与规则", "托盘 左键 click tray action"),
-        new("自动归组规则 (Auto-Rules)", "JSON / 正则 / URL / 来源应用自动分类与沙盒测试", "general", "常规与规则", "规则 自动归组 auto rule regex json url sandbox"),
-        new("全局热键与快捷键方案", "呼出快捷粘贴、主窗口、纯文本粘贴、暂停监听", "hotkeys", "快捷键与热键", "快捷键 热键 hotkey preset shortcut keycap"),
-        new("窗口内快捷键与单按数字键", "Ctrl+1..9、Shift+Enter、Space、Ctrl+M/P、Win 键", "hotkeys", "快捷键与热键", "窗口内 数字键 win key single digit merge pin"),
-        new("忽略敏感进程名单", "密码管理器与远程桌面自动屏蔽捕获", "privacy", "监听过滤与隐私", "隐私 忽略 进程 密码 1password keepass bitwarden privacy ignore"),
-        new("模拟粘贴与延迟设置", "自动粘贴、纯文本默认粘贴、焦点还原延迟 ms", "privacy", "监听过滤与隐私", "模拟粘贴 延迟 纯文本 paste delay plain text"),
-        new("按应用定制粘贴快捷键", "Windows Terminal / PuTTY / Alacritty 终端适配", "privacy", "监听过滤与隐私", "终端 粘贴规则 terminal putty alacritty shift+insert ctrl+shift+v"),
-        new("URL 链接预览与外网隐私策略", "按需加载、敏感参数跳过、SSRF 私网防护、忽略域名黑名单", "privacy", "监听过滤与隐私", "url 链接 预览 隐私 ssrf 内网 黑名单 域名 link preview privacy domain"),
-        new("局域网端到端加密同步", "TCP 端口、共享密钥、短配对码、设备白名单", "lan", "局域网同步与加密", "局域网 同步 端口 加密 密钥 配对 防火墙 lan sync port key peer"),
-        new("主题模式与强调色", "浅色 / 深色 / 跟随系统、强调色与系统色同步", "appearance", "外观与快捷弹窗", "外观 主题 深色 浅色 强调色 颜色 theme dark light accent color"),
-        new("窗口材质与透明度", "Mica 云母、Acrylic 亚克力、纯色与透明滑块", "appearance", "外观与快捷弹窗", "材质 透明 mica acrylic solid opacity blur"),
-        new("字体与列表行距", "界面字体、等宽字体、字号与紧凑/标准/舒适密度", "appearance", "外观与快捷弹窗", "字体 字号 密度 font mono density"),
-        new("快捷弹窗弹出位置", "跟随光标 Caret / 鼠标 / 屏幕居中 / 记忆位置", "appearance", "外观与快捷弹窗", "位置 光标 弹出 气泡 caret cursor position hover"),
-        new("LaTeX 数学公式渲染", "公式预览、无定界符裸公式识别、字号、DPI 清晰度与透明底导出", "appearance", "外观与快捷弹窗", "latex 数学 公式 渲染 字号 dpi png transparent math formula"),
-        new("历史上限与自动过期", "最大条目数、过期天数、单条剪辑大小配额", "storage", "存储配额与清理", "存储 上限 过期 大小 配额 quota expire max size"),
-        new("URL 预览缓存配额与清理", "预览缓存有效期、空间上限 MB 与一键清空缓存", "storage", "存储配额与清理", "url 预览 缓存 清理 配额 ttl mb cache clear"),
-        new("数据库压缩、迁移与备份", "VACUUM、.ncbak 备份恢复、清空非置顶", "storage", "存储配额与清理", "数据库 压缩 迁移 备份 清理 vacuum backup ncbak sqlite"),
-        new("诊断与运行日志", "日志级别、结构化 .clef 日志、脱敏诊断包导出", "storage", "存储配额与清理", "日志 诊断 排障 log debug trace diagnostics")
+        new("随 Windows 开机自启", "系统登录自动启动与路径自检", "general", "常规与规则", "开机 自启 startup launch windows", "card_general_startup"),
+        new("启动时静默最小化到托盘", "后台常驻与托盘最近 3 条剪辑", "general", "常规与规则", "托盘 最小化 tray minimized recent", "card_general_startup"),
+        new("自动去重并置顶相同复制", "重复内容合并更新与保留副本策略", "general", "常规与规则", "去重 置顶 deduplicate duplicate promote", "card_general_startup"),
+        new("托盘左键单击行为", "托盘面板 / 快捷粘贴 / 主工作台切换", "general", "常规与规则", "托盘 左键 click tray action", "card_general_startup"),
+        new("自动归组规则 (Auto-Rules)", "JSON / 正则 / URL / 来源应用自动分类与沙盒测试", "general", "常规与规则", "规则 自动归组 auto rule regex json url sandbox", "card_general_rules"),
+        new("全局热键与快捷键方案", "呼出快捷粘贴、主窗口、纯文本粘贴、暂停监听", "hotkeys", "快捷键与热键", "快捷键 热键 hotkey preset shortcut keycap", "card_hotkeys_global"),
+        new("窗口内快捷键与单按数字键", "Ctrl+1..9、Shift+Enter、Space、Ctrl+M/P、Win 键", "hotkeys", "快捷键与热键", "窗口内 数字键 win key single digit merge pin", "card_hotkeys_inwindow"),
+        new("忽略敏感进程名单", "密码管理器与远程桌面自动屏蔽捕获", "privacy", "监听过滤与隐私", "隐私 忽略 进程 密码 1password keepass bitwarden privacy ignore", "card_privacy_ignored"),
+        new("模拟粘贴与延迟设置", "自动粘贴、纯文本默认粘贴、焦点还原延迟 ms", "privacy", "监听过滤与隐私", "模拟粘贴 延迟 纯文本 paste delay plain text", "card_privacy_paste"),
+        new("按应用定制粘贴快捷键", "Windows Terminal / PuTTY / Alacritty 终端适配", "privacy", "监听过滤与隐私", "终端 粘贴规则 terminal putty alacritty shift+insert ctrl+shift+v", "card_privacy_pasterules"),
+        new("URL 链接预览与外网隐私策略", "按需加载、敏感参数跳过、SSRF 私网防护、忽略域名黑名单", "privacy", "监听过滤与隐私", "url 链接 预览 隐私 ssrf 内网 黑名单 域名 link preview privacy domain", "card_privacy_url"),
+        new("局域网端到端加密同步", "TCP 端口、共享密钥、短配对码、设备白名单", "lan", "局域网同步与加密", "局域网 同步 端口 加密 密钥 配对 防火墙 lan sync port key peer", "card_lan_core"),
+        new("主题模式与强调色", "浅色 / 深色 / 跟随系统、强调色与系统色同步", "appearance", "外观与快捷弹窗", "外观 主题 深色 浅色 强调色 颜色 theme dark light accent color", "card_appearance_theme"),
+        new("窗口材质与透明度", "Mica 云母、Acrylic 亚克力、纯色与透明滑块", "appearance", "外观与快捷弹窗", "材质 透明 mica acrylic solid opacity blur", "card_appearance_material"),
+        new("字体与列表行距", "界面字体、等宽字体、字号与紧凑/标准/舒适密度", "appearance", "外观与快捷弹窗", "字体 字号 密度 font mono density", "card_appearance_typography"),
+        new("快捷弹窗弹出位置", "跟随光标 Caret / 鼠标 / 屏幕居中 / 记忆位置", "appearance", "外观与快捷弹窗", "位置 光标 弹出 气泡 caret cursor position hover", "card_appearance_popup"),
+        new("LaTeX 数学公式渲染", "公式预览、无定界符裸公式识别、字号、DPI 清晰度与透明底导出", "appearance", "外观与快捷弹窗", "latex 数学 公式 渲染 字号 dpi png transparent math formula", "card_appearance_latex"),
+        new("历史上限与自动过期", "最大条目数、过期天数、单条剪辑大小配额", "storage", "存储配额与清理", "存储 上限 过期 大小 配额 quota expire max size", "card_storage_quotas"),
+        new("URL 预览缓存配额与清理", "预览缓存有效期、空间上限 MB 与一键清空缓存", "storage", "存储配额与清理", "url 预览 缓存 清理 配额 ttl mb cache clear", "card_storage_quotas"),
+        new("数据库压缩、迁移与备份", "VACUUM、.ncbak 备份恢复、清空非置顶", "storage", "存储配额与清理", "数据库 压缩 迁移 备份 清理 vacuum backup ncbak sqlite", "card_storage_maintenance"),
+        new("诊断与运行日志", "日志级别、保留天数、结构化 .clef 日志、脱敏诊断包导出", "storage", "存储配额与清理", "日志 诊断 排障 保留天数 log debug trace diagnostics retention", "card_storage_logging")
     ];
 
     public ObservableCollection<SettingsSearchEntry> SettingsSearchResults { get; } = new();
@@ -125,6 +133,9 @@ public sealed partial class SettingsViewModel : ObservableObject
     [NotifyPropertyChangedFor(nameof(IsSearchingSettings))]
     [NotifyPropertyChangedFor(nameof(HasSettingsSearchResults))]
     private string _settingsSearchQuery = string.Empty;
+
+    [ObservableProperty]
+    private int _selectedSearchResultIndex = -1;
 
     public bool IsSearchingSettings => !string.IsNullOrWhiteSpace(SettingsSearchQuery);
     public bool HasSettingsSearchResults => SettingsSearchResults.Count > 0;
@@ -135,6 +146,7 @@ public sealed partial class SettingsViewModel : ObservableObject
         var q = value?.Trim();
         if (string.IsNullOrWhiteSpace(q))
         {
+            SelectedSearchResultIndex = -1;
             OnPropertyChanged(nameof(HasSettingsSearchResults));
             return;
         }
@@ -153,7 +165,30 @@ public sealed partial class SettingsViewModel : ObservableObject
             }
         }
 
+        SelectedSearchResultIndex = SettingsSearchResults.Count > 0 ? 0 : -1;
         OnPropertyChanged(nameof(HasSettingsSearchResults));
+    }
+
+    public void MoveSearchSelection(int delta)
+    {
+        if (SettingsSearchResults.Count == 0)
+        {
+            SelectedSearchResultIndex = -1;
+            return;
+        }
+
+        var current = SelectedSearchResultIndex < 0 ? 0 : SelectedSearchResultIndex;
+        SelectedSearchResultIndex = (current + delta + SettingsSearchResults.Count) % SettingsSearchResults.Count;
+    }
+
+    [RelayCommand]
+    private void JumpToSelectedSearchResult()
+    {
+        if (SettingsSearchResults.Count == 0) return;
+        var idx = SelectedSearchResultIndex is >= 0 && SelectedSearchResultIndex < SettingsSearchResults.Count
+            ? SelectedSearchResultIndex
+            : 0;
+        JumpToSearchResult(SettingsSearchResults[idx]);
     }
 
     [RelayCommand]
@@ -163,6 +198,10 @@ public sealed partial class SettingsViewModel : ObservableObject
         SelectTab(entry.TabKey);
         SettingsSearchQuery = string.Empty;
         SetStatus($"已定位至「{entry.TabLabel} · {entry.Title}」", SettingsStatusSeverity.Info);
+        if (!string.IsNullOrWhiteSpace(entry.AnchorKey))
+        {
+            ScrollToAnchorRequested?.Invoke(this, entry.AnchorKey);
+        }
     }
 
     [RelayCommand]
@@ -177,6 +216,8 @@ public sealed partial class SettingsViewModel : ObservableObject
     [NotifyPropertyChangedFor(nameof(IsStartupToggleEnabled))]
     [NotifyPropertyChangedFor(nameof(HasStartupStateWarning))]
     [NotifyPropertyChangedFor(nameof(IsStartupPathMismatch))]
+    [NotifyPropertyChangedFor(nameof(CanRepairStartupRegistration))]
+    [NotifyPropertyChangedFor(nameof(StartupRepairButtonLabel))]
     [NotifyPropertyChangedFor(nameof(StartupStateBadgeText))]
     [NotifyPropertyChangedFor(nameof(StartupStateHintText))]
     private StartupRegistrationState _startupState = StartupRegistrationState.Disabled;
@@ -184,6 +225,10 @@ public sealed partial class SettingsViewModel : ObservableObject
     public bool IsStartupToggleEnabled => StartupState != StartupRegistrationState.Unsupported;
     public bool HasStartupStateWarning => StartupState is StartupRegistrationState.DisabledByTaskManager or StartupRegistrationState.PathMismatch;
     public bool IsStartupPathMismatch => StartupState == StartupRegistrationState.PathMismatch;
+    public bool CanRepairStartupRegistration => StartupState is StartupRegistrationState.PathMismatch or StartupRegistrationState.DisabledByTaskManager;
+    public string StartupRepairButtonLabel => StartupState == StartupRegistrationState.DisabledByTaskManager
+        ? "一键恢复自启"
+        : "修复自启路径";
 
     public string StartupStateBadgeText => StartupState switch
     {
@@ -195,18 +240,28 @@ public sealed partial class SettingsViewModel : ObservableObject
 
     public string StartupStateHintText => StartupState switch
     {
-        StartupRegistrationState.DisabledByTaskManager => "Windows 任务管理器「启动应用」已禁用 NetClip，请开启开关并保存以尝试恢复。",
+        StartupRegistrationState.DisabledByTaskManager => "Windows 任务管理器「启动应用」已禁用 NetClip，点击右侧「一键恢复自启」按钮尝试恢复。",
         StartupRegistrationState.PathMismatch => "检测到程序目录已移动，注册表开机自启仍指向旧路径，点击右侧按钮一键修复。",
         StartupRegistrationState.Unsupported => "当前操作系统暂不支持自动写入开机自启项。",
-        _ => "系统登录时自动后台启动并静默驻留任务栏托盘。"
+        _ => "系统登录时自动启动 NetClip；是否静默最小化到托盘由下方「静默最小化」开关统一控制。"
     };
 
     [ObservableProperty] private bool _startMinimizedToTray;
     [ObservableProperty] private bool _showRecentClipsInTray = true;
     [ObservableProperty] private bool _autoDeduplicateAndPromote = true;
-    [ObservableProperty] private bool _autoPasteOnSelect = true;
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(AutoPasteSubOptionsOpacity))]
+    private bool _autoPasteOnSelect = true;
+    public double AutoPasteSubOptionsOpacity => AutoPasteOnSelect ? 1.0 : 0.55;
     [ObservableProperty] private bool _pasteAsPlainTextByDefault;
-    [ObservableProperty] private int _pasteDelayMs = 70;
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(PasteDelayMsInput))]
+    private int _pasteDelayMs = 70;
+    public decimal? PasteDelayMsInput
+    {
+        get => PasteDelayMs;
+        set { if (value.HasValue) PasteDelayMs = Math.Clamp((int)Math.Round(value.Value), 0, 1000); }
+    }
     [ObservableProperty] private int _selectedTrayLeftClickActionIndex;
 
     public IReadOnlyList<string> TrayLeftClickActionOptions { get; } =
@@ -249,6 +304,8 @@ public sealed partial class SettingsViewModel : ObservableObject
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(IsAutoRulePatternVisible))]
     [NotifyPropertyChangedFor(nameof(IsAutoRuleSourceAppVisible))]
+    [NotifyPropertyChangedFor(nameof(AutoRuleTargetGroupColumn))]
+    [NotifyPropertyChangedFor(nameof(AutoRuleTargetGroupColumnSpan))]
     [NotifyPropertyChangedFor(nameof(AutoRulePatternPlaceholder))]
     [NotifyPropertyChangedFor(nameof(AutoRulePatternValidationError))]
     [NotifyPropertyChangedFor(nameof(HasAutoRulePatternError))]
@@ -261,9 +318,23 @@ public sealed partial class SettingsViewModel : ObservableObject
 
     [ObservableProperty] private string _newAutoRuleSourceAppFilter = string.Empty;
     [ObservableProperty] private ClipGroup? _selectedAutoRuleTargetGroup;
+    [ObservableProperty] private string _newInlineAutoRuleGroupName = string.Empty;
 
+    public bool HasAvailableGroups => AvailableGroups.Count > 0;
     public bool IsAutoRulePatternVisible => SelectedAutoRuleConditionIndex != (int)AutoRuleConditionType.Json;
     public bool IsAutoRuleSourceAppVisible => SelectedAutoRuleConditionIndex != (int)AutoRuleConditionType.SourceApp;
+    public int AutoRuleTargetGroupColumn => IsAutoRuleSourceAppVisible ? 1 : 0;
+    public int AutoRuleTargetGroupColumnSpan => IsAutoRuleSourceAppVisible ? 1 : 2;
+
+    // Pending auto-rules imported from v2 config JSON ([SET-P1-4])
+    private IReadOnlyList<ExportedAutoRule> _pendingImportedAutoRules = Array.Empty<ExportedAutoRule>();
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasPendingImportedAutoRules))]
+    [NotifyPropertyChangedFor(nameof(PendingImportedAutoRulesBannerText))]
+    private int _pendingImportedAutoRulesCount;
+    public bool HasPendingImportedAutoRules => PendingImportedAutoRulesCount > 0;
+    public string PendingImportedAutoRulesBannerText =>
+        $"已从配置 JSON 读取 {PendingImportedAutoRulesCount} 条自动归组规则（缺失目标分组将自动创建），请选择导入方式：";
 
     public string AutoRulePatternPlaceholder => (AutoRuleConditionType)Math.Clamp(SelectedAutoRuleConditionIndex, 0, 3) switch
     {
@@ -365,19 +436,40 @@ public sealed partial class SettingsViewModel : ObservableObject
     [NotifyPropertyChangedFor(nameof(ShowWorkbenchHotkeyRow))]
     [NotifyPropertyChangedFor(nameof(ShowPlainTextHotkeyRow))]
     [NotifyPropertyChangedFor(nameof(ShowPauseHotkeyRow))]
+    [NotifyPropertyChangedFor(nameof(ShowInWindowQuickRangeRow))]
+    [NotifyPropertyChangedFor(nameof(ShowInWindowPlainPasteRow))]
+    [NotifyPropertyChangedFor(nameof(ShowInWindowLightboxRow))]
+    [NotifyPropertyChangedFor(nameof(ShowInWindowMergePasteRow))]
+    [NotifyPropertyChangedFor(nameof(ShowInWindowPinRow))]
+    [NotifyPropertyChangedFor(nameof(ShowGlobalHotkeysSection))]
+    [NotifyPropertyChangedFor(nameof(ShowInWindowHotkeysSection))]
+    [NotifyPropertyChangedFor(nameof(IsHotkeySearchEmpty))]
     private string _hotkeySearchText = string.Empty;
 
     public bool ShowQuickPasteHotkeyRow => MatchesHotkeyFilter("呼出快捷粘贴弹窗 quick paste", QuickPasteHotkey);
     public bool ShowWorkbenchHotkeyRow => MatchesHotkeyFilter("打开完整管理与预览主窗口 workbench", WorkbenchHotkey);
     public bool ShowPlainTextHotkeyRow => MatchesHotkeyFilter("纯文本粘贴最近一次剪辑 plain text", PlainTextHotkey);
     public bool ShowPauseHotkeyRow => MatchesHotkeyFilter("全局暂停 恢复剪贴板监听 pause", PauseCaptureHotkey);
+    public bool ShowInWindowQuickRangeRow => MatchesHotkeyFilter("快速粘贴列表第 1 9 项 数字键 quick paste range", InWindowQuickRange);
+    public bool ShowInWindowPlainPasteRow => MatchesHotkeyFilter("以纯文本格式粘贴当前选中项 plain paste", InWindowPlainPaste);
+    public bool ShowInWindowLightboxRow => MatchesHotkeyFilter("图片大图预览 唤起内置 OCR lightbox", InWindowLightbox);
+    public bool ShowInWindowMergePasteRow => MatchesHotkeyFilter("合并粘贴多选条目 merge paste", InWindowMergePaste);
+    public bool ShowInWindowPinRow => MatchesHotkeyFilter("置顶 取消置顶当前条目 pin", InWindowPin);
+    public bool ShowGlobalHotkeysSection => ShowQuickPasteHotkeyRow || ShowWorkbenchHotkeyRow || ShowPlainTextHotkeyRow || ShowPauseHotkeyRow;
+    public bool ShowInWindowHotkeysSection => ShowInWindowQuickRangeRow || ShowInWindowPlainPasteRow || ShowInWindowLightboxRow || ShowInWindowMergePasteRow || ShowInWindowPinRow;
+    public bool IsHotkeySearchEmpty => !ShowGlobalHotkeysSection && !ShowInWindowHotkeysSection;
+
+    [RelayCommand]
+    private void ClearHotkeySearch() => HotkeySearchText = string.Empty;
 
     private bool MatchesHotkeyFilter(string label, string gesture)
     {
         if (string.IsNullOrWhiteSpace(HotkeySearchText)) return true;
         var q = HotkeySearchText.Trim();
+        var compact = gesture.Replace(" ", string.Empty);
         return label.Contains(q, StringComparison.OrdinalIgnoreCase) ||
-               gesture.Contains(q, StringComparison.OrdinalIgnoreCase);
+               gesture.Contains(q, StringComparison.OrdinalIgnoreCase) ||
+               compact.Contains(q.Replace(" ", string.Empty), StringComparison.OrdinalIgnoreCase);
     }
     [ObservableProperty] private string _quickPasteHotkey = "Ctrl+~";
     [ObservableProperty] private string _workbenchHotkey = "Ctrl+Alt+V";
@@ -457,7 +549,7 @@ public sealed partial class SettingsViewModel : ObservableObject
     [ObservableProperty] private string _inWindowPin = "Ctrl+P";
     [ObservableProperty] private bool _singleDigitQuickPaste = true;
     [ObservableProperty] private bool _allowWinKeyModifier;
-    [ObservableProperty] private string _hotkeyRegistrationSummary = "10 项热键已注册 · 无系统冲突";
+    [ObservableProperty] private string _hotkeyRegistrationSummary = "全局 4/4 已注册 · 窗口内 5 项 · 无系统冲突";
     [ObservableProperty] private bool _hasHotkeyConflict;
 
     [ObservableProperty]
@@ -507,18 +599,22 @@ public sealed partial class SettingsViewModel : ObservableObject
     public bool QuickPasteHotkeyHasConflict => _primaryHotkeyConflict && !string.IsNullOrWhiteSpace(QuickPasteHotkey);
     public bool IsQuickPasteHotkeyOk => !QuickPasteHotkeyHasConflict && !string.IsNullOrWhiteSpace(QuickPasteHotkey);
     public bool IsQuickPasteHotkeyUnbound => string.IsNullOrWhiteSpace(QuickPasteHotkey);
+    public string QuickPasteHotkeyStatusBadge => IsQuickPasteHotkeyUnbound ? "未绑定" : (QuickPasteHotkeyHasConflict ? "已被占用" : "已注册");
 
     public bool WorkbenchHotkeyHasConflict => _workbenchHotkeyConflict && !string.IsNullOrWhiteSpace(WorkbenchHotkey);
     public bool IsWorkbenchHotkeyOk => !WorkbenchHotkeyHasConflict && !string.IsNullOrWhiteSpace(WorkbenchHotkey);
     public bool IsWorkbenchHotkeyUnbound => string.IsNullOrWhiteSpace(WorkbenchHotkey);
+    public string WorkbenchHotkeyStatusBadge => IsWorkbenchHotkeyUnbound ? "未绑定" : (WorkbenchHotkeyHasConflict ? "已被占用" : "已注册");
 
     public bool PlainTextHotkeyHasConflict => _plainTextHotkeyConflict && !string.IsNullOrWhiteSpace(PlainTextHotkey);
     public bool IsPlainTextHotkeyOk => !PlainTextHotkeyHasConflict && !string.IsNullOrWhiteSpace(PlainTextHotkey);
     public bool IsPlainTextHotkeyUnbound => string.IsNullOrWhiteSpace(PlainTextHotkey);
+    public string PlainTextHotkeyStatusBadge => IsPlainTextHotkeyUnbound ? "未绑定" : (PlainTextHotkeyHasConflict ? "已被占用" : "已注册");
 
     public bool PauseCaptureHotkeyHasConflict => _pauseCaptureHotkeyConflict && !string.IsNullOrWhiteSpace(PauseCaptureHotkey);
     public bool IsPauseCaptureHotkeyOk => !PauseCaptureHotkeyHasConflict && !string.IsNullOrWhiteSpace(PauseCaptureHotkey);
     public bool IsPauseCaptureHotkeyUnbound => string.IsNullOrWhiteSpace(PauseCaptureHotkey);
+    public string PauseCaptureHotkeyStatusBadge => IsPauseCaptureHotkeyUnbound ? "未绑定" : (PauseCaptureHotkeyHasConflict ? "已被占用" : "已注册");
 
     // --- Tab 3: Privacy, Ignored Apps & Custom Paste Rules ---
     public ObservableCollection<string> IgnoredApps { get; } = new();
@@ -550,7 +646,14 @@ public sealed partial class SettingsViewModel : ObservableObject
         "完全禁用（离线模式）"
     ];
 
-    [ObservableProperty] private int _selectedUrlPreviewFetchModeIndex = (int)UrlPreviewFetchMode.OnSelect;
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(IsUrlRemotePreviewEnabled))]
+    [NotifyPropertyChangedFor(nameof(IsUrlPreviewDisabled))]
+    [NotifyPropertyChangedFor(nameof(UrlPreviewSubOptionsOpacity))]
+    private int _selectedUrlPreviewFetchModeIndex = (int)UrlPreviewFetchMode.OnSelect;
+    public bool IsUrlRemotePreviewEnabled => SelectedUrlPreviewFetchModeIndex != (int)UrlPreviewFetchMode.Disabled;
+    public bool IsUrlPreviewDisabled => !IsUrlRemotePreviewEnabled;
+    public double UrlPreviewSubOptionsOpacity => IsUrlRemotePreviewEnabled ? 1.0 : 0.55;
     [ObservableProperty] private bool _urlPreviewSkipSensitiveUrls = true;
     [ObservableProperty] private bool _urlPreviewBlockPrivateNetworks = true;
     [ObservableProperty] private bool _urlPreviewLoadImages = true;
@@ -568,10 +671,23 @@ public sealed partial class SettingsViewModel : ObservableObject
     [NotifyPropertyChangedFor(nameof(LanPeersSummaryText))]
     [NotifyPropertyChangedFor(nameof(IsLanSharedKeyInvalid))]
     [NotifyPropertyChangedFor(nameof(LanSharedKeyValidationError))]
+    [NotifyPropertyChangedFor(nameof(IsLanAutoBroadcastSubOptionsEnabled))]
+    [NotifyPropertyChangedFor(nameof(LanSubOptionsOpacity))]
+    [NotifyPropertyChangedFor(nameof(LanAutoBroadcastSubOptionsOpacity))]
     private bool _lanSyncEnabled;
+    public double LanSubOptionsOpacity => LanSyncEnabled ? 1.0 : 0.55;
+    public bool IsLanAutoBroadcastSubOptionsEnabled => LanSyncEnabled && LanAutoBroadcastEnabled;
+    public double LanAutoBroadcastSubOptionsOpacity => IsLanAutoBroadcastSubOptionsEnabled ? 1.0 : 0.55;
+
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(LanPeersSummaryText))]
+    [NotifyPropertyChangedFor(nameof(LanSyncPortInput))]
     private int _lanSyncPort = AppSettings.DefaultLanSyncPort;
+    public decimal? LanSyncPortInput
+    {
+        get => LanSyncPort;
+        set { if (value.HasValue) LanSyncPort = Math.Clamp((int)Math.Round(value.Value), 1024, 65534); }
+    }
     [ObservableProperty] private string _lanDeviceName = Environment.MachineName;
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(LanSharedKeyLength))]
@@ -586,12 +702,34 @@ public sealed partial class SettingsViewModel : ObservableObject
         ? $"共享密钥至少需要 {LanCryptoHelper.MinSharedKeyLength} 位非空白字符（当前 {LanSharedKeyLength} 位），请补全或点击「重新生成」。"
         : string.Empty;
     [ObservableProperty] private string _lanKeyFingerprint = "UNSET";
-    [ObservableProperty] private bool _lanAutoBroadcastEnabled = true;
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(IsLanAutoBroadcastSubOptionsEnabled))]
+    [NotifyPropertyChangedFor(nameof(LanAutoBroadcastSubOptionsOpacity))]
+    private bool _lanAutoBroadcastEnabled = true;
     [ObservableProperty] private bool _lanAutoWriteReceivedToClipboard;
     [ObservableProperty] private bool _lanAutoSyncImages = true;
-    [ObservableProperty] private int _lanMaxAutoSyncSizeMB = 10;
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(LanMaxAutoSyncSizeMBInput))]
+    private int _lanMaxAutoSyncSizeMB = 10;
+    public decimal? LanMaxAutoSyncSizeMBInput
+    {
+        get => LanMaxAutoSyncSizeMB;
+        set { if (value.HasValue) LanMaxAutoSyncSizeMB = Math.Clamp((int)Math.Round(value.Value), 1, 64); }
+    }
     [ObservableProperty] private bool _lanRequirePairedPeerWhitelist;
     [ObservableProperty] private bool _lanHeartbeatEnabled = true;
+    [ObservableProperty] private bool _isConfirmingRegenerateSharedKey;
+    public string ConfirmRegenerateSharedKeyPrompt =>
+        $"当前已配对 {LanPeers.Count} 台信任设备，重新生成并保存后需同步更新对端密钥，确认继续？";
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasConfirmingRemoveLanPeer))]
+    [NotifyPropertyChangedFor(nameof(ConfirmingRemoveLanPeerPrompt))]
+    private LanPeer? _confirmingRemoveLanPeer;
+    public bool HasConfirmingRemoveLanPeer => ConfirmingRemoveLanPeer is not null;
+    public string ConfirmingRemoveLanPeerPrompt => ConfirmingRemoveLanPeer is null
+        ? string.Empty
+        : $"确认移除局域网信任节点「{ConfirmingRemoveLanPeer.DeviceName} ({ConfirmingRemoveLanPeer.Endpoint})」？此操作立即生效且将删除保存的配对密钥。";
     [ObservableProperty] private string _selectedPreferredLanHost = AutoDetectLanHostOption;
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(IsLanHealthyBadgeVisible))]
@@ -652,19 +790,42 @@ public sealed partial class SettingsViewModel : ObservableObject
     [NotifyPropertyChangedFor(nameof(IsAccentSlate))]
     [NotifyPropertyChangedFor(nameof(IsAccentOcean))]
     [NotifyPropertyChangedFor(nameof(IsAccentForest))]
+    [NotifyPropertyChangedFor(nameof(IsAccentHexInvalid))]
+    [NotifyPropertyChangedFor(nameof(AccentColorValidationError))]
     private string _accentColorHex = AppSettings.DefaultAccentColorHex;
 
     public bool IsAccentCrimson => string.Equals(AccentColorHex, "#900708", StringComparison.OrdinalIgnoreCase);
     public bool IsAccentSlate => string.Equals(AccentColorHex, "#33628B", StringComparison.OrdinalIgnoreCase);
     public bool IsAccentOcean => string.Equals(AccentColorHex, "#004978", StringComparison.OrdinalIgnoreCase);
     public bool IsAccentForest => string.Equals(AccentColorHex, "#146C2E", StringComparison.OrdinalIgnoreCase);
+    public bool IsAccentHexInvalid => !SyncWindowsAccentColor && !IsValidAccentHex(AccentColorHex);
+    public string AccentColorValidationError => IsAccentHexInvalid
+        ? "HEX 格式无效（请输入 6 位或 8 位十六进制色值，如 #900708）。"
+        : string.Empty;
 
-    [ObservableProperty] private bool _syncWindowsAccentColor;
+    private static bool IsValidAccentHex(string? raw)
+    {
+        if (string.IsNullOrWhiteSpace(raw)) return false;
+        var candidate = raw.Trim().StartsWith('#') ? raw.Trim() : "#" + raw.Trim();
+        return Regex.IsMatch(candidate, @"^#([0-9A-Fa-f]{6}|[0-9A-Fa-f]{8})$");
+    }
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(IsAccentHexInvalid))]
+    [NotifyPropertyChangedFor(nameof(AccentColorValidationError))]
+    [NotifyPropertyChangedFor(nameof(ManualAccentControlsOpacity))]
+    private bool _syncWindowsAccentColor;
+    public double ManualAccentControlsOpacity => SyncWindowsAccentColor ? 0.65 : 1.0;
+
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(IsOpacitySliderEnabled))]
+    [NotifyPropertyChangedFor(nameof(EffectiveOpacityDisplay))]
     private int _windowMaterialIndex; // 0=Mica, 1=Acrylic, 2=Solid
     public bool IsOpacitySliderEnabled => WindowMaterialIndex != 2;
-    [ObservableProperty] private int _windowOpacityPercent = 92;
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(EffectiveOpacityDisplay))]
+    private int _windowOpacityPercent = 92;
+    public string EffectiveOpacityDisplay => WindowMaterialIndex == 2 ? "100%" : $"{WindowOpacityPercent}%";
     [ObservableProperty] private string _uiFontFamily = "Reddit Sans + 微软雅黑 UI";
     [ObservableProperty] private string _monoFontFamily = "Reddit Mono";
     [ObservableProperty] private int _listFontSize = 13;
@@ -696,7 +857,10 @@ public sealed partial class SettingsViewModel : ObservableObject
     [ObservableProperty] private bool _trayBadgeAndSoundEnabled;
 
     // --- Tab 5: LaTeX Math Rendering & Export ---
-    [ObservableProperty] private bool _enableLatexPreview = true;
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(LatexSubOptionsOpacity))]
+    private bool _enableLatexPreview = true;
+    public double LatexSubOptionsOpacity => EnableLatexPreview ? 1.0 : 0.55;
     [ObservableProperty] private bool _autoDetectBareLatex = true;
     [ObservableProperty] private int _latexDefaultFontSize = 18;
     [ObservableProperty]
@@ -719,19 +883,19 @@ public sealed partial class SettingsViewModel : ObservableObject
         "纯色无透明 (最高性能)"
     ];
 
-    public IReadOnlyList<string> UiFontOptions { get; } =
-    [
+    public ObservableCollection<string> UiFontOptions { get; } = new()
+    {
         "Reddit Sans + 微软雅黑 UI",
         "Segoe UI Variable",
         "Noto Sans SC 思源黑体"
-    ];
+    };
 
-    public IReadOnlyList<string> MonoFontOptions { get; } =
-    [
+    public ObservableCollection<string> MonoFontOptions { get; } = new()
+    {
         "Reddit Mono",
         "JetBrains Mono",
         "Cascadia Code"
-    ];
+    };
 
     public IReadOnlyList<string> SpawnPositionOptions { get; } =
     [
@@ -757,16 +921,96 @@ public sealed partial class SettingsViewModel : ObservableObject
     [ObservableProperty] private string _imageCacheCountSubtitle = "0 张 PNG/DIB 截图";
     [ObservableProperty] private string _pinnedCountDisplay = "0 条";
     [ObservableProperty] private string _databaseFilePath = string.Empty;
-    [ObservableProperty] private int _maxHistoryItems = 5000;
-    [ObservableProperty] private int _autoExpireDays = 30;
-    [ObservableProperty] private int _maxClipSizeMB = 50;
-    [ObservableProperty] private bool _autoCompressLargeImages = true;
-    [ObservableProperty] private int _urlPreviewCacheTtlDays = 7;
-    [ObservableProperty] private int _urlPreviewMaxCacheMB = 50;
-    [ObservableProperty] private string _urlPreviewCacheSummaryDisplay = "URL 预览缓存: 0 条 · 0 B";
+    public bool IsPortableMode => _storagePaths.IsPortableMode;
+    public bool CanMigrateDatabasePath => !IsPortableMode;
+    public string MigrateDatabaseTooltip => IsPortableMode
+        ? "当前处于便携模式 (portable.flag)，数据目录固定跟随程序目录，不支持迁移。"
+        : "将 SQLite 数据库与图片缓存安全迁移至新目录（重启后生效）";
+
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(HasStatusBanner))]
+    [NotifyPropertyChangedFor(nameof(HasPendingDatabasePathChange))]
+    [NotifyPropertyChangedFor(nameof(PendingDatabasePathBannerText))]
+    [NotifyPropertyChangedFor(nameof(CanResetDatabasePathToDefault))]
+    private string? _pendingDatabaseFilePath;
+
+    public bool HasPendingDatabasePathChange => !string.IsNullOrWhiteSpace(PendingDatabaseFilePath);
+    public string PendingDatabasePathBannerText => HasPendingDatabasePathChange
+        ? $"新数据库路径已就绪：{PendingDatabaseFilePath}（重启 NetClip 后切换生效）"
+        : string.Empty;
+    public bool CanResetDatabasePathToDefault =>
+        !IsPortableMode &&
+        (!string.IsNullOrWhiteSpace(_storagePaths.ConfiguredCustomDatabasePath) ||
+         (HasPendingDatabasePathChange &&
+          !string.Equals(PendingDatabaseFilePath, Path.Combine(SqliteConnectionFactory.GetDefaultDataDirectory(), "netclip.db"), StringComparison.OrdinalIgnoreCase)));
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(MaxHistoryItemsInput))]
+    [NotifyPropertyChangedFor(nameof(IsQuotaTightenedWarningVisible))]
+    [NotifyPropertyChangedFor(nameof(QuotaTightenedWarningText))]
+    private int _maxHistoryItems = 5000;
+    public decimal? MaxHistoryItemsInput
+    {
+        get => MaxHistoryItems;
+        set { if (value.HasValue) MaxHistoryItems = Math.Clamp((int)Math.Round(value.Value), AppSettings.MinMaxHistoryItems, AppSettings.MaxAllowedHistoryItems); }
+    }
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(AutoExpireDaysInput))]
+    [NotifyPropertyChangedFor(nameof(IsQuotaTightenedWarningVisible))]
+    [NotifyPropertyChangedFor(nameof(QuotaTightenedWarningText))]
+    private int _autoExpireDays = 30;
+    public decimal? AutoExpireDaysInput
+    {
+        get => AutoExpireDays;
+        set { if (value.HasValue) AutoExpireDays = Math.Clamp((int)Math.Round(value.Value), 0, 3650); }
+    }
+
+    public bool IsQuotaTightenedWarningVisible =>
+        MaxHistoryItems < _savedSnapshot.MaxHistoryItems ||
+        (AutoExpireDays > 0 && (_savedSnapshot.AutoExpireDays == 0 || AutoExpireDays < _savedSnapshot.AutoExpireDays));
+
+    public string QuotaTightenedWarningText =>
+        "提示：保存后将立即按新配额清理超出保留上限或已过期的非置顶记录（置顶与永不清理项不受影响）。";
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(MaxClipSizeMBInput))]
+    private int _maxClipSizeMB = 50;
+    public decimal? MaxClipSizeMBInput
+    {
+        get => MaxClipSizeMB;
+        set { if (value.HasValue) MaxClipSizeMB = Math.Clamp((int)Math.Round(value.Value), AppSettings.MinMaxClipSizeMB, AppSettings.MaxAllowedClipSizeMB); }
+    }
+    [ObservableProperty] private bool _autoCompressLargeImages = true;
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(UrlPreviewCacheTtlDaysInput))]
+    private int _urlPreviewCacheTtlDays = 7;
+    public decimal? UrlPreviewCacheTtlDaysInput
+    {
+        get => UrlPreviewCacheTtlDays;
+        set { if (value.HasValue) UrlPreviewCacheTtlDays = Math.Clamp((int)Math.Round(value.Value), 1, 90); }
+    }
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(UrlPreviewMaxCacheMBInput))]
+    private int _urlPreviewMaxCacheMB = 50;
+    public decimal? UrlPreviewMaxCacheMBInput
+    {
+        get => UrlPreviewMaxCacheMB;
+        set { if (value.HasValue) UrlPreviewMaxCacheMB = Math.Clamp((int)Math.Round(value.Value), 10, 500); }
+    }
+    [ObservableProperty] private string _urlPreviewCacheSummaryDisplay = "URL 预览缓存: 0 条 · 0 B";
+
     private string _statusBannerText = string.Empty;
+    public string StatusBannerText
+    {
+        get => _statusBannerText;
+        private set
+        {
+            if (SetProperty(ref _statusBannerText, value))
+            {
+                OnPropertyChanged(nameof(HasStatusBanner));
+            }
+        }
+    }
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(IsStatusInfo))]
@@ -796,6 +1040,13 @@ public sealed partial class SettingsViewModel : ObservableObject
         StatusBannerText = message;
     }
 
+    [RelayCommand]
+    private void DismissStatusBanner()
+    {
+        StatusBannerText = string.Empty;
+        StatusSeverity = SettingsStatusSeverity.Info;
+    }
+
     // --- Tab 6: Diagnostics & Logging ---
     public IReadOnlyList<string> LogLevelOptions { get; } =
     [
@@ -813,7 +1064,51 @@ public sealed partial class SettingsViewModel : ObservableObject
 
     [ObservableProperty] private bool _autoRevertDebugLogAfter30Min = true;
     [ObservableProperty] private bool _enableStructuredJsonLog;
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(LogRetentionDaysInput))]
+    private int _logRetentionDays = 14;
+    public decimal? LogRetentionDaysInput
+    {
+        get => LogRetentionDays;
+        set { if (value.HasValue) LogRetentionDays = Math.Clamp((int)Math.Round(value.Value), 1, 365); }
+    }
     [ObservableProperty] private string _logStorageSummaryDisplay = "logs/ · 0 个文件 · 0 B";
+
+    public bool IsLogLevelOverriddenByStartup => _loggingControl.IsLevelOverriddenByStartup;
+    public bool IsLogLevelSelectorEnabled => !IsLogLevelOverriddenByStartup;
+
+    public string EffectiveLogStatusBadge
+    {
+        get
+        {
+            var level = _loggingControl.EffectiveLevel;
+            var source = _loggingControl.EffectiveLevelSource;
+            if (_loggingControl.IsLevelOverriddenByStartup)
+            {
+                var srcLabel = source == LogLevelSource.CommandLine ? "CLI 覆盖" : "环境变量覆盖";
+                return $"{srcLabel}: {level}";
+            }
+
+            if (level >= AppLogLevelOption.Debug && _loggingControl.DebugAutoRevertAtUtc is { } revertAt)
+            {
+                var remainingMin = Math.Max(1, (int)Math.Ceiling((revertAt - DateTimeOffset.UtcNow).TotalMinutes));
+                return $"{level} · 约 {remainingMin} 分钟后自动降回";
+            }
+
+            if (source == LogLevelSource.AutoReverted)
+            {
+                return $"当前生效: {level}（已自动降回）";
+            }
+
+            return $"当前生效: {level}";
+        }
+    }
+
+    public string LogLevelOverrideNoticeText => IsLogLevelOverriddenByStartup
+        ? $"当前日志级别正由{(_loggingControl.EffectiveLevelSource == LogLevelSource.CommandLine ? "命令行参数 (--log-level)" : "环境变量 (NETCLIP_LOG_LEVEL)")}强制覆盖为 {_loggingControl.EffectiveLevel}，此处修改将在移除启动覆盖后生效。"
+        : string.Empty;
+
+    private bool _disposed;
 
     public SettingsViewModel(
         IClipboardHistoryService historyService,
@@ -849,6 +1144,7 @@ public sealed partial class SettingsViewModel : ObservableObject
         _activeHotkeyConflictCount = Math.Max(Math.Max(0, activeHotkeyConflictCount), computedConflicts);
         _loggingControl = loggingControl ?? NullLoggingControlService.Instance;
         _urlPreviewService = urlPreviewService ?? NullUrlPreviewService.Instance;
+        _loggingControl.LoggingStateChanged += OnLoggingControlStateChanged;
 
         IgnoredApps.CollectionChanged += (_, _) => RecomputeDirtyState();
         CustomPasteRules.CollectionChanged += (_, _) => RecomputeDirtyState();
@@ -860,6 +1156,44 @@ public sealed partial class SettingsViewModel : ObservableObject
         };
 
         LoadFromSettings(_historyService.CurrentSettings, updateSavedSnapshot: true);
+    }
+
+    public void Dispose()
+    {
+        if (_disposed) return;
+        _disposed = true;
+        _loggingControl.LoggingStateChanged -= OnLoggingControlStateChanged;
+    }
+
+    private void OnLoggingControlStateChanged(object? sender, EventArgs e)
+    {
+        if (_disposed) return;
+        if (_loggingControl.EffectiveLevelSource == LogLevelSource.AutoReverted &&
+            SelectedLogLevelIndex >= (int)AppLogLevelOption.Debug)
+        {
+            var prevSuppress = _suppressDirtyTracking;
+            _suppressDirtyTracking = true;
+            try
+            {
+                SelectedLogLevelIndex = (int)AppLogLevelOption.Information;
+                _savedSnapshot = _savedSnapshot with { LogLevel = AppLogLevelOption.Information };
+                _draftBaseSettings = _draftBaseSettings with { LogLevel = AppLogLevelOption.Information };
+            }
+            finally
+            {
+                _suppressDirtyTracking = prevSuppress;
+            }
+        }
+
+        RefreshLoggingRuntimeBadges();
+    }
+
+    public void RefreshLoggingRuntimeBadges()
+    {
+        OnPropertyChanged(nameof(IsLogLevelOverriddenByStartup));
+        OnPropertyChanged(nameof(IsLogLevelSelectorEnabled));
+        OnPropertyChanged(nameof(EffectiveLogStatusBadge));
+        OnPropertyChanged(nameof(LogLevelOverrideNoticeText));
     }
 
     private static readonly HashSet<string> DirtyTrackedPropertyNames = new(StringComparer.Ordinal)
@@ -914,6 +1248,7 @@ public sealed partial class SettingsViewModel : ObservableObject
         nameof(MaxClipSizeMB),
         nameof(AutoCompressLargeImages),
         nameof(SelectedLogLevelIndex),
+        nameof(LogRetentionDays),
         nameof(AutoRevertDebugLogAfter30Min),
         nameof(EnableStructuredJsonLog),
         nameof(EnableLatexPreview),
@@ -963,12 +1298,17 @@ public sealed partial class SettingsViewModel : ObservableObject
     [RelayCommand]
     private void RepairStartupRegistration()
     {
-        var ok = _startupService.SetLaunchAtStartup(true);
+        var wasTaskMgrDisabled = StartupState == StartupRegistrationState.DisabledByTaskManager;
+        var ok = _startupService.SetLaunchAtStartup(true, StartMinimizedToTray);
         RefreshStartupState();
         if (ok)
         {
             LaunchAtStartup = true;
-            SetStatus("已修复开机自启注册表路径指向当前程序位置。", SettingsStatusSeverity.Success);
+            SetStatus(
+                wasTaskMgrDisabled
+                    ? "已尝试恢复 Windows 任务管理器中的开机自启状态。"
+                    : "已修复开机自启注册表路径指向当前程序位置。",
+                SettingsStatusSeverity.Success);
         }
         else
         {
@@ -976,7 +1316,7 @@ public sealed partial class SettingsViewModel : ObservableObject
         }
     }
 
-    public async Task RefreshDynamicMetricsAsync()
+    public async Task RefreshStorageKpiMetricsAsync()
     {
         var stats = await _historyService.GetStatsAsync();
         var dbBytes = await _historyService.GetDatabaseSizeBytesAsync();
@@ -985,8 +1325,15 @@ public sealed partial class SettingsViewModel : ObservableObject
         ImageCacheSizeDisplay = ImageInspectionHelper.FormatBytes(stats.ImageCacheBytes);
         ImageCacheCountSubtitle = $"{stats.ImageCount:N0} 张 PNG/DIB 截图";
         PinnedCountDisplay = $"{stats.PinnedCount:N0} 条";
-        DatabaseFilePath = _storagePaths.DatabasePath;
+        DatabaseFilePath = !string.IsNullOrWhiteSpace(PendingDatabaseFilePath)
+            ? PendingDatabaseFilePath!
+            : _storagePaths.DatabasePath;
         await RefreshUrlPreviewCacheStatsAsync();
+    }
+
+    public async Task RefreshDynamicMetricsAsync()
+    {
+        await RefreshStorageKpiMetricsAsync();
 
         var peers = await _lanSyncService.GetPeersAsync();
         LanPeers.Clear();
@@ -1006,6 +1353,7 @@ public sealed partial class SettingsViewModel : ObservableObject
 
         OnPropertyChanged(nameof(HasRecentLanTransferLogs));
         RefreshLogStorageSummary();
+        RefreshLoggingRuntimeBadges();
         RefreshStartupState();
         await RefreshAutoRulesAsync();
     }
@@ -1061,11 +1409,12 @@ public sealed partial class SettingsViewModel : ObservableObject
 
         SelectedAutoRuleTargetGroup = AvailableGroups.FirstOrDefault(g => g.Id == previousGroupId)
                                       ?? AvailableGroups.FirstOrDefault();
+        OnPropertyChanged(nameof(HasAvailableGroups));
 
         AutoRules.Clear();
-        foreach (var rule in rules)
+        for (var i = 0; i < rules.Count; i++)
         {
-            AutoRules.Add(new AutoRuleViewModel(rule));
+            AutoRules.Add(new AutoRuleViewModel(rules[i], canMoveUp: i > 0, canMoveDown: i < rules.Count - 1));
         }
 
         OnPropertyChanged(nameof(AutoRulesSummaryText));
@@ -1102,6 +1451,7 @@ public sealed partial class SettingsViewModel : ObservableObject
         {
             StartupRegistrationState.Unsupported => false,
             StartupRegistrationState.Enabled => true,
+            StartupRegistrationState.Disabled => false,
             _ => sanitized.LaunchAtStartup
         };
         StartMinimizedToTray = sanitized.StartMinimizedToTray;
@@ -1188,6 +1538,16 @@ public sealed partial class SettingsViewModel : ObservableObject
         SyncWindowsAccentColor = sanitized.SyncWindowsAccentColor;
         WindowMaterialIndex = Math.Clamp((int)sanitized.WindowMaterial, 0, MaterialOptions.Count - 1);
         WindowOpacityPercent = sanitized.WindowOpacityPercent;
+        if (!string.IsNullOrWhiteSpace(sanitized.UiFontFamily) &&
+            !UiFontOptions.Contains(sanitized.UiFontFamily))
+        {
+            UiFontOptions.Add(sanitized.UiFontFamily);
+        }
+        if (!string.IsNullOrWhiteSpace(sanitized.MonoFontFamily) &&
+            !MonoFontOptions.Contains(sanitized.MonoFontFamily))
+        {
+            MonoFontOptions.Add(sanitized.MonoFontFamily);
+        }
         UiFontFamily = sanitized.UiFontFamily;
         MonoFontFamily = sanitized.MonoFontFamily;
         ListFontSize = sanitized.ListFontSize;
@@ -1212,9 +1572,11 @@ public sealed partial class SettingsViewModel : ObservableObject
         DatabaseFilePath = _storagePaths.DatabasePath;
 
         SelectedLogLevelIndex = Math.Clamp((int)sanitized.LogLevel, 0, LogLevelOptions.Count - 1);
+        LogRetentionDays = sanitized.LogRetentionDays;
         AutoRevertDebugLogAfter30Min = sanitized.AutoRevertDebugLogAfter30Min;
         EnableStructuredJsonLog = sanitized.EnableStructuredJsonLog;
         RefreshLogStorageSummary();
+        RefreshLoggingRuntimeBadges();
 
         UpdateHotkeySummary();
         }
@@ -1234,6 +1596,8 @@ public sealed partial class SettingsViewModel : ObservableObject
         {
             RecomputeDirtyState();
         }
+
+        OnPropertyChanged(nameof(IsQuotaTightenedWarningVisible));
     }
 
     partial void OnLanSharedKeyChanged(string value)
@@ -1261,7 +1625,13 @@ public sealed partial class SettingsViewModel : ObservableObject
         WorkbenchHotkey = HotkeyParser.FormatGesture(updated.WorkbenchHotkeyModifiers, updated.WorkbenchHotkeyKey);
         PlainTextHotkey = HotkeyParser.FormatGesture(updated.PlainTextPasteHotkeyModifiers, updated.PlainTextPasteHotkeyKey);
         PauseCaptureHotkey = HotkeyParser.FormatGesture(updated.PauseCaptureHotkeyModifiers, updated.PauseCaptureHotkeyKey);
+        InWindowQuickRange = updated.InWindowQuickPasteRange;
+        InWindowPlainPaste = FormatSpaced(updated.InWindowPlainPasteShortcut);
+        InWindowLightbox = FormatSpaced(updated.InWindowLightboxShortcut);
+        InWindowMergePaste = FormatSpaced(updated.InWindowMergePasteShortcut);
+        InWindowPin = FormatSpaced(updated.InWindowPinShortcut);
         NotifyHotkeyStringsChanged();
+        UpdateHotkeySummary();
     }
 
     private void NotifyHotkeyStringsChanged()
@@ -1273,15 +1643,19 @@ public sealed partial class SettingsViewModel : ObservableObject
         OnPropertyChanged(nameof(QuickPasteHotkeyHasConflict));
         OnPropertyChanged(nameof(IsQuickPasteHotkeyOk));
         OnPropertyChanged(nameof(IsQuickPasteHotkeyUnbound));
+        OnPropertyChanged(nameof(QuickPasteHotkeyStatusBadge));
         OnPropertyChanged(nameof(WorkbenchHotkeyHasConflict));
         OnPropertyChanged(nameof(IsWorkbenchHotkeyOk));
         OnPropertyChanged(nameof(IsWorkbenchHotkeyUnbound));
+        OnPropertyChanged(nameof(WorkbenchHotkeyStatusBadge));
         OnPropertyChanged(nameof(PlainTextHotkeyHasConflict));
         OnPropertyChanged(nameof(IsPlainTextHotkeyOk));
         OnPropertyChanged(nameof(IsPlainTextHotkeyUnbound));
+        OnPropertyChanged(nameof(PlainTextHotkeyStatusBadge));
         OnPropertyChanged(nameof(PauseCaptureHotkeyHasConflict));
         OnPropertyChanged(nameof(IsPauseCaptureHotkeyOk));
         OnPropertyChanged(nameof(IsPauseCaptureHotkeyUnbound));
+        OnPropertyChanged(nameof(PauseCaptureHotkeyStatusBadge));
     }
 
     [RelayCommand]
@@ -1290,6 +1664,66 @@ public sealed partial class SettingsViewModel : ObservableObject
         ActiveTab = tabKey;
         RecordingActionKey = null;
         ConfirmingClearUnpinned = false;
+        ConfirmingRemoveLanPeer = null;
+        IsConfirmingRegenerateSharedKey = false;
+        if (StatusSeverity is SettingsStatusSeverity.Info or SettingsStatusSeverity.Success)
+        {
+            SetStatus(string.Empty, SettingsStatusSeverity.Info);
+        }
+    }
+
+    public bool TryDismissTopTransientOverlay()
+    {
+        if (IsSearchingSettings)
+        {
+            ClearSettingsSearch();
+            return true;
+        }
+
+        if (IsAutoRuleEditorOpen)
+        {
+            CancelAutoRuleEditor();
+            return true;
+        }
+
+        var confirmingRule = AutoRules.FirstOrDefault(r => r.IsConfirmingDelete);
+        if (confirmingRule is not null)
+        {
+            confirmingRule.IsConfirmingDelete = false;
+            return true;
+        }
+
+        if (HasConfirmingRemoveLanPeer)
+        {
+            CancelRemoveLanPeer();
+            return true;
+        }
+
+        if (IsConfirmingRegenerateSharedKey)
+        {
+            CancelRegenerateSharedKey();
+            return true;
+        }
+
+        if (IsConfirmingResetAllDefaults)
+        {
+            CancelResetAllDefaults();
+            return true;
+        }
+
+        if (ConfirmingClearUnpinned)
+        {
+            CancelClearUnpinned();
+            return true;
+        }
+
+        if (IsConfirmingDiscardChanges)
+        {
+            ContinueEditing();
+            return true;
+        }
+
+        return false;
     }
 
     public void SelectTabByIndex(int zeroBasedIndex)
@@ -1347,13 +1781,14 @@ public sealed partial class SettingsViewModel : ObservableObject
             : "#" + AccentColorHex.Trim().ToUpperInvariant();
         if (!System.Text.RegularExpressions.Regex.IsMatch(candidate, @"^#([0-9A-F]{6}|[0-9A-F]{8})$"))
         {
-            StatusBannerText = "无效的 HEX 颜色格式（示例：#900708）。";
+            SetStatus("无效的 HEX 颜色格式（示例：#900708）。", SettingsStatusSeverity.Warning);
             return;
         }
 
         AccentColorHex = candidate;
+        SyncWindowsAccentColor = false;
         PreviewAppearanceLive();
-        StatusBannerText = $"已预览主题强调色 {AccentColorHex}";
+        SetStatus($"已预览主题强调色 {AccentColorHex}（已切换为手动强调色）。", SettingsStatusSeverity.Success);
     }
 
     [RelayCommand]
@@ -1405,6 +1840,7 @@ public sealed partial class SettingsViewModel : ObservableObject
         SelectedHotkeyPresetIndex = 2;
         HotkeyPreset = "Custom";
         NotifyHotkeyStringsChanged();
+        UpdateHotkeySummary();
     }
 
     public void CommitRecordedHotkey(string gesture)
@@ -1595,15 +2031,21 @@ public sealed partial class SettingsViewModel : ObservableObject
 
     private void UpdateHotkeySummary()
     {
-        var count = 5; // 5 in-window shortcuts
-        if (!string.IsNullOrWhiteSpace(QuickPasteHotkey)) count++;
-        if (!string.IsNullOrWhiteSpace(WorkbenchHotkey)) count++;
-        if (!string.IsNullOrWhiteSpace(PlainTextHotkey)) count++;
-        if (!string.IsNullOrWhiteSpace(PauseCaptureHotkey)) count++;
+        var globalCount = 0;
+        if (!string.IsNullOrWhiteSpace(QuickPasteHotkey)) globalCount++;
+        if (!string.IsNullOrWhiteSpace(WorkbenchHotkey)) globalCount++;
+        if (!string.IsNullOrWhiteSpace(PlainTextHotkey)) globalCount++;
+        if (!string.IsNullOrWhiteSpace(PauseCaptureHotkey)) globalCount++;
+
+        var inWindowCount = 4 + (string.Equals(
+            HotkeyParser.NormalizeQuickPasteRange(InWindowQuickRange),
+            HotkeyParser.QuickPasteRangeDisabled,
+            StringComparison.Ordinal) ? 0 : 1);
+
         HasHotkeyConflict = _activeHotkeyConflictCount > 0;
         HotkeyRegistrationSummary = HasHotkeyConflict
-            ? $"{count} 项热键已配置 · 检测到 {_activeHotkeyConflictCount} 项系统占用冲突"
-            : $"{count} 项热键已注册 · 无系统冲突";
+            ? $"全局 {globalCount}/4 已配置（检测到 {_activeHotkeyConflictCount} 项系统占用冲突） · 窗口内 {inWindowCount} 项"
+            : $"全局 {globalCount}/4 已注册 · 窗口内 {inWindowCount} 项 · 无系统冲突";
     }
 
     [RelayCommand]
@@ -1638,12 +2080,16 @@ public sealed partial class SettingsViewModel : ObservableObject
             return;
         }
 
-        if (!IgnoredApps.Any(a => string.Equals(a, clean, StringComparison.OrdinalIgnoreCase)))
+        if (IgnoredApps.Any(a => ProcessNameNormalizer.AreEquivalent(a, clean)))
         {
-            IgnoredApps.Add(clean);
-            OnPropertyChanged(nameof(IgnoredAppsSummaryText));
+            SetStatus($"进程「{clean}」已在忽略名单中（不区分大小写及 .exe 后缀）。", SettingsStatusSeverity.Info);
+            NewIgnoredAppText = string.Empty;
+            return;
         }
 
+        IgnoredApps.Add(clean);
+        OnPropertyChanged(nameof(IgnoredAppsSummaryText));
+        SetStatus($"已添加忽略进程「{clean}」，点击「应用」或「保存并关闭」生效。", SettingsStatusSeverity.Success);
         NewIgnoredAppText = string.Empty;
     }
 
@@ -1653,6 +2099,7 @@ public sealed partial class SettingsViewModel : ObservableObject
         if (IgnoredApps.Remove(appName))
         {
             OnPropertyChanged(nameof(IgnoredAppsSummaryText));
+            SetStatus($"已移除忽略进程「{appName}」。", SettingsStatusSeverity.Info);
         }
     }
 
@@ -1696,18 +2143,145 @@ public sealed partial class SettingsViewModel : ObservableObject
     }
 
     [RelayCommand]
+    private async Task CreateInlineAutoRuleGroupAsync()
+    {
+        var name = NewInlineAutoRuleGroupName?.Trim() ?? string.Empty;
+        if (string.IsNullOrWhiteSpace(name))
+        {
+            SetStatus("请输入新分组名称。", SettingsStatusSeverity.Warning);
+            return;
+        }
+
+        var existing = AvailableGroups.FirstOrDefault(g => string.Equals(g.Name, name, StringComparison.OrdinalIgnoreCase));
+        if (existing is not null)
+        {
+            SelectedAutoRuleTargetGroup = existing;
+            NewInlineAutoRuleGroupName = string.Empty;
+            SetStatus($"分组「{existing.Name}」已存在，已自动选中。", SettingsStatusSeverity.Info);
+            return;
+        }
+
+        var created = await _historyService.CreateGroupAsync(name, "由自动归组规则快速创建");
+        NewInlineAutoRuleGroupName = string.Empty;
+        await RefreshAutoRulesAsync();
+        SelectedAutoRuleTargetGroup = AvailableGroups.FirstOrDefault(g => g.Id == created.Id) ?? AvailableGroups.FirstOrDefault();
+        SetStatus($"已新建目标分组「{created.Name}」并自动选中。", SettingsStatusSeverity.Success);
+    }
+
+    [RelayCommand]
+    private void BeginDeleteAutoRule(AutoRuleViewModel? ruleVm)
+    {
+        if (ruleVm is null) return;
+        foreach (var r in AutoRules)
+        {
+            r.IsConfirmingDelete = ReferenceEquals(r, ruleVm);
+        }
+    }
+
+    [RelayCommand]
+    private void CancelDeleteAutoRule(AutoRuleViewModel? ruleVm)
+    {
+        if (ruleVm is not null)
+        {
+            ruleVm.IsConfirmingDelete = false;
+        }
+    }
+
+    [RelayCommand]
+    private Task ApplyImportedAutoRulesMergeAsync() => ApplyImportedAutoRulesAsync(replaceExisting: false);
+
+    [RelayCommand]
+    private Task ApplyImportedAutoRulesReplaceAsync() => ApplyImportedAutoRulesAsync(replaceExisting: true);
+
+    [RelayCommand]
+    private void DismissImportedAutoRules()
+    {
+        _pendingImportedAutoRules = Array.Empty<ExportedAutoRule>();
+        PendingImportedAutoRulesCount = 0;
+        SetStatus("已跳过配置 JSON 中的自动归组规则。", SettingsStatusSeverity.Info);
+    }
+
+    private async Task ApplyImportedAutoRulesAsync(bool replaceExisting)
+    {
+        if (_pendingImportedAutoRules.Count == 0)
+        {
+            return;
+        }
+
+        var rulesToImport = _pendingImportedAutoRules.ToArray();
+        if (replaceExisting)
+        {
+            var currentRules = await _historyService.GetAutoRulesAsync();
+            foreach (var existing in currentRules)
+            {
+                await _historyService.DeleteAutoRuleAsync(existing.Id);
+            }
+        }
+
+        var groups = (await _historyService.GetGroupsAsync()).ToList();
+        var existingRules = replaceExisting
+            ? new List<AutoRule>()
+            : (await _historyService.GetAutoRulesAsync()).ToList();
+
+        var importedCount = 0;
+        var skippedCount = 0;
+        foreach (var dto in rulesToImport)
+        {
+            var targetGroup = groups.FirstOrDefault(g =>
+                string.Equals(g.Name, dto.TargetGroupName, StringComparison.OrdinalIgnoreCase));
+            if (targetGroup is null)
+            {
+                targetGroup = await _historyService.CreateGroupAsync(dto.TargetGroupName, "由配置 JSON 导入自动创建");
+                groups.Add(targetGroup);
+            }
+
+            if (!replaceExisting && existingRules.Any(r =>
+                    string.Equals(r.Name, dto.Name, StringComparison.OrdinalIgnoreCase) &&
+                    r.ConditionType == dto.ConditionType &&
+                    string.Equals(r.Pattern, dto.Pattern, StringComparison.OrdinalIgnoreCase) &&
+                    r.TargetGroupId == targetGroup.Id))
+            {
+                skippedCount++;
+                continue;
+            }
+
+            var created = await _historyService.CreateAutoRuleAsync(new AutoRule
+            {
+                Name = dto.Name,
+                ConditionType = dto.ConditionType,
+                Pattern = dto.Pattern,
+                SourceAppFilter = dto.SourceAppFilter,
+                TargetGroupId = targetGroup.Id,
+                TargetGroupName = targetGroup.Name,
+                IsEnabled = dto.IsEnabled,
+                Priority = dto.Priority
+            });
+            existingRules.Add(created);
+            importedCount++;
+        }
+
+        _pendingImportedAutoRules = Array.Empty<ExportedAutoRule>();
+        PendingImportedAutoRulesCount = 0;
+        await RefreshAutoRulesAsync();
+
+        var modeText = replaceExisting ? "覆盖导入" : "合并导入";
+        var skipPart = skippedCount > 0 ? $"（跳过 {skippedCount} 条重复规则）" : string.Empty;
+        SetStatus($"已{modeText} {importedCount} 条自动归组规则{skipPart}。", SettingsStatusSeverity.Success);
+    }
+
+    [RelayCommand]
     private async Task SaveAutoRuleAsync()
     {
         var name = NewAutoRuleName?.Trim() ?? string.Empty;
         if (string.IsNullOrWhiteSpace(name))
         {
-            StatusBannerText = "请填写自动归组规则名称。";
+            SetStatus("请填写自动归组规则名称。", SettingsStatusSeverity.Warning);
             return;
         }
 
         if (SelectedAutoRuleTargetGroup is null)
         {
-            StatusBannerText = "请选择规则命中后的目标分组。";
+            SetStatus("请选择规则命中后的目标分组。", SettingsStatusSeverity.Warning);
             return;
         }
 
@@ -1718,13 +2292,13 @@ public sealed partial class SettingsViewModel : ObservableObject
 
         if (condition != AutoRuleConditionType.Json && string.IsNullOrWhiteSpace(pattern))
         {
-            StatusBannerText = "请填写该条件类型所需的匹配模式或关键词。";
+            SetStatus("请填写该条件类型所需的匹配模式或关键词。", SettingsStatusSeverity.Warning);
             return;
         }
 
         if (HasAutoRulePatternError)
         {
-            StatusBannerText = AutoRulePatternValidationError;
+            SetStatus(AutoRulePatternValidationError, SettingsStatusSeverity.Warning);
             return;
         }
 
@@ -1748,7 +2322,7 @@ public sealed partial class SettingsViewModel : ObservableObject
                 Priority = existing?.Priority ?? ((AutoRules.Count + 1) * 10)
             };
             await _historyService.UpdateAutoRuleAsync(updated);
-            StatusBannerText = $"已更新自动归组规则「{name}」。";
+            SetStatus($"已更新自动归组规则「{name}」。", SettingsStatusSeverity.Success);
         }
         else
         {
@@ -1765,7 +2339,7 @@ public sealed partial class SettingsViewModel : ObservableObject
                 Priority = nextPriority
             };
             await _historyService.CreateAutoRuleAsync(created);
-            StatusBannerText = $"已新增自动归组规则「{name}」→ {SelectedAutoRuleTargetGroup.Name}。";
+            SetStatus($"已新增自动归组规则「{name}」→ {SelectedAutoRuleTargetGroup.Name}。", SettingsStatusSeverity.Success);
         }
 
         IsAutoRuleEditorOpen = false;
@@ -1783,9 +2357,11 @@ public sealed partial class SettingsViewModel : ObservableObject
         var nextState = !ruleVm.IsEnabled;
         await _historyService.ToggleAutoRuleAsync(ruleVm.Id, nextState);
         await RefreshAutoRulesAsync();
-        StatusBannerText = nextState
-            ? $"已启用自动归组规则「{ruleVm.Name}」。"
-            : $"已暂停自动归组规则「{ruleVm.Name}」。";
+        SetStatus(
+            nextState
+                ? $"已启用自动归组规则「{ruleVm.Name}」。"
+                : $"已暂停自动归组规则「{ruleVm.Name}」。",
+            SettingsStatusSeverity.Success);
     }
 
     [RelayCommand]
@@ -1879,25 +2455,30 @@ public sealed partial class SettingsViewModel : ObservableObject
     [RelayCommand]
     private void AddCustomPasteRule()
     {
-        var clean = NewPasteRuleProcessName?.Trim() ?? string.Empty;
-        if (string.IsNullOrWhiteSpace(clean))
+        var normalizedKey = ProcessNameNormalizer.NormalizeKey(NewPasteRuleProcessName);
+        if (string.IsNullOrWhiteSpace(normalizedKey))
         {
-            StatusBannerText = "请输入目标应用进程名（如 alacritty 或 WindowsTerminal）。";
+            SetStatus("请输入目标应用进程名（如 alacritty 或 WindowsTerminal）。", SettingsStatusSeverity.Warning);
             return;
         }
 
         var style = (PasteShortcutStyle)Math.Clamp(SelectedPasteRuleShortcutIndex, 0, PasteShortcutStyleOptions.Count - 1);
         var existing = CustomPasteRules.FirstOrDefault(r =>
-            string.Equals(r.ProcessName, clean, StringComparison.OrdinalIgnoreCase));
+            ProcessNameNormalizer.AreEquivalent(r.ProcessName, normalizedKey));
+        var wasUpdated = existing is not null;
         if (existing is not null)
         {
             CustomPasteRules.Remove(existing);
         }
 
-        CustomPasteRules.Add(new AppPasteRuleViewModel(new AppPasteRule(clean, style)));
+        CustomPasteRules.Add(new AppPasteRuleViewModel(new AppPasteRule(normalizedKey, style)));
         NewPasteRuleProcessName = string.Empty;
         OnPropertyChanged(nameof(CustomPasteRulesSummaryText));
-        StatusBannerText = $"已添加粘贴规则：{clean} → {AppPasteRuleViewModel.FormatShortcut(style)}（点击「保存并应用」生效）。";
+        SetStatus(
+            wasUpdated
+                ? $"已更新粘贴规则：{normalizedKey} → {AppPasteRuleViewModel.FormatShortcut(style)}（点击「应用」或「保存并关闭」生效）。"
+                : $"已添加粘贴规则：{normalizedKey} → {AppPasteRuleViewModel.FormatShortcut(style)}（点击「应用」或「保存并关闭」生效）。",
+            SettingsStatusSeverity.Success);
     }
 
     [RelayCommand]
@@ -1906,19 +2487,39 @@ public sealed partial class SettingsViewModel : ObservableObject
         if (rule is not null && CustomPasteRules.Remove(rule))
         {
             OnPropertyChanged(nameof(CustomPasteRulesSummaryText));
-            StatusBannerText = $"已移除 {rule.ProcessName} 的专属粘贴规则。";
+            SetStatus($"已移除 {rule.ProcessName} 的专属粘贴规则。", SettingsStatusSeverity.Info);
         }
     }
 
     [RelayCommand]
     private void ToggleLanSharedKeyVisibility() => IsLanSharedKeyVisible = !IsLanSharedKeyVisible;
 
+    public (string SharedKey, int Port, string PreferredHost, bool HasUnsavedLanChanges) GetLanPairingDefaults()
+    {
+        var port = Math.Clamp(LanSyncPort, 1024, 65534);
+        var key = (LanSharedKey ?? string.Empty).Trim();
+        var host = ResolveEffectivePairingHost();
+        var cur = _historyService.CurrentSettings;
+        var hasUnsaved = !LanSyncEnabled ||
+                         port != cur.LanSyncPort ||
+                         !string.Equals(key, cur.LanSyncSharedKey.Trim(), StringComparison.Ordinal);
+        return (key, port, host, hasUnsaved);
+    }
+
+    [RelayCommand]
+    private void RefreshLanHosts()
+    {
+        RefreshAvailableLanHosts();
+        SyncLanRuntimeStatus();
+        SetStatus($"已刷新本机局域网网卡列表（共 {Math.Max(0, AvailableLanHosts.Count - 1)} 个可用 IPv4 地址）。", SettingsStatusSeverity.Info);
+    }
+
     [RelayCommand]
     private async Task CopyLocalPairingCodeAsync()
     {
         if (string.IsNullOrWhiteSpace(LanSharedKey) || LanSharedKey.Trim().Length < LanCryptoHelper.MinSharedKeyLength)
         {
-            StatusBannerText = $"请先生成或填写有效的 AES-256-GCM 共享密钥（至少 {LanCryptoHelper.MinSharedKeyLength} 位）。";
+            SetStatus($"请先生成或填写有效的 AES-256-GCM 共享密钥（至少 {LanCryptoHelper.MinSharedKeyLength} 位）。", SettingsStatusSeverity.Warning);
             return;
         }
 
@@ -1930,9 +2531,11 @@ public sealed partial class SettingsViewModel : ObservableObject
         var unsavedHint = !LanSyncEnabled ||
                           !string.Equals(LanSharedKey.Trim(), _historyService.CurrentSettings.LanSyncSharedKey.Trim(), StringComparison.Ordinal) ||
                           port != _historyService.CurrentSettings.LanSyncPort
-            ? "（注意：当前有未保存的局域网设置变更，请点击「保存并应用」使配对码生效）"
+            ? "（注意：当前有未保存的局域网设置变更，请点击「应用」或「保存并关闭」使配对码生效）"
             : string.Empty;
-        StatusBannerText = $"已安全复制本机短配对码（{localHost}:{port}，已屏蔽系统云剪贴板历史）{unsavedHint}";
+        SetStatus(
+            $"已安全复制本机短配对码（{localHost}:{port}，已屏蔽系统云剪贴板历史）{unsavedHint}",
+            string.IsNullOrEmpty(unsavedHint) ? SettingsStatusSeverity.Success : SettingsStatusSeverity.Warning);
     }
 
     private void RefreshAvailableLanHosts()
@@ -2012,7 +2615,7 @@ public sealed partial class SettingsViewModel : ObservableObject
             Environment.NewLine +
             $"netsh advfirewall firewall add rule name=\"NetClip LAN Discovery UDP {udpPort}\" dir=in action=allow protocol=UDP localport={udpPort} profile=private";
         await _historyService.CopyTransientTextAsync(script);
-        StatusBannerText = $"已复制 Windows 防火墙放行命令（TCP :{tcpPort} / UDP :{udpPort}），请以管理员 PowerShell 执行。";
+        SetStatus($"已复制 Windows 防火墙放行命令（TCP :{tcpPort} / UDP :{udpPort}），请以管理员 PowerShell 执行。", SettingsStatusSeverity.Success);
     }
 
     [RelayCommand]
@@ -2077,7 +2680,7 @@ public sealed partial class SettingsViewModel : ObservableObject
     {
         if (peer is null) return;
         var key = string.IsNullOrWhiteSpace(peer.SharedKey) ? LanSharedKey : peer.SharedKey;
-        StatusBannerText = $"正在与 {peer.DeviceName} ({peer.Endpoint}) 建立加密握手测试...";
+        SetStatus($"正在与 {peer.DeviceName} ({peer.Endpoint}) 建立加密握手测试...", SettingsStatusSeverity.Info);
         var res = await _lanSyncService.TestHandshakeAsync(peer.Host, peer.Port, key);
         if (res.Success)
         {
@@ -2091,11 +2694,11 @@ public sealed partial class SettingsViewModel : ObservableObject
                 LastErrorMessage = null,
                 LastAttemptUtc = DateTimeOffset.UtcNow
             });
-            StatusBannerText = $"与 {peer.DeviceName} 握手成功（{res.LatencyMs} ms）。";
+            SetStatus($"与 {peer.DeviceName} 握手成功（{res.LatencyMs} ms）。", SettingsStatusSeverity.Success);
         }
         else
         {
-            StatusBannerText = $"与 {peer.DeviceName} 握手失败（{res.ErrorCode}）：{res.ErrorMessage}";
+            SetStatus($"与 {peer.DeviceName} 握手失败（{res.ErrorCode}）：{res.ErrorMessage}", SettingsStatusSeverity.Error);
         }
 
         await RefreshDynamicMetricsAsync();
@@ -2108,25 +2711,59 @@ public sealed partial class SettingsViewModel : ObservableObject
         var next = !peer.IsEnabled;
         await _lanSyncService.AddOrUpdatePeerAsync(peer with { IsEnabled = next });
         await RefreshDynamicMetricsAsync();
-        StatusBannerText = next
-            ? $"已恢复与 {peer.DeviceName} 的局域网同步。"
-            : $"已暂停与 {peer.DeviceName} 的局域网同步。";
+        SetStatus(
+            next
+                ? $"已恢复与 {peer.DeviceName} 的局域网同步。"
+                : $"已暂停与 {peer.DeviceName} 的局域网同步。",
+            SettingsStatusSeverity.Success);
     }
 
     [RelayCommand]
     private async Task ProbeAllLanPeersAsync()
     {
-        StatusBannerText = "正在检测全部已启用局域网节点在线状态...";
+        SetStatus("正在检测全部已启用局域网节点在线状态...", SettingsStatusSeverity.Info);
         var online = await _lanSyncService.ProbePeersHealthAsync();
         await RefreshDynamicMetricsAsync();
-        StatusBannerText = $"心跳探测完成：{online}/{LanPeers.Count(p => p.IsEnabled)} 台节点在线。";
+        SetStatus($"心跳探测完成：{online}/{LanPeers.Count(p => p.IsEnabled)} 台节点在线。", SettingsStatusSeverity.Info);
+    }
+
+    [RelayCommand]
+    private void BeginRegenerateSharedKey()
+    {
+        if (LanPeers.Count > 0)
+        {
+            OnPropertyChanged(nameof(ConfirmRegenerateSharedKeyPrompt));
+            IsConfirmingRegenerateSharedKey = true;
+            SetStatus(ConfirmRegenerateSharedKeyPrompt, SettingsStatusSeverity.Warning);
+            return;
+        }
+
+        RegenerateSharedKey();
+    }
+
+    [RelayCommand]
+    private void CancelRegenerateSharedKey()
+    {
+        IsConfirmingRegenerateSharedKey = false;
+        if (StatusSeverity == SettingsStatusSeverity.Warning)
+        {
+            SetStatus(string.Empty, SettingsStatusSeverity.Info);
+        }
+    }
+
+    [RelayCommand]
+    private void ConfirmRegenerateSharedKey()
+    {
+        IsConfirmingRegenerateSharedKey = false;
+        RegenerateSharedKey();
     }
 
     [RelayCommand]
     private void RegenerateSharedKey()
     {
+        IsConfirmingRegenerateSharedKey = false;
         LanSharedKey = LanCryptoHelper.GenerateRandomSharedKey();
-        StatusBannerText = $"已生成新的 AES-256-GCM 共享密钥（指纹 {LanKeyFingerprint}）。";
+        SetStatus($"已生成新的 AES-256-GCM 共享密钥（指纹 {LanKeyFingerprint}），点击「应用」或「保存并关闭」生效。", SettingsStatusSeverity.Success);
     }
 
     [RelayCommand]
@@ -2136,12 +2773,41 @@ public sealed partial class SettingsViewModel : ObservableObject
     }
 
     [RelayCommand]
+    private void BeginRemoveLanPeer(LanPeer? peer)
+    {
+        if (peer is null) return;
+        ConfirmingRemoveLanPeer = peer;
+    }
+
+    [RelayCommand]
+    private void CancelRemoveLanPeer()
+    {
+        ConfirmingRemoveLanPeer = null;
+    }
+
+    [RelayCommand]
+    private async Task ConfirmRemoveLanPeerAsync()
+    {
+        var peer = ConfirmingRemoveLanPeer;
+        ConfirmingRemoveLanPeer = null;
+        if (peer is not null)
+        {
+            await RemoveLanPeerAsync(peer);
+        }
+    }
+
+    [RelayCommand]
     private async Task RemoveLanPeerAsync(LanPeer? peer)
     {
         if (peer is null) return;
+        if (ConfirmingRemoveLanPeer?.Id == peer.Id)
+        {
+            ConfirmingRemoveLanPeer = null;
+        }
+
         await _lanSyncService.RemovePeerAsync(peer.Id);
         await RefreshDynamicMetricsAsync();
-        StatusBannerText = $"已移除局域网节点 {peer.DeviceName}。";
+        SetStatus($"已移除局域网节点 {peer.DeviceName}。", SettingsStatusSeverity.Info);
     }
 
     [RelayCommand]
@@ -2211,11 +2877,44 @@ public sealed partial class SettingsViewModel : ObservableObject
     [RelayCommand]
     private void OpenDatabaseFolder()
     {
-        var dir = Path.GetDirectoryName(_storagePaths.DatabasePath);
+        var preferredPath = !string.IsNullOrWhiteSpace(DatabaseFilePath)
+            ? DatabaseFilePath
+            : _storagePaths.DatabasePath;
+        var dir = Path.GetDirectoryName(preferredPath);
+        if (string.IsNullOrWhiteSpace(dir) || !Directory.Exists(dir))
+        {
+            dir = Path.GetDirectoryName(_storagePaths.DatabasePath);
+        }
+
         if (!string.IsNullOrWhiteSpace(dir))
         {
-            ShellFileHelper.OpenDirectory(dir);
+            if (!ShellFileHelper.OpenDirectory(dir, out var error) && !string.IsNullOrWhiteSpace(error))
+            {
+                SetStatus(error, SettingsStatusSeverity.Error);
+            }
         }
+    }
+
+    [RelayCommand]
+    private void ResetDatabasePathToDefault()
+    {
+        if (IsPortableMode)
+        {
+            SetStatus("当前处于便携模式（portable.flag），无法恢复默认路径。", SettingsStatusSeverity.Warning);
+            return;
+        }
+
+        StoragePathResolver.SaveCustomDatabasePath(null);
+        var defaultDb = Path.Combine(SqliteConnectionFactory.GetDefaultDataDirectory(), "netclip.db");
+        PendingDatabaseFilePath = defaultDb;
+        DatabaseFilePath = defaultDb;
+        SetStatus($"已恢复默认数据库路径（{defaultDb}），重启 NetClip 后生效。", SettingsStatusSeverity.Success);
+    }
+
+    [RelayCommand]
+    private void RestartApplication()
+    {
+        RequestRestartApplication?.Invoke(this, EventArgs.Empty);
     }
 
     [RelayCommand]
@@ -2224,7 +2923,9 @@ public sealed partial class SettingsViewModel : ObservableObject
         var orphan = await _historyService.CleanupOrphanImagesAsync();
         var res = await _historyService.CompactDatabaseAsync();
         await RefreshDynamicMetricsAsync();
-        StatusBannerText = $"数据库已压缩（释放 {ImageInspectionHelper.FormatBytes(res.ReclaimedBytes + orphan.ReclaimedBytes)}，清理孤儿图 {orphan.DeletedFileCount} 张）。";
+        SetStatus(
+            $"数据库已压缩（释放 {ImageInspectionHelper.FormatBytes(res.ReclaimedBytes + orphan.ReclaimedBytes)}，清理孤儿图 {orphan.DeletedFileCount} 张）。",
+            SettingsStatusSeverity.Success);
     }
 
     [RelayCommand]
@@ -2239,34 +2940,34 @@ public sealed partial class SettingsViewModel : ObservableObject
         ConfirmingClearUnpinned = false;
         var deleted = await _historyService.ClearUnpinnedAsync();
         await RefreshDynamicMetricsAsync();
-        StatusBannerText = $"已清空 {deleted} 条非置顶历史记录。";
+        SetStatus($"已清空 {deleted} 条非置顶历史记录。", SettingsStatusSeverity.Success);
     }
 
     public async Task ExportBackupNcbakAsync(string filePath)
     {
         var count = await _dataTransferService.ExportZipAsync(filePath);
-        StatusBannerText = $"已导出全量备份 (.ncbak)，共 {count} 条剪辑记录。";
+        SetStatus($"已导出全量备份 (.ncbak)，共 {count} 条剪辑记录。", SettingsStatusSeverity.Success);
     }
 
     public async Task RestoreBackupAsync(string filePath)
     {
         var res = await _dataTransferService.ImportAsync(filePath);
         await RefreshDynamicMetricsAsync();
-        StatusBannerText = $"已恢复备份：新增 {res.ImportedEntries} 条，跳过重复 {res.SkippedDuplicates} 条。";
+        SetStatus($"已恢复备份：新增 {res.ImportedEntries} 条，跳过重复 {res.SkippedDuplicates} 条。", SettingsStatusSeverity.Success);
     }
 
     public async Task ExportConfigJsonAsync(string filePath)
     {
         await _dataTransferService.ExportSettingsJsonAsync(BuildSettingsDraft(), filePath);
-        StatusBannerText = "已导出 NetClip 配置 JSON。";
+        SetStatus("已导出 NetClip 配置 JSON（含自动归组规则，已自动剥离敏感密钥）。", SettingsStatusSeverity.Success);
     }
 
     public async Task ImportConfigJsonAsync(string filePath)
     {
-        AppSettings? loaded;
+        ImportedSettingsPackage? package;
         try
         {
-            loaded = await _dataTransferService.ImportSettingsJsonAsync(filePath);
+            package = await _dataTransferService.ImportSettingsPackageJsonAsync(filePath);
         }
         catch (Exception ex) when (ex is InvalidDataException or JsonException or IOException or UnauthorizedAccessException)
         {
@@ -2274,11 +2975,13 @@ public sealed partial class SettingsViewModel : ObservableObject
             return;
         }
 
-        if (loaded is null)
+        if (package?.Settings is null)
         {
             SetStatus("未找到或无法解析配置文件，当前设置未更改。", SettingsStatusSeverity.Error);
             return;
         }
+
+        var loaded = package.Settings;
 
         // Preserve local machine-specific fields when the exported config intentionally stripped them
         var cur = _historyService.CurrentSettings;
@@ -2301,7 +3004,14 @@ public sealed partial class SettingsViewModel : ObservableObject
 
         LoadFromSettings(merged, updateSavedSnapshot: false);
         PreviewAppearanceLive();
-        SetStatus("已加载配置 JSON（已保留本机现有局域网密钥与窗口几何），点击「保存并应用」生效。", SettingsStatusSeverity.Success);
+
+        _pendingImportedAutoRules = package.AutoRules;
+        PendingImportedAutoRulesCount = package.AutoRules.Count;
+
+        var rulesHint = package.AutoRules.Count > 0
+            ? $"；另含 {package.AutoRules.Count} 条自动归组规则，可在「常规与规则」中确认合并或覆盖导入"
+            : string.Empty;
+        SetStatus($"已加载配置 JSON（已保留本机现有局域网密钥与窗口几何{rulesHint}），点击「应用」或「保存并关闭」生效。", SettingsStatusSeverity.Success);
     }
 
     public async Task MigrateDatabasePathAsync(string targetFolder)
@@ -2313,18 +3023,19 @@ public sealed partial class SettingsViewModel : ObservableObject
 
         if (_storagePaths.IsPortableMode)
         {
-            StatusBannerText = "当前处于便携模式（portable.flag），不支持迁移数据库路径。";
+            SetStatus("当前处于便携模式（portable.flag），不支持迁移数据库路径。", SettingsStatusSeverity.Warning);
             return;
         }
 
-        StatusBannerText = "正在备份并迁移数据库与图片缓存...";
+        SetStatus("正在备份并迁移数据库与图片缓存...", SettingsStatusSeverity.Info);
         var result = await StoragePathResolver.MigrateStorageDataAsync(_storagePaths, targetFolder);
         if (result.Succeeded)
         {
+            PendingDatabaseFilePath = result.TargetDatabasePath;
             DatabaseFilePath = result.TargetDatabasePath;
         }
 
-        StatusBannerText = result.Message;
+        SetStatus(result.Message, result.Succeeded ? SettingsStatusSeverity.Success : SettingsStatusSeverity.Warning);
     }
 
     public void PreviewAppearanceLive()
@@ -2395,11 +3106,12 @@ public sealed partial class SettingsViewModel : ObservableObject
             AutoHideQuickPasteAfterPaste = AutoHideQuickPasteAfterPaste,
             HoverBubblePreviewEnabled = HoverBubblePreviewEnabled,
             TrayBadgeAndSoundEnabled = TrayBadgeAndSoundEnabled,
-            MaxHistoryItems = Math.Clamp(MaxHistoryItems, 20, 100000),
+            MaxHistoryItems = Math.Clamp(MaxHistoryItems, AppSettings.MinMaxHistoryItems, AppSettings.MaxAllowedHistoryItems),
             AutoExpireDays = Math.Clamp(AutoExpireDays, 0, 3650),
             MaxClipSizeMB = Math.Clamp(MaxClipSizeMB, AppSettings.MinMaxClipSizeMB, AppSettings.MaxAllowedClipSizeMB),
             AutoCompressLargeImages = AutoCompressLargeImages,
             LogLevel = (AppLogLevelOption)Math.Clamp(SelectedLogLevelIndex, 0, LogLevelOptions.Count - 1),
+            LogRetentionDays = Math.Clamp(LogRetentionDays, 1, 365),
             AutoRevertDebugLogAfter30Min = AutoRevertDebugLogAfter30Min,
             EnableStructuredJsonLog = EnableStructuredJsonLog,
             EnableLatexPreview = EnableLatexPreview,
@@ -2453,7 +3165,7 @@ public sealed partial class SettingsViewModel : ObservableObject
 
         UrlPreviewIgnoredDomains.Add(normalized);
         NewIgnoredPreviewDomainText = string.Empty;
-        SetStatus($"已添加预览忽略域名「{normalized}」，点击「保存并应用」生效。", SettingsStatusSeverity.Success);
+        SetStatus($"已添加预览忽略域名「{normalized}」，点击「应用」或「保存并关闭」生效。", SettingsStatusSeverity.Success);
     }
 
     [RelayCommand]
@@ -2506,7 +3218,7 @@ public sealed partial class SettingsViewModel : ObservableObject
             Directory.CreateDirectory(logsDir);
             if (!ShellFileHelper.OpenDirectory(logsDir, out var error) && !string.IsNullOrWhiteSpace(error))
             {
-                StatusBannerText = error;
+                SetStatus(error, SettingsStatusSeverity.Error);
             }
         }
     }
@@ -2516,9 +3228,11 @@ public sealed partial class SettingsViewModel : ObservableObject
     {
         var deleted = _loggingControl.CleanupHistoricalLogs();
         RefreshLogStorageSummary();
-        StatusBannerText = deleted > 0
-            ? $"已清理 {deleted} 个历史日志文件（当前活跃日志已保留）"
-            : "当前无历史日志文件可清理";
+        SetStatus(
+            deleted > 0
+                ? $"已清理 {deleted} 个历史日志文件（当前活跃日志已保留）"
+                : "当前无历史日志文件可清理",
+            deleted > 0 ? SettingsStatusSeverity.Success : SettingsStatusSeverity.Info);
     }
 
     public async Task ExportDiagnosticsBundleAsync(string outputZipPath)
@@ -2540,8 +3254,9 @@ public sealed partial class SettingsViewModel : ObservableObject
             _loggingControl,
             urlPreviewCacheEntries: urlCacheStats.EntryCount,
             urlPreviewCacheBytes: urlCacheStats.TotalBytes);
-        StatusBannerText = $"已导出脱敏诊断包（含 {result.IncludedLogFiles} 个日志，{ImageInspectionHelper.FormatBytes(result.BundleBytes)}）";
-        StatusFeedback?.Invoke(this, StatusBannerText);
+        var bundleMsg = $"已导出脱敏诊断包（含 {result.IncludedLogFiles} 个日志，{ImageInspectionHelper.FormatBytes(result.BundleBytes)}）";
+        SetStatus(bundleMsg, SettingsStatusSeverity.Success);
+        StatusFeedback?.Invoke(this, bundleMsg);
     }
 
     [RelayCommand]
@@ -2562,6 +3277,14 @@ public sealed partial class SettingsViewModel : ObservableObject
         try
         {
             var updated = BuildSettingsDraft();
+
+            // [TAB5-P1-1] Block invalid custom accent HEX before persisting (never silently reset to default crimson)
+            if (!SyncWindowsAccentColor && IsAccentHexInvalid)
+            {
+                ActiveTab = "appearance";
+                SetStatus("无法保存：无效的自定义强调色 HEX 格式（示例：#900708），请修正后再保存。", SettingsStatusSeverity.Error);
+                return;
+            }
 
             // [TAB4-P0-1] Block invalid LAN shared key (< 12 chars) before persisting or starting daemon
             if (updated.LanSyncEnabled && updated.LanSyncSharedKey.Trim().Length < LanCryptoHelper.MinSharedKeyLength)
@@ -2596,13 +3319,20 @@ public sealed partial class SettingsViewModel : ObservableObject
             var pauseHotkeyChanged = updated.PauseCaptureHotkeyModifiers != prevSnapshot.PauseCaptureHotkeyModifiers ||
                                      !string.Equals(updated.PauseCaptureHotkeyKey, prevSnapshot.PauseCaptureHotkeyKey, StringComparison.OrdinalIgnoreCase);
 
+            var urlPrivacyChanged = updated.UrlPreviewFetchMode != prevSnapshot.UrlPreviewFetchMode ||
+                                    updated.UrlPreviewSkipSensitiveUrls != prevSnapshot.UrlPreviewSkipSensitiveUrls ||
+                                    updated.UrlPreviewBlockPrivateNetworks != prevSnapshot.UrlPreviewBlockPrivateNetworks ||
+                                    updated.UrlPreviewLoadImages != prevSnapshot.UrlPreviewLoadImages ||
+                                    !updated.UrlPreviewIgnoredDomains.SequenceEqual(prevSnapshot.UrlPreviewIgnoredDomains, StringComparer.OrdinalIgnoreCase);
+
             var needsStartupUpdate = IsStartupToggleEnabled &&
                 (updated.LaunchAtStartup != _savedSnapshot.LaunchAtStartup ||
+                 (updated.LaunchAtStartup && updated.StartMinimizedToTray != _savedSnapshot.StartMinimizedToTray) ||
                  (updated.LaunchAtStartup && StartupState != StartupRegistrationState.Enabled));
 
             if (needsStartupUpdate)
             {
-                var startupOk = _startupService.SetLaunchAtStartup(updated.LaunchAtStartup);
+                var startupOk = _startupService.SetLaunchAtStartup(updated.LaunchAtStartup, updated.StartMinimizedToTray);
                 RefreshStartupState();
                 if (!startupOk)
                 {
@@ -2616,14 +3346,28 @@ public sealed partial class SettingsViewModel : ObservableObject
             }
 
             await _historyService.UpdateSettingsAsync(updated);
+            if (urlPrivacyChanged)
+            {
+                _urlPreviewService.InvalidateMemoryCache();
+            }
+
             _loggingControl.ApplySettings(
                 updated.LogLevel,
                 updated.AutoRevertDebugLogAfter30Min,
                 updated.EnableStructuredJsonLog);
+            _loggingControl.PruneExpiredLogs(updated.LogRetentionDays);
+            RefreshLogStorageSummary();
+            RefreshLoggingRuntimeBadges();
 
             _draftBaseSettings = _historyService.CurrentSettings;
             _savedSnapshot = BuildSettingsDraft();
             HasUnsavedChanges = false;
+            OnPropertyChanged(nameof(IsQuotaTightenedWarningVisible));
+
+            if (!closeAfterSave)
+            {
+                await RefreshStorageKpiMetricsAsync();
+            }
 
             // [TAB2-P0-3] Dynamically sync global hotkeys & refresh conflict indicators immediately
             GlobalHotkeySyncSnapshot? hotkeySync = null;

@@ -27,7 +27,7 @@ public sealed partial class ClipGroupViewModel : ObservableObject
     }
 }
 
-public sealed class AutoRuleViewModel
+public sealed partial class AutoRuleViewModel : ObservableObject
 {
     public AutoRule Model { get; }
 
@@ -40,6 +40,12 @@ public sealed class AutoRuleViewModel
     public string TargetGroupName => Model.TargetGroupName;
     public int Priority => Model.Priority;
     public bool IsEnabled => Model.IsEnabled;
+    public bool CanMoveUp { get; }
+    public bool CanMoveDown { get; }
+
+    [ObservableProperty]
+    private bool _isConfirmingDelete;
+
     public string StatusBadgeText => Model.IsEnabled ? "已启用" : "已暂停";
 
     public string ConditionTypeBadge => Model.ConditionType switch
@@ -72,9 +78,11 @@ public sealed class AutoRuleViewModel
         }
     }
 
-    public AutoRuleViewModel(AutoRule model)
+    public AutoRuleViewModel(AutoRule model, bool canMoveUp = true, bool canMoveDown = true)
     {
         Model = model;
+        CanMoveUp = canMoveUp;
+        CanMoveDown = canMoveDown;
     }
 }
 

@@ -155,6 +155,12 @@ public sealed class DataTransferService : IDataTransferService
 
     public async Task<AppSettings?> ImportSettingsJsonAsync(string filePath, CancellationToken ct = default)
     {
+        var package = await ImportSettingsPackageJsonAsync(filePath, ct).ConfigureAwait(false);
+        return package?.Settings;
+    }
+
+    public async Task<ImportedSettingsPackage?> ImportSettingsPackageJsonAsync(string filePath, CancellationToken ct = default)
+    {
         if (!File.Exists(filePath)) return null;
         var fileInfo = new FileInfo(filePath);
         if (fileInfo.Length > MaxManifestBytes)
@@ -188,6 +194,7 @@ public sealed class DataTransferService : IDataTransferService
             }
 
             AppSettings? loaded;
+            var importedRules = new List<ExportedAutoRule>();
             if (TryGetPropertyIgnoreCase(root, "$schema", out var schemaProp))
             {
                 var schemaValue = schemaProp.ValueKind == JsonValueKind.String ? schemaProp.GetString() : null;
@@ -203,6 +210,38 @@ public sealed class DataTransferService : IDataTransferService
                 }
 
                 loaded = settingsProp.Deserialize<AppSettings>(JsonOptions);
+
+                if (TryGetPropertyIgnoreCase(root, "autoRules", out var rulesProp) &&
+                    rulesProp.ValueKind == JsonValueKind.Array)
+                {
+                    try
+                    {
+                        var dtos = rulesProp.Deserialize<ExportAutoRuleDto[]>(JsonOptions);
+                        if (dtos is not null)
+                        {
+                            foreach (var dto in dtos)
+                            {
+                                if (dto is null || string.IsNullOrWhiteSpace(dto.Name) || string.IsNullOrWhiteSpace(dto.TargetGroupName))
+                                {
+                                    continue;
+                                }
+
+                                importedRules.Add(new ExportedAutoRule(
+                                    dto.Name.Trim(),
+                                    Enum.IsDefined(dto.ConditionType) ? dto.ConditionType : AutoRuleConditionType.Regex,
+                                    dto.Pattern?.Trim() ?? string.Empty,
+                                    string.IsNullOrWhiteSpace(dto.SourceAppFilter) ? null : dto.SourceAppFilter.Trim(),
+                                    dto.TargetGroupName.Trim(),
+                                    dto.IsEnabled,
+                                    dto.Priority));
+                            }
+                        }
+                    }
+                    catch
+                    {
+                        // Ignore malformed autoRules section rather than failing valid settings import
+                    }
+                }
             }
             else
             {
@@ -238,7 +277,7 @@ public sealed class DataTransferService : IDataTransferService
 
             var sanitized = AppSettingsSanitizer.Sanitize(loaded);
             _logger.SettingsTransferCompleted("import", LogCorrelation.FileNameOnly(filePath));
-            return sanitized;
+            return new ImportedSettingsPackage(sanitized, importedRules);
         }
     }
 

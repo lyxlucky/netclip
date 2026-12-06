@@ -47,6 +47,7 @@ public sealed partial class ClipEditorViewModel : ObservableObject
     public string CharCountLabel => $"{ContentText.Length:N0} 字符";
     public AsyncLatexRenderCache LatexRenderCache { get; }
     public double LatexFontSize => Math.Clamp(_historyService.CurrentSettings.LatexDefaultFontSize, 12, 36);
+    public bool AllowWinKeyModifier => _historyService.CurrentSettings.AllowWinKeyModifier;
 
     public bool HasDetectedLatex
     {

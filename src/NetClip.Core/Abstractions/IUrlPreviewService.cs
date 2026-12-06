@@ -23,6 +23,8 @@ public interface IUrlPreviewService
     Task ClearCacheAsync(CancellationToken ct = default);
 
     Task PruneCacheAsync(CancellationToken ct = default);
+
+    void InvalidateMemoryCache() { }
 }
 
 public interface IUrlPreviewRepository

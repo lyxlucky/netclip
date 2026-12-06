@@ -16,6 +16,9 @@ namespace NetClip.App.Views;
 public partial class SettingsWindow : Window
 {
     private SettingsViewModel? _boundViewModel;
+    private DispatcherTimer? _statusAutoDismissTimer;
+    private Border? _highlightedCard;
+    private DispatcherTimer? _highlightTimer;
 
     public SettingsWindow()
     {
@@ -23,6 +26,7 @@ public partial class SettingsWindow : Window
         BorderlessWindowResizeHelper.Attach(this);
         AddHandler(KeyDownEvent, OnSettingsKeyDownTunnel, RoutingStrategies.Tunnel);
         AddHandler(KeyDownEvent, OnSettingsKeyDownBubble, RoutingStrategies.Bubble);
+        AddHandler(LostFocusEvent, OnControlLostFocusBubble, RoutingStrategies.Bubble);
         PropertyChanged += (_, args) =>
         {
             if (args.Property == WindowStateProperty)
@@ -47,6 +51,7 @@ public partial class SettingsWindow : Window
         Icon = AppIconFactory.CreateWindowIcon();
         vm.RequestClose += OnViewModelRequestClose;
         vm.PropertyChanged += OnViewModelPropertyChanged;
+        vm.ScrollToAnchorRequested += OnScrollToAnchorRequested;
         Opened += (_, _) =>
         {
             // Defer live DB/network/registry metric refresh until after the initial layout & GPU frame commit
@@ -77,6 +82,116 @@ public partial class SettingsWindow : Window
         if (e.PropertyName == nameof(SettingsViewModel.ActiveTab))
         {
             ResetContentScroll();
+        }
+        else if (e.PropertyName is nameof(SettingsViewModel.StatusBannerText) or nameof(SettingsViewModel.StatusSeverity))
+        {
+            ScheduleStatusAutoDismissIfNeeded();
+        }
+    }
+
+    private void ScheduleStatusAutoDismissIfNeeded()
+    {
+        _statusAutoDismissTimer?.Stop();
+        if (_boundViewModel is null || !_boundViewModel.HasStatusBanner)
+        {
+            return;
+        }
+
+        if (_boundViewModel.StatusSeverity is not (SettingsStatusSeverity.Info or SettingsStatusSeverity.Success))
+        {
+            return;
+        }
+
+        _statusAutoDismissTimer ??= new DispatcherTimer { Interval = TimeSpan.FromSeconds(6) };
+        _statusAutoDismissTimer.Tick -= OnStatusAutoDismissTick;
+        _statusAutoDismissTimer.Tick += OnStatusAutoDismissTick;
+        _statusAutoDismissTimer.Start();
+    }
+
+    private void OnStatusAutoDismissTick(object? sender, EventArgs e)
+    {
+        _statusAutoDismissTimer?.Stop();
+        if (_boundViewModel is not null &&
+            _boundViewModel.StatusSeverity is SettingsStatusSeverity.Info or SettingsStatusSeverity.Success)
+        {
+            _boundViewModel.DismissStatusBannerCommand.Execute(null);
+        }
+    }
+
+    private void OnScrollToAnchorRequested(object? sender, string anchorKey)
+    {
+        if (string.IsNullOrWhiteSpace(anchorKey))
+        {
+            return;
+        }
+
+        Dispatcher.UIThread.Post(() =>
+        {
+            var target = this.GetVisualDescendants()
+                .OfType<Border>()
+                .FirstOrDefault(b => b.IsEffectivelyVisible && string.Equals(b.Tag as string, anchorKey, StringComparison.Ordinal));
+            if (target is null)
+            {
+                return;
+            }
+
+            target.BringIntoView();
+            HighlightSectionCard(target);
+        }, DispatcherPriority.Loaded);
+    }
+
+    private void HighlightSectionCard(Border card)
+    {
+        _highlightTimer?.Stop();
+        _highlightedCard?.Classes.Remove("search-highlight");
+        _highlightedCard = card;
+        card.Classes.Add("search-highlight");
+
+        _highlightTimer ??= new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(650) };
+        _highlightTimer.Tick -= OnHighlightTimerTick;
+        _highlightTimer.Tick += OnHighlightTimerTick;
+        _highlightTimer.Start();
+    }
+
+    private void OnHighlightTimerTick(object? sender, EventArgs e)
+    {
+        _highlightTimer?.Stop();
+        _highlightedCard?.Classes.Remove("search-highlight");
+        _highlightedCard = null;
+    }
+
+    private void OnControlLostFocusBubble(object? sender, RoutedEventArgs e)
+    {
+        if (e.Source is Visual v)
+        {
+            var nud = v as NumericUpDown ?? v.FindAncestorOfType<NumericUpDown>();
+            if (nud is not null && !nud.Value.HasValue && _boundViewModel is not null)
+            {
+                // Snap emptied NumericUpDown back to its valid minimum/backing value cleanly
+                nud.Value = nud.Tag switch
+                {
+                    "PasteDelayMs" => _boundViewModel.PasteDelayMs,
+                    "LanSyncPort" => _boundViewModel.LanSyncPort,
+                    "LanMaxAutoSyncSizeMB" => _boundViewModel.LanMaxAutoSyncSizeMB,
+                    "MaxHistoryItems" => _boundViewModel.MaxHistoryItems,
+                    "AutoExpireDays" => _boundViewModel.AutoExpireDays,
+                    "MaxClipSizeMB" => _boundViewModel.MaxClipSizeMB,
+                    "UrlPreviewCacheTtlDays" => _boundViewModel.UrlPreviewCacheTtlDays,
+                    "UrlPreviewMaxCacheMB" => _boundViewModel.UrlPreviewMaxCacheMB,
+                    "LogRetentionDays" => _boundViewModel.LogRetentionDays,
+                    _ => nud.Minimum
+                };
+            }
+        }
+    }
+
+    private void OnSearchResultPointerReleased(object? sender, PointerReleasedEventArgs e)
+    {
+        if (DataContext is SettingsViewModel vm &&
+            sender is ListBox lb &&
+            lb.SelectedItem is SettingsSearchEntry entry)
+        {
+            vm.JumpToSearchResultCommand.Execute(entry);
         }
     }
 
@@ -173,6 +288,31 @@ public partial class SettingsWindow : Window
             return;
         }
 
+        // Keyboard navigation inside Ctrl+K cross-tab search results ([SET-P1-3])
+        if ((SettingsSearchBox.IsKeyboardFocusWithin || vm.IsSearchingSettings) && vm.IsSearchingSettings)
+        {
+            if (e.Key == Key.Down)
+            {
+                vm.MoveSearchSelection(+1);
+                e.Handled = true;
+                return;
+            }
+
+            if (e.Key == Key.Up)
+            {
+                vm.MoveSearchSelection(-1);
+                e.Handled = true;
+                return;
+            }
+
+            if (e.Key == Key.Enter && vm.HasSettingsSearchResults)
+            {
+                vm.JumpToSelectedSearchResultCommand.Execute(null);
+                e.Handled = true;
+                return;
+            }
+        }
+
         if (e.KeyModifiers == KeyModifiers.Control && e.Key == Key.S)
         {
             vm.ApplyOnlyCommand.Execute(null);
@@ -235,16 +375,27 @@ public partial class SettingsWindow : Window
             return;
         }
 
+        // Layered Esc unwind ([SET-P1-3]): search > inline editor / confirmations > cancel/close window
+        if (vm.TryDismissTopTransientOverlay())
+        {
+            e.Handled = true;
+            return;
+        }
+
         vm.CancelCommand.Execute(null);
         e.Handled = true;
     }
 
     protected override void OnClosing(WindowClosingEventArgs e)
     {
+        _statusAutoDismissTimer?.Stop();
+        _highlightTimer?.Stop();
         if (_boundViewModel is not null)
         {
             _boundViewModel.RequestClose -= OnViewModelRequestClose;
             _boundViewModel.PropertyChanged -= OnViewModelPropertyChanged;
+            _boundViewModel.ScrollToAnchorRequested -= OnScrollToAnchorRequested;
+            _boundViewModel.Dispose();
         }
 
         if (DataContext is SettingsViewModel vm)
@@ -276,7 +427,7 @@ public partial class SettingsWindow : Window
         catch (Exception ex)
         {
             AppLoggerHub.CreateLogger<SettingsWindow>().ViewActionFailed(ex, nameof(SettingsWindow), "ExportBackupNcbak");
-            vm.StatusBannerText = $"导出备份失败：{ex.Message}";
+            vm.SetStatus($"导出备份失败：{ex.Message}", SettingsStatusSeverity.Error);
         }
     }
 
@@ -300,7 +451,7 @@ public partial class SettingsWindow : Window
         catch (Exception ex)
         {
             AppLoggerHub.CreateLogger<SettingsWindow>().ViewActionFailed(ex, nameof(SettingsWindow), "RestoreBackup");
-            vm.StatusBannerText = $"恢复备份失败：{ex.Message}";
+            vm.SetStatus($"恢复备份失败：{ex.Message}", SettingsStatusSeverity.Error);
         }
     }
 
@@ -325,7 +476,7 @@ public partial class SettingsWindow : Window
         catch (Exception ex)
         {
             AppLoggerHub.CreateLogger<SettingsWindow>().ViewActionFailed(ex, nameof(SettingsWindow), "ExportConfigJson");
-            vm.StatusBannerText = $"导出配置失败：{ex.Message}";
+            vm.SetStatus($"导出配置失败：{ex.Message}", SettingsStatusSeverity.Error);
         }
     }
 
@@ -349,7 +500,7 @@ public partial class SettingsWindow : Window
         catch (Exception ex)
         {
             AppLoggerHub.CreateLogger<SettingsWindow>().ViewActionFailed(ex, nameof(SettingsWindow), "ImportConfigJson");
-            vm.StatusBannerText = $"导入配置失败：{ex.Message}";
+            vm.SetStatus($"导入配置失败：{ex.Message}", SettingsStatusSeverity.Error);
         }
     }
 
@@ -372,7 +523,7 @@ public partial class SettingsWindow : Window
         catch (Exception ex)
         {
             AppLoggerHub.CreateLogger<SettingsWindow>().ViewActionFailed(ex, nameof(SettingsWindow), "MigrateDatabasePath");
-            vm.StatusBannerText = $"迁移数据库路径失败：{ex.Message}";
+            vm.SetStatus($"迁移数据库路径失败：{ex.Message}", SettingsStatusSeverity.Error);
         }
     }
 
@@ -397,7 +548,7 @@ public partial class SettingsWindow : Window
         catch (Exception ex)
         {
             AppLoggerHub.CreateLogger<SettingsWindow>().ViewActionFailed(ex, nameof(SettingsWindow), "ExportDiagnosticsBundle");
-            vm.StatusBannerText = $"导出诊断包失败：{ex.Message}";
+            vm.SetStatus($"导出诊断包失败：{ex.Message}", SettingsStatusSeverity.Error);
         }
     }
 }

@@ -153,5 +153,7 @@ public enum StartupRegistrationState
 public interface IStartupRegistrationService
 {
     bool SetLaunchAtStartup(bool enabled, string? executablePath = null);
+    bool SetLaunchAtStartup(bool enabled, bool startMinimized, string? executablePath = null)
+        => SetLaunchAtStartup(enabled, executablePath);
     StartupRegistrationState GetStartupState(string? executablePath = null) => StartupRegistrationState.Disabled;
 }

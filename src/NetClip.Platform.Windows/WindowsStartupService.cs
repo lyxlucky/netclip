@@ -112,6 +112,9 @@ public sealed class WindowsStartupService : IStartupRegistrationService
     }
 
     public bool SetLaunchAtStartup(bool enabled, string? executablePath = null)
+        => SetLaunchAtStartup(enabled, startMinimized: false, executablePath);
+
+    public bool SetLaunchAtStartup(bool enabled, bool startMinimized, string? executablePath = null)
     {
         if (!OperatingSystem.IsWindows())
         {
@@ -143,7 +146,7 @@ public sealed class WindowsStartupService : IStartupRegistrationService
                     return false;
                 }
 
-                key.SetValue(ValueName, BuildRunCommand(path, startMinimized: true));
+                key.SetValue(ValueName, BuildRunCommand(path, startMinimized));
 
                 // Ensure Windows 11 Task Manager "StartupApproved" flag is reset to Enabled
                 try
@@ -164,7 +167,7 @@ public sealed class WindowsStartupService : IStartupRegistrationService
                 key.DeleteValue(ValueName, throwOnMissingValue: false);
             }
 
-            _logger.WindowsStartupUpdated(enabled, startMinimized: true);
+            _logger.WindowsStartupUpdated(enabled, startMinimized);
             return true;
         }
         catch (Exception ex)
