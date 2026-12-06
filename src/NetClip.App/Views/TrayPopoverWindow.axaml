@@ -1,12 +1,13 @@
 ﻿<Window xmlns="https://github.com/avaloniaui"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:loc="using:NetClip.App.Localization"
         xmlns:vm="using:NetClip.App.ViewModels"
         xmlns:models="using:NetClip.Core.Models"
         xmlns:ctrl="using:NetClip.App.Controls"
         x:Class="NetClip.App.Views.TrayPopoverWindow"
         x:DataType="vm:TrayPopoverViewModel"
-        Title="NetClip 托盘菜单"
-        AutomationProperties.Name="NetClip 系统托盘快捷菜单"
+        Title="{loc:Tr TrayPopover.WindowTitle}"
+        AutomationProperties.Name="{loc:Tr TrayPopover.WindowAria}"
         Width="360"
         SizeToContent="Height"
         CanResize="False"
@@ -38,21 +39,17 @@
               BorderThickness="1"
               BoxShadow="{DynamicResource MenuBoxShadow}"
               ClipToBounds="True"
-              AutomationProperties.Name="局域网同步节点子菜单">
+              AutomationProperties.Name="{loc:Tr TrayPopover.LanSubmenuAria}">
         <StackPanel>
           <Border BorderBrush="{DynamicResource OutlineVariantBrush}"
                   BorderThickness="0,0,0,1"
                   Padding="12,8">
             <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
-              <TextBlock Classes="LabelSm" VerticalAlignment="Center">
-                <Run Text="局域网在线设备 (" />
-                <Run Text="{Binding OnlineLanPeerCount}" />
-                <Run Text=")" />
-              </TextBlock>
+              <TextBlock Text="{Binding TrayLanOnlineHeader}" Classes="LabelSm" VerticalAlignment="Center" />
               <TextBlock Grid.Column="1" Text="{Binding LanListenPortBadge}" Classes="MonoSm"
                          IsVisible="{Binding IsLanSyncActive}"
                          Foreground="{DynamicResource SuccessTextBrush}" VerticalAlignment="Center" />
-              <TextBlock Grid.Column="1" Text="未启用" Classes="LabelSm"
+              <TextBlock Grid.Column="1" Text="{loc:Tr TrayPopover.NotEnabled}" Classes="LabelSm"
                          IsVisible="{Binding !IsLanSyncActive}"
                          Foreground="{DynamicResource OnSurfaceVariantBrush}" VerticalAlignment="Center" />
             </Grid>
@@ -98,22 +95,22 @@
               </ItemsControl>
             </ScrollViewer>
 
-            <TextBlock Text="暂无已配对节点" Classes="BodySm" Margin="10,8"
+            <TextBlock Text="{loc:Tr TrayPopover.NoPeers}" Classes="BodySm" Margin="10,8"
                        IsVisible="{Binding !HasAnyLanPeers}" />
 
             <Border Height="1" Background="{DynamicResource OutlineVariantBrush}" Margin="4,4" />
 
             <Button Classes="MenuItemBtn"
-                    AutomationProperties.Name="立即广播本地剪辑到全部局域网设备"
+                    AutomationProperties.Name="{loc:Tr TrayPopover.BroadcastAllAria}"
                     Click="OnBroadcastAllClicked">
-              <TextBlock Text="立即广播本地剪辑到全部设备" Classes="LabelMd"
+              <TextBlock Text="{loc:Tr TrayPopover.BroadcastAllBtn}" Classes="LabelMd"
                          Foreground="{DynamicResource SecondaryBrush}" />
             </Button>
 
             <Button Classes="MenuItemBtn"
-                    AutomationProperties.Name="管理局域网同步与配对设置"
+                    AutomationProperties.Name="{loc:Tr TrayPopover.ManageLanAria}"
                     Click="OnOpenLanSettingsClicked">
-              <TextBlock Text="管理局域网同步与配对..." Classes="LabelSm"
+              <TextBlock Text="{loc:Tr TrayPopover.ManageLanBtn}" Classes="LabelSm"
                          Foreground="{DynamicResource OnSurfaceVariantBrush}" />
             </Button>
           </StackPanel>
@@ -178,8 +175,8 @@
                       MinHeight="28"
                       MinWidth="24"
                       IsVisible="{Binding IsActivelyListening}"
-                      ToolTip.Tip="选择定时免打扰时长（5/15/60 分钟）"
-                      AutomationProperties.Name="选择定时暂停时长"
+                      ToolTip.Tip="{loc:Tr TrayPopover.TimedPauseTip}"
+                      AutomationProperties.Name="{loc:Tr TrayPopover.TimedPauseAria}"
                       Click="OnTimedPauseDropdownClicked">
                 <PathIcon Data="{StaticResource IconExpandMore}" Width="12" Height="12"
                           Foreground="{DynamicResource OnSurfaceVariantBrush}" />
@@ -224,7 +221,7 @@
 
           <!-- Optional Recent Top-3 Clips Micro-Preview Section -->
           <StackPanel IsVisible="{Binding ShowRecentClipsSection}" Spacing="2" Margin="0,0,0,2">
-            <TextBlock Text="最近剪辑" Classes="LabelSm" Margin="10,2,10,2" />
+            <TextBlock Text="{loc:Tr TrayPopover.RecentClipsHeader}" Classes="LabelSm" Margin="10,2,10,2" />
             <ItemsControl ItemsSource="{Binding RecentClips}">
               <ItemsControl.ItemTemplate>
                 <DataTemplate x:DataType="vm:TrayRecentClipItem">
@@ -274,8 +271,8 @@
                             Width="26"
                             Height="26"
                             IsVisible="{Binding CanPlainTextCopy}"
-                            ToolTip.Tip="以纯文本粘贴/复制此条"
-                            AutomationProperties.Name="以纯文本粘贴此条剪辑"
+                            ToolTip.Tip="{loc:Tr TrayPopover.RecentPlainTip}"
+                            AutomationProperties.Name="{loc:Tr TrayPopover.RecentPlainAria}"
                             Click="OnRecentClipPlainClicked"
                             Tag="{Binding}">
                       <PathIcon Data="{StaticResource IconTextFields}" Width="12" Height="12" />
@@ -289,12 +286,12 @@
 
           <Button x:Name="OpenQuickPasteButton"
                   Classes="MenuItemBtn"
-                  AutomationProperties.Name="打开快捷粘贴弹窗"
+                  AutomationProperties.Name="{loc:Tr TrayPopover.OpenQuickPaste}"
                   Click="OnOpenQuickPasteClicked">
             <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="8">
               <PathIcon Grid.Column="0" Data="{StaticResource IconBolt}" Width="15" Height="15"
                         Foreground="{DynamicResource PrimaryBrush}" />
-              <TextBlock Grid.Column="1" Text="打开快捷粘贴弹窗" Classes="LabelMd" VerticalAlignment="Center" />
+              <TextBlock Grid.Column="1" Text="{loc:Tr TrayPopover.OpenQuickPaste}" Classes="LabelMd" VerticalAlignment="Center" />
               <TextBlock Grid.Column="2"
                          Text="{Binding TrayQuickPasteHotkeyDisplay}"
                          IsVisible="{Binding !PrimaryHotkeyHasConflict}"
@@ -302,9 +299,9 @@
                          Foreground="{DynamicResource OnSurfaceVariantBrush}"
                          VerticalAlignment="Center" />
               <TextBlock Grid.Column="2"
-                         Text="热键冲突"
+                         Text="{loc:Tr TrayPopover.HotkeyConflict}"
                          IsVisible="{Binding PrimaryHotkeyHasConflict}"
-                         ToolTip.Tip="快捷粘贴全局热键已被其他应用占用，请前往设置排查"
+                         ToolTip.Tip="{loc:Tr TrayPopover.QuickPasteConflictTip}"
                          Classes="LabelSm"
                          Foreground="{DynamicResource WarningBrush}"
                          VerticalAlignment="Center" />
@@ -312,12 +309,12 @@
           </Button>
 
           <Button Classes="MenuItemBtn"
-                  AutomationProperties.Name="打开完整管理主窗口"
+                  AutomationProperties.Name="{loc:Tr TrayPopover.OpenWorkbench}"
                   Click="OnOpenWorkbenchClicked">
             <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="8">
               <PathIcon Grid.Column="0" Data="{StaticResource IconDashboard}" Width="15" Height="15"
                         Foreground="{DynamicResource SecondaryBrush}" />
-              <TextBlock Grid.Column="1" Text="打开完整管理主窗口" Classes="LabelMd" VerticalAlignment="Center" />
+              <TextBlock Grid.Column="1" Text="{loc:Tr TrayPopover.OpenWorkbench}" Classes="LabelMd" VerticalAlignment="Center" />
               <TextBlock Grid.Column="2"
                          Text="{Binding WorkbenchHotkeyDisplay}"
                          IsVisible="{Binding !WorkbenchHotkeyHasConflict}"
@@ -325,9 +322,9 @@
                          Foreground="{DynamicResource OnSurfaceVariantBrush}"
                          VerticalAlignment="Center" />
               <TextBlock Grid.Column="2"
-                         Text="热键冲突"
+                         Text="{loc:Tr TrayPopover.HotkeyConflict}"
                          IsVisible="{Binding WorkbenchHotkeyHasConflict}"
-                         ToolTip.Tip="管理主窗口全局热键已被其他应用占用，请前往设置排查"
+                         ToolTip.Tip="{loc:Tr TrayPopover.WorkbenchConflictTip}"
                          Classes="LabelSm"
                          Foreground="{DynamicResource WarningBrush}"
                          VerticalAlignment="Center" />
@@ -335,12 +332,12 @@
           </Button>
 
           <Button Classes="MenuItemBtn"
-                  AutomationProperties.Name="纯文本粘贴最近一条剪辑"
+                  AutomationProperties.Name="{loc:Tr TrayPopover.PlainPasteLatestAria}"
                   Click="OnPasteLatestPlainClicked">
             <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="8">
               <PathIcon Grid.Column="0" Data="{StaticResource IconTextFields}" Width="15" Height="15"
                         Foreground="{DynamicResource SecondaryBrush}" />
-              <TextBlock Grid.Column="1" Text="纯文本粘贴最近一条" Classes="LabelMd" VerticalAlignment="Center" />
+              <TextBlock Grid.Column="1" Text="{loc:Tr TrayPopover.PlainPasteLatest}" Classes="LabelMd" VerticalAlignment="Center" />
               <TextBlock Grid.Column="2"
                          Text="{Binding PlainTextHotkeyDisplay}"
                          IsVisible="{Binding !PlainTextHotkeyHasConflict}"
@@ -348,9 +345,9 @@
                          Foreground="{DynamicResource OnSurfaceVariantBrush}"
                          VerticalAlignment="Center" />
               <TextBlock Grid.Column="2"
-                         Text="热键冲突"
+                         Text="{loc:Tr TrayPopover.HotkeyConflict}"
                          IsVisible="{Binding PlainTextHotkeyHasConflict}"
-                         ToolTip.Tip="纯文本粘贴全局热键已被其他应用占用，请前往设置排查"
+                         ToolTip.Tip="{loc:Tr TrayPopover.PlainPasteConflictTip}"
                          Classes="LabelSm"
                          Foreground="{DynamicResource WarningBrush}"
                          VerticalAlignment="Center" />
@@ -362,7 +359,7 @@
           <Button x:Name="LanPeersToggleButton"
                   Classes="MenuItemBtn"
                   AutomationProperties.Name="{Binding TrayLanMenuLabel}"
-                  AutomationProperties.HelpText="展开或收起局域网同步节点子菜单"
+                  AutomationProperties.HelpText="{loc:Tr TrayPopover.LanSubmenuHelp}"
                   Click="OnToggleLanSubmenuClicked">
             <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="8">
               <PathIcon Grid.Column="0" Data="{StaticResource IconLan}" Width="15" Height="15"
@@ -374,12 +371,12 @@
           </Button>
 
           <Button Classes="MenuItemBtn"
-                  AutomationProperties.Name="打开全局设置与快捷键"
+                  AutomationProperties.Name="{loc:Tr TrayPopover.OpenSettingsAria}"
                   Click="OnOpenSettingsClicked">
             <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="8">
               <PathIcon Grid.Column="0" Data="{StaticResource IconSettings}" Width="15" Height="15"
                         Foreground="{DynamicResource OnSurfaceVariantBrush}" />
-              <TextBlock Grid.Column="1" Text="全局设置与快捷键" Classes="LabelMd" VerticalAlignment="Center" />
+              <TextBlock Grid.Column="1" Text="{loc:Tr TrayPopover.OpenSettings}" Classes="LabelMd" VerticalAlignment="Center" />
               <TextBlock Grid.Column="2"
                          Text="{Binding TrayHotkeyConflictBadge}"
                          IsVisible="{Binding HasAnyHotkeyConflict}"
@@ -390,12 +387,12 @@
           </Button>
 
           <Button Classes="MenuItemBtn"
-                  AutomationProperties.Name="关于 NetClip 与检查更新"
+                  AutomationProperties.Name="{loc:Tr TrayPopover.OpenAboutAria}"
                   Click="OnOpenAboutClicked">
             <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="8">
               <PathIcon Grid.Column="0" Data="{StaticResource IconInfo}" Width="15" Height="15"
                         Foreground="{DynamicResource OnSurfaceVariantBrush}" />
-              <TextBlock Grid.Column="1" Text="关于 NetClip &amp; 检查更新" Classes="LabelMd" VerticalAlignment="Center" />
+              <TextBlock Grid.Column="1" Text="{loc:Tr About.HeaderTitle}" Classes="LabelMd" VerticalAlignment="Center" />
               <Panel Grid.Column="2" VerticalAlignment="Center">
                 <TextBlock Text="{Binding CurrentAppVersionLabel}" Classes="MonoSm"
                            IsVisible="{Binding !HasAvailableUpdate}"
@@ -414,11 +411,11 @@
 
           <Button Classes="MenuItemDanger"
                   IsVisible="{Binding !IsConfirmingClearHistory}"
-                  AutomationProperties.Name="清空全部非置顶剪贴板历史"
+                  AutomationProperties.Name="{loc:Tr TrayPopover.ClearAllUnpinnedAria}"
                   Command="{Binding RequestClearUnpinnedCommand}">
             <Grid ColumnDefinitions="Auto,*" ColumnSpacing="8">
               <PathIcon Grid.Column="0" Data="{StaticResource IconCleaningServices}" Width="15" Height="15" />
-              <TextBlock Grid.Column="1" Text="清空全部非置顶历史" Classes="LabelMd" VerticalAlignment="Center" />
+              <TextBlock Grid.Column="1" Text="{loc:Tr TrayPopover.ClearAllUnpinned}" Classes="LabelMd" VerticalAlignment="Center" />
             </Grid>
           </Button>
 
@@ -438,19 +435,19 @@
                          VerticalAlignment="Center" />
               <Button Grid.Column="1"
                       Classes="BtnDestructive"
-                      Content="确认"
+                      Content="{loc:Tr Common.Confirm}"
                       Padding="10,4"
                       MinHeight="28"
                       FontSize="11"
-                      AutomationProperties.Name="确认清空全部非置顶历史"
+                      AutomationProperties.Name="{loc:Tr TrayPopover.ConfirmClearAria}"
                       Click="OnConfirmClearUnpinnedClicked" />
               <Button Grid.Column="2"
                       Classes="BtnTertiary"
-                      Content="取消"
+                      Content="{loc:Tr Common.Cancel}"
                       Padding="8,4"
                       MinHeight="28"
                       FontSize="11"
-                      AutomationProperties.Name="取消清空历史"
+                      AutomationProperties.Name="{loc:Tr TrayPopover.CancelClearAria}"
                       Command="{Binding CancelClearUnpinnedCommand}" />
             </Grid>
           </Border>
@@ -459,12 +456,12 @@
           <Border Height="1" Background="{DynamicResource OutlineVariantBrush}" Margin="6,6" />
 
           <Button Classes="MenuItemBtn"
-                  AutomationProperties.Name="退出 NetClip"
+                  AutomationProperties.Name="{loc:Tr Tray.Menu.Exit}"
                   Click="OnExitClicked">
             <Grid ColumnDefinitions="Auto,*" ColumnSpacing="8">
               <PathIcon Grid.Column="0" Data="{StaticResource IconPowerSettingsNew}" Width="15" Height="15"
                         Foreground="{DynamicResource OnSurfaceVariantBrush}" />
-              <TextBlock Grid.Column="1" Text="退出 NetClip" Classes="LabelMd" VerticalAlignment="Center" />
+              <TextBlock Grid.Column="1" Text="{loc:Tr Tray.Menu.Exit}" Classes="LabelMd" VerticalAlignment="Center" />
             </Grid>
           </Button>
         </StackPanel>

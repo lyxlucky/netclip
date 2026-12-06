@@ -2,6 +2,7 @@ using System.Runtime.InteropServices;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 using NetClip.Core.Abstractions;
+using NetClip.Core.Localization;
 using NetClip.Core.Models;
 using NetClip.Core.Services;
 using NetClip.Platform.Windows.Logging;
@@ -49,22 +50,22 @@ public sealed class WindowsGlobalHotkeyService : IGlobalHotkeyService
     {
         if (_disposed)
         {
-            return new HotkeyRegistrationResult(false, "热键服务已释放。");
+            return new HotkeyRegistrationResult(false, Loc.T(LKeys.Windows_Hotkey_Disposed));
         }
 
         if (string.IsNullOrWhiteSpace(actionId))
         {
-            return new HotkeyRegistrationResult(false, "热键标识不能为空。");
+            return new HotkeyRegistrationResult(false, Loc.T(LKeys.Windows_Hotkey_EmptyActionId));
         }
 
         if (modifiers == HotkeyModifiers.None)
         {
-            return new HotkeyRegistrationResult(false, "全局热键必须至少包含一个修饰键（Alt / Ctrl / Shift / Win）。");
+            return new HotkeyRegistrationResult(false, Loc.T(LKeys.Windows_Hotkey_ModifierRequired));
         }
 
         if (!TryMapVirtualKey(key, out var vk))
         {
-            return new HotkeyRegistrationResult(false, $"不支持的按键名称：{key}");
+            return new HotkeyRegistrationResult(false, Loc.F(LKeys.Windows_Hotkey_UnsupportedKey, key));
         }
 
         uint nativeModifiers = Win32Api.MOD_NOREPEAT;
@@ -149,14 +150,14 @@ public sealed class WindowsGlobalHotkeyService : IGlobalHotkeyService
 
                 _logger.HotkeyRegistrationFailed(actionId, gestureLabel, err, rolledBack);
                 var reason = err == 1409
-                    ? "该快捷键已被其他程序占用，请更换组合键。"
-                    : $"注册全局热键失败 (Win32 错误码: {err})。";
+                    ? Loc.T(LKeys.Windows_Hotkey_AlreadyInUse)
+                    : Loc.F(LKeys.Windows_Hotkey_Win32RegisterFailed, err);
                 return new HotkeyRegistrationResult(false, reason);
             });
         }
         catch (ObjectDisposedException)
         {
-            return new HotkeyRegistrationResult(false, "热键服务已释放。");
+            return new HotkeyRegistrationResult(false, Loc.T(LKeys.Windows_Hotkey_Disposed));
         }
     }
 

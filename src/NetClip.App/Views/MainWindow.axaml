@@ -1,10 +1,11 @@
 <Window xmlns="https://github.com/avaloniaui"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:loc="using:NetClip.App.Localization"
         xmlns:vm="using:NetClip.App.ViewModels"
         xmlns:views="using:NetClip.App.Views"
         x:Class="NetClip.App.Views.MainWindow"
         x:DataType="vm:MainWindowViewModel"
-        Title="NetClip 工作台"
+        Title="{loc:Tr Workbench.WindowTitle}"
         Width="1240"
         Height="800"
         MinWidth="920"
@@ -58,11 +59,11 @@
           <Button Classes="BtnPrimary"
                   Padding="10,4"
                   FontSize="11"
-                  Content="撤销 (Ctrl+Z)"
+                  Content="{loc:Tr Workbench.UndoBtn}"
                   Command="{Binding UndoLastDeletionCommand}" />
           <Button Classes="BtnRowIcon"
-                  AutomationProperties.Name="关闭撤销提示"
-                  ToolTip.Tip="关闭提示"
+                  AutomationProperties.Name="{loc:Tr Workbench.CloseUndoAria}"
+                  ToolTip.Tip="{loc:Tr Workbench.CloseUndoTip}"
                   Command="{Binding DismissUndoBannerCommand}">
             <PathIcon Data="{StaticResource IconClose}" Width="12" Height="12" />
           </Button>

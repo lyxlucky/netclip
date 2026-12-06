@@ -4,6 +4,7 @@ using Avalonia.Input;
 using Avalonia.Interactivity;
 using NetClip.App.Services;
 using NetClip.App.ViewModels;
+using NetClip.Core.Localization;
 
 namespace NetClip.App.Views;
 
@@ -31,7 +32,7 @@ public partial class QuickPasteLightboxWindow : Window
             }
             catch (Exception ex)
             {
-                vm.StatusMessage = $"OCR 初始化失败：{ex.Message}";
+                vm.StatusMessage = Loc.F(LKeys.Lightbox_OcrInitFailed, ex.Message);
             }
         };
         Closed += (_, _) => vm.Dispose();

@@ -27,6 +27,7 @@ public partial class LanPeerPairingDialog : Window
             Close(peer);
         };
         vm.Cancelled += (_, _) => Close(null);
+        Closed += (_, _) => vm.Dispose();
         Opened += async (_, _) =>
         {
             try

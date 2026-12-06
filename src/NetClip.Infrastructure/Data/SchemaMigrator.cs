@@ -2,6 +2,7 @@ using System.Diagnostics;
 using Microsoft.Data.Sqlite;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
+using NetClip.Core.Localization;
 using NetClip.Infrastructure.Logging;
 
 namespace NetClip.Infrastructure.Data;
@@ -270,24 +271,36 @@ public static class SchemaMigrator
         if (groupCount == 0)
         {
             var now = DateTimeOffset.UtcNow.ToString("O");
+            var apiGroupName = Loc.T(LKeys.Infra_Seed_GroupApiName);
+            var cliGroupName = Loc.T(LKeys.Infra_Seed_GroupCliName);
+            var docsGroupName = Loc.T(LKeys.Infra_Seed_GroupDocsName);
             await using var seedCmd = connection.CreateCommand();
             seedCmd.Transaction = tx;
             seedCmd.CommandText = """
                 INSERT INTO clip_groups (name, description, icon_key, accent_kind, created_at_utc) VALUES
-                    ('API 调试集', '自动收集来自 VS Code 与 Cursor 的 JSON 请求体与 Token 片段。', 'data_object', 'secondary', @now),
-                    ('常用部署命令', '匹配 docker、kubectl 与 git 等终端高频指令并便捷复用。', 'terminal', 'tertiary', @now),
-                    ('日常文案与链接', '保存常用回复模板、会议纪要结构及设计参考链接。', 'description', 'neutral', @now);
+                    (@apiName, @apiDesc, 'data_object', 'secondary', @now),
+                    (@cliName, @cliDesc, 'terminal', 'tertiary', @now),
+                    (@docsName, @docsDesc, 'description', 'neutral', @now);
 
                 INSERT INTO auto_rules (name, condition_type, pattern, source_app_filter, target_group_id, is_enabled, priority)
-                SELECT 'JSON 结构自动入组', 0, '', 'Code,Cursor', id, 1, 10 FROM clip_groups WHERE name = 'API 调试集';
+                SELECT @ruleJson, 0, '', 'Code,Cursor', id, 1, 10 FROM clip_groups WHERE name = @apiName;
 
                 INSERT INTO auto_rules (name, condition_type, pattern, source_app_filter, target_group_id, is_enabled, priority)
-                SELECT '终端高频命令识别', 1, '^(docker|git|kubectl|npm|dotnet)\s+', NULL, id, 1, 20 FROM clip_groups WHERE name = '常用部署命令';
+                SELECT @ruleCli, 1, '^(docker|git|kubectl|npm|dotnet)\s+', NULL, id, 1, 20 FROM clip_groups WHERE name = @cliName;
 
                 INSERT INTO auto_rules (name, condition_type, pattern, source_app_filter, target_group_id, is_enabled, priority)
-                SELECT '设计规范文档链接', 2, 'developer.apple.com', NULL, id, 0, 30 FROM clip_groups WHERE name = '日常文案与链接';
+                SELECT @ruleDocs, 2, 'developer.apple.com', NULL, id, 0, 30 FROM clip_groups WHERE name = @docsName;
                 """;
             seedCmd.Parameters.AddWithValue("@now", now);
+            seedCmd.Parameters.AddWithValue("@apiName", apiGroupName);
+            seedCmd.Parameters.AddWithValue("@apiDesc", Loc.T(LKeys.Infra_Seed_GroupApiDesc));
+            seedCmd.Parameters.AddWithValue("@cliName", cliGroupName);
+            seedCmd.Parameters.AddWithValue("@cliDesc", Loc.T(LKeys.Infra_Seed_GroupCliDesc));
+            seedCmd.Parameters.AddWithValue("@docsName", docsGroupName);
+            seedCmd.Parameters.AddWithValue("@docsDesc", Loc.T(LKeys.Infra_Seed_GroupDocsDesc));
+            seedCmd.Parameters.AddWithValue("@ruleJson", Loc.T(LKeys.Infra_Seed_RuleJsonName));
+            seedCmd.Parameters.AddWithValue("@ruleCli", Loc.T(LKeys.Infra_Seed_RuleCliName));
+            seedCmd.Parameters.AddWithValue("@ruleDocs", Loc.T(LKeys.Infra_Seed_RuleDocsName));
             await seedCmd.ExecuteNonQueryAsync(ct).ConfigureAwait(false);
         }
     }

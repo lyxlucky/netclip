@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using NetClip.Core.Localization;
 
 namespace NetClip.App.Services;
 
@@ -15,7 +16,7 @@ public static class ShellFileHelper
         errorMessage = null;
         if (string.IsNullOrWhiteSpace(path))
         {
-            errorMessage = "文件路径为空";
+            errorMessage = Loc.T(LKeys.Shell_EmptyPath);
             return false;
         }
 
@@ -31,7 +32,7 @@ public static class ShellFileHelper
                 return OpenDirectory(parent, out errorMessage);
             }
 
-            errorMessage = "文件或目录已不存在";
+            errorMessage = Loc.T(LKeys.Shell_PathMissing);
             return false;
         }
 
@@ -71,7 +72,7 @@ public static class ShellFileHelper
         catch (Exception ex)
         {
             AppLoggerHub.CreateLogger(nameof(ShellFileHelper)).ShellOperationFailed(ex, "RevealInExplorer", ex.Message);
-            errorMessage = $"无法打开资源管理器：{ex.Message}";
+            errorMessage = Loc.F(LKeys.Shell_RevealFailed, ex.Message);
             return false;
         }
     }
@@ -94,7 +95,7 @@ public static class ShellFileHelper
         catch (Exception ex)
         {
             AppLoggerHub.CreateLogger(nameof(ShellFileHelper)).ShellOperationFailed(ex, "OpenDirectory", ex.Message);
-            errorMessage = $"无法打开目录：{ex.Message}";
+            errorMessage = Loc.F(LKeys.Shell_OpenDirFailed, ex.Message);
             return false;
         }
     }
@@ -108,7 +109,7 @@ public static class ShellFileHelper
             !Uri.TryCreate(url.Trim(), UriKind.Absolute, out var uri) ||
             (uri.Scheme != Uri.UriSchemeHttps && uri.Scheme != Uri.UriSchemeHttp))
         {
-            errorMessage = "无效的网页链接地址";
+            errorMessage = Loc.T(LKeys.Shell_InvalidUrl);
             return false;
         }
 
@@ -124,7 +125,7 @@ public static class ShellFileHelper
         catch (Exception ex)
         {
             AppLoggerHub.CreateLogger(nameof(ShellFileHelper)).ShellOperationFailed(ex, "OpenExternalUrl", ex.Message);
-            errorMessage = $"无法打开链接：{ex.Message}";
+            errorMessage = Loc.F(LKeys.Shell_OpenUrlFailed, ex.Message);
             return false;
         }
     }

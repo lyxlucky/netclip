@@ -13,6 +13,7 @@ using NetClip.App.Services.Latex;
 using NetClip.App.ViewModels;
 using NetClip.App.Views;
 using NetClip.Core.Abstractions;
+using NetClip.Core.Localization;
 using NetClip.Core.Logging;
 using NetClip.Core.Models;
 using NetClip.Core.Services;
@@ -68,9 +69,13 @@ public partial class App : Application
     private NativeMenuItem? _openWorkbenchMenuItem;
     private NativeMenuItem? _plainTextLatestMenuItem;
     private NativeMenuItem? _broadcastLanMenuItem;
+    private NativeMenuItem? _openPopoverMenuItem;
     private NativeMenuItem? _togglePauseMenuItem;
     private NativeMenuItem? _pause15MinMenuItem;
+    private NativeMenuItem? _settingsMenuItem;
     private NativeMenuItem? _aboutMenuItem;
+    private NativeMenuItem? _exitMenuItem;
+    private UpdateCheckResult? _lastUpdateCheckResult;
     private ResolvedStoragePaths? _storagePaths;
 
     private readonly SemaphoreSlim _hotkeySyncGate = new(1, 1);
@@ -281,6 +286,7 @@ public partial class App : Application
             _ = SyncAllGlobalHotkeysAsync();
         };
         _historyService.HistoryChanged += (_, _) => _ = SyncPerClipHotkeysAsync();
+        Loc.LanguageChanged += OnGlobalLanguageChanged;
 
         SetupTrayIcon(desktop, _appIcon);
 
@@ -449,13 +455,13 @@ public partial class App : Application
         vm.OpenQuickPasteWindowRequested += (_, _) => ShowQuickPasteUsingLastExternalWindow();
 
         vm.OpenSettingsWindowRequested += (_, tabKey) => ShowSettingsWindow(tabKey ?? "general");
-        vm.OpenClipEditorRequested += (_, entry) => _ = RunUiTaskSafelyAsync(() => ShowClipEditorAsync(entry), "打开剪辑编辑器");
-        vm.OpenLightboxRequested += (_, entryVm) => _ = RunUiTaskSafelyAsync(() => ShowLightboxAsync(entryVm), "打开图片预览");
-        vm.OpenLanPairingRequested += (_, _) => _ = RunUiTaskSafelyAsync(() => ShowLanPairingDialogAsync(GetBestActiveOwner()), "打开局域网配对");
-        vm.OpenOnboardingRequested += (_, _) => _ = RunUiTaskSafelyAsync(() => ShowOnboardingWindowAsync(isManualOpen: true), "打开引导向导");
+        vm.OpenClipEditorRequested += (_, entry) => _ = RunUiTaskSafelyAsync(() => ShowClipEditorAsync(entry), Loc.T(LKeys.App_Ctx_OpenClipEditor));
+        vm.OpenLightboxRequested += (_, entryVm) => _ = RunUiTaskSafelyAsync(() => ShowLightboxAsync(entryVm), Loc.T(LKeys.App_Ctx_OpenLightbox));
+        vm.OpenLanPairingRequested += (_, _) => _ = RunUiTaskSafelyAsync(() => ShowLanPairingDialogAsync(GetBestActiveOwner()), Loc.T(LKeys.App_Ctx_OpenLanPairing));
+        vm.OpenOnboardingRequested += (_, _) => _ = RunUiTaskSafelyAsync(() => ShowOnboardingWindowAsync(isManualOpen: true), Loc.T(LKeys.App_Ctx_OpenOnboarding));
         vm.OpenAboutRequested += (_, _) => ShowAboutDialog();
 
-        vm.HideAndPasteRequested += (_, e) => _ = RunUiTaskSafelyAsync(() => ExecuteHideAndPasteAsync(e, vm.NotifyStatus), "执行自动粘贴");
+        vm.HideAndPasteRequested += (_, e) => _ = RunUiTaskSafelyAsync(() => ExecuteHideAndPasteAsync(e, vm.NotifyStatus), Loc.T(LKeys.App_Ctx_AutoPaste));
     }
 
     private void WireTrayViewModelEvents(IClassicDesktopStyleApplicationLifetime desktop, TrayPopoverViewModel trayVm)
@@ -472,7 +478,7 @@ public partial class App : Application
         trayVm.OpenAboutRequested += (_, _) => ShowAboutDialog();
         trayVm.HideAndPasteRequested += (_, e) => _ = RunUiTaskSafelyAsync(
             () => ExecuteHideAndPasteAsync(e, msg => _mainViewModel?.NotifyStatus(msg)),
-            "执行托盘自动粘贴");
+            Loc.T(LKeys.App_Ctx_TrayAutoPaste));
         trayVm.TrayVisualStateChanged += (_, _) => Dispatcher.UIThread.Post(SyncTrayIconAppearance);
     }
 
@@ -517,12 +523,12 @@ public partial class App : Application
             var result = await _pasteCoordinator.RestoreAndPasteToTargetAsync(targetHwnd, ct: _shutdownCts.Token);
             if (!result.Succeeded && !result.BlockedByElevation)
             {
-                notifyStatus("已复制到剪贴板，请按 Ctrl+V 粘贴");
+                notifyStatus(Loc.T(LKeys.App_Status_CopiedPressCtrlV));
             }
         }
         else if (e.AutoPaste && targetHwnd == nint.Zero)
         {
-            notifyStatus("已复制到剪贴板（未检测到外部目标窗口）");
+            notifyStatus(Loc.T(LKeys.App_Status_CopiedNoExternalTarget));
         }
     }
 
@@ -627,13 +633,13 @@ public partial class App : Application
             var draft = vm.GetLanPairingDefaults();
             await ShowLanPairingDialogAsync(_settingsWindow, peerToEdit: null, draftSharedKey: draft.SharedKey, draftPort: draft.Port);
             await vm.RefreshDynamicMetricsAsync();
-        }, "局域网配对");
+        }, Loc.T(LKeys.App_Ctx_LanPairing));
         vm.RequestEditLanPeer += (_, peer) => _ = RunUiTaskSafelyAsync(async () =>
         {
             var draft = vm.GetLanPairingDefaults();
             await ShowLanPairingDialogAsync(_settingsWindow, peerToEdit: peer, draftSharedKey: draft.SharedKey, draftPort: draft.Port);
             await vm.RefreshDynamicMetricsAsync();
-        }, "编辑局域网节点");
+        }, Loc.T(LKeys.App_Ctx_EditLanPeer));
         vm.RequestRestartApplication += (_, _) => RestartApplication();
         vm.RequestOpenAbout += (_, _) => ShowAboutDialog();
         vm.StatusFeedback += (_, msg) => _mainViewModel?.NotifyStatus(msg);
@@ -804,6 +810,7 @@ public partial class App : Application
             await _historyService.InitializeAsync();
             var historyInitMs = Stopwatch.GetElapsedTime(historySw).TotalMilliseconds;
             var settings = _historyService.CurrentSettings;
+            Loc.ApplyLanguage(settings.Language);
             _loggingControl?.ApplySettings(
                 settings.LogLevel,
                 settings.AutoRevertDebugLogAfter30Min,
@@ -1018,15 +1025,22 @@ public partial class App : Application
 
         Dispatcher.UIThread.Post(() =>
         {
-            if (_aboutMenuItem is null)
-            {
-                return;
-            }
-
-            _aboutMenuItem.Header = result is { Succeeded: true, HasUpdate: true } && !string.IsNullOrWhiteSpace(result.LatestVersion)
-                ? $"关于 NetClip & 检查更新 (发现新版 v{result.LatestVersion})"
-                : "关于 NetClip & 检查更新";
+            _lastUpdateCheckResult = result;
+            UpdateAboutTrayMenuHeader();
         });
+    }
+
+    private void UpdateAboutTrayMenuHeader()
+    {
+        if (_aboutMenuItem is null)
+        {
+            return;
+        }
+
+        var result = _lastUpdateCheckResult;
+        _aboutMenuItem.Header = result is { Succeeded: true, HasUpdate: true } && !string.IsNullOrWhiteSpace(result.LatestVersion)
+            ? Loc.F(LKeys.Tray_Menu_AboutWithUpdate, result.LatestVersion)
+            : Loc.T(LKeys.Tray_Menu_About);
     }
 
     private void OnNamedHotkeyPressed(object? sender, HotkeyPressedEventArgs e)
@@ -1106,7 +1120,7 @@ public partial class App : Application
     private void OnUiThreadUnhandledException(object? sender, DispatcherUnhandledExceptionEventArgs e)
     {
         _logger?.UiThreadUnhandledException(e.Exception);
-        _mainViewModel?.NotifyStatus($"操作异常：{e.Exception.Message}");
+        _mainViewModel?.NotifyStatus(Loc.F(LKeys.App_Status_OperationException, e.Exception.Message));
         e.Handled = true;
     }
 
@@ -1123,7 +1137,7 @@ public partial class App : Application
         catch (Exception ex)
         {
             _logger?.UiActionFailed(ex, context);
-            Dispatcher.UIThread.Post(() => _mainViewModel?.NotifyStatus($"{context}失败：{ex.Message}"));
+            Dispatcher.UIThread.Post(() => _mainViewModel?.NotifyStatus(Loc.F(LKeys.App_Status_ActionFailed, context, ex.Message)));
         }
     }
 
@@ -1364,21 +1378,21 @@ public partial class App : Application
         var onlinePeers = _trayPopoverViewModel?.OnlineLanPeerCount ?? _mainViewModel?.OnlineLanPeerCount ?? 0;
         _broadcastLanMenuItem.Header = settings.LanSyncEnabled
             ? (onlinePeers > 0
-                ? $"立即广播最新剪辑到局域网 ({onlinePeers} 台在线)"
-                : "立即广播最新剪辑到局域网")
-            : "立即广播最新剪辑到局域网 (未启用同步)";
+                ? Loc.F(LKeys.Tray_Menu_BroadcastLanOnline, onlinePeers)
+                : Loc.T(LKeys.Tray_Menu_BroadcastLan))
+            : Loc.T(LKeys.Tray_Menu_BroadcastLanDisabled);
     }
 
     private void SetupTrayIcon(IClassicDesktopStyleApplicationLifetime desktop, WindowIcon icon)
     {
-        _openQuickMenuItem = new NativeMenuItem("打开快捷粘贴弹窗 (Ctrl+~)");
+        _openQuickMenuItem = new NativeMenuItem(Loc.F(LKeys.Tray_Menu_OpenQuickPasteWithHotkey, "Ctrl+~"));
         _openQuickMenuItem.Click += (_, _) =>
         {
             _trayPopoverWindow?.Hide();
             ShowQuickPasteUsingLastExternalWindow();
         };
 
-        _openWorkbenchMenuItem = new NativeMenuItem("打开完整管理主窗口 (Ctrl+Alt+V)");
+        _openWorkbenchMenuItem = new NativeMenuItem(Loc.F(LKeys.Tray_Menu_OpenWorkbenchWithHotkey, "Ctrl+Alt+V"));
         _openWorkbenchMenuItem.Click += (_, _) =>
         {
             _trayPopoverWindow?.Hide();
@@ -1386,7 +1400,7 @@ public partial class App : Application
             EnsureMainWindow()?.ShowWorkbench(prevHwnd);
         };
 
-        _plainTextLatestMenuItem = new NativeMenuItem("纯文本粘贴最近一条 (Ctrl+Shift+V)");
+        _plainTextLatestMenuItem = new NativeMenuItem(Loc.F(LKeys.Tray_Menu_PlainTextLatestWithHotkey, "Ctrl+Shift+V"));
         _plainTextLatestMenuItem.Click += (_, _) =>
         {
             _trayPopoverWindow?.Hide();
@@ -1397,11 +1411,11 @@ public partial class App : Application
                     () => _trayPopoverViewModel.ExecuteLatestPlainTextAsync(
                         allowAutoPaste: targetHwnd != nint.Zero,
                         explicitTargetHwnd: targetHwnd != nint.Zero ? targetHwnd : null),
-                    "纯文本粘贴最近一条");
+                    Loc.T(LKeys.App_Ctx_PlainTextLatest));
             }
         };
 
-        _broadcastLanMenuItem = new NativeMenuItem("立即广播最新剪辑到局域网");
+        _broadcastLanMenuItem = new NativeMenuItem(Loc.T(LKeys.Tray_Menu_BroadcastLan));
         _broadcastLanMenuItem.Click += (_, _) =>
         {
             _trayPopoverWindow?.Hide();
@@ -1411,27 +1425,27 @@ public partial class App : Application
                 {
                     var (_, msg) = await _trayPopoverViewModel.BroadcastLatestClipWithResultAsync();
                     _mainViewModel?.NotifyStatus(msg);
-                }, "广播最新剪辑到局域网");
+                }, Loc.T(LKeys.App_Ctx_BroadcastLatestLan));
             }
         };
 
-        var openPopoverItem = new NativeMenuItem("打开托盘快捷状态面板");
-        openPopoverItem.Click += (_, _) => EnsureTrayPopoverWindow()?.ToggleNearTray();
+        _openPopoverMenuItem = new NativeMenuItem(Loc.T(LKeys.Tray_Menu_OpenPopover));
+        _openPopoverMenuItem.Click += (_, _) => EnsureTrayPopoverWindow()?.ToggleNearTray();
 
-        _togglePauseMenuItem = new NativeMenuItem("暂停剪贴板监听");
+        _togglePauseMenuItem = new NativeMenuItem(Loc.T(LKeys.Tray_Menu_PauseCapture));
         _togglePauseMenuItem.Click += (_, _) => _trayPopoverViewModel?.ToggleMonitoringCaptureCommand.Execute(null);
 
-        _pause15MinMenuItem = new NativeMenuItem("临时暂停监听 15 分钟");
+        _pause15MinMenuItem = new NativeMenuItem(Loc.T(LKeys.Tray_Menu_Pause15Min));
         _pause15MinMenuItem.Click += (_, _) => _trayPopoverViewModel?.PauseForMinutesCommand.Execute(15);
 
-        var settingsItem = new NativeMenuItem("全局设置与快捷键");
-        settingsItem.Click += (_, _) => ShowSettingsWindow("general");
+        _settingsMenuItem = new NativeMenuItem(Loc.T(LKeys.Tray_Menu_Settings));
+        _settingsMenuItem.Click += (_, _) => ShowSettingsWindow("general");
 
-        _aboutMenuItem = new NativeMenuItem("关于 NetClip & 检查更新");
+        _aboutMenuItem = new NativeMenuItem(Loc.T(LKeys.Tray_Menu_About));
         _aboutMenuItem.Click += (_, _) => ShowAboutDialog();
 
-        var exitItem = new NativeMenuItem("退出 NetClip");
-        exitItem.Click += (_, _) => desktop.Shutdown();
+        _exitMenuItem = new NativeMenuItem(Loc.T(LKeys.Tray_Menu_Exit));
+        _exitMenuItem.Click += (_, _) => desktop.Shutdown();
 
         var menu = new NativeMenu();
         menu.Items.Add(_openQuickMenuItem);
@@ -1439,20 +1453,20 @@ public partial class App : Application
         menu.Items.Add(_plainTextLatestMenuItem);
         menu.Items.Add(new NativeMenuItemSeparator());
         menu.Items.Add(_broadcastLanMenuItem);
-        menu.Items.Add(openPopoverItem);
+        menu.Items.Add(_openPopoverMenuItem);
         menu.Items.Add(new NativeMenuItemSeparator());
         menu.Items.Add(_togglePauseMenuItem);
         menu.Items.Add(_pause15MinMenuItem);
         menu.Items.Add(new NativeMenuItemSeparator());
-        menu.Items.Add(settingsItem);
+        menu.Items.Add(_settingsMenuItem);
         menu.Items.Add(_aboutMenuItem);
         menu.Items.Add(new NativeMenuItemSeparator());
-        menu.Items.Add(exitItem);
+        menu.Items.Add(_exitMenuItem);
 
         _trayIcon = new TrayIcon
         {
             Icon = icon,
-            ToolTipText = "NetClip · Fluent 开发者剪贴板",
+            ToolTipText = Loc.T(LKeys.Tray_DefaultToolTip),
             Menu = menu,
             IsVisible = true
         };
@@ -1461,8 +1475,95 @@ public partial class App : Application
         TrayIcon.SetIcons(this, new TrayIcons { _trayIcon });
     }
 
+    private void OnGlobalLanguageChanged(object? sender, AppLanguage _)
+    {
+        if (_shutdownCts.IsCancellationRequested)
+        {
+            return;
+        }
+
+        Dispatcher.UIThread.Post(() =>
+        {
+            var settings = _historyService?.CurrentSettings ?? new AppSettings();
+            RefreshTrayMenuLocalization(settings);
+        });
+    }
+
+    private void RefreshTrayMenuLocalization(AppSettings settings)
+    {
+        var pausedUntilUtc = _historyService?.CapturePausedUntilUtc;
+        var isTemporarilyPaused = pausedUntilUtc.HasValue;
+        var isActivelyListening = settings.CaptureEnabled && !isTemporarilyPaused;
+
+        if (_openQuickMenuItem is not null)
+        {
+            _openQuickMenuItem.Header = settings.HasQuickPasteHotkey
+                ? Loc.F(LKeys.Tray_Menu_OpenQuickPasteWithHotkey, settings.FormatHotkeyDisplay())
+                : Loc.T(LKeys.Tray_Menu_OpenQuickPaste);
+        }
+
+        if (_openWorkbenchMenuItem is not null)
+        {
+            _openWorkbenchMenuItem.Header = AppSettings.HasHotkey(settings.WorkbenchHotkeyModifiers, settings.WorkbenchHotkeyKey)
+                ? Loc.F(LKeys.Tray_Menu_OpenWorkbenchWithHotkey, AppSettings.FormatHotkey(settings.WorkbenchHotkeyModifiers, settings.WorkbenchHotkeyKey))
+                : Loc.T(LKeys.Tray_Menu_OpenWorkbench);
+        }
+
+        if (_plainTextLatestMenuItem is not null)
+        {
+            _plainTextLatestMenuItem.Header = AppSettings.HasHotkey(settings.PlainTextPasteHotkeyModifiers, settings.PlainTextPasteHotkeyKey)
+                ? Loc.F(LKeys.Tray_Menu_PlainTextLatestWithHotkey, AppSettings.FormatHotkey(settings.PlainTextPasteHotkeyModifiers, settings.PlainTextPasteHotkeyKey))
+                : Loc.T(LKeys.Tray_Menu_PlainTextLatest);
+        }
+
+        UpdateTrayLanBroadcastMenuHeader(settings);
+
+        if (_openPopoverMenuItem is not null)
+        {
+            _openPopoverMenuItem.Header = Loc.T(LKeys.Tray_Menu_OpenPopover);
+        }
+
+        if (_togglePauseMenuItem is not null)
+        {
+            _togglePauseMenuItem.Header = isActivelyListening
+                ? Loc.T(LKeys.Tray_Menu_PauseCapture)
+                : Loc.T(LKeys.Tray_Menu_ResumeCapture);
+        }
+
+        if (_pause15MinMenuItem is not null)
+        {
+            if (isTemporarilyPaused && pausedUntilUtc.HasValue)
+            {
+                var remainingMin = Math.Max(1, (int)Math.Ceiling((pausedUntilUtc.Value - DateTimeOffset.UtcNow).TotalMinutes));
+                _pause15MinMenuItem.Header = Loc.F(LKeys.Tray_Menu_ExtendPause15Min, remainingMin);
+            }
+            else
+            {
+                _pause15MinMenuItem.Header = Loc.T(LKeys.Tray_Menu_Pause15Min);
+            }
+        }
+
+        if (_settingsMenuItem is not null)
+        {
+            _settingsMenuItem.Header = Loc.T(LKeys.Tray_Menu_Settings);
+        }
+
+        UpdateAboutTrayMenuHeader();
+
+        if (_exitMenuItem is not null)
+        {
+            _exitMenuItem.Header = Loc.T(LKeys.Tray_Menu_Exit);
+        }
+
+        if (_trayIcon is not null)
+        {
+            SyncTrayIconAppearance();
+        }
+    }
+
     private void ApplySettings(AppSettings settings)
     {
+        Loc.ApplyLanguage(settings.Language);
         _loggingControl?.ApplySettings(
             settings.LogLevel,
             settings.AutoRevertDebugLogAfter30Min,
@@ -1473,52 +1574,7 @@ public partial class App : Application
             openSettingsVm.SyncFromExternalSettingsIfClean(settings);
         }
 
-        var pausedUntilUtc = _historyService?.CapturePausedUntilUtc;
-        var isTemporarilyPaused = pausedUntilUtc.HasValue;
-        var isActivelyListening = settings.CaptureEnabled && !isTemporarilyPaused;
-
-        if (_openQuickMenuItem is not null)
-        {
-            var qp = settings.FormatHotkeyDisplay();
-            _openQuickMenuItem.Header = qp == "未绑定" ? "打开快捷粘贴弹窗" : $"打开快捷粘贴弹窗 ({qp})";
-        }
-
-        if (_openWorkbenchMenuItem is not null)
-        {
-            var wb = AppSettings.FormatHotkey(settings.WorkbenchHotkeyModifiers, settings.WorkbenchHotkeyKey);
-            _openWorkbenchMenuItem.Header = wb == "未绑定" ? "打开完整管理主窗口" : $"打开完整管理主窗口 ({wb})";
-        }
-
-        if (_plainTextLatestMenuItem is not null)
-        {
-            var pt = AppSettings.FormatHotkey(settings.PlainTextPasteHotkeyModifiers, settings.PlainTextPasteHotkeyKey);
-            _plainTextLatestMenuItem.Header = pt == "未绑定" ? "纯文本粘贴最近一条" : $"纯文本粘贴最近一条 ({pt})";
-        }
-
-        UpdateTrayLanBroadcastMenuHeader(settings);
-
-        if (_togglePauseMenuItem is not null)
-        {
-            _togglePauseMenuItem.Header = isActivelyListening ? "暂停剪贴板监听" : "恢复剪贴板监听";
-        }
-
-        if (_pause15MinMenuItem is not null)
-        {
-            if (isTemporarilyPaused && pausedUntilUtc.HasValue)
-            {
-                var remainingMin = Math.Max(1, (int)Math.Ceiling((pausedUntilUtc.Value - DateTimeOffset.UtcNow).TotalMinutes));
-                _pause15MinMenuItem.Header = $"延长临时暂停 15 分钟（当前剩余约 {remainingMin} 分钟）";
-            }
-            else
-            {
-                _pause15MinMenuItem.Header = "临时暂停监听 15 分钟";
-            }
-        }
-
-        if (_trayIcon is not null)
-        {
-            SyncTrayIconAppearance();
-        }
+        RefreshTrayMenuLocalization(settings);
     }
 
     private void OnApplicationThemeVariantChanged(object? sender, EventArgs e)
@@ -1677,7 +1733,7 @@ public partial class App : Application
                     _ = SyncPerClipHotkeysAsync();
                     _clipboardMonitor?.Start();
 
-                    var errMsg = $"自动重启失败：{ex.Message}，请手动重启 NetClip。";
+                    var errMsg = Loc.F(LKeys.App_Status_AutoRestartFailed, ex.Message);
                     _mainViewModel?.NotifyStatus(errMsg);
                     if (_settingsWindow?.DataContext is SettingsViewModel settingsVm)
                     {
@@ -1687,7 +1743,7 @@ public partial class App : Application
         }
         else
         {
-            const string devMsg = "开发模式下请手动重启 NetClip 使新数据库路径生效。";
+            var devMsg = Loc.T(LKeys.App_Status_DevModeManualRestart);
             _mainViewModel?.NotifyStatus(devMsg);
             if (_settingsWindow?.DataContext is SettingsViewModel settingsVm)
             {
@@ -1701,7 +1757,7 @@ public partial class App : Application
         errorMessage = null;
         if (_appUpdateService is null || ApplicationLifetime is not IClassicDesktopStyleApplicationLifetime desktop)
         {
-            errorMessage = "当前运行环境不支持自动启动更新安装程序。";
+            errorMessage = Loc.T(LKeys.App_Update_EnvUnsupported);
             return false;
         }
 
@@ -1719,7 +1775,7 @@ public partial class App : Application
 
         if (Interlocked.Exchange(ref _restartInitiated, 1) != 0)
         {
-            errorMessage = "正在执行更新或重启流程，请稍候。";
+            errorMessage = Loc.T(LKeys.App_Update_RestartInProgress);
             return false;
         }
 
@@ -1764,7 +1820,7 @@ public partial class App : Application
                 _ = SyncPerClipHotkeysAsync();
                 _clipboardMonitor?.Start();
 
-                failureDetail = $"启动更新安装程序失败：{ex.Message}（如果刚才取消了权限确认，可再次点击安装按钮重试）。";
+                failureDetail = Loc.F(LKeys.App_Update_LaunchInstallerFailed, ex.Message);
                 _logger?.LaunchUpdateInstallerFailed(ex, LogCorrelation.FileNameOnly(plan.ExecutablePath), ex.Message);
             });
 
@@ -1783,6 +1839,7 @@ public partial class App : Application
         try { _shutdownCts.Cancel(); } catch (ObjectDisposedException) { }
 
         Dispatcher.UIThread.UnhandledException -= OnUiThreadUnhandledException;
+        Loc.LanguageChanged -= OnGlobalLanguageChanged;
         if (_loggingControl is not null)
         {
             _loggingControl.LoggingStateChanged -= OnLoggingStateChangedForAutoRevert;

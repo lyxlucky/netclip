@@ -2,6 +2,7 @@
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:vm="using:NetClip.App.ViewModels"
         xmlns:controls="using:NetClip.App.Controls"
+        xmlns:loc="using:NetClip.App.Localization"
         x:Class="NetClip.App.Views.ClipEditorDialog"
         x:DataType="vm:ClipEditorViewModel"
         Title="{Binding DialogTitle}"
@@ -35,7 +36,7 @@
                       Foreground="{DynamicResource PrimaryBrush}" />
             <TextBlock Text="{Binding DialogTitle}" Classes="HeadlineSm" VerticalAlignment="Center" />
           </StackPanel>
-          <Button Grid.Column="1" Classes="BtnIconClose" AutomationProperties.Name="关闭剪辑编辑器" ToolTip.Tip="关闭 (Esc)" Command="{Binding CancelCommand}">
+          <Button Grid.Column="1" Classes="BtnIconClose" AutomationProperties.Name="{loc:Tr Editor.CloseAria}" ToolTip.Tip="{loc:Tr Onboarding.CloseTip}" Command="{Binding CancelCommand}">
             <PathIcon Data="{StaticResource IconClose}" Width="15" Height="15" />
           </Button>
         </Grid>
@@ -47,13 +48,13 @@
         <!-- Row 1: Alias/Note + Per-Clip Quick Key -->
         <Grid Grid.Row="0" ColumnDefinitions="*,*" ColumnSpacing="14">
           <StackPanel Grid.Column="0" Spacing="4">
-            <TextBlock Text="剪辑别名 / 备注" Classes="LabelMd" />
-            <TextBox Classes="FluentInput" PlaceholderText="如：生产环境查询高频置顶剪辑"
+            <TextBlock Text="{loc:Tr Editor.AliasLabel}" Classes="LabelMd" />
+            <TextBox Classes="FluentInput" PlaceholderText="{loc:Tr Editor.AliasPlaceholder}"
                      Text="{Binding AliasText}" />
           </StackPanel>
 
           <StackPanel Grid.Column="1" Spacing="4">
-            <TextBlock Text="绑定专属全局热键 (Quick Key)" Classes="LabelMd" />
+            <TextBlock Text="{loc:Tr Editor.QuickKeyLabel}" Classes="LabelMd" />
             <controls:HotkeyRecorderBox Gesture="{Binding QuickKeyGesture, Mode=TwoWay}"
                                         AllowWinKeyModifier="{Binding AllowWinKeyModifier}" />
           </StackPanel>
@@ -62,7 +63,7 @@
         <!-- Row 2: Group Picker + Inline Add Group + Permanent Pin Toggle -->
         <Grid Grid.Row="1" ColumnDefinitions="*,Auto" ColumnSpacing="12">
           <StackPanel Grid.Column="0" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
-            <TextBlock Text="所属分组:" Classes="LabelMd" VerticalAlignment="Center" />
+            <TextBlock Text="{loc:Tr Editor.GroupLabel}" Classes="LabelMd" VerticalAlignment="Center" />
             <ComboBox Classes="FluentCombo" MinWidth="170"
                       ItemsSource="{Binding AvailableGroups}"
                       SelectedItem="{Binding SelectedGroup}">
@@ -72,12 +73,12 @@
                 </DataTemplate>
               </ComboBox.ItemTemplate>
             </ComboBox>
-            <Button Classes="BtnSecondary" Content="+ 添加分组" Padding="8,4"
+            <Button Classes="BtnSecondary" Content="{loc:Tr Editor.AddGroupBtn}" Padding="8,4"
                     Command="{Binding ToggleAddGroupCommand}" />
           </StackPanel>
 
           <CheckBox Grid.Column="1" IsChecked="{Binding NeverAutoDelete}" VerticalAlignment="Center">
-            <TextBlock Text="永不自动清理（免过期与容量淘汰）" Classes="LabelMd" />
+            <TextBlock Text="{loc:Tr Editor.NeverAutoDelete}" Classes="LabelMd" />
           </CheckBox>
         </Grid>
 
@@ -89,11 +90,11 @@
                   Background="{DynamicResource SurfaceContainerLowBrush}"
                   BorderBrush="{DynamicResource OutlineVariantBrush}" BorderThickness="1">
             <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="8">
-              <TextBox Grid.Column="0" Classes="FluentInput" PlaceholderText="输入新分组名称..."
+              <TextBox Grid.Column="0" Classes="FluentInput" PlaceholderText="{loc:Tr Editor.NewGroupPlaceholder}"
                        Text="{Binding NewGroupName}" />
-              <Button Grid.Column="1" Classes="BtnPrimary" Content="创建分组"
+              <Button Grid.Column="1" Classes="BtnPrimary" Content="{loc:Tr Editor.CreateGroupBtn}"
                       Command="{Binding CreateGroupInlineCommand}" />
-              <Button Grid.Column="2" Classes="BtnTertiary" Content="取消"
+              <Button Grid.Column="2" Classes="BtnTertiary" Content="{loc:Tr Common.Cancel}"
                       Command="{Binding ToggleAddGroupCommand}" />
             </Grid>
           </Border>
@@ -109,18 +110,18 @@
                       Padding="10,6">
                 <Grid ColumnDefinitions="*,Auto">
                   <StackPanel Orientation="Horizontal" Spacing="6">
-                    <Button Classes="BtnSecondary" Content="格式化 SQL" Padding="8,3" FontSize="11"
+                    <Button Classes="BtnSecondary" Content="{loc:Tr Editor.FormatSqlBtn}" Padding="8,3" FontSize="11"
                             Command="{Binding FormatSqlOrJsonCommand}" />
-                    <Button Classes="BtnSecondary" Content="去除空行" Padding="8,3" FontSize="11"
+                    <Button Classes="BtnSecondary" Content="{loc:Tr Editor.RemoveEmptyLinesBtn}" Padding="8,3" FontSize="11"
                             Command="{Binding RemoveEmptyLinesCommand}" />
-                    <Button Classes="BtnSecondary" Content="Base64 编解码" Padding="8,3" FontSize="11"
+                    <Button Classes="BtnSecondary" Content="{loc:Tr Editor.Base64Btn}" Padding="8,3" FontSize="11"
                             Command="{Binding ToggleBase64Command}" />
                     <Button Classes="ChipFilter" Classes.active="{Binding IsLatexPreviewVisible}"
-                            Content="公式预览" Padding="8,3" FontSize="11"
-                            ToolTip.Tip="开启/关闭实时 LaTeX 公式渲染预览"
+                            Content="{loc:Tr Editor.LatexPreviewBtn}" Padding="8,3" FontSize="11"
+                            ToolTip.Tip="{loc:Tr Editor.LatexPreviewTip}"
                             Command="{Binding ToggleLatexPreviewCommand}" />
-                    <Button Classes="BtnSecondary" Content="包裹 $$" Padding="8,3" FontSize="11"
-                            ToolTip.Tip="将当前内容包裹为块级公式 ($$...$$)"
+                    <Button Classes="BtnSecondary" Content="{loc:Tr Editor.WrapLatexBtn}" Padding="8,3" FontSize="11"
+                            ToolTip.Tip="{loc:Tr Editor.WrapLatexTip}"
                             Command="{Binding WrapWithDisplayLatexCommand}" />
                   </StackPanel>
                   <TextBlock Grid.Column="1" Text="{Binding CharCountLabel}" Classes="MonoSm"
@@ -157,7 +158,7 @@
                         BorderBrush="{DynamicResource OutlineVariantBrush}"
                         BorderThickness="0,1,0,0">
                   <Grid RowDefinitions="Auto,*" RowSpacing="4">
-                    <TextBlock Grid.Row="0" Text="LaTeX 实时预览 (250ms 防抖)" Classes="LabelSm"
+                    <TextBlock Grid.Row="0" Text="{loc:Tr Editor.LatexLiveHeader}" Classes="LabelSm"
                                Foreground="{DynamicResource OnSurfaceVariantBrush}" />
                     <controls:LatexFormulaView Grid.Row="1"
                                                LatexText="{Binding EditorLatexExpression}"
@@ -178,7 +179,7 @@
                    IsVisible="{Binding StatusNote, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
       </Grid>
 
-      <!-- Modal Action Footer (exact 04/12: 另存为新剪辑=BtnSecondary, 取消=BtnTertiary) -->
+      <!-- Modal Action Footer -->
       <Border Grid.Row="2"
               Background="{DynamicResource SurfaceContainerLowBrush}"
               BorderBrush="{DynamicResource OutlineVariantBrush}"
@@ -186,11 +187,11 @@
               Padding="16,12">
         <Grid ColumnDefinitions="*,Auto">
           <Button Grid.Column="0" HorizontalAlignment="Left" Classes="BtnSecondary"
-                  Content="另存为新剪辑" IsVisible="{Binding !IsCreateMode}"
+                  Content="{loc:Tr Editor.SaveAsNewBtn}" IsVisible="{Binding !IsCreateMode}"
                   Command="{Binding SaveAsNewClipCommand}" />
           <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8">
-            <Button Classes="BtnTertiary" Content="取消" Command="{Binding CancelCommand}" />
-            <Button Classes="BtnPrimary" Content="保存修改 (Ctrl+S)" Padding="16,6"
+            <Button Classes="BtnTertiary" Content="{loc:Tr Common.Cancel}" Command="{Binding CancelCommand}" />
+            <Button Classes="BtnPrimary" Content="{loc:Tr Editor.SaveChangesBtn}" Padding="16,6"
                     Command="{Binding SaveChangesCommand}" />
           </StackPanel>
         </Grid>

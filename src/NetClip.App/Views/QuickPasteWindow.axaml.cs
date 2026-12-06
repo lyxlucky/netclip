@@ -6,6 +6,7 @@ using Avalonia.VisualTree;
 using NetClip.App.Services;
 using NetClip.App.ViewModels;
 using NetClip.Core.Abstractions;
+using NetClip.Core.Localization;
 
 namespace NetClip.App.Views;
 
@@ -321,7 +322,7 @@ public partial class QuickPasteWindow : Window
         var flyout = new MenuFlyout();
         flyout.Items.Add(new MenuItem
         {
-            Header = "全部剪辑",
+            Header = Loc.T(LKeys.Workbench_NavAll),
             Command = vm.SelectQuickGroupCommand,
             CommandParameter = null
         });
@@ -358,7 +359,7 @@ public partial class QuickPasteWindow : Window
         flyout.Items.Add(new Separator());
         flyout.Items.Add(new MenuItem
         {
-            Header = "移出当前分组",
+            Header = Loc.T(LKeys.ContextMenu_RemoveFromGroup),
             Command = vm.AssignCheckedToGroupCommand,
             CommandParameter = null
         });

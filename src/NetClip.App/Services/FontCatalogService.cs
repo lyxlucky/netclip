@@ -1,4 +1,5 @@
 using Avalonia.Media;
+using NetClip.Core.Localization;
 using NetClip.Core.Models;
 using SkiaSharp;
 
@@ -429,11 +430,11 @@ public sealed class FontCatalogService
             seenValues.Add(preset.Value);
             items.Add(new FontChoiceItem(
                 preset.Value,
-                preset.DisplayName,
+                ResolvePresetDisplayName(preset),
                 preset.SourceKind,
                 IsInstalled: true,
                 ResolvePreviewFont(category, preset.Value, activeCjkFallback),
-                preset.SourceKind == FontSourceKind.Auto ? "自动" : "内置"));
+                preset.SourceKind == FontSourceKind.Auto ? Loc.T(LKeys.Fonts_Badge_Auto) : Loc.T(LKeys.Fonts_Badge_Bundled)));
         }
 
         // 2. Recommended presets (installed first, then uninstalled when scanned)
@@ -451,8 +452,8 @@ public sealed class FontCatalogService
         {
             seenValues.Add(preset.Value);
             var badge = !isScanned
-                ? "推荐"
-                : (installed ? "推荐" : "未安装");
+                ? Loc.T(LKeys.Fonts_Badge_Recommended)
+                : (installed ? Loc.T(LKeys.Fonts_Badge_Recommended) : Loc.T(LKeys.Fonts_Badge_Missing));
             items.Add(new FontChoiceItem(
                 preset.Value,
                 preset.DisplayName,
@@ -485,7 +486,7 @@ public sealed class FontCatalogService
                     FontSourceKind.System,
                     IsInstalled: true,
                     ResolvePreviewFont(category, family.FamilyName, activeCjkFallback),
-                    "已安装"));
+                    Loc.T(LKeys.Fonts_Badge_Installed)));
             }
         }
 
@@ -494,7 +495,7 @@ public sealed class FontCatalogService
         {
             var installed = !isScanned || IsFontInstalled(normalizedSelection, snapshot, category);
             var displayName = string.IsNullOrEmpty(normalizedSelection)
-                ? AppSettings.DefaultCjkFallbackDisplay
+                ? Loc.T(LKeys.Fonts_Display_DefaultCjkFallback)
                 : normalizedSelection;
 
             items.Add(new FontChoiceItem(
@@ -503,10 +504,30 @@ public sealed class FontCatalogService
                 installed ? FontSourceKind.System : FontSourceKind.Missing,
                 installed,
                 ResolvePreviewFont(category, normalizedSelection, activeCjkFallback),
-                installed ? "已安装" : "未安装"));
+                installed ? Loc.T(LKeys.Fonts_Badge_Installed) : Loc.T(LKeys.Fonts_Badge_Missing)));
         }
 
         return items;
+    }
+
+    private static string ResolvePresetDisplayName(PresetFontDefinition preset)
+    {
+        if (preset.SourceKind == FontSourceKind.Auto)
+        {
+            return Loc.T(LKeys.Fonts_Display_DefaultCjkFallback);
+        }
+
+        if (string.Equals(preset.Value, AppSettings.DefaultUiFontFamily, StringComparison.OrdinalIgnoreCase))
+        {
+            return Loc.T(LKeys.Fonts_Display_DefaultUi);
+        }
+
+        if (string.Equals(preset.Value, BundledInterFontValue, StringComparison.OrdinalIgnoreCase))
+        {
+            return Loc.T(LKeys.Fonts_Display_BundledInter);
+        }
+
+        return preset.DisplayName;
     }
 
     private static string NormalizeSelectionForCategory(string? selection, FontCategory category)
@@ -515,7 +536,9 @@ public sealed class FontCatalogService
         {
             if (string.IsNullOrWhiteSpace(selection) ||
                 string.Equals(selection.Trim(), AppSettings.DefaultCjkFallbackDisplay, StringComparison.OrdinalIgnoreCase) ||
-                string.Equals(selection.Trim(), "自动", StringComparison.OrdinalIgnoreCase))
+                string.Equals(selection.Trim(), "自动", StringComparison.OrdinalIgnoreCase) ||
+                string.Equals(selection.Trim(), "Auto", StringComparison.OrdinalIgnoreCase) ||
+                string.Equals(selection.Trim(), "Auto (Microsoft YaHei UI)", StringComparison.OrdinalIgnoreCase))
             {
                 return string.Empty;
             }

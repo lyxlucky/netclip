@@ -1,4 +1,5 @@
 using System.Text;
+using NetClip.Core.Localization;
 using NetClip.Core.Models;
 
 namespace NetClip.Core.Services;
@@ -60,7 +61,7 @@ public static class SyntaxTokenizer
             return
             [
                 new SyntaxToken(SyntaxTokenKind.Plain, text[..MaxHighlightChars]),
-                new SyntaxToken(SyntaxTokenKind.Comment, "\n... [文本超过 48 KB，已暂停后续语法着色以保障流畅]")
+                new SyntaxToken(SyntaxTokenKind.Comment, Loc.T(LKeys.Core_Syntax_TruncatedNotice))
             ];
         }
 

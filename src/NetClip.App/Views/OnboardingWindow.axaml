@@ -2,11 +2,12 @@
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:vm="using:NetClip.App.ViewModels"
         xmlns:ctrl="using:NetClip.App.Controls"
+        xmlns:loc="using:NetClip.App.Localization"
         x:Class="NetClip.App.Views.OnboardingWindow"
         x:DataType="vm:OnboardingViewModel"
-        Title="欢迎使用 NetClip"
-        Width="820"
-        Height="520"
+        Title="{loc:Tr Onboarding.Title}"
+        Width="860"
+        Height="530"
         CanResize="False"
         WindowStartupLocation="CenterScreen"
         WindowDecorations="None"
@@ -31,23 +32,29 @@
           <ctrl:BrandLogo Grid.Column="0" Width="48" Height="48" />
 
           <StackPanel Grid.Column="1" Spacing="2" VerticalAlignment="Center">
-            <TextBlock Text="欢迎使用 NetClip" Classes="HeadlineMd" />
-            <TextBlock Text="Windows 11 高性能开发者剪贴板工作台 · 本地 SQLite + 局域网加密同步"
-                       Classes="BodyMd" Foreground="{DynamicResource OnSurfaceVariantBrush}" />
+            <TextBlock Text="{loc:Tr Onboarding.Title}" Classes="HeadlineMd" />
+            <TextBlock Text="{loc:Tr Onboarding.Subtitle}"
+                       Classes="BodyMd" TextWrapping="Wrap"
+                       Foreground="{DynamicResource OnSurfaceVariantBrush}" />
           </StackPanel>
 
           <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+            <ComboBox x:Name="OnboardingLanguageComboBox"
+                      Classes="FluentCombo" MinWidth="136" VerticalAlignment="Center"
+                      AutomationProperties.Name="{loc:Tr Onboarding.LanguageAria}"
+                      ItemsSource="{Binding LanguageOptions}"
+                      SelectedIndex="{Binding SelectedLanguageIndex}" />
             <Button Classes="BtnSubtle" Padding="8,3" Command="{Binding CheckForUpdatesCommand}"
-                    ToolTip.Tip="检查 GitHub Releases 最新版本">
-              <TextBlock Text="检查更新" Classes="LabelSm" />
+                    ToolTip.Tip="{loc:Tr Onboarding.CheckUpdatesTip}">
+              <TextBlock Text="{loc:Tr Onboarding.CheckUpdates}" Classes="LabelSm" />
             </Button>
             <Border Background="{DynamicResource SecondaryContainerBrush}"
                     CornerRadius="4" Padding="8,2" VerticalAlignment="Center">
               <TextBlock Text="{Binding CurrentVersionLabel}" Classes="MonoSm"
                          Foreground="{DynamicResource OnSecondaryContainerBrush}" />
             </Border>
-            <Button Classes="BtnIconClose" AutomationProperties.Name="关闭引导窗口"
-                    ToolTip.Tip="关闭 (Esc)" Command="{Binding DismissCommand}">
+            <Button Classes="BtnIconClose" AutomationProperties.Name="{loc:Tr Onboarding.CloseAria}"
+                    ToolTip.Tip="{loc:Tr Onboarding.CloseTip}" Command="{Binding DismissCommand}">
               <PathIcon Data="{StaticResource IconClose}" Width="14" Height="14" />
             </Button>
           </StackPanel>
@@ -74,13 +81,13 @@
               </Grid>
 
               <StackPanel Grid.Row="1" Spacing="4">
-                <TextBlock Text="全局快捷粘贴" Classes="TitleMd" />
-                <TextBlock Text="在任意编辑器或终端内按下热键，光标处即时呼出弹窗并用数字键直贴。"
+                <TextBlock Text="{loc:Tr Onboarding.Card1.Title}" Classes="TitleMd" />
+                <TextBlock Text="{loc:Tr Onboarding.Card1.Desc}"
                            Classes="BodySm" TextWrapping="Wrap" />
               </StackPanel>
 
               <CheckBox Grid.Row="2" IsChecked="{Binding LaunchAtStartup}">
-                <TextBlock Text="开机自动驻留托盘" Classes="LabelSm" Foreground="{DynamicResource OnSurfaceBrush}" />
+                <TextBlock Text="{loc:Tr Onboarding.Card1.Check}" Classes="LabelSm" Foreground="{DynamicResource OnSurfaceBrush}" />
               </CheckBox>
             </Grid>
           </Border>
@@ -95,19 +102,19 @@
                           HorizontalAlignment="Left" Foreground="{DynamicResource SecondaryBrush}" />
                 <Border Grid.Column="1" Background="{DynamicResource SecondaryContainerBrush}"
                         CornerRadius="4" Padding="4,2" VerticalAlignment="Center">
-                  <TextBlock Text="已预设 3 项" Classes="MonoSm"
+                  <TextBlock Text="{loc:Tr Onboarding.Card2.Badge}" Classes="MonoSm"
                              Foreground="{DynamicResource OnSecondaryContainerBrush}" />
                 </Border>
               </Grid>
 
               <StackPanel Grid.Row="1" Spacing="4">
-                <TextBlock Text="密码管理器隔离" Classes="TitleMd" />
-                <TextBlock Text="自动跳过 1Password、KeePassXC 与 Bitwarden 剪贴板捕获，杜绝明文落盘。"
+                <TextBlock Text="{loc:Tr Onboarding.Card2.Title}" Classes="TitleMd" />
+                <TextBlock Text="{loc:Tr Onboarding.Card2.Desc}"
                            Classes="BodySm" TextWrapping="Wrap" />
               </StackPanel>
 
               <CheckBox Grid.Row="2" IsChecked="{Binding EnablePasswordManagerShield}">
-                <TextBlock Text="启用敏感进程屏蔽" Classes="LabelSm" Foreground="{DynamicResource OnSurfaceBrush}" />
+                <TextBlock Text="{loc:Tr Onboarding.Card2.Check}" Classes="LabelSm" Foreground="{DynamicResource OnSurfaceBrush}" />
               </CheckBox>
             </Grid>
           </Border>
@@ -128,13 +135,13 @@
               </Grid>
 
               <StackPanel Grid.Row="1" Spacing="4">
-                <TextBlock Text="局域网端到端同步" Classes="TitleMd" />
-                <TextBlock Text="无需云端账号，在同一局域网内与多台 Windows 开发机安全共享剪辑历史。"
+                <TextBlock Text="{loc:Tr Onboarding.Card3.Title}" Classes="TitleMd" />
+                <TextBlock Text="{loc:Tr Onboarding.Card3.Desc}"
                            Classes="BodySm" TextWrapping="Wrap" />
               </StackPanel>
 
               <CheckBox Grid.Row="2" IsChecked="{Binding EnableLanDiscovery}">
-                <TextBlock Text="开启局域网发现 (:23443)" Classes="LabelSm" Foreground="{DynamicResource OnSurfaceBrush}" />
+                <TextBlock Text="{loc:Tr Onboarding.Card3.Check}" Classes="LabelSm" Foreground="{DynamicResource OnSurfaceBrush}" />
               </CheckBox>
             </Grid>
           </Border>
@@ -145,12 +152,12 @@
                 Background="{DynamicResource ShortcutStripBrush}"
                 BorderBrush="{DynamicResource OutlineVariantBrush}" BorderThickness="1">
           <Grid ColumnDefinitions="Auto,*">
-            <TextBlock Grid.Column="0" Text="常用快捷键速览" Classes="LabelMd" VerticalAlignment="Center" />
+            <TextBlock Grid.Column="0" Text="{loc:Tr Onboarding.Shortcuts.Title}" Classes="LabelMd" VerticalAlignment="Center" />
             <StackPanel Grid.Column="1" Orientation="Horizontal" HorizontalAlignment="Right" Spacing="12" VerticalAlignment="Center">
-              <TextBlock Text="Ctrl+1..9 直贴" Classes="MonoSm" Foreground="{DynamicResource OnSurfaceVariantBrush}" />
-              <TextBlock Text="Shift+Enter 纯文本" Classes="MonoSm" Foreground="{DynamicResource OnSurfaceVariantBrush}" />
-              <TextBlock Text="Space 图片大图" Classes="MonoSm" Foreground="{DynamicResource OnSurfaceVariantBrush}" />
-              <TextBlock Text="Ctrl+M 合并粘贴" Classes="MonoSm" Foreground="{DynamicResource OnSurfaceVariantBrush}" />
+              <TextBlock Text="{loc:Tr Onboarding.Shortcuts.Digit}" Classes="MonoSm" Foreground="{DynamicResource OnSurfaceVariantBrush}" />
+              <TextBlock Text="{loc:Tr Onboarding.Shortcuts.Plain}" Classes="MonoSm" Foreground="{DynamicResource OnSurfaceVariantBrush}" />
+              <TextBlock Text="{loc:Tr Onboarding.Shortcuts.Space}" Classes="MonoSm" Foreground="{DynamicResource OnSurfaceVariantBrush}" />
+              <TextBlock Text="{loc:Tr Onboarding.Shortcuts.Merge}" Classes="MonoSm" Foreground="{DynamicResource OnSurfaceVariantBrush}" />
             </StackPanel>
           </Grid>
         </Border>
@@ -163,7 +170,7 @@
                       IsVisible="{Binding UpdateStatusText, Converter={x:Static StringConverters.IsNotNullOrEmpty}}">
             <TextBlock Text="{Binding UpdateStatusText}" Classes="BodySm"
                        Foreground="{DynamicResource SecondaryBrush}" VerticalAlignment="Center" />
-            <Button Classes="BtnLinkSecondary" Content="前往下载新版" Padding="6,2"
+            <Button Classes="BtnLinkSecondary" Content="{loc:Tr Onboarding.OpenRelease}" Padding="6,2"
                     IsVisible="{Binding HasLatestReleaseUrl}"
                     Command="{Binding OpenLatestReleaseCommand}" />
           </StackPanel>
@@ -178,13 +185,13 @@
               Padding="24,12">
         <Grid ColumnDefinitions="*,Auto">
           <Button Grid.Column="0" HorizontalAlignment="Left" Classes="BtnTertiary"
-                  Content="跳过引导并最小化到托盘"
+                  Content="{loc:Tr Onboarding.SkipMinimize}"
                   Command="{Binding SkipAndMinimizeToTrayCommand}" />
 
           <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8">
-            <Button Classes="BtnSecondary" Content="从 Ditto 导入数据"
+            <Button Classes="BtnSecondary" Content="{loc:Tr Onboarding.ImportDitto}"
                     Click="OnImportDittoClicked" />
-            <Button Classes="BtnPrimary" Content="开始使用 NetClip" Padding="16,5"
+            <Button Classes="BtnPrimary" Content="{loc:Tr Onboarding.StartButton}" Padding="16,5"
                     Command="{Binding StartUsingNetClipCommand}" />
           </StackPanel>
         </Grid>

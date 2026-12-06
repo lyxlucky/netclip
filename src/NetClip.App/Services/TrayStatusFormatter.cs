@@ -1,3 +1,4 @@
+using NetClip.Core.Localization;
 using NetClip.Core.Models;
 
 namespace NetClip.App.Services;
@@ -65,37 +66,36 @@ public static class TrayStatusFormatter
 
         if (isActivelyListening)
         {
-            var hk = settings.FormatHotkeyDisplay();
-            lines.Add(hk == "未绑定"
-                ? "NetClip · 监听中"
-                : $"NetClip · 监听中 ({hk})");
+            lines.Add(settings.HasQuickPasteHotkey
+                ? Loc.F(LKeys.Tray_Tip_ListeningWithHotkey, settings.FormatHotkeyDisplay())
+                : Loc.T(LKeys.Tray_Tip_Listening));
         }
         else if (isTemporarilyPaused && pausedUntilUtc.HasValue)
         {
             var remainingMin = Math.Max(1, (int)Math.Ceiling((pausedUntilUtc.Value - nowUtc).TotalMinutes));
-            lines.Add($"NetClip · 临时免打扰（剩余 {remainingMin} 分钟 · 点击恢复）");
+            lines.Add(Loc.F(LKeys.Tray_Tip_TempPaused, remainingMin));
         }
         else
         {
-            lines.Add("NetClip · 已暂停监听（点击恢复）");
+            lines.Add(Loc.T(LKeys.Tray_Tip_Paused));
         }
 
         var lanPart = isLanSyncActive
-            ? $" · LAN {onlineLanPeerCount} 台在线"
+            ? Loc.F(LKeys.Tray_Tip_LanOnlinePart, onlineLanPeerCount)
             : string.Empty;
-        lines.Add($"今日 {todayCount:N0} 条 · 共 {totalCount:N0} 条{lanPart}");
+        lines.Add(Loc.F(LKeys.Tray_Tip_StatsLine, todayCount, totalCount, lanPart));
 
         if (activeHotkeyConflictCount > 0 && hasLanSyncError)
         {
-            lines.Add($"告警：{activeHotkeyConflictCount} 项热键冲突 · 局域网同步异常");
+            lines.Add(Loc.F(LKeys.Tray_Tip_WarnHotkeyAndLan, activeHotkeyConflictCount));
         }
         else if (activeHotkeyConflictCount > 0)
         {
-            lines.Add($"告警：存在 {activeHotkeyConflictCount} 项全局热键冲突");
+            lines.Add(Loc.F(LKeys.Tray_Tip_WarnHotkey, activeHotkeyConflictCount));
         }
         else if (hasLanSyncError)
         {
-            lines.Add("告警：局域网同步存在连接异常");
+            lines.Add(Loc.T(LKeys.Tray_Tip_WarnLan));
         }
 
         return string.Join(Environment.NewLine, lines);

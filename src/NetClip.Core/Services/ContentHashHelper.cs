@@ -1,6 +1,7 @@
 using System.Buffers;
 using System.Security.Cryptography;
 using System.Text;
+using NetClip.Core.Localization;
 using NetClip.Core.Models;
 
 namespace NetClip.Core.Services;
@@ -83,15 +84,15 @@ public static class ContentHashHelper
             {
                 var dims = payload.ImageWidth is > 0 && payload.ImageHeight is > 0
                     ? $"{payload.ImageWidth} × {payload.ImageHeight}"
-                    : "未知尺寸";
+                    : Loc.T(LKeys.Core_Payload_UnknownDimensions);
                 var kb = (payload.ImagePngBytes?.Length ?? 0) / 1024.0;
-                return $"图片 ({dims}, {kb:F1} KB)";
+                return Loc.F(LKeys.Core_Payload_ImagePreview, dims, kb);
             }
             case ClipboardContentType.Files:
             {
                 if (payload.FilePaths.Count == 0)
                 {
-                    return "空文件列表";
+                    return Loc.T(LKeys.Core_Payload_EmptyFileList);
                 }
 
                 var firstName = Path.GetFileName(payload.FilePaths[0].TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar));
@@ -102,7 +103,7 @@ public static class ContentHashHelper
 
                 return payload.FilePaths.Count == 1
                     ? firstName
-                    : $"{firstName} 等 {payload.FilePaths.Count} 个项目";
+                    : Loc.F(LKeys.Core_Payload_MultiFilesPreview, firstName, payload.FilePaths.Count);
             }
             default:
                 return string.Empty;

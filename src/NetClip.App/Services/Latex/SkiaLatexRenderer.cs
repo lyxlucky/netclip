@@ -5,6 +5,7 @@ using CSharpMath.Rendering.FrontEnd;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 using NetClip.Core.Abstractions;
+using NetClip.Core.Localization;
 using NetClip.Core.Logging;
 using NetClip.Core.Models;
 using NetClip.Core.Services;
@@ -40,19 +41,19 @@ public sealed class SkiaLatexRenderer : ILatexRenderService
     {
         if (string.IsNullOrWhiteSpace(latexExpression))
         {
-            return Task.FromResult(LatexRenderResult.Failure("公式内容为空。"));
+            return Task.FromResult(LatexRenderResult.Failure(Loc.T(LKeys.Latex_Render_Empty)));
         }
 
         if (latexExpression.Length > LatexFormulaDetector.MaxSingleFormulaChars)
         {
             return Task.FromResult(LatexRenderResult.Failure(
-                $"公式过长（> {LatexFormulaDetector.MaxSingleFormulaChars:N0} 字符），已切换为源码视图。"));
+                Loc.F(LKeys.Latex_Render_TooLong, LatexFormulaDetector.MaxSingleFormulaChars)));
         }
 
         if (LatexFormulaDetector.ExceedsBraceNestingLimit(latexExpression.AsSpan()))
         {
             return Task.FromResult(LatexRenderResult.Failure(
-                $"公式花括号嵌套超过安全上限（{LatexFormulaDetector.MaxBraceNestingDepth} 层），已切换为源码视图。"));
+                Loc.F(LKeys.Latex_Render_NestingLimit, LatexFormulaDetector.MaxBraceNestingDepth)));
         }
 
         return Task.Run(() => RenderCore(latexExpression, options, ct), ct);
@@ -70,7 +71,7 @@ public sealed class SkiaLatexRenderer : ILatexRenderService
             var normalized = LatexNormalizer.NormalizeForRender(rawExpression, out var normalizedDisplay);
             if (string.IsNullOrWhiteSpace(normalized))
             {
-                return LatexRenderResult.Failure("规范化后的公式内容为空。", Stopwatch.GetElapsedTime(sw).TotalMilliseconds);
+                return LatexRenderResult.Failure(Loc.T(LKeys.Latex_Render_NormalizedEmpty), Stopwatch.GetElapsedTime(sw).TotalMilliseconds);
             }
 
             var isDisplay = options.IsDisplayMode || normalizedDisplay;
@@ -111,7 +112,7 @@ public sealed class SkiaLatexRenderer : ILatexRenderService
                 {
                     var elapsed = Stopwatch.GetElapsedTime(sw).TotalMilliseconds;
                     var msg = string.IsNullOrWhiteSpace(painter.ErrorMessage)
-                        ? "公式排版尺寸为空，无法渲染。"
+                        ? Loc.T(LKeys.Latex_Render_EmptyMeasure)
                         : painter.ErrorMessage!;
                     _logger.LatexRenderSyntaxFailed(formulaHash8, rawExpression.Length, SummarizeErrorForLog(msg));
                     return LatexRenderResult.Failure(msg, elapsed);
@@ -147,7 +148,7 @@ public sealed class SkiaLatexRenderer : ILatexRenderService
                 using var surface = SKSurface.Create(imageInfo);
                 if (surface is null)
                 {
-                    return LatexRenderResult.Failure("无法创建 Skia 离屏画布。", Stopwatch.GetElapsedTime(sw).TotalMilliseconds);
+                    return LatexRenderResult.Failure(Loc.T(LKeys.Latex_Render_CanvasFailed), Stopwatch.GetElapsedTime(sw).TotalMilliseconds);
                 }
 
                 var canvas = surface.Canvas;
@@ -167,7 +168,7 @@ public sealed class SkiaLatexRenderer : ILatexRenderService
             {
                 if (encoded is null || encoded.Size == 0)
                 {
-                    return LatexRenderResult.Failure("PNG 编码失败。", Stopwatch.GetElapsedTime(sw).TotalMilliseconds);
+                    return LatexRenderResult.Failure(Loc.T(LKeys.Latex_Render_PngEncodeFailed), Stopwatch.GetElapsedTime(sw).TotalMilliseconds);
                 }
 
                 var pngBytes = encoded.ToArray();
@@ -199,7 +200,7 @@ public sealed class SkiaLatexRenderer : ILatexRenderService
         {
             var elapsedMs = Stopwatch.GetElapsedTime(sw).TotalMilliseconds;
             _logger.LatexRenderUnexpectedError(ex, formulaHash8, elapsedMs);
-            return LatexRenderResult.Failure($"公式渲染异常：{ex.Message}", elapsedMs);
+            return LatexRenderResult.Failure(Loc.F(LKeys.Latex_Render_UnexpectedError, ex.Message), elapsedMs);
         }
     }
 

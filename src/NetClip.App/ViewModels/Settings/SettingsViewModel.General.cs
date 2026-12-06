@@ -2,7 +2,9 @@ using System.Collections.ObjectModel;
 using System.Text.RegularExpressions;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
+using NetClip.App.Localization;
 using NetClip.Core.Abstractions;
+using NetClip.Core.Localization;
 using NetClip.Core.Models;
 using NetClip.Core.Services;
 
@@ -11,6 +13,26 @@ namespace NetClip.App.ViewModels;
 public sealed partial class SettingsViewModel
 {
     // --- Tab 1: General & Rules (Screen 03) ---
+    [ObservableProperty] private int _selectedLanguageIndex;
+
+    public IReadOnlyList<LocalizedOption> LanguageOptions { get; } =
+    [
+        new(LKeys.Language_Auto),
+        new(LKeys.Language_ZhCn),
+        new(LKeys.Language_EnUs)
+    ];
+
+    partial void OnSelectedLanguageIndexChanged(int value)
+    {
+        if (_suppressLivePreview)
+        {
+            return;
+        }
+
+        var lang = (AppLanguage)Math.Clamp(value, 0, LanguageOptions.Count - 1);
+        Loc.ApplyLanguage(lang);
+    }
+
     [ObservableProperty] private bool _launchAtStartup;
 
     [ObservableProperty]
@@ -28,23 +50,23 @@ public sealed partial class SettingsViewModel
     public bool IsStartupPathMismatch => StartupState == StartupRegistrationState.PathMismatch;
     public bool CanRepairStartupRegistration => StartupState is StartupRegistrationState.PathMismatch or StartupRegistrationState.DisabledByTaskManager;
     public string StartupRepairButtonLabel => StartupState == StartupRegistrationState.DisabledByTaskManager
-        ? "一键恢复自启"
-        : "修复自启路径";
+        ? Loc.T(LKeys.Settings_General_StartupRepairRecover)
+        : Loc.T(LKeys.Settings_General_StartupRepairPath);
 
     public string StartupStateBadgeText => StartupState switch
     {
-        StartupRegistrationState.DisabledByTaskManager => "任务管理器已禁用",
-        StartupRegistrationState.PathMismatch => "路径已变更",
-        StartupRegistrationState.Unsupported => "当前系统不支持",
+        StartupRegistrationState.DisabledByTaskManager => Loc.T(LKeys.Settings_General_StartupBadgeDisabled),
+        StartupRegistrationState.PathMismatch => Loc.T(LKeys.Settings_General_StartupBadgeMismatch),
+        StartupRegistrationState.Unsupported => Loc.T(LKeys.Settings_General_StartupBadgeUnsupported),
         _ => string.Empty
     };
 
     public string StartupStateHintText => StartupState switch
     {
-        StartupRegistrationState.DisabledByTaskManager => "Windows 任务管理器「启动应用」已禁用 NetClip，点击右侧「一键恢复自启」按钮尝试恢复。",
-        StartupRegistrationState.PathMismatch => "检测到程序目录已移动，注册表开机自启仍指向旧路径，点击右侧按钮一键修复。",
-        StartupRegistrationState.Unsupported => "当前操作系统暂不支持自动写入开机自启项。",
-        _ => "系统登录时自动启动 NetClip；是否静默最小化到托盘由下方「静默最小化」开关统一控制。"
+        StartupRegistrationState.DisabledByTaskManager => Loc.T(LKeys.Settings_General_StartupHintDisabled),
+        StartupRegistrationState.PathMismatch => Loc.T(LKeys.Settings_General_StartupHintMismatch),
+        StartupRegistrationState.Unsupported => Loc.T(LKeys.Settings_General_StartupHintUnsupported),
+        _ => Loc.T(LKeys.Settings_General_StartupHintDefault)
     };
 
     [ObservableProperty] private bool _startMinimizedToTray;
@@ -53,28 +75,28 @@ public sealed partial class SettingsViewModel
     [ObservableProperty] private bool _autoDeduplicateAndPromote = true;
     [ObservableProperty] private int _selectedTrayLeftClickActionIndex;
 
-    public IReadOnlyList<string> TrayLeftClickActionOptions { get; } =
+    public IReadOnlyList<LocalizedOption> TrayLeftClickActionOptions { get; } =
     [
-        "打开托盘快捷状态面板",
-        "打开快捷粘贴弹窗",
-        "打开完整管理主窗口"
+        new(LKeys.Settings_General_TrayActionPopover),
+        new(LKeys.Settings_General_TrayActionQuickPaste),
+        new(LKeys.Settings_General_TrayActionWorkbench)
     ];
 
     // --- Tab 1: Auto-Classification Rules Center ---
     public ObservableCollection<AutoRuleViewModel> AutoRules { get; } = new();
     public ObservableCollection<ClipGroup> AvailableGroups { get; } = new();
 
-    public IReadOnlyList<string> AutoRuleConditionOptions { get; } =
+    public IReadOnlyList<LocalizedOption> AutoRuleConditionOptions { get; } =
     [
-        "内容为有效 JSON",
-        "正则表达式匹配",
-        "URL 包含关键词",
-        "来源应用进程名"
+        new(LKeys.Settings_General_RuleCondJson),
+        new(LKeys.Settings_General_RuleCondRegex),
+        new(LKeys.Settings_General_RuleCondUrl),
+        new(LKeys.Settings_General_RuleCondSourceApp)
     ];
 
     public string AutoRulesSummaryText => AutoRules.Count == 0
-        ? "暂无自动归组规则"
-        : $"已启用 {AutoRules.Count(r => r.IsEnabled)} / {AutoRules.Count} 条自动归组规则";
+        ? Loc.T(LKeys.Settings_General_AutoRulesEmptySummary)
+        : Loc.F(LKeys.Settings_General_AutoRulesCountSummary, AutoRules.Count(r => r.IsEnabled), AutoRules.Count);
 
     public bool HasAutoRules => AutoRules.Count > 0;
     public bool HasAvailableGroups => AvailableGroups.Count > 0;
@@ -86,8 +108,12 @@ public sealed partial class SettingsViewModel
     [NotifyPropertyChangedFor(nameof(AutoRuleSubmitButtonText))]
     private long? _editingAutoRuleId;
 
-    public string AutoRuleEditorTitle => EditingAutoRuleId.HasValue ? "编辑自动归组规则" : "新建自动归组规则";
-    public string AutoRuleSubmitButtonText => EditingAutoRuleId.HasValue ? "保存规则修改" : "添加规则";
+    public string AutoRuleEditorTitle => EditingAutoRuleId.HasValue
+        ? Loc.T(LKeys.Settings_General_EditorTitleEdit)
+        : Loc.T(LKeys.Settings_General_EditorTitleNew);
+    public string AutoRuleSubmitButtonText => EditingAutoRuleId.HasValue
+        ? Loc.T(LKeys.Settings_General_SubmitEditRule)
+        : Loc.T(LKeys.Settings_General_SubmitCreateRule);
 
     [ObservableProperty] private string _newAutoRuleName = string.Empty;
 
@@ -125,13 +151,13 @@ public sealed partial class SettingsViewModel
 
     public bool HasPendingImportedAutoRules => PendingImportedAutoRulesCount > 0;
     public string PendingImportedAutoRulesBannerText =>
-        $"已从配置 JSON 读取 {PendingImportedAutoRulesCount} 条自动归组规则（缺失目标分组将自动创建），请选择导入方式：";
+        Loc.F(LKeys.Settings_General_PendingImportedRulesBanner, PendingImportedAutoRulesCount);
 
     public string AutoRulePatternPlaceholder => (AutoRuleConditionType)Math.Clamp(SelectedAutoRuleConditionIndex, 0, 3) switch
     {
-        AutoRuleConditionType.Regex => "输入正则表达式，例如 ^(docker|kubectl|git)\\s+",
-        AutoRuleConditionType.UrlContains => "输入 URL 关键词，例如 github.com 或 docs.microsoft.com",
-        AutoRuleConditionType.SourceApp => "输入进程名关键词，例如 Code、Cursor、WindowsTerminal",
+        AutoRuleConditionType.Regex => Loc.T(LKeys.Settings_General_PlaceholderRegex),
+        AutoRuleConditionType.UrlContains => Loc.T(LKeys.Settings_General_PlaceholderUrl),
+        AutoRuleConditionType.SourceApp => Loc.T(LKeys.Settings_General_PlaceholderSourceApp),
         _ => string.Empty
     };
 
@@ -152,7 +178,7 @@ public sealed partial class SettingsViewModel
             }
             catch (ArgumentException ex)
             {
-                return $"正则表达式语法错误：{ex.Message}";
+                return Loc.F(LKeys.Settings_General_RegexSyntaxError, ex.Message);
             }
         }
     }
@@ -180,13 +206,13 @@ public sealed partial class SettingsViewModel
         {
             if (string.IsNullOrWhiteSpace(RuleSandboxSampleText) && string.IsNullOrWhiteSpace(RuleSandboxSourceApp))
             {
-                return "输入一段样例文本（如 JSON、命令或 URL）及可选来源进程名，即可实时预览命中结果。";
+                return Loc.T(LKeys.Settings_General_SandboxEmptyHint);
             }
 
             var matched = EvaluateRuleSandbox();
             return matched is not null
-                ? $"✓ 命中规则「{matched.Name}」（优先级 #{matched.Priority}）→ 自动归入分组「{matched.TargetGroupName}」"
-                : "未命中任何已启用的自动归组规则（将保留在默认全部历史中）。";
+                ? Loc.F(LKeys.Settings_General_SandboxMatched, matched.Name, matched.Priority, matched.TargetGroupName)
+                : Loc.T(LKeys.Settings_General_SandboxNoMatch);
         }
     }
 
@@ -239,13 +265,13 @@ public sealed partial class SettingsViewModel
             LaunchAtStartup = true;
             SetStatus(
                 wasTaskMgrDisabled
-                    ? "已尝试恢复 Windows 任务管理器中的开机自启状态。"
-                    : "已修复开机自启注册表路径指向当前程序位置。",
+                    ? Loc.T(LKeys.Settings_General_StartupRestored)
+                    : Loc.T(LKeys.Settings_General_StartupPathRepaired),
                 SettingsStatusSeverity.Success);
         }
         else
         {
-            SetStatus("无法更新开机自启注册表（可能处于开发模式 dotnet.exe 运行或权限受限）。", SettingsStatusSeverity.Error);
+            SetStatus(Loc.T(LKeys.Settings_General_StartupUpdateFailed), SettingsStatusSeverity.Error);
         }
     }
 
@@ -320,7 +346,7 @@ public sealed partial class SettingsViewModel
         var name = NewInlineAutoRuleGroupName?.Trim() ?? string.Empty;
         if (string.IsNullOrWhiteSpace(name))
         {
-            SetStatus("请输入新分组名称。", SettingsStatusSeverity.Warning);
+            SetStatus(Loc.T(LKeys.Settings_General_InlineGroupEmpty), SettingsStatusSeverity.Warning);
             return;
         }
 
@@ -329,15 +355,15 @@ public sealed partial class SettingsViewModel
         {
             SelectedAutoRuleTargetGroup = existing;
             NewInlineAutoRuleGroupName = string.Empty;
-            SetStatus($"分组「{existing.Name}」已存在，已自动选中。", SettingsStatusSeverity.Info);
+            SetStatus(Loc.F(LKeys.Settings_General_InlineGroupExists, existing.Name), SettingsStatusSeverity.Info);
             return;
         }
 
-        var created = await _historyService.CreateGroupAsync(name, "由自动归组规则快速创建");
+        var created = await _historyService.CreateGroupAsync(name, Loc.T(LKeys.Settings_General_InlineGroupCreatedDesc));
         NewInlineAutoRuleGroupName = string.Empty;
         await RefreshAutoRulesAsync();
         SelectedAutoRuleTargetGroup = AvailableGroups.FirstOrDefault(g => g.Id == created.Id) ?? AvailableGroups.FirstOrDefault();
-        SetStatus($"已新建目标分组「{created.Name}」并自动选中。", SettingsStatusSeverity.Success);
+        SetStatus(Loc.F(LKeys.Settings_General_InlineGroupCreated, created.Name), SettingsStatusSeverity.Success);
     }
 
     [RelayCommand]
@@ -370,7 +396,7 @@ public sealed partial class SettingsViewModel
     {
         _pendingImportedAutoRules = Array.Empty<ExportedAutoRule>();
         PendingImportedAutoRulesCount = 0;
-        SetStatus("已跳过配置 JSON 中的自动归组规则。", SettingsStatusSeverity.Info);
+        SetStatus(Loc.T(LKeys.Settings_General_DismissedImportedRules), SettingsStatusSeverity.Info);
     }
 
     private async Task ApplyImportedAutoRulesAsync(bool replaceExisting)
@@ -403,7 +429,7 @@ public sealed partial class SettingsViewModel
                 string.Equals(g.Name, dto.TargetGroupName, StringComparison.OrdinalIgnoreCase));
             if (targetGroup is null)
             {
-                targetGroup = await _historyService.CreateGroupAsync(dto.TargetGroupName, "由配置 JSON 导入自动创建");
+                targetGroup = await _historyService.CreateGroupAsync(dto.TargetGroupName, Loc.T(LKeys.Settings_General_ImportedGroupDesc));
                 groups.Add(targetGroup);
             }
 
@@ -436,9 +462,11 @@ public sealed partial class SettingsViewModel
         PendingImportedAutoRulesCount = 0;
         await RefreshAutoRulesAsync();
 
-        var modeText = replaceExisting ? "覆盖导入" : "合并导入";
-        var skipPart = skippedCount > 0 ? $"（跳过 {skippedCount} 条重复规则）" : string.Empty;
-        SetStatus($"已{modeText} {importedCount} 条自动归组规则{skipPart}。", SettingsStatusSeverity.Success);
+        var modeText = replaceExisting
+            ? Loc.T(LKeys.Settings_General_ImportModeReplace)
+            : Loc.T(LKeys.Settings_General_ImportModeMerge);
+        var skipPart = skippedCount > 0 ? Loc.F(LKeys.Settings_General_ImportSkippedSuffix, skippedCount) : string.Empty;
+        SetStatus(Loc.F(LKeys.Settings_General_ImportedRulesDone, modeText, importedCount, skipPart), SettingsStatusSeverity.Success);
     }
 
     [RelayCommand]
@@ -447,13 +475,13 @@ public sealed partial class SettingsViewModel
         var name = NewAutoRuleName?.Trim() ?? string.Empty;
         if (string.IsNullOrWhiteSpace(name))
         {
-            SetStatus("请填写自动归组规则名称。", SettingsStatusSeverity.Warning);
+            SetStatus(Loc.T(LKeys.Settings_General_RuleNameRequired), SettingsStatusSeverity.Warning);
             return;
         }
 
         if (SelectedAutoRuleTargetGroup is null)
         {
-            SetStatus("请选择规则命中后的目标分组。", SettingsStatusSeverity.Warning);
+            SetStatus(Loc.T(LKeys.Settings_General_RuleTargetRequired), SettingsStatusSeverity.Warning);
             return;
         }
 
@@ -464,7 +492,7 @@ public sealed partial class SettingsViewModel
 
         if (condition != AutoRuleConditionType.Json && string.IsNullOrWhiteSpace(pattern))
         {
-            SetStatus("请填写该条件类型所需的匹配模式或关键词。", SettingsStatusSeverity.Warning);
+            SetStatus(Loc.T(LKeys.Settings_General_RulePatternRequired), SettingsStatusSeverity.Warning);
             return;
         }
 
@@ -494,7 +522,7 @@ public sealed partial class SettingsViewModel
                 Priority = existing?.Priority ?? ((AutoRules.Count + 1) * 10)
             };
             await _historyService.UpdateAutoRuleAsync(updated);
-            SetStatus($"已更新自动归组规则「{name}」。", SettingsStatusSeverity.Success);
+            SetStatus(Loc.F(LKeys.Settings_General_RuleUpdated, name), SettingsStatusSeverity.Success);
         }
         else
         {
@@ -511,7 +539,7 @@ public sealed partial class SettingsViewModel
                 Priority = nextPriority
             };
             await _historyService.CreateAutoRuleAsync(created);
-            SetStatus($"已新增自动归组规则「{name}」→ {SelectedAutoRuleTargetGroup.Name}。", SettingsStatusSeverity.Success);
+            SetStatus(Loc.F(LKeys.Settings_General_RuleCreated, name, SelectedAutoRuleTargetGroup.Name), SettingsStatusSeverity.Success);
         }
 
         IsAutoRuleEditorOpen = false;
@@ -531,8 +559,8 @@ public sealed partial class SettingsViewModel
         await RefreshAutoRulesAsync();
         SetStatus(
             nextState
-                ? $"已启用自动归组规则「{ruleVm.Name}」。"
-                : $"已暂停自动归组规则「{ruleVm.Name}」。",
+                ? Loc.F(LKeys.Settings_General_RuleEnabled, ruleVm.Name)
+                : Loc.F(LKeys.Settings_General_RulePaused, ruleVm.Name),
             SettingsStatusSeverity.Success);
     }
 
@@ -548,7 +576,7 @@ public sealed partial class SettingsViewModel
         }
 
         await RefreshAutoRulesAsync();
-        SetStatus($"已删除自动归组规则「{ruleVm.Name}」。", SettingsStatusSeverity.Info);
+        SetStatus(Loc.F(LKeys.Settings_General_RuleDeleted, ruleVm.Name), SettingsStatusSeverity.Info);
     }
 
     [RelayCommand]
@@ -584,7 +612,7 @@ public sealed partial class SettingsViewModel
         await _historyService.UpdateAutoRuleAsync(a with { Priority = priorityB });
         await _historyService.UpdateAutoRuleAsync(b with { Priority = priorityA });
         await RefreshAutoRulesAsync();
-        SetStatus($"已调整规则「{a.Name}」的匹配优先级。", SettingsStatusSeverity.Success);
+        SetStatus(Loc.F(LKeys.Settings_General_RulePriorityUpdated, a.Name), SettingsStatusSeverity.Success);
     }
 
     /// <summary>
@@ -602,6 +630,6 @@ public sealed partial class SettingsViewModel
         RecordingActionKey = null;
         NotifyHotkeyStringsChanged();
         UpdateHotkeySummary();
-        SetStatus("已重置 4 项全局热键为默认值（窗口内快捷键与高级按键设置保持不变）。", SettingsStatusSeverity.Success);
+        SetStatus(Loc.T(LKeys.Settings_General_GlobalHotkeysReset), SettingsStatusSeverity.Success);
     }
 }

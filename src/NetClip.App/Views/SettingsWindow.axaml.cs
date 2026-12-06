@@ -11,6 +11,7 @@ using NetClip.App.Controls;
 using NetClip.App.Services;
 using NetClip.App.ViewModels;
 using NetClip.App.Views.Settings;
+using NetClip.Core.Localization;
 
 namespace NetClip.App.Views;
 
@@ -107,7 +108,7 @@ public partial class SettingsWindow : Window
                 }
                 catch (Exception ex)
                 {
-                    vm.SetStatus($"加载运行指标失败：{ex.Message}", SettingsStatusSeverity.Error);
+                    vm.SetStatus(Loc.F(LKeys.Settings_Status_LoadMetricsFailed, ex.Message), SettingsStatusSeverity.Error);
                 }
             }, DispatcherPriority.Background);
         };
@@ -408,7 +409,7 @@ public partial class SettingsWindow : Window
             {
                 if (mods.HasFlag(NetClip.Core.Models.HotkeyModifiers.Win) && !vm.IsRecordingInWindow && !vm.AllowWinKeyModifier)
                 {
-                    vm.SetStatus("请在下方开启「允许将 Windows 徽标键 (Win) 作为全局热键修饰符」后再录制 Win 组合键。", SettingsStatusSeverity.Warning);
+                    vm.SetStatus(Loc.T(LKeys.Settings_Status_WinKeyModifierDisabledHint), SettingsStatusSeverity.Warning);
                     e.Handled = true;
                     return;
                 }
@@ -420,8 +421,8 @@ public partial class SettingsWindow : Window
 
             vm.SetStatus(
                 !vm.IsRecordingInWindow && e.KeyModifiers == KeyModifiers.None
-                    ? "全局热键必须包含 Ctrl / Alt / Shift 等修饰键，请重新按键或按 Esc 取消。"
-                    : "暂不支持该按键作为快捷键，请更换其他组合键或按 Esc 取消。",
+                    ? Loc.T(LKeys.Settings_Status_GlobalHotkeyModifierHint)
+                    : Loc.T(LKeys.Settings_Status_UnsupportedKeyHint),
                 SettingsStatusSeverity.Warning);
             e.Handled = true;
             return;
@@ -553,10 +554,10 @@ public partial class SettingsWindow : Window
         {
             var file = await StorageProvider.SaveFilePickerAsync(new FilePickerSaveOptions
             {
-                Title = "导出 NetClip 全量备份 (.ncbak)",
+                Title = Loc.T(LKeys.Settings_Picker_ExportNcbakTitle),
                 SuggestedFileName = $"netclip_backup_{DateTime.Now:yyyyMMdd}.ncbak",
                 DefaultExtension = "ncbak",
-                FileTypeChoices = [new FilePickerFileType("NetClip 备份包") { Patterns = ["*.ncbak", "*.zip"] }]
+                FileTypeChoices = [new FilePickerFileType(Loc.T(LKeys.Settings_Picker_NcbakFilter)) { Patterns = ["*.ncbak", "*.zip"] }]
             });
             var path = file?.TryGetLocalPath();
             if (!string.IsNullOrWhiteSpace(path))
@@ -567,7 +568,7 @@ public partial class SettingsWindow : Window
         catch (Exception ex)
         {
             AppLoggerHub.CreateLogger<SettingsWindow>().ViewActionFailed(ex, nameof(SettingsWindow), "ExportBackupNcbak");
-            vm.SetStatus($"导出备份失败：{ex.Message}", SettingsStatusSeverity.Error);
+            vm.SetStatus(Loc.F(LKeys.Settings_Picker_ExportNcbakFailed, ex.Message), SettingsStatusSeverity.Error);
         }
     }
 
@@ -578,9 +579,9 @@ public partial class SettingsWindow : Window
         {
             var files = await StorageProvider.OpenFilePickerAsync(new FilePickerOpenOptions
             {
-                Title = "从 NetClip 备份恢复 (.ncbak / .zip / .json)",
+                Title = Loc.T(LKeys.Settings_Picker_RestoreNcbakTitle),
                 AllowMultiple = false,
-                FileTypeFilter = [new FilePickerFileType("NetClip 备份") { Patterns = ["*.ncbak", "*.zip", "*.json"] }]
+                FileTypeFilter = [new FilePickerFileType(Loc.T(LKeys.Settings_Picker_RestoreFilter)) { Patterns = ["*.ncbak", "*.zip", "*.json"] }]
             });
             var path = files.FirstOrDefault()?.TryGetLocalPath();
             if (!string.IsNullOrWhiteSpace(path))
@@ -591,7 +592,7 @@ public partial class SettingsWindow : Window
         catch (Exception ex)
         {
             AppLoggerHub.CreateLogger<SettingsWindow>().ViewActionFailed(ex, nameof(SettingsWindow), "RestoreBackup");
-            vm.SetStatus($"恢复备份失败：{ex.Message}", SettingsStatusSeverity.Error);
+            vm.SetStatus(Loc.F(LKeys.Settings_Picker_RestoreFailed, ex.Message), SettingsStatusSeverity.Error);
         }
     }
 
@@ -602,10 +603,10 @@ public partial class SettingsWindow : Window
         {
             var file = await StorageProvider.SaveFilePickerAsync(new FilePickerSaveOptions
             {
-                Title = "导出配置 JSON",
+                Title = Loc.T(LKeys.Settings_Picker_ExportConfigTitle),
                 SuggestedFileName = "netclip_config.json",
                 DefaultExtension = "json",
-                FileTypeChoices = [new FilePickerFileType("JSON 配置") { Patterns = ["*.json"] }]
+                FileTypeChoices = [new FilePickerFileType(Loc.T(LKeys.Settings_Picker_ConfigFilter)) { Patterns = ["*.json"] }]
             });
             var path = file?.TryGetLocalPath();
             if (!string.IsNullOrWhiteSpace(path))
@@ -616,7 +617,7 @@ public partial class SettingsWindow : Window
         catch (Exception ex)
         {
             AppLoggerHub.CreateLogger<SettingsWindow>().ViewActionFailed(ex, nameof(SettingsWindow), "ExportConfigJson");
-            vm.SetStatus($"导出配置失败：{ex.Message}", SettingsStatusSeverity.Error);
+            vm.SetStatus(Loc.F(LKeys.Settings_Picker_ExportConfigFailed, ex.Message), SettingsStatusSeverity.Error);
         }
     }
 
@@ -627,9 +628,9 @@ public partial class SettingsWindow : Window
         {
             var files = await StorageProvider.OpenFilePickerAsync(new FilePickerOpenOptions
             {
-                Title = "导入配置 JSON",
+                Title = Loc.T(LKeys.Settings_Picker_ImportConfigTitle),
                 AllowMultiple = false,
-                FileTypeFilter = [new FilePickerFileType("JSON 配置") { Patterns = ["*.json"] }]
+                FileTypeFilter = [new FilePickerFileType(Loc.T(LKeys.Settings_Picker_ConfigFilter)) { Patterns = ["*.json"] }]
             });
             var path = files.FirstOrDefault()?.TryGetLocalPath();
             if (!string.IsNullOrWhiteSpace(path))
@@ -640,7 +641,7 @@ public partial class SettingsWindow : Window
         catch (Exception ex)
         {
             AppLoggerHub.CreateLogger<SettingsWindow>().ViewActionFailed(ex, nameof(SettingsWindow), "ImportConfigJson");
-            vm.SetStatus($"导入配置失败：{ex.Message}", SettingsStatusSeverity.Error);
+            vm.SetStatus(Loc.F(LKeys.Settings_Status_ConfigImportFailed, ex.Message), SettingsStatusSeverity.Error);
         }
     }
 
@@ -687,14 +688,14 @@ public partial class SettingsWindow : Window
 
             var file = await StorageProvider.SaveFilePickerAsync(new FilePickerSaveOptions
             {
-                Title = "选择已有或新建自定义 SQLite 数据库文件 (.db)",
+                Title = Loc.T(LKeys.Settings_Picker_BrowseDbFileTitle),
                 SuggestedFileName = suggestedFileName,
                 DefaultExtension = "db",
                 ShowOverwritePrompt = false,
                 SuggestedStartLocation = startFolder,
                 FileTypeChoices =
                 [
-                    new FilePickerFileType("SQLite 数据库") { Patterns = ["*.db", "*.sqlite", "*.sqlite3", "*.db3"] }
+                    new FilePickerFileType(Loc.T(LKeys.Settings_Picker_SqliteFilter)) { Patterns = ["*.db", "*.sqlite", "*.sqlite3", "*.db3"] }
                 ]
             });
             var path = file?.TryGetLocalPath();
@@ -706,7 +707,7 @@ public partial class SettingsWindow : Window
         catch (Exception ex)
         {
             AppLoggerHub.CreateLogger<SettingsWindow>().ViewActionFailed(ex, nameof(SettingsWindow), "BrowseCustomDatabaseFile");
-            vm.SetStatus($"选择自定义数据库文件失败：{ex.Message}", SettingsStatusSeverity.Error);
+            vm.SetStatus(Loc.F(LKeys.Settings_Picker_BrowseDbFileFailed, ex.Message), SettingsStatusSeverity.Error);
         }
     }
 
@@ -718,7 +719,7 @@ public partial class SettingsWindow : Window
             var startFolder = await TryGetSuggestedDatabaseFolderAsync(vm);
             var folders = await StorageProvider.OpenFolderPickerAsync(new FolderPickerOpenOptions
             {
-                Title = "选择自定义数据库存放目录",
+                Title = Loc.T(LKeys.Settings_Picker_BrowseDbFolderTitle),
                 AllowMultiple = false,
                 SuggestedStartLocation = startFolder
             });
@@ -731,7 +732,7 @@ public partial class SettingsWindow : Window
         catch (Exception ex)
         {
             AppLoggerHub.CreateLogger<SettingsWindow>().ViewActionFailed(ex, nameof(SettingsWindow), "BrowseCustomDatabaseFolder");
-            vm.SetStatus($"选择自定义数据库目录失败：{ex.Message}", SettingsStatusSeverity.Error);
+            vm.SetStatus(Loc.F(LKeys.Settings_Picker_BrowseDbFolderFailed, ex.Message), SettingsStatusSeverity.Error);
         }
     }
 
@@ -749,7 +750,7 @@ public partial class SettingsWindow : Window
             var startFolder = await TryGetSuggestedDatabaseFolderAsync(vm);
             var folders = await StorageProvider.OpenFolderPickerAsync(new FolderPickerOpenOptions
             {
-                Title = "选择新的数据库存放目录",
+                Title = Loc.T(LKeys.Settings_Picker_MigrateDbFolderTitle),
                 AllowMultiple = false,
                 SuggestedStartLocation = startFolder
             });
@@ -762,7 +763,7 @@ public partial class SettingsWindow : Window
         catch (Exception ex)
         {
             AppLoggerHub.CreateLogger<SettingsWindow>().ViewActionFailed(ex, nameof(SettingsWindow), "MigrateDatabasePath");
-            vm.SetStatus($"迁移数据库路径失败：{ex.Message}", SettingsStatusSeverity.Error);
+            vm.SetStatus(Loc.F(LKeys.Settings_Picker_MigrateDbFailed, ex.Message), SettingsStatusSeverity.Error);
         }
     }
 
@@ -773,10 +774,10 @@ public partial class SettingsWindow : Window
         {
             var file = await StorageProvider.SaveFilePickerAsync(new FilePickerSaveOptions
             {
-                Title = "导出 NetClip 脱敏诊断包 (.zip)",
+                Title = Loc.T(LKeys.Settings_Picker_ExportDiagTitle),
                 SuggestedFileName = $"NetClip-Diagnostics-{DateTime.Now:yyyyMMdd-HHmmss}.zip",
                 DefaultExtension = "zip",
-                FileTypeChoices = [new FilePickerFileType("ZIP 诊断包") { Patterns = ["*.zip"] }]
+                FileTypeChoices = [new FilePickerFileType(Loc.T(LKeys.Settings_Picker_DiagFilter)) { Patterns = ["*.zip"] }]
             });
             var path = file?.TryGetLocalPath();
             if (!string.IsNullOrWhiteSpace(path))
@@ -787,7 +788,7 @@ public partial class SettingsWindow : Window
         catch (Exception ex)
         {
             AppLoggerHub.CreateLogger<SettingsWindow>().ViewActionFailed(ex, nameof(SettingsWindow), "ExportDiagnosticsBundle");
-            vm.SetStatus($"导出诊断包失败：{ex.Message}", SettingsStatusSeverity.Error);
+            vm.SetStatus(Loc.F(LKeys.Settings_Picker_ExportDiagFailed, ex.Message), SettingsStatusSeverity.Error);
         }
     }
 }

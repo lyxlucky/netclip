@@ -2,6 +2,7 @@ using System.Globalization;
 using Avalonia;
 using Avalonia.Data.Converters;
 using Avalonia.Media;
+using NetClip.Core.Localization;
 using NetClip.Core.Models;
 
 namespace NetClip.App.Converters;
@@ -85,24 +86,24 @@ public static class ClipboardConverters
 
     public static string FormatSemanticBadgeLabel(SemanticClipKind kind) => kind switch
     {
-        SemanticClipKind.Json => "JSON 片段",
-        SemanticClipKind.Code => "代码片段",
-        SemanticClipKind.Cli => "Shell 命令",
-        SemanticClipKind.Link => "网页链接",
-        SemanticClipKind.Image => "图片资源",
-        SemanticClipKind.Files => "文件列表",
-        SemanticClipKind.Latex => "LaTeX 公式",
-        _ => "纯文本"
+        SemanticClipKind.Json => Loc.T(LKeys.Converters_Semantic_Json),
+        SemanticClipKind.Code => Loc.T(LKeys.Converters_Semantic_Code),
+        SemanticClipKind.Cli => Loc.T(LKeys.Converters_Semantic_Cli),
+        SemanticClipKind.Link => Loc.T(LKeys.Converters_Semantic_Link),
+        SemanticClipKind.Image => Loc.T(LKeys.Converters_Semantic_Image),
+        SemanticClipKind.Files => Loc.T(LKeys.Converters_Semantic_Files),
+        SemanticClipKind.Latex => Loc.T(LKeys.Converters_Semantic_Latex),
+        _ => Loc.T(LKeys.Converters_Semantic_Text)
     };
 
     public static string FormatRelativeTime(DateTimeOffset utcTime, DateTimeOffset nowUtc)
     {
         var diff = nowUtc - utcTime;
-        if (diff.TotalSeconds < 45) return "刚刚";
-        if (diff.TotalMinutes < 60) return $"{(int)diff.TotalMinutes} 分钟前";
-        if (diff.TotalHours < 24) return $"{(int)diff.TotalHours} 小时前";
-        if (diff.TotalDays < 2) return "昨天";
-        if (diff.TotalDays < 7) return $"{(int)diff.TotalDays} 天前";
+        if (diff.TotalSeconds < 45) return Loc.T(LKeys.Converters_Time_JustNow);
+        if (diff.TotalMinutes < 60) return Loc.F(LKeys.Converters_Time_MinutesAgo, (int)diff.TotalMinutes);
+        if (diff.TotalHours < 24) return Loc.F(LKeys.Converters_Time_HoursAgo, (int)diff.TotalHours);
+        if (diff.TotalDays < 2) return Loc.T(LKeys.Converters_Time_Yesterday);
+        if (diff.TotalDays < 7) return Loc.F(LKeys.Converters_Time_DaysAgo, (int)diff.TotalDays);
         return utcTime.ToLocalTime().ToString("MM-dd HH:mm", CultureInfo.InvariantCulture);
     }
 

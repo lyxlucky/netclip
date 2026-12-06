@@ -6,6 +6,7 @@ using System.Text.Json;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 using NetClip.Core.Abstractions;
+using NetClip.Core.Localization;
 using NetClip.Core.Models;
 using NetClip.Infrastructure.Logging;
 
@@ -41,7 +42,7 @@ public sealed class TencentOcrProvider : IOcrProvider
     }
 
     public OcrProviderKind Kind => OcrProviderKind.TencentCloud;
-    public string DisplayName => "腾讯云 OCR";
+    public string DisplayName => Loc.T(LKeys.Infra_Ocr_Tencent_DisplayName);
 
     public bool IsConfigured(AppSettings settings) =>
         OcrProviderMetadata.HasCompleteCredentials(settings, OcrProviderKind.TencentCloud);
@@ -54,7 +55,7 @@ public sealed class TencentOcrProvider : IOcrProvider
         ArgumentNullException.ThrowIfNull(settings);
         var isAccurate = settings.TencentOcrEndpointMode == TencentOcrEndpointMode.GeneralAccurate;
         var action = isAccurate ? "GeneralAccurateOCR" : "GeneralBasicOCR";
-        var providerLabel = isAccurate ? "腾讯云 OCR（高精度版）" : "腾讯云 OCR（通用印刷体）";
+        var providerLabel = isAccurate ? Loc.T(LKeys.Core_Ocr_FullTencentAccurate) : Loc.T(LKeys.Core_Ocr_FullTencentStandard);
 
         if (!IsConfigured(settings))
         {
@@ -64,7 +65,7 @@ public sealed class TencentOcrProvider : IOcrProvider
                 ExtractedText: string.Empty,
                 LineCount: 0,
                 ProviderName: providerLabel,
-                NoticeMessage: "尚未配置腾讯云 OCR 的 SecretId / SecretKey，请前往「设置 → OCR 与文字识别」填写凭证。",
+                NoticeMessage: Loc.T(LKeys.Infra_Ocr_Tencent_MissingCredentials),
                 ErrorCode: "CREDENTIALS_MISSING");
         }
 
@@ -76,7 +77,7 @@ public sealed class TencentOcrProvider : IOcrProvider
                 ExtractedText: string.Empty,
                 LineCount: 0,
                 ProviderName: providerLabel,
-                NoticeMessage: "图片数据为空，无法识别。",
+                NoticeMessage: Loc.T(LKeys.Infra_Ocr_EmptyImage),
                 ErrorCode: "EMPTY_IMAGE");
         }
 
@@ -136,7 +137,7 @@ public sealed class TencentOcrProvider : IOcrProvider
                 _logger.OcrRequestFailed(DisplayName, action, $"HTTP_{(int)resp.StatusCode}", (int)resp.StatusCode, elapsed);
                 return new OcrExtractionResult(
                     true, false, string.Empty, 0, providerLabel,
-                    $"腾讯云 OCR 返回了非 JSON 响应（HTTP {(int)resp.StatusCode}）。",
+                    Loc.F(LKeys.Infra_Ocr_Tencent_NonJsonResponse, (int)resp.StatusCode),
                     ErrorCode: $"HTTP_{(int)resp.StatusCode}",
                     ElapsedMs: elapsed);
             }
@@ -174,7 +175,7 @@ public sealed class TencentOcrProvider : IOcrProvider
                 if (lines.Count == 0)
                 {
                     _logger.OcrRequestCompleted(DisplayName, action, prepared.Bytes.Length, 0, 0, elapsed);
-                    return new OcrExtractionResult(true, true, string.Empty, 0, providerLabel, "未在图片中检测到可识别文字。", ElapsedMs: elapsed);
+                    return new OcrExtractionResult(true, true, string.Empty, 0, providerLabel, Loc.T(LKeys.Infra_Ocr_NoTextDetected), ElapsedMs: elapsed);
                 }
 
                 var joined = string.Join(Environment.NewLine, lines);
@@ -185,7 +186,7 @@ public sealed class TencentOcrProvider : IOcrProvider
             _logger.OcrRequestFailed(DisplayName, action, $"HTTP_{(int)resp.StatusCode}", (int)resp.StatusCode, elapsed);
             return new OcrExtractionResult(
                 true, false, string.Empty, 0, providerLabel,
-                $"腾讯云 OCR 响应缺少 Response 节点（HTTP {(int)resp.StatusCode}）。",
+                Loc.F(LKeys.Infra_Ocr_Tencent_MissingResponseNode, (int)resp.StatusCode),
                 ErrorCode: $"HTTP_{(int)resp.StatusCode}",
                 ElapsedMs: elapsed);
         }
@@ -195,7 +196,7 @@ public sealed class TencentOcrProvider : IOcrProvider
             _logger.OcrRequestTimedOut(timeoutSec, DisplayName, action, imageBytes.Length);
             return new OcrExtractionResult(
                 true, false, string.Empty, 0, providerLabel,
-                $"腾讯云 OCR 请求超时（已超过 {timeoutSec} 秒），请检查网络连接或适当调大超时时间。",
+                Loc.F(LKeys.Infra_Ocr_Tencent_Timeout, timeoutSec),
                 ErrorCode: "TIMEOUT",
                 ElapsedMs: elapsed);
         }
@@ -209,7 +210,7 @@ public sealed class TencentOcrProvider : IOcrProvider
             _logger.OcrRequestFailed(DisplayName, action, "NETWORK_ERROR", (int?)ex.StatusCode, elapsed);
             return new OcrExtractionResult(
                 true, false, string.Empty, 0, providerLabel,
-                $"连接腾讯云 OCR 失败：{ex.Message}",
+                Loc.F(LKeys.Infra_Ocr_Tencent_ConnectFailed, ex.Message),
                 ErrorCode: "NETWORK_ERROR",
                 ElapsedMs: elapsed);
         }
@@ -219,7 +220,7 @@ public sealed class TencentOcrProvider : IOcrProvider
             _logger.OcrRequestException(ex, DisplayName, action, elapsed);
             return new OcrExtractionResult(
                 true, false, string.Empty, 0, providerLabel,
-                $"腾讯云 OCR 识别异常：{ex.Message}",
+                Loc.F(LKeys.Infra_Ocr_Tencent_Exception, ex.Message),
                 ErrorCode: "UNEXPECTED_ERROR",
                 ElapsedMs: elapsed);
         }
@@ -256,27 +257,27 @@ public sealed class TencentOcrProvider : IOcrProvider
     {
         if (code.StartsWith("AuthFailure.", StringComparison.OrdinalIgnoreCase))
         {
-            return $"腾讯云鉴权失败（{code}）：请核对 SecretId、SecretKey 以及本机系统时钟是否准确。";
+            return Loc.F(LKeys.Infra_Ocr_Tencent_ErrAuth, code);
         }
 
         if (code.StartsWith("ResourceInsufficient", StringComparison.OrdinalIgnoreCase) ||
             code.StartsWith("FailedOperation.ArrearsError", StringComparison.OrdinalIgnoreCase) ||
             code.StartsWith("FailedOperation.UnOpenError", StringComparison.OrdinalIgnoreCase))
         {
-            return $"腾讯云 OCR 服务未开通或账户资源包额度不足（{code}）。";
+            return Loc.F(LKeys.Infra_Ocr_Tencent_ErrQuota, code);
         }
 
         if (code.StartsWith("RequestLimitExceeded", StringComparison.OrdinalIgnoreCase))
         {
-            return $"腾讯云 OCR 请求频率超限（{code}），请稍后重试。";
+            return Loc.F(LKeys.Infra_Ocr_Tencent_ErrRateLimit, code);
         }
 
         if (code.StartsWith("FailedOperation.ImageSizeTooLarge", StringComparison.OrdinalIgnoreCase))
         {
-            return "腾讯云 OCR 拒绝了过大图片，请在设置中降低上传图片最长边上限。";
+            return Loc.T(LKeys.Infra_Ocr_Tencent_ErrImageTooLarge);
         }
 
-        return $"腾讯云 OCR 识别失败（{code}）：{(string.IsNullOrWhiteSpace(rawMsg) ? "未知错误" : rawMsg)}";
+        return Loc.F(LKeys.Infra_Ocr_Tencent_ErrGeneric, code, string.IsNullOrWhiteSpace(rawMsg) ? Loc.T(LKeys.Infra_Ocr_UnknownError) : rawMsg);
     }
 
     private static string Sha256LowerHex(byte[] bytes) =>

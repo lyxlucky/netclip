@@ -5,6 +5,7 @@ using Avalonia.Interactivity;
 using Avalonia.VisualTree;
 using NetClip.App.Services;
 using NetClip.App.ViewModels;
+using NetClip.Core.Localization;
 
 namespace NetClip.App.Views;
 
@@ -173,7 +174,7 @@ public partial class WorkbenchView : UserControl
 
         flyout.Items.Add(new MenuItem
         {
-            Header = "移出当前分组",
+            Header = Loc.T(LKeys.ContextMenu_RemoveFromGroup),
             Command = vm.AssignCheckedToGroupCommand,
             CommandParameter = null
         });
@@ -308,7 +309,7 @@ public partial class WorkbenchView : UserControl
             AppLoggerHub.CreateLogger<WorkbenchView>().ViewActionFailed(ex, nameof(WorkbenchView), "StartEntryDrag");
             if (DataContext is MainWindowViewModel vm)
             {
-                vm.NotifyStatus($"拖拽操作失败：{ex.Message}");
+                vm.NotifyStatus(Loc.F(LKeys.Workbench_DragFailed, ex.Message));
             }
         }
         finally
@@ -369,7 +370,7 @@ public partial class WorkbenchView : UserControl
                 catch (Exception ex)
                 {
                     AppLoggerHub.CreateLogger<WorkbenchView>().ViewActionFailed(ex, nameof(WorkbenchView), "GroupDrop");
-                    vm.NotifyStatus($"移入分组失败：{ex.Message}");
+                    vm.NotifyStatus(Loc.F(LKeys.Workbench_MoveGroupFailed, ex.Message));
                 }
             }
         }

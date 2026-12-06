@@ -1,4 +1,5 @@
 using Avalonia.Input;
+using NetClip.Core.Localization;
 using NetClip.Core.Models;
 using NetClip.Core.Services;
 
@@ -10,26 +11,26 @@ namespace NetClip.App.Services;
 /// </summary>
 public static class InWindowShortcutMatcher
 {
-    private static readonly (Key Key, KeyModifiers Modifiers, string ActionName)[] ReservedShortcuts =
+    private static readonly (Key Key, KeyModifiers Modifiers, string ActionKey)[] ReservedShortcuts =
     [
-        (Key.F, KeyModifiers.Control, "聚焦搜索框"),
-        (Key.OemComma, KeyModifiers.Control, "打开全局设置"),
-        (Key.E, KeyModifiers.Control, "编辑剪辑内容"),
-        (Key.Z, KeyModifiers.Control, "撤销删除"),
-        (Key.R, KeyModifiers.Alt, "切换正则搜索"),
-        (Key.C, KeyModifiers.Alt, "切换区分大小写"),
-        (Key.T, KeyModifiers.Alt, "锁定快捷弹窗常驻"),
-        (Key.Space, KeyModifiers.Control, "锁定快捷弹窗常驻"),
-        (Key.F3, KeyModifiers.None, "切换快速预览 / 大图灯箱"),
-        (Key.OemPlus, KeyModifiers.Control, "放大字体"),
-        (Key.Add, KeyModifiers.Control, "放大字体"),
-        (Key.OemMinus, KeyModifiers.Control, "缩小字体"),
-        (Key.Subtract, KeyModifiers.Control, "缩小字体"),
-        (Key.D0, KeyModifiers.Control, "重置默认字号"),
-        (Key.NumPad0, KeyModifiers.Control, "重置默认字号"),
-        (Key.Enter, KeyModifiers.None, "粘贴当前选中项"),
-        (Key.Escape, KeyModifiers.None, "关闭弹窗或退出当前状态"),
-        (Key.Delete, KeyModifiers.None, "删除选中条目")
+        (Key.F, KeyModifiers.Control, LKeys.Shortcuts_Reserved_FocusSearch),
+        (Key.OemComma, KeyModifiers.Control, LKeys.Shortcuts_Reserved_OpenSettings),
+        (Key.E, KeyModifiers.Control, LKeys.Shortcuts_Reserved_EditClip),
+        (Key.Z, KeyModifiers.Control, LKeys.Shortcuts_Reserved_UndoDelete),
+        (Key.R, KeyModifiers.Alt, LKeys.Shortcuts_Reserved_ToggleRegex),
+        (Key.C, KeyModifiers.Alt, LKeys.Shortcuts_Reserved_ToggleCase),
+        (Key.T, KeyModifiers.Alt, LKeys.Shortcuts_Reserved_LockQuickPaste),
+        (Key.Space, KeyModifiers.Control, LKeys.Shortcuts_Reserved_LockQuickPaste),
+        (Key.F3, KeyModifiers.None, LKeys.Shortcuts_Reserved_QuickPreview),
+        (Key.OemPlus, KeyModifiers.Control, LKeys.Shortcuts_Reserved_ZoomIn),
+        (Key.Add, KeyModifiers.Control, LKeys.Shortcuts_Reserved_ZoomIn),
+        (Key.OemMinus, KeyModifiers.Control, LKeys.Shortcuts_Reserved_ZoomOut),
+        (Key.Subtract, KeyModifiers.Control, LKeys.Shortcuts_Reserved_ZoomOut),
+        (Key.D0, KeyModifiers.Control, LKeys.Shortcuts_Reserved_ZoomReset),
+        (Key.NumPad0, KeyModifiers.Control, LKeys.Shortcuts_Reserved_ZoomReset),
+        (Key.Enter, KeyModifiers.None, LKeys.Shortcuts_Reserved_PasteSelected),
+        (Key.Escape, KeyModifiers.None, LKeys.Shortcuts_Reserved_CloseOrDismiss),
+        (Key.Delete, KeyModifiers.None, LKeys.Shortcuts_Reserved_DeleteSelected)
     ];
 
     public static bool Matches(KeyEventArgs e, string? configuredGesture, Key defaultKey, KeyModifiers defaultModifiers)
@@ -83,11 +84,11 @@ public static class InWindowShortcutMatcher
         }
 
         var normalizedMods = NormalizeModifiers(mods);
-        foreach (var (reservedKey, reservedMods, actionName) in ReservedShortcuts)
+        foreach (var (reservedKey, reservedMods, actionKey) in ReservedShortcuts)
         {
             if (key == reservedKey && normalizedMods == reservedMods)
             {
-                reservedActionName = actionName;
+                reservedActionName = Loc.T(actionKey);
                 return true;
             }
         }
@@ -97,7 +98,7 @@ public static class InWindowShortcutMatcher
             HotkeyParser.TryGetQuickPasteRangeModifiers(quickPasteRange, out var rangeMods) &&
             normalizedMods == ToAvaloniaModifiers(rangeMods))
         {
-            reservedActionName = $"快速粘贴列表第 1–9 项（{HotkeyParser.NormalizeQuickPasteRange(quickPasteRange)}）";
+            reservedActionName = Loc.F(LKeys.Shortcuts_Reserved_QuickPasteDigits, HotkeyParser.NormalizeQuickPasteRange(quickPasteRange));
             return true;
         }
 

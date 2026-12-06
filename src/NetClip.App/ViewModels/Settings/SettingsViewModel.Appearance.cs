@@ -4,18 +4,18 @@ using Avalonia;
 using Avalonia.Media;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
+using NetClip.App.Localization;
 using NetClip.App.Services;
 using NetClip.App.Services.Latex;
+using NetClip.Core.Localization;
 using NetClip.Core.Models;
 
 namespace NetClip.App.ViewModels;
 
 public sealed partial class SettingsViewModel
 {
-    private const string DefaultPreviewSampleText =
-        "NetClip 实时剪辑排版样本 — 支持中英混排、0123456789 与强调色高亮\n" +
-        "第二行预览：检查不同字号、字重与自适应行距是否清晰无裁切\n" +
-        "第三行预览：快捷弹窗 1–3 行摘要与底部预览区动态高度联动";
+    private static string DefaultPreviewSampleText => Loc.T(LKeys.Settings_Appearance_DefaultSampleText);
+    private string _lastDefaultPreviewSampleText = DefaultPreviewSampleText;
 
     private FontCatalogSnapshot? _fontCatalogSnapshot;
     private bool _isUpdatingFontFilter;
@@ -46,7 +46,7 @@ public sealed partial class SettingsViewModel
     public bool IsAccentForest => string.Equals(AccentColorHex, "#146C2E", StringComparison.OrdinalIgnoreCase);
     public bool IsAccentHexInvalid => !SyncWindowsAccentColor && !IsValidAccentHex(AccentColorHex);
     public string AccentColorValidationError => IsAccentHexInvalid
-        ? "HEX 格式无效（请输入 6 位或 8 位十六进制色值，如 #900708）。"
+        ? Loc.T(LKeys.Settings_Appearance_AccentInvalidHex)
         : string.Empty;
 
     private static bool IsValidAccentHex(string? raw)
@@ -87,10 +87,10 @@ public sealed partial class SettingsViewModel
     private int _installedSystemFontCount;
 
     public string FontCatalogSummaryText => IsLoadingSystemFonts
-        ? "正在扫描本机字体..."
+        ? Loc.T(LKeys.Settings_Appearance_FontCatalogScanning)
         : (_fontCatalogSnapshot is { IsScanned: true }
-            ? $"已检测 {InstalledSystemFontCount} 个本机字体"
-            : "内置与推荐字体");
+            ? Loc.F(LKeys.Settings_Appearance_FontCatalogDetected, InstalledSystemFontCount)
+            : Loc.T(LKeys.Settings_Appearance_FontCatalogBuiltIn));
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(HasFontSearchQuery))]
@@ -109,7 +109,7 @@ public sealed partial class SettingsViewModel
         HasFontSearchQuery &&
         (HasNoUiFontSearchMatch || HasNoCjkFontSearchMatch || HasNoMonoFontSearchMatch);
     public string CustomFontSearchHint => HasFontSearchQuery
-        ? $"未完全命中「{FontSearchQuery.Trim()}」，可直接设为自定义字体："
+        ? Loc.F(LKeys.Settings_Appearance_CustomFontSearchHint, FontSearchQuery.Trim())
         : string.Empty;
 
     public ObservableCollection<FontChoiceItem> FilteredUiFontItems { get; } = new();
@@ -221,27 +221,27 @@ public sealed partial class SettingsViewModel
     public string MonoFontStatusBadge => ResolveActiveFontStatusBadge(MonoFontFamily, FontCategory.Monospace, HasMissingMonoFont);
 
     public string UiFontWarningText => HasMissingUiFont
-        ? $"未检测到界面字体「{UiFontFamily}」，系统将自动回退渲染；请确认该字体已安装或切换其他字体。"
+        ? Loc.F(LKeys.Settings_Appearance_MissingUiFont, UiFontFamily)
         : string.Empty;
 
     public string CjkFontWarningText => HasMissingCjkFont
-        ? $"未检测到中文字体「{CjkFallbackFontFamily}」，中文字符将自动回退至微软雅黑 UI。"
+        ? Loc.F(LKeys.Settings_Appearance_MissingCjkFont, CjkFallbackFontFamily)
         : string.Empty;
 
     public string MonoFontWarningText => HasMissingMonoFont
-        ? $"未检测到等宽字体「{MonoFontFamily}」，代码与快捷键区域将自动回退至 Cascadia Code / Consolas。"
+        ? Loc.F(LKeys.Settings_Appearance_MissingMonoFont, MonoFontFamily)
         : string.Empty;
 
     private string ResolveActiveFontStatusBadge(string? value, FontCategory category, bool isMissing)
     {
         if (isMissing)
         {
-            return "未安装 · 已回退";
+            return Loc.T(LKeys.Settings_Appearance_FontBadgeMissing);
         }
 
         if (category == FontCategory.CjkFallback && string.IsNullOrWhiteSpace(value))
         {
-            return "自动";
+            return Loc.T(LKeys.Settings_Appearance_FontBadgeAuto);
         }
 
         if ((category == FontCategory.Ui &&
@@ -252,10 +252,12 @@ public sealed partial class SettingsViewModel
              (string.IsNullOrWhiteSpace(value) ||
               string.Equals(value.Trim(), AppSettings.DefaultMonoFontFamily, StringComparison.OrdinalIgnoreCase))))
         {
-            return "内置";
+            return Loc.T(LKeys.Settings_Appearance_FontBadgeBundled);
         }
 
-        return _fontCatalogSnapshot is { IsScanned: true } ? "已安装" : "待检测";
+        return _fontCatalogSnapshot is { IsScanned: true }
+            ? Loc.T(LKeys.Settings_Appearance_FontBadgeInstalled)
+            : Loc.T(LKeys.Settings_Appearance_FontBadgePending);
     }
 
     private TypographyMetrics CurrentPreviewMetrics => ThemeAppearanceService.ComputeTypographyMetrics(new AppSettings
@@ -302,13 +304,16 @@ public sealed partial class SettingsViewModel
 
     public string PreviewWeightLabel => ListFontWeight switch
     {
-        ListFontWeightPreset.Medium => "中等",
-        ListFontWeightPreset.SemiBold => "半粗",
-        _ => "常规"
+        ListFontWeightPreset.Medium => Loc.T(LKeys.Settings_Appearance_WeightMedium),
+        ListFontWeightPreset.SemiBold => Loc.T(LKeys.Settings_Appearance_WeightSemiBold),
+        _ => Loc.T(LKeys.Settings_Appearance_WeightRegular)
     };
 
     public string PreviewSummaryBadgeText =>
-        $"{PreviewDensityLabel} · {PreviewWeightLabel} · 列表 {ListFontSize}px · 代码 {MonoFontSize}px · {QuickPasteSummaryMaxLines}行";
+        Loc.F(LKeys.Settings_Appearance_PreviewSummaryBadge, PreviewDensityLabel, PreviewWeightLabel, ListFontSize, MonoFontSize, QuickPasteSummaryMaxLines);
+
+    public string QuickPasteSpawnPositionDesc =>
+        Loc.F(LKeys.Settings_Appearance_SpawnPosDesc, QuickPasteHotkeySpaced);
 
     partial void OnSyncWindowsAccentColorChanged(bool value) { if (!_suppressLivePreview) PreviewAppearanceLive(); }
     partial void OnWindowMaterialIndexChanged(int value) { if (!_suppressLivePreview) PreviewAppearanceLive(); }
@@ -447,9 +452,9 @@ public sealed partial class SettingsViewModel
 
     public string PreviewDensityLabel => RowDensity switch
     {
-        ListRowDensity.Compact => "紧凑",
-        ListRowDensity.Comfortable => "宽松",
-        _ => "标准"
+        ListRowDensity.Compact => Loc.T(LKeys.Settings_Appearance_DensityCompact),
+        ListRowDensity.Comfortable => Loc.T(LKeys.Settings_Appearance_DensityComfortable),
+        _ => Loc.T(LKeys.Settings_Appearance_DensityStandard)
     };
 
     [ObservableProperty] private int _windowPositionIndex = 1; // 0=Center, 1=AtCaret, 2=AtCursor, 3=RememberLast
@@ -498,11 +503,11 @@ public sealed partial class SettingsViewModel
 
     public AsyncLatexRenderCache PreviewLatexRenderCache => AsyncLatexRenderCache.Shared;
 
-    public IReadOnlyList<string> MaterialOptions { get; } =
+    public IReadOnlyList<LocalizedOption> MaterialOptions { get; } =
     [
-        "Mica 云母材质 (推荐 Win11)",
-        "Acrylic 亚克力半透明模糊",
-        "纯色无透明 (最高性能)"
+        new(LKeys.Settings_Appearance_MaterialMica),
+        new(LKeys.Settings_Appearance_MaterialAcrylic),
+        new(LKeys.Settings_Appearance_MaterialSolid)
     ];
 
     public ObservableCollection<string> UiFontOptions { get; } = new()
@@ -520,12 +525,12 @@ public sealed partial class SettingsViewModel
         "Cascadia Code"
     };
 
-    public IReadOnlyList<string> SpawnPositionOptions { get; } =
+    public IReadOnlyList<LocalizedOption> SpawnPositionOptions { get; } =
     [
-        "当前活动屏幕居中",
-        "跟随文本输入光标 (Caret)",
-        "跟随鼠标指针位置",
-        "记忆上次关闭时的位置"
+        new(LKeys.Settings_Appearance_SpawnPosCenter),
+        new(LKeys.Settings_Appearance_SpawnPosCaret),
+        new(LKeys.Settings_Appearance_SpawnPosCursor),
+        new(LKeys.Settings_Appearance_SpawnPosRemember)
     ];
 
     public async Task RefreshFontCatalogAsync(bool forceRefresh = false, CancellationToken ct = default)
@@ -560,7 +565,7 @@ public sealed partial class SettingsViewModel
     private async Task RefreshSystemFontsAsync()
     {
         await RefreshFontCatalogAsync(forceRefresh: true);
-        SetStatus($"已刷新系统字体目录，共检测到 {InstalledSystemFontCount} 个本机已安装字体。", SettingsStatusSeverity.Success);
+        SetStatus(Loc.F(LKeys.Settings_Appearance_RefreshedSystemFonts, InstalledSystemFontCount), SettingsStatusSeverity.Success);
     }
 
     [RelayCommand]
@@ -575,7 +580,7 @@ public sealed partial class SettingsViewModel
         FontSearchQuery = string.Empty;
         RebuildFilteredFontLists();
         PreviewAppearanceLive();
-        SetStatus($"已应用自定义界面字体「{custom}」。", SettingsStatusSeverity.Info);
+        SetStatus(Loc.F(LKeys.Settings_Appearance_AppliedCustomUiFont, custom), SettingsStatusSeverity.Info);
     }
 
     [RelayCommand]
@@ -587,7 +592,7 @@ public sealed partial class SettingsViewModel
         FontSearchQuery = string.Empty;
         RebuildFilteredFontLists();
         PreviewAppearanceLive();
-        SetStatus($"已应用自定义中文回退字体「{custom}」。", SettingsStatusSeverity.Info);
+        SetStatus(Loc.F(LKeys.Settings_Appearance_AppliedCustomCjkFont, custom), SettingsStatusSeverity.Info);
     }
 
     [RelayCommand]
@@ -599,7 +604,7 @@ public sealed partial class SettingsViewModel
         FontSearchQuery = string.Empty;
         RebuildFilteredFontLists();
         PreviewAppearanceLive();
-        SetStatus($"已应用自定义等宽字体「{custom}」。", SettingsStatusSeverity.Info);
+        SetStatus(Loc.F(LKeys.Settings_Appearance_AppliedCustomMonoFont, custom), SettingsStatusSeverity.Info);
     }
 
     [RelayCommand]
@@ -628,7 +633,7 @@ public sealed partial class SettingsViewModel
         NotifyTypographyPreviewChanged();
         PreviewAppearanceLive();
         RecomputeDirtyState();
-        SetStatus("已恢复字体、字号与排版默认配置（保留主题、强调色与窗口材质）。", SettingsStatusSeverity.Success);
+        SetStatus(Loc.T(LKeys.Settings_Appearance_ResetTypographyDone), SettingsStatusSeverity.Success);
     }
 
     private void SyncLegacyFontOptionLists(FontCatalogSnapshot snapshot)
@@ -755,6 +760,15 @@ public sealed partial class SettingsViewModel
 
     private void NotifyTypographyPreviewChanged()
     {
+        var nextDefaultSample = DefaultPreviewSampleText;
+        if (string.Equals(CustomPreviewSampleText, _lastDefaultPreviewSampleText, StringComparison.Ordinal))
+        {
+            CustomPreviewSampleText = nextDefaultSample;
+        }
+        _lastDefaultPreviewSampleText = nextDefaultSample;
+
+        OnPropertyChanged(nameof(AccentColorValidationError));
+        OnPropertyChanged(nameof(QuickPasteSpawnPositionDesc));
         OnPropertyChanged(nameof(FontCatalogSummaryText));
         OnPropertyChanged(nameof(PreviewHeadlineFontFamily));
         OnPropertyChanged(nameof(PreviewUiFontFamily));
@@ -769,6 +783,7 @@ public sealed partial class SettingsViewModel
         OnPropertyChanged(nameof(PreviewSummaryMaxLines));
         OnPropertyChanged(nameof(PreviewSummaryTextWrapping));
         OnPropertyChanged(nameof(PreviewSummarySampleText));
+        OnPropertyChanged(nameof(PreviewDensityLabel));
         OnPropertyChanged(nameof(PreviewWeightLabel));
         OnPropertyChanged(nameof(PreviewSummaryBadgeText));
         OnPropertyChanged(nameof(HasMissingUiFont));
@@ -812,14 +827,14 @@ public sealed partial class SettingsViewModel
             : "#" + AccentColorHex.Trim().ToUpperInvariant();
         if (!Regex.IsMatch(candidate, @"^#([0-9A-F]{6}|[0-9A-F]{8})$"))
         {
-            SetStatus("无效的 HEX 颜色格式（示例：#900708）。", SettingsStatusSeverity.Warning);
+            SetStatus(Loc.T(LKeys.Settings_Appearance_AccentPreviewInvalidHex), SettingsStatusSeverity.Warning);
             return;
         }
 
         AccentColorHex = candidate;
         SyncWindowsAccentColor = false;
         PreviewAppearanceLive();
-        SetStatus($"已预览主题强调色 {AccentColorHex}（已切换为手动强调色）。", SettingsStatusSeverity.Success);
+        SetStatus(Loc.F(LKeys.Settings_Appearance_AccentPreviewApplied, AccentColorHex), SettingsStatusSeverity.Success);
     }
 
     [RelayCommand]
@@ -904,13 +919,17 @@ public sealed partial class SettingsViewModel
 
     public void PreviewAppearanceLive()
     {
-        ThemeAppearanceService.ApplyAll(BuildSettingsDraft());
+        var draft = BuildSettingsDraft();
+        ThemeAppearanceService.ApplyAll(draft);
+        NetClip.Core.Localization.Loc.ApplyLanguage(draft.Language);
     }
 
     public void RevertLivePreviewIfUnsaved()
     {
         // Always restore to the latest persisted CurrentSettings so even after a partial save failure
-        // (e.g., LAN bind failure) any subsequent unsaved appearance preview is cleanly reverted.
-        ThemeAppearanceService.ApplyAll(_historyService.CurrentSettings);
+        // (e.g., LAN bind failure) any subsequent unsaved appearance or language preview is cleanly reverted.
+        var persisted = _historyService.CurrentSettings;
+        ThemeAppearanceService.ApplyAll(persisted);
+        NetClip.Core.Localization.Loc.ApplyLanguage(persisted.Language);
     }
 }

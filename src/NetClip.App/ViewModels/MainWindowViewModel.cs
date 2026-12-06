@@ -6,6 +6,7 @@ using CommunityToolkit.Mvvm.Input;
 using NetClip.App.Converters;
 using NetClip.App.Services;
 using NetClip.Core.Abstractions;
+using NetClip.Core.Localization;
 using NetClip.Core.Models;
 using NetClip.Core.Services;
 using NetClip.Infrastructure.Data;
@@ -66,8 +67,9 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
     private bool _isLoadingPage;
     private bool _isUpdatingFilterOptions;
     private CancellationTokenSource? _richSourceCts;
+    private string _currentAllSourceAppsLabel = Loc.T(LKeys.MainVm_AllSourceApps);
 
-    public const string AllSourceAppsOption = "全部来源";
+    public static string AllSourceAppsOption => Loc.T(LKeys.MainVm_AllSourceApps);
 
     public ObservableCollection<ClipboardEntryViewModel> Entries { get; } = new();
     public ObservableCollection<ClipboardEntryViewModel> SelectedEntries { get; } = new();
@@ -75,30 +77,43 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
     public ObservableCollection<ClipGroupViewModel> Groups { get; } = new();
     public ObservableCollection<CopyBufferViewModel> CopyBuffers { get; } = new();
     public ObservableCollection<string> IgnoredApps { get; } = new();
-    public ObservableCollection<string> SourceAppFilterOptions { get; } = new([AllSourceAppsOption]);
+    public ObservableCollection<string> SourceAppFilterOptions { get; } = new([Loc.T(LKeys.MainVm_AllSourceApps)]);
 
-    public IReadOnlyList<string> TimeRangeFilterOptions { get; } = new[]
-    {
-        "全部时间",
-        "今天",
-        "近 7 天",
-        "近 30 天"
-    };
+    public IReadOnlyList<string> TimeRangeFilterOptions =>
+    [
+        Loc.T(LKeys.MainVm_TimeAll),
+        Loc.T(LKeys.MainVm_TimeToday),
+        Loc.T(LKeys.MainVm_Time7Days),
+        Loc.T(LKeys.MainVm_Time30Days)
+    ];
 
     public IReadOnlyList<string> AvailableHotkeyKeys { get; } = new[]
     {
         "V", "C", "B", "H", "K", "M", "Q", "W", "Space", "Insert", "F1", "F2", "F3", "F4", "F6", "F8", "F9", "F10"
     };
 
-    public IReadOnlyList<string> ThemeOptions { get; } = new[] { "浅色玻璃", "深色玻璃", "跟随系统" };
-    public IReadOnlyList<string> BlurOptions { get; } = new[] { "高 (24px)", "中 (16px)", "低 (8px)" };
-    public IReadOnlyList<string> WindowPositionModeOptions { get; } = new[]
-    {
-        "屏幕居中",
-        "跟随输入光标 (At Caret)",
-        "跟随鼠标位置 (At Cursor)",
-        "记忆上次位置"
-    };
+    public IReadOnlyList<string> ThemeOptions =>
+    [
+        Loc.T(LKeys.MainVm_ThemeLightGlass),
+        Loc.T(LKeys.MainVm_ThemeDarkGlass),
+        Loc.T(LKeys.MainVm_ThemeSystem)
+    ];
+
+    public IReadOnlyList<string> BlurOptions =>
+    [
+        Loc.T(LKeys.MainVm_BlurHigh),
+        Loc.T(LKeys.MainVm_BlurMedium),
+        Loc.T(LKeys.MainVm_BlurLow)
+    ];
+
+    public IReadOnlyList<string> WindowPositionModeOptions =>
+    [
+        Loc.T(LKeys.MainVm_PosCenter),
+        Loc.T(LKeys.MainVm_PosCaret),
+        Loc.T(LKeys.MainVm_PosCursor),
+        Loc.T(LKeys.MainVm_PosRemember)
+    ];
+
     public IReadOnlyList<string> PasteShortcutOptions { get; } = new[]
     {
         "Ctrl+V",
@@ -122,12 +137,12 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
     [ObservableProperty] private bool _isAlwaysOpenLocked;
 
     // Sprint 2: Workbench multi-dimensional filters & rich HTML/RTF preview state
-    [ObservableProperty] private string _selectedSourceAppFilter = AllSourceAppsOption;
+    [ObservableProperty] private string _selectedSourceAppFilter = Loc.T(LKeys.MainVm_AllSourceApps);
     [ObservableProperty] private int _selectedTimeRangeIndex;
     [ObservableProperty] private bool _filterRichFormatOnly;
     [ObservableProperty] private bool _filterHasHotkeyOnly;
     [ObservableProperty] private bool _isRichSourcePreviewMode;
-    [ObservableProperty] private string _richSourceTabLabel = "HTML 源码";
+    [ObservableProperty] private string _richSourceTabLabel = Loc.T(LKeys.MainVm_HtmlSourceTab);
     [ObservableProperty] private string _selectedEntryRichSourceText = string.Empty;
     [ObservableProperty] private bool _isLoadingRichSource;
 
@@ -181,7 +196,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
     [ObservableProperty] private bool _hotkeyUseWin;
     [ObservableProperty] private string _hotkeySelectedKey = "V";
     [ObservableProperty] private string _primaryHotkeyGesture = "Alt+V";
-    [ObservableProperty] private string _primaryHotkeyStatusText = "已生效";
+    [ObservableProperty] private string _primaryHotkeyStatusText = Loc.T(LKeys.MainVm_HotkeyActive);
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(ActiveHotkeyConflictCount))]
     [NotifyPropertyChangedFor(nameof(HasAnyHotkeyConflict))]
@@ -189,7 +204,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
     private bool _primaryHotkeyHasConflict;
     [ObservableProperty] private bool _primaryHotkeyIsActive = true;
     [ObservableProperty] private string _workbenchHotkeyGesture = "Ctrl+Alt+V";
-    [ObservableProperty] private string _workbenchHotkeyStatusText = "已生效";
+    [ObservableProperty] private string _workbenchHotkeyStatusText = Loc.T(LKeys.MainVm_HotkeyActive);
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(ActiveHotkeyConflictCount))]
     [NotifyPropertyChangedFor(nameof(HasAnyHotkeyConflict))]
@@ -197,7 +212,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
     private bool _workbenchHotkeyHasConflict;
     [ObservableProperty] private bool _workbenchHotkeyIsActive = true;
     [ObservableProperty] private string _plainTextHotkeyGesture = "Alt+Shift+V";
-    [ObservableProperty] private string _plainTextHotkeyStatusText = "已生效";
+    [ObservableProperty] private string _plainTextHotkeyStatusText = Loc.T(LKeys.MainVm_HotkeyActive);
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(ActiveHotkeyConflictCount))]
     [NotifyPropertyChangedFor(nameof(HasAnyHotkeyConflict))]
@@ -206,12 +221,12 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
     [ObservableProperty] private bool _plainTextHotkeyIsActive = true;
     [ObservableProperty] private bool _enableCopyBufferHotkeys = true;
     [ObservableProperty] private int _selectedThemeIndex;
-    [ObservableProperty] private string _selectedBlurIntensity = "高 (24px)";
+    [ObservableProperty] private string _selectedBlurIntensity = Loc.T(LKeys.MainVm_BlurHigh);
     [ObservableProperty] private int _windowOpacityPercent = 82;
     [ObservableProperty] private string _newIgnoredAppInput = string.Empty;
     [ObservableProperty] private bool _isAddingIgnoredApp;
     [ObservableProperty] private string _customDatabasePathInput = string.Empty;
-    [ObservableProperty] private string _databaseSizeLabel = "计算中...";
+    [ObservableProperty] private string _databaseSizeLabel = Loc.T(LKeys.MainVm_Calculating);
     [ObservableProperty] private string _preferencesFeedback = string.Empty;
 
     // Screen mode visibility helpers
@@ -236,16 +251,16 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         FilterHasHotkeyOnly;
 
     public string CustomDatabasePathPreview => string.IsNullOrWhiteSpace(CustomDatabasePathInput)
-        ? $"默认路径：{DatabasePathDisplay}"
-        : $"展开预览：{StoragePathResolver.ExpandPath(CustomDatabasePathInput)}";
+        ? Loc.F(LKeys.MainVm_DefaultDbPath, DatabasePathDisplay)
+        : Loc.F(LKeys.MainVm_ExpandedDbPath, StoragePathResolver.ExpandPath(CustomDatabasePathInput));
 
     public string PrivacyFormatsStatusText => OperatingSystem.IsWindows()
-        ? "已激活 · Win32 原生隐私格式拦截"
-        : "跨平台模式 · 进程黑名单保护";
+        ? Loc.T(LKeys.MainVm_PrivacyWin32)
+        : Loc.T(LKeys.MainVm_PrivacyCrossPlatform);
 
     public string LoadMoreButtonText => IsLoadingMore
-        ? "正在加载更多记录..."
-        : $"加载更多记录（已加载 {Entries.Count} / {AllCount}）";
+        ? Loc.T(LKeys.MainVm_LoadingMore)
+        : Loc.F(LKeys.MainVm_LoadMoreCount, Entries.Count, AllCount);
 
     public bool ShowLoadMoreFooter => HasMoreEntries || IsLoadingMore;
 
@@ -279,13 +294,15 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
 
     public int SelectedCount => SelectedEntries.Count;
     public bool HasMultipleSelected => SelectedEntries.Count > 1;
-    public string MultiSelectionSummary => $"已选中 {SelectedEntries.Count} 条";
+    public string MultiSelectionSummary => Loc.F(LKeys.MainVm_MultiSelectSummary, SelectedEntries.Count);
     public bool ShowStatusToast => HasStatusMessage && !HasUndoableDeletion;
-    public string ClearHistoryConfirmText => $"确认清空 {PendingClearCount} 条？";
+    public string ClearHistoryConfirmText => Loc.F(LKeys.TrayPopover_ClearConfirm, PendingClearCount);
     public bool IsPortableMode => _storagePaths?.IsPortableMode ?? false;
     public string StorageModeBadge => IsPortableMode
-        ? "便携模式 (portable.flag)"
-        : (!string.IsNullOrWhiteSpace(_storagePaths?.ConfiguredCustomDatabasePath) ? "自定义数据库路径" : "标准本地模式");
+        ? Loc.T(LKeys.MainVm_StoragePortable)
+        : (!string.IsNullOrWhiteSpace(_storagePaths?.ConfiguredCustomDatabasePath)
+            ? Loc.T(LKeys.MainVm_StorageCustom)
+            : Loc.T(LKeys.MainVm_StorageStandard));
     public string DatabasePathDisplay => _storagePaths?.DatabasePath ?? Path.Combine(DataDirectoryPath, "netclip.db");
     public string WorkbenchHotkeyDisplay => HotkeyParser.FormatGesture(
         _historyService.CurrentSettings.WorkbenchHotkeyModifiers,
@@ -298,21 +315,23 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
     public bool IsWildcardSearch => SearchMatchMode == SearchMatchMode.Wildcard;
     public bool IsRegexSearch => SearchMatchMode == SearchMatchMode.Regex;
     public string AlwaysOpenLockTooltip => IsAlwaysOpenLocked
-        ? "已锁定常驻置顶（Ctrl+Space 取消锁定）"
-        : "锁定悬浮窗常驻（Ctrl+Space）";
+        ? Loc.T(LKeys.MainVm_AlwaysOpenLockedTip)
+        : Loc.T(LKeys.MainVm_AlwaysOpenUnlockedTip);
     public bool IsEmpty => Entries.Count == 0;
     public bool HasTargetApp => !string.IsNullOrWhiteSpace(TargetAppName);
-    public string TargetAppDisplay => HasTargetApp ? $"目标应用：{TargetAppName}" : "实时监听中";
+    public string TargetAppDisplay => HasTargetApp
+        ? Loc.F(LKeys.MainVm_TargetAppPrefix, TargetAppName)
+        : Loc.T(LKeys.MainVm_RealtimeListening);
     public string VisibleCountSummary => HasMoreEntries
-        ? $"已加载 {Entries.Count} / {AllCount} 条（滚到底部加载更多）"
-        : $"显示 {Entries.Count} / {AllCount} 条";
+        ? Loc.F(LKeys.MainVm_VisibleCountMore, Entries.Count, AllCount)
+        : Loc.F(LKeys.MainVm_VisibleCountAll, Entries.Count, AllCount);
     public string RecordCapacitySummary => $"{AllCount}/{MaxHistoryItems}";
-    public string TotalRecordsBadge => $"{AllCount} 条记录";
-    public string GroupsHeaderTitle => $"自定义分组 ({Groups.Count})";
+    public string TotalRecordsBadge => Loc.F(LKeys.GroupRule_EntryCount, AllCount);
+    public string GroupsHeaderTitle => Loc.F(LKeys.MainVm_GroupsHeader, Groups.Count);
 
     // Tray Popover computed properties
     public bool IsActivelyListening => IsCaptureEnabled && !IsTemporarilyPaused;
-    public string TrayStatusSubtitle => $"已记录 {AllCount} 条 · 本地 SQLite";
+    public string TrayStatusSubtitle => Loc.F(LKeys.MainVm_TraySqliteSub, AllCount);
 
     // Editor computed properties (_1)
     public bool IsSelectedEntryText => SelectedEntry?.IsText ?? true;
@@ -321,25 +340,27 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
     public bool IsSelectedEntryMedia => SelectedEntry is not null && !SelectedEntry.IsText;
     public string DetailFooterHint => SelectedEntry?.ContentType switch
     {
-        ClipboardContentType.Image => "修改图片备注后按 Ctrl+S 保存，可直接通过备注关键词检索此图片",
-        ClipboardContentType.Files => "修改文件集合备注后按 Ctrl+S 保存，原始文件路径列表保持不变",
-        _ => "支持实时编辑，保存后自动更新本地 SQLite 与全文检索索引"
+        ClipboardContentType.Image => Loc.T(LKeys.MainVm_DetailHintImage),
+        ClipboardContentType.Files => Loc.T(LKeys.MainVm_DetailHintFiles),
+        _ => Loc.T(LKeys.MainVm_DetailHintText)
     };
     public bool IsEditValidJson => SemanticClassifier.IsValidJson(EditBufferText);
-    public string EditSyntaxStatus => IsEditValidJson ? "JSON 语法有效" : "纯文本 / 非标准 JSON";
+    public string EditSyntaxStatus => IsEditValidJson
+        ? Loc.T(LKeys.MainVm_EditValidJson)
+        : Loc.T(LKeys.MainVm_EditPlainOrNonJson);
     public string EditLineCharStats
     {
         get
         {
             var lines = string.IsNullOrEmpty(EditBufferText) ? 0 : EditBufferText.Split('\n').Length;
-            return $"{lines} 行 · {EditBufferText.Length} 字符";
+            return Loc.F(LKeys.MainVm_EditLineCharStats, lines, EditBufferText.Length);
         }
     }
 
     // Glass appearance computed properties (_3)
     public double WindowGlassOpacity => Math.Clamp(WindowOpacityPercent / 100.0, 0.65, 1.0);
     public string WindowOpacityLabel => $"{WindowOpacityPercent}%";
-    public string MaxHistoryItemsBadge => $"{MaxHistoryItems:N0} 条";
+    public string MaxHistoryItemsBadge => Loc.F(LKeys.MainVm_MaxHistoryBadge, MaxHistoryItems);
     public string HotkeyDisplayPill
     {
         get
@@ -350,7 +371,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
             if (HotkeyUseShift) parts.Add("Shift");
             if (HotkeyUseWin) parts.Add("Win");
             if (!string.IsNullOrWhiteSpace(HotkeySelectedKey)) parts.Add(HotkeySelectedKey.ToUpperInvariant());
-            return parts.Count > 0 ? string.Join(" + ", parts) : "未设置";
+            return parts.Count > 0 ? string.Join(" + ", parts) : Loc.T(LKeys.MainVm_NotSet);
         }
     }
 
@@ -389,6 +410,93 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
 
         _historyService.HistoryChanged += OnHistoryChanged;
         _historyService.SettingsChanged += OnSettingsChanged;
+        Loc.LanguageChanged += OnLanguageChanged;
+    }
+
+    private void OnLanguageChanged(object? sender, AppLanguage e)
+    {
+        if (_disposed) return;
+        _uiPost(() =>
+        {
+            if (_disposed) return;
+
+            var newAllSources = AllSourceAppsOption;
+            var oldAllSources = _currentAllSourceAppsLabel;
+            _currentAllSourceAppsLabel = newAllSources;
+            _isUpdatingFilterOptions = true;
+            try
+            {
+                if (SourceAppFilterOptions.Count > 0 && string.Equals(SourceAppFilterOptions[0], oldAllSources, StringComparison.Ordinal))
+                {
+                    SourceAppFilterOptions[0] = newAllSources;
+                }
+
+                if (string.Equals(SelectedSourceAppFilter, oldAllSources, StringComparison.Ordinal))
+                {
+                    SelectedSourceAppFilter = newAllSources;
+                }
+            }
+            finally
+            {
+                _isUpdatingFilterOptions = false;
+            }
+
+            foreach (var entry in Entries) entry.RefreshLocalization();
+            foreach (var entry in RecentTop4Entries) entry.RefreshLocalization();
+            foreach (var group in Groups) group.RefreshLocalization();
+            foreach (var buffer in CopyBuffers) buffer.RefreshLocalization();
+            foreach (var embedded in InspectorEmbeddedUrls) embedded.RefreshLocalization();
+            _inspectorUrlPreview?.RefreshLocalization();
+
+            if (LanPeers.Count > 0)
+            {
+                var snapshot = LanPeers.ToArray();
+                LanPeers.Clear();
+                foreach (var p in snapshot) LanPeers.Add(p);
+            }
+
+            UpdateRegexValidation();
+            if (SelectedEntry is null || !SelectedEntry.HasRichFormats)
+            {
+                RichSourceTabLabel = Loc.T(LKeys.MainVm_HtmlSourceTab);
+            }
+            else
+            {
+                RichSourceTabLabel = SelectedEntry.Model.AvailableFormats.Any(f =>
+                    string.Equals(f, ClipboardFormatNames.Html, StringComparison.OrdinalIgnoreCase))
+                    ? Loc.T(LKeys.MainVm_HtmlSourceTab)
+                    : Loc.T(LKeys.MainVm_RtfSourceTab);
+            }
+
+            OnPropertyChanged(nameof(TimeRangeFilterOptions));
+            OnPropertyChanged(nameof(ThemeOptions));
+            OnPropertyChanged(nameof(BlurOptions));
+            OnPropertyChanged(nameof(WindowPositionModeOptions));
+            OnPropertyChanged(nameof(CustomDatabasePathPreview));
+            OnPropertyChanged(nameof(PrivacyFormatsStatusText));
+            OnPropertyChanged(nameof(LoadMoreButtonText));
+            OnPropertyChanged(nameof(MultiSelectionSummary));
+            OnPropertyChanged(nameof(ClearHistoryConfirmText));
+            OnPropertyChanged(nameof(StorageModeBadge));
+            OnPropertyChanged(nameof(AlwaysOpenLockTooltip));
+            OnPropertyChanged(nameof(TargetAppDisplay));
+            OnPropertyChanged(nameof(VisibleCountSummary));
+            OnPropertyChanged(nameof(TotalRecordsBadge));
+            OnPropertyChanged(nameof(GroupsHeaderTitle));
+            OnPropertyChanged(nameof(TrayStatusSubtitle));
+            OnPropertyChanged(nameof(DetailFooterHint));
+            OnPropertyChanged(nameof(EditSyntaxStatus));
+            OnPropertyChanged(nameof(EditLineCharStats));
+            OnPropertyChanged(nameof(MaxHistoryItemsBadge));
+            OnPropertyChanged(nameof(HotkeyDisplayPill));
+            OnPropertyChanged(nameof(TrayHotkeyConflictBadge));
+
+            RefreshFluentLocalization();
+            RefreshLatexLocalization();
+            NotifyOcrPropertiesChanged();
+            NotifyUrlPreviewComputedProperties();
+            UpdateObservedSelectedEntry(SelectedEntry);
+        });
     }
 
     public AppSettings CurrentSettings => _historyService.CurrentSettings;
@@ -529,7 +637,9 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         {
             var valid = SearchHighlightMatcher.TryValidateRegex(parsed.SearchText.Trim(), out var error);
             HasInvalidRegex = !valid;
-            RegexErrorMessage = valid ? string.Empty : $"正则表达式语法错误：{error ?? "请检查括号或转义字符"}";
+            RegexErrorMessage = valid
+                ? string.Empty
+                : Loc.F(LKeys.MainVm_RegexSyntaxError, error ?? Loc.T(LKeys.MainVm_RegexSyntaxFallback));
         }
         else
         {
@@ -556,14 +666,14 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         {
             IsRichSourcePreviewMode = false;
             SelectedEntryRichSourceText = string.Empty;
-            RichSourceTabLabel = "HTML 源码";
+            RichSourceTabLabel = Loc.T(LKeys.MainVm_HtmlSourceTab);
         }
         else
         {
             RichSourceTabLabel = value.Model.AvailableFormats.Any(f =>
                 string.Equals(f, ClipboardFormatNames.Html, StringComparison.OrdinalIgnoreCase))
-                ? "HTML 源码"
-                : "RTF 源码";
+                ? Loc.T(LKeys.MainVm_HtmlSourceTab)
+                : Loc.T(LKeys.MainVm_RtfSourceTab);
             if (IsRichSourcePreviewMode)
             {
                 _ = LoadSelectedEntryRichSourceAsync();
@@ -1064,7 +1174,9 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         EditHotkeyGestureInput = target.HotkeyGesture ?? string.Empty;
         EditHotkeyHasConflict = false;
         EditHotkeyIsActive = !string.IsNullOrWhiteSpace(target.HotkeyGesture);
-        EditHotkeyStatusText = EditHotkeyIsActive ? "已生效" : "未绑定";
+        EditHotkeyStatusText = EditHotkeyIsActive
+            ? Loc.T(LKeys.MainVm_HotkeyActive)
+            : Loc.T(LKeys.Common_Unbound);
         ScreenMode = AppScreenMode.DetailEdit;
     }
 
@@ -1175,7 +1287,9 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
                 }
 
                 RichSourceTabLabel = label;
-                SelectedEntryRichSourceText = string.IsNullOrEmpty(source) ? "（无富文本源码内容）" : source;
+                SelectedEntryRichSourceText = string.IsNullOrEmpty(source)
+                    ? Loc.T(LKeys.MainVm_NoRichSource)
+                    : source;
             });
         }
         catch (OperationCanceledException)
@@ -1215,7 +1329,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
 
         if (bytes is null || bytes.Length == 0)
         {
-            ShowTransientStatus("无法读取原始图片文件");
+            ShowTransientStatus(Loc.T(LKeys.MainVm_CannotReadImage));
             return false;
         }
 
@@ -1226,7 +1340,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         }
 
         await File.WriteAllBytesAsync(destinationPath, bytes);
-        ShowTransientStatus($"已另存为 PNG：{Path.GetFileName(destinationPath)}");
+        ShowTransientStatus(Loc.F(LKeys.MainVm_SavedPngAs, Path.GetFileName(destinationPath)));
         return true;
     }
 
@@ -1239,7 +1353,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         var fullPath = target.FullImagePath;
         if (!ShellFileHelper.RevealInExplorer(fullPath, out var err))
         {
-            ShowTransientStatus(err ?? "无法定位图片文件");
+            ShowTransientStatus(err ?? Loc.T(LKeys.MainVm_CannotRevealImage));
         }
     }
 
@@ -1248,7 +1362,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
     {
         if (!ShellFileHelper.RevealInExplorer(path, out var err))
         {
-            ShowTransientStatus(err ?? "无法定位文件");
+            ShowTransientStatus(err ?? Loc.T(LKeys.MainVm_CannotRevealFile));
         }
     }
 
@@ -1298,7 +1412,9 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         SearchMatchMode = SearchMatchMode == SearchMatchMode.Wildcard
             ? SearchMatchMode.Contains
             : SearchMatchMode.Wildcard;
-        ShowTransientStatus(IsWildcardSearch ? "已启用通配符搜索 (* / ?)" : "已切换回标准搜索");
+        ShowTransientStatus(IsWildcardSearch
+            ? Loc.T(LKeys.MainVm_WildcardEnabled)
+            : Loc.T(LKeys.MainVm_StandardSearch));
     }
 
     [RelayCommand]
@@ -1307,7 +1423,9 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         SearchMatchMode = SearchMatchMode == SearchMatchMode.Regex
             ? SearchMatchMode.Contains
             : SearchMatchMode.Regex;
-        ShowTransientStatus(IsRegexSearch ? "已启用正则表达式搜索 (.*)" : "已切换回标准搜索");
+        ShowTransientStatus(IsRegexSearch
+            ? Loc.T(LKeys.MainVm_RegexEnabled)
+            : Loc.T(LKeys.MainVm_StandardSearch));
     }
 
     [RelayCommand]
@@ -1315,8 +1433,8 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
     {
         IsAlwaysOpenLocked = !IsAlwaysOpenLocked;
         ShowTransientStatus(IsAlwaysOpenLocked
-            ? "已锁定悬浮窗常驻 (Ctrl+Space 取消)"
-            : "已取消悬浮窗常驻锁定");
+            ? Loc.T(LKeys.MainVm_PopupLocked)
+            : Loc.T(LKeys.MainVm_PopupUnlocked));
     }
 
     private void NotifyNavProperties()
@@ -1388,14 +1506,14 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
             var wrote = await _historyService.CopyTransientTextAsync(generated);
             if (!wrote)
             {
-                ShowTransientStatus("写入剪贴板失败");
+                ShowTransientStatus(Loc.T(LKeys.MainVm_ClipboardWriteFailed));
                 return;
             }
 
             var autoPaste = _historyService.CurrentSettings.AutoPasteOnSelect;
             ShowTransientStatus(autoPaste
-                ? $"已粘贴：{SpecialPasteTransformer.GetDisplayName(transform)}"
-                : $"已复制：{SpecialPasteTransformer.GetDisplayName(transform)}");
+                ? Loc.F(LKeys.MainVm_PastedTransform, SpecialPasteTransformer.GetDisplayName(transform))
+                : Loc.F(LKeys.MainVm_CopiedTransform, SpecialPasteTransformer.GetDisplayName(transform)));
             HideAndPasteRequested?.Invoke(this, new PasteActionRequestedEventArgs(autoPaste));
             return;
         }
@@ -1417,14 +1535,14 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
             textOverride: transformed);
         if (!ok)
         {
-            ShowTransientStatus("写入剪贴板失败");
+            ShowTransientStatus(Loc.T(LKeys.MainVm_ClipboardWriteFailed));
             return;
         }
 
         var shouldAutoPaste = _historyService.CurrentSettings.AutoPasteOnSelect;
         ShowTransientStatus(shouldAutoPaste
-            ? $"特殊粘贴：{SpecialPasteTransformer.GetDisplayName(transform)}"
-            : $"已复制转换结果：{SpecialPasteTransformer.GetDisplayName(transform)}");
+            ? Loc.F(LKeys.MainVm_SpecialPasted, SpecialPasteTransformer.GetDisplayName(transform))
+            : Loc.F(LKeys.MainVm_SpecialCopied, SpecialPasteTransformer.GetDisplayName(transform)));
         HideAndPasteRequested?.Invoke(this, new PasteActionRequestedEventArgs(shouldAutoPaste));
     }
 
@@ -1439,15 +1557,15 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
             forcePlainText: forcePlainText);
         if (!ok)
         {
-            ShowTransientStatus("写入剪贴板失败（文件或图片可能已移除）");
+            ShowTransientStatus(Loc.T(LKeys.TrayPopover_CopyFailed));
             return;
         }
 
         var shouldAutoPaste = allowAutoPaste && _historyService.CurrentSettings.AutoPasteOnSelect;
         var effectivePlain = forcePlainText || _historyService.CurrentSettings.PasteAsPlainTextByDefault;
         ShowTransientStatus(shouldAutoPaste
-            ? (effectivePlain ? "已以纯文本粘贴到当前应用" : "已粘贴到当前应用")
-            : (effectivePlain ? "已复制纯文本到剪贴板" : "已复制到剪贴板"));
+            ? (effectivePlain ? Loc.T(LKeys.MainVm_PastedPlainToApp) : Loc.T(LKeys.MainVm_PastedToApp))
+            : (effectivePlain ? Loc.T(LKeys.MainVm_CopiedPlainToClip) : Loc.T(LKeys.MainVm_CopiedToClip)));
         HideAndPasteRequested?.Invoke(this, new PasteActionRequestedEventArgs(shouldAutoPaste));
     }
 
@@ -1507,12 +1625,14 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         var ok = await _historyService.CopyTransientTextAsync(merged);
         if (!ok)
         {
-            ShowTransientStatus("合并粘贴写入剪贴板失败");
+            ShowTransientStatus(Loc.T(LKeys.MainVm_MergeWriteFailed));
             return;
         }
 
         var shouldAutoPaste = _historyService.CurrentSettings.AutoPasteOnSelect;
-        ShowTransientStatus($"已合并 {parts.Length} 条记录并{(shouldAutoPaste ? "粘贴" : "复制")}");
+        ShowTransientStatus(shouldAutoPaste
+            ? Loc.F(LKeys.MainVm_MergedPasted, parts.Length)
+            : Loc.F(LKeys.MainVm_MergedCopied, parts.Length));
         HideAndPasteRequested?.Invoke(this, new PasteActionRequestedEventArgs(shouldAutoPaste));
     }
 
@@ -1528,7 +1648,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         if (ids.Length == 0) return;
 
         await _historyService.BatchAssignGroupAsync(ids, dest.Id);
-        ShowTransientStatus($"已将 {ids.Length} 条记录移入分组：{dest.Name}");
+        ShowTransientStatus(Loc.F(LKeys.MainVm_BatchMovedToGroup, ids.Length, dest.Name));
     }
 
     [RelayCommand]
@@ -1540,7 +1660,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         if (ids.Length == 0) return;
 
         await _historyService.BatchAssignGroupAsync(ids, null);
-        ShowTransientStatus($"已将 {ids.Length} 条记录移出分组");
+        ShowTransientStatus(Loc.F(LKeys.MainVm_BatchRemovedGroup, ids.Length));
     }
 
     [RelayCommand]
@@ -1554,7 +1674,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         var snapshots = await _historyService.BatchDeleteWithUndoAsync(ids);
         if (snapshots.Count > 0)
         {
-            ShowUndoBanner(snapshots, $"已批量删除 {snapshots.Count} 条记录");
+            ShowUndoBanner(snapshots, Loc.F(LKeys.MainVm_BatchDeleted, snapshots.Count));
         }
     }
 
@@ -1567,8 +1687,8 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
 
         await _historyService.BatchAssignGroupAsync(ids, targetGroupId);
         ShowTransientStatus(ids.Length > 1
-            ? $"已拖入 {ids.Length} 条记录到分组：{targetGroupName}"
-            : $"已拖入分组：{targetGroupName}");
+            ? Loc.F(LKeys.MainVm_DraggedMultiToGroup, ids.Length, targetGroupName)
+            : Loc.F(LKeys.MainVm_DraggedOneToGroup, targetGroupName));
     }
 
     // --- Phase P2: Per-Clip Dedicated Hotkey ---
@@ -1586,9 +1706,9 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
             EditHotkeyGestureInput = string.Empty;
             EditHotkeyHasConflict = false;
             EditHotkeyIsActive = false;
-            EditHotkeyStatusText = "未绑定";
+            EditHotkeyStatusText = Loc.T(LKeys.Common_Unbound);
             await _historyService.SetEntryHotkeyAsync(target.Id, null);
-            ShowTransientStatus("已清除专属全局热键");
+            ShowTransientStatus(Loc.T(LKeys.MainVm_ClearedClipHotkey));
             return;
         }
 
@@ -1596,8 +1716,8 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         {
             EditHotkeyHasConflict = true;
             EditHotkeyIsActive = false;
-            EditHotkeyStatusText = "格式无效";
-            ShowTransientStatus("热键格式无效，示例：Ctrl+Alt+M");
+            EditHotkeyStatusText = Loc.T(LKeys.MainVm_HotkeyFormatInvalid);
+            ShowTransientStatus(Loc.T(LKeys.MainVm_HotkeyFormatExample));
             return;
         }
 
@@ -1615,8 +1735,8 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
 
                 EditHotkeyHasConflict = true;
                 EditHotkeyIsActive = false;
-                EditHotkeyStatusText = "已被其他应用占用";
-                ShowTransientStatus(res.ErrorMessage ?? $"热键 {formatted} 已被占用");
+                EditHotkeyStatusText = Loc.T(LKeys.MainVm_HotkeyInUse);
+                ShowTransientStatus(res.ErrorMessage ?? Loc.F(LKeys.MainVm_HotkeyOccupied, formatted));
                 return;
             }
         }
@@ -1624,9 +1744,9 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         EditHotkeyGestureInput = formatted;
         EditHotkeyHasConflict = false;
         EditHotkeyIsActive = true;
-        EditHotkeyStatusText = "已生效";
+        EditHotkeyStatusText = Loc.T(LKeys.MainVm_HotkeyActive);
         await _historyService.SetEntryHotkeyAsync(target.Id, formatted);
-        ShowTransientStatus($"已绑定专属热键：{formatted}");
+        ShowTransientStatus(Loc.F(LKeys.MainVm_BoundClipHotkey, formatted));
     }
 
     [RelayCommand]
@@ -1649,7 +1769,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         var saved = await _historyService.StoreEntryToBufferAsync(slot, target.Model);
         if (saved is not null)
         {
-            ShowTransientStatus($"已存入独立缓冲区 B{slot}");
+            ShowTransientStatus(Loc.F(LKeys.MainVm_StoredInBuffer, slot));
         }
     }
 
@@ -1658,19 +1778,21 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
     {
         if (buffer is null || buffer.IsEmpty)
         {
-            ShowTransientStatus("该缓冲区为空");
+            ShowTransientStatus(Loc.T(LKeys.MainVm_BufferEmpty));
             return;
         }
 
         var ok = await _historyService.PasteFromCopyBufferAsync(buffer.Slot);
         if (!ok)
         {
-            ShowTransientStatus("从缓冲区粘贴失败");
+            ShowTransientStatus(Loc.T(LKeys.MainVm_BufferPasteFailed));
             return;
         }
 
         var shouldAutoPaste = _historyService.CurrentSettings.AutoPasteOnSelect;
-        ShowTransientStatus($"已从缓冲区 B{buffer.Slot} {(shouldAutoPaste ? "粘贴" : "复制")}");
+        ShowTransientStatus(shouldAutoPaste
+            ? Loc.F(LKeys.MainVm_BufferPasted, buffer.Slot)
+            : Loc.F(LKeys.MainVm_BufferCopied, buffer.Slot));
         HideAndPasteRequested?.Invoke(this, new PasteActionRequestedEventArgs(shouldAutoPaste));
     }
 
@@ -1679,7 +1801,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
     {
         if (buffer is null) return;
         await _historyService.ClearCopyBufferAsync(buffer.Slot);
-        ShowTransientStatus($"已清空缓冲区 B{buffer.Slot}");
+        ShowTransientStatus(Loc.F(LKeys.MainVm_BufferCleared, buffer.Slot));
     }
 
     // --- Phase P2: Database Maintenance, Custom DB Path & Import/Export ---
@@ -1690,11 +1812,11 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         var result = await _historyService.CompactDatabaseAsync();
         DatabaseSizeLabel = ClipboardConverters.FormatByteSize(result.SizeAfterBytes);
         var orphanPart = result.CleanedOrphanImages > 0
-            ? $"，另回收 {result.CleanedOrphanImages} 张孤儿图片（{ClipboardConverters.FormatByteSize(result.ReclaimedImageBytes)}）"
+            ? Loc.F(LKeys.MainVm_VacuumOrphanPart, result.CleanedOrphanImages, ClipboardConverters.FormatByteSize(result.ReclaimedImageBytes))
             : string.Empty;
         PreferencesFeedback = result.ReclaimedBytes > 0
-            ? $"已完成 VACUUM 压缩，回收 {ClipboardConverters.FormatByteSize(result.ReclaimedBytes)}{orphanPart}（当前 {DatabaseSizeLabel}）"
-            : $"数据库已处于紧凑状态{orphanPart}（当前 {DatabaseSizeLabel}）";
+            ? Loc.F(LKeys.MainVm_VacuumReclaimed, ClipboardConverters.FormatByteSize(result.ReclaimedBytes), orphanPart, DatabaseSizeLabel)
+            : Loc.F(LKeys.MainVm_VacuumCompact, orphanPart, DatabaseSizeLabel);
         ShowTransientStatus(PreferencesFeedback);
     }
 
@@ -1703,15 +1825,15 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
     {
         if (IsPortableMode)
         {
-            PreferencesFeedback = "当前为便携模式 (portable.flag)，如需自定义路径请先移除程序目录下的 portable.flag。";
+            PreferencesFeedback = Loc.T(LKeys.MainVm_PortableCustomPathBlocked);
             return;
         }
 
         StoragePathResolver.SaveCustomDatabasePath(CustomDatabasePathInput);
         PreferencesFeedback = string.IsNullOrWhiteSpace(CustomDatabasePathInput)
-            ? "已恢复默认数据库路径，重启 NetClip 后生效。"
-            : $"已保存自定义路径（展开为 {StoragePathResolver.ExpandPath(CustomDatabasePathInput)}），重启 NetClip 后生效。";
-        ShowTransientStatus("数据库路径配置已保存（重启生效）");
+            ? Loc.T(LKeys.MainVm_DbPathReset)
+            : Loc.F(LKeys.MainVm_DbPathSaved, StoragePathResolver.ExpandPath(CustomDatabasePathInput));
+        ShowTransientStatus(Loc.T(LKeys.MainVm_DbPathToast));
     }
 
     [RelayCommand]
@@ -1725,7 +1847,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
     {
         if (_dataTransferService is null) return;
         var count = await _dataTransferService.ExportJsonAsync(filePath);
-        PreferencesFeedback = $"已导出 {count} 条记录到 JSON 文件";
+        PreferencesFeedback = Loc.F(LKeys.MainVm_ExportedJson, count);
         ShowTransientStatus(PreferencesFeedback);
     }
 
@@ -1733,7 +1855,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
     {
         if (_dataTransferService is null) return;
         var count = await _dataTransferService.ExportZipAsync(filePath);
-        PreferencesFeedback = $"已打包导出 {count} 条记录及图片到 ZIP 备份";
+        PreferencesFeedback = Loc.F(LKeys.MainVm_ExportedZip, count);
         ShowTransientStatus(PreferencesFeedback);
     }
 
@@ -1742,7 +1864,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         if (_dataTransferService is null) return;
         var res = await _dataTransferService.ImportAsync(filePath);
         await RefreshAsync();
-        PreferencesFeedback = $"导入完成：新增 {res.ImportedEntries} 条记录、{res.ImportedGroups} 个分组、{res.ImportedImages} 张图片（跳过重复 {res.SkippedDuplicates} 条）";
+        PreferencesFeedback = Loc.F(LKeys.MainVm_ImportDone, res.ImportedEntries, res.ImportedGroups, res.ImportedImages, res.SkippedDuplicates);
         ShowTransientStatus(PreferencesFeedback);
     }
 
@@ -1751,7 +1873,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         if (_dataTransferService is null) return;
         var res = await _dataTransferService.ImportDittoDatabaseAsync(dittoDbPath);
         await RefreshAsync();
-        PreferencesFeedback = $"Ditto 迁移完成：导入 {res.ImportedEntries} 条记录、{res.ImportedGroups} 个分组（跳过重复 {res.SkippedDuplicates} 条）";
+        PreferencesFeedback = Loc.F(LKeys.MainVm_DittoImportDone, res.ImportedEntries, res.ImportedGroups, res.SkippedDuplicates);
         ShowTransientStatus(PreferencesFeedback);
     }
 
@@ -1762,7 +1884,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         if (target is null) return;
         var nextPinned = !target.IsPinned;
         await _historyService.TogglePinAsync(target.Id, nextPinned);
-        ShowTransientStatus(nextPinned ? "已固定到顶部" : "已取消固定");
+        ShowTransientStatus(nextPinned ? Loc.T(LKeys.MainVm_PinnedToast) : Loc.T(LKeys.MainVm_UnpinnedToast));
     }
 
     [RelayCommand]
@@ -1772,7 +1894,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         if (target is null) return;
         var nextValue = !target.NeverAutoDelete;
         await _historyService.ToggleNeverAutoDeleteAsync(target.Id, nextValue);
-        ShowTransientStatus(nextValue ? "已开启永不自动删除保护" : "已取消永不自动删除保护");
+        ShowTransientStatus(nextValue ? Loc.T(LKeys.MainVm_NeverDeleteOn) : Loc.T(LKeys.MainVm_NeverDeleteOff));
     }
 
     [RelayCommand]
@@ -1788,7 +1910,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
 
         if (snapshot is not null)
         {
-            ShowUndoBanner(new[] { snapshot }, "已删除 1 条记录");
+            ShowUndoBanner(new[] { snapshot }, Loc.T(LKeys.MainVm_DeletedOne));
         }
     }
 
@@ -1820,7 +1942,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         if (restored.Count > 0)
         {
             await RefreshAsync(preferredSelectedId: restored[0].Id);
-            ShowTransientStatus($"已撤销删除，恢复 {restored.Count} 条记录");
+            ShowTransientStatus(Loc.F(LKeys.MainVm_UndoRestored, restored.Count));
         }
     }
 
@@ -1848,7 +1970,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         var target = entry ?? SelectedEntry;
         if (target is null) return;
         await _historyService.AssignGroupAsync(target.Id, null);
-        ShowTransientStatus("已移出分组");
+        ShowTransientStatus(Loc.T(LKeys.MainVm_RemovedFromGroup));
     }
 
     [RelayCommand]
@@ -1858,7 +1980,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         var dest = group ?? SelectedAssignGroup;
         if (target is null || dest is null) return;
         await _historyService.AssignGroupAsync(target.Id, dest.Id);
-        ShowTransientStatus($"已加入分组：{dest.Name}");
+        ShowTransientStatus(Loc.F(LKeys.MainVm_AddedToGroup, dest.Name));
     }
 
     // --- Detail Editor (_1) Transform & Save Commands ---
@@ -1875,11 +1997,11 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
                 WriteIndented = true,
                 Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping
             });
-            ShowTransientStatus("已格式化 JSON");
+            ShowTransientStatus(Loc.T(LKeys.MainVm_JsonFormatted));
         }
         catch (JsonException)
         {
-            ShowTransientStatus("当前内容不是有效 JSON");
+            ShowTransientStatus(Loc.T(LKeys.MainVm_NotValidJson));
         }
     }
 
@@ -1895,7 +2017,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
                 WriteIndented = false,
                 Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping
             });
-            ShowTransientStatus("已压缩为单行 JSON");
+            ShowTransientStatus(Loc.T(LKeys.MainVm_MinifiedJson));
         }
         catch (JsonException)
         {
@@ -1903,7 +2025,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
                 .Replace("\r\n", "\n")
                 .Split('\n', StringSplitOptions.RemoveEmptyEntries)
                 .Select(l => l.Trim()));
-            ShowTransientStatus("已压缩为单行文本");
+            ShowTransientStatus(Loc.T(LKeys.MainVm_MinifiedText));
         }
     }
 
@@ -1915,7 +2037,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         {
             Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping
         });
-        ShowTransientStatus("已转义为 JSON 字符串");
+        ShowTransientStatus(Loc.T(LKeys.MainVm_EscapedJson));
     }
 
     [RelayCommand]
@@ -1929,19 +2051,19 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         var target = SelectedEntry;
         if (target is null || string.IsNullOrWhiteSpace(EditBufferText))
         {
-            ShowTransientStatus("内容不能为空");
+            ShowTransientStatus(Loc.T(LKeys.Editor_StatusContentEmpty));
             return;
         }
 
         var updated = await _historyService.UpdateEntryContentAsync(target.Id, EditBufferText);
         if (updated is null)
         {
-            ShowTransientStatus("保存失败");
+            ShowTransientStatus(Loc.T(LKeys.MainVm_SaveFailed));
             return;
         }
 
         await RefreshAsync(preferredSelectedId: updated.Id);
-        ShowTransientStatus("已保存修改");
+        ShowTransientStatus(Loc.T(LKeys.MainVm_SavedChanges));
 
         if (pasteAfterSave)
         {
@@ -1966,7 +2088,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
     {
         if (string.IsNullOrWhiteSpace(NewGroupName))
         {
-            ShowTransientStatus("请输入分组名称");
+            ShowTransientStatus(Loc.T(LKeys.MainVm_EnterGroupName));
             return;
         }
 
@@ -1976,11 +2098,11 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
             NewGroupName = string.Empty;
             NewGroupDescription = string.Empty;
             IsGroupCreatorOpen = false;
-            ShowTransientStatus("已新建自定义分组");
+            ShowTransientStatus(Loc.T(LKeys.MainVm_GroupCreated));
         }
         catch
         {
-            ShowTransientStatus("分组名称已存在或创建失败");
+            ShowTransientStatus(Loc.T(LKeys.MainVm_GroupExistsFailed));
         }
     }
 
@@ -1995,7 +2117,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         }
 
         await _historyService.DeleteGroupAsync(group.Id);
-        ShowTransientStatus($"已删除分组：{group.Name}");
+        ShowTransientStatus(Loc.F(LKeys.MainVm_GroupDeleted, group.Name));
     }
 
     // --- Preferences (_3) & Tray Popover (glassclip_3) Commands ---
@@ -2090,8 +2212,8 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         if (unprotectedCount <= 0)
         {
             CancelClearUnpinned();
-            ShowTransientStatus("没有可清空的普通记录");
-            ShowTrayFeedback("没有可清空的普通记录（置顶/分组/热键项已受保护）", isError: false);
+            ShowTransientStatus(Loc.T(LKeys.TrayPopover_NoUnprotected));
+            ShowTrayFeedback(Loc.T(LKeys.TrayPopover_NoUnprotectedProtected), isError: false);
             return;
         }
 
@@ -2141,7 +2263,9 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
     {
         CancelClearUnpinned();
         var removed = await _historyService.ClearUnpinnedAsync();
-        ShowTransientStatus(removed > 0 ? $"已清空 {removed} 条普通记录（已保护固定/分组/热键/永不删除）" : "没有可清空的普通记录");
+        ShowTransientStatus(removed > 0
+            ? Loc.F(LKeys.MainVm_ClearedUnpinnedProtected, removed)
+            : Loc.T(LKeys.TrayPopover_NoUnprotected));
     }
 
     [RelayCommand]
@@ -2149,7 +2273,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
     {
         _historyService.PauseCaptureFor(TimeSpan.FromMinutes(15));
         IsTemporarilyPaused = true;
-        ShowTransientStatus("已暂停监听 15 分钟");
+        ShowTransientStatus(Loc.T(LKeys.MainVm_Paused15Min));
     }
 
     [RelayCommand]
@@ -2185,8 +2309,8 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
             PrimaryHotkeyGesture = string.Empty;
             PrimaryHotkeyHasConflict = false;
             PrimaryHotkeyIsActive = false;
-            PrimaryHotkeyStatusText = "已禁用";
-            PreferencesFeedback = "已禁用主呼出热键（仍可通过托盘呼出）";
+            PrimaryHotkeyStatusText = Loc.T(LKeys.MainVm_HotkeyDisabled);
+            PreferencesFeedback = Loc.T(LKeys.MainVm_PrimaryHotkeyDisabled);
             await _historyService.UpdateSettingsAsync(prev with { HotkeyModifiers = HotkeyModifiers.None, HotkeyKey = string.Empty });
             return;
         }
@@ -2195,7 +2319,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         {
             PrimaryHotkeyHasConflict = true;
             PrimaryHotkeyIsActive = false;
-            PrimaryHotkeyStatusText = "组合键无效";
+            PrimaryHotkeyStatusText = Loc.T(LKeys.MainVm_InvalidCombo);
             return;
         }
 
@@ -2213,8 +2337,8 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
                 PrimaryHotkeyGesture = HotkeyParser.FormatGesture(prev.HotkeyModifiers, prev.HotkeyKey);
                 PrimaryHotkeyHasConflict = true;
                 PrimaryHotkeyIsActive = false;
-                PrimaryHotkeyStatusText = "已被其他应用占用";
-                PreferencesFeedback = res.ErrorMessage ?? $"快捷键 {formatted} 已被其他应用占用。";
+                PrimaryHotkeyStatusText = Loc.T(LKeys.MainVm_HotkeyInUse);
+                PreferencesFeedback = res.ErrorMessage ?? Loc.F(LKeys.MainVm_PrimaryHotkeyOccupied, formatted);
                 return;
             }
         }
@@ -2222,8 +2346,8 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         PrimaryHotkeyGesture = formatted;
         PrimaryHotkeyHasConflict = false;
         PrimaryHotkeyIsActive = true;
-        PrimaryHotkeyStatusText = "已生效";
-        PreferencesFeedback = $"主呼出热键已生效：{formatted}";
+        PrimaryHotkeyStatusText = Loc.T(LKeys.MainVm_HotkeyActive);
+        PreferencesFeedback = Loc.F(LKeys.MainVm_PrimaryHotkeyActive, formatted);
         await _historyService.UpdateSettingsAsync(prev with { HotkeyModifiers = mods, HotkeyKey = key });
     }
 
@@ -2239,8 +2363,8 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
             WorkbenchHotkeyGesture = string.Empty;
             WorkbenchHotkeyHasConflict = false;
             WorkbenchHotkeyIsActive = false;
-            WorkbenchHotkeyStatusText = "已禁用";
-            PreferencesFeedback = "已禁用三栏工作台全局热键";
+            WorkbenchHotkeyStatusText = Loc.T(LKeys.MainVm_HotkeyDisabled);
+            PreferencesFeedback = Loc.T(LKeys.MainVm_WorkbenchHotkeyDisabled);
             await _historyService.UpdateSettingsAsync(prev with
             {
                 WorkbenchHotkeyModifiers = HotkeyModifiers.None,
@@ -2253,7 +2377,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         {
             WorkbenchHotkeyHasConflict = true;
             WorkbenchHotkeyIsActive = false;
-            WorkbenchHotkeyStatusText = "组合键无效";
+            WorkbenchHotkeyStatusText = Loc.T(LKeys.MainVm_InvalidCombo);
             return;
         }
 
@@ -2271,8 +2395,8 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
                 WorkbenchHotkeyGesture = HotkeyParser.FormatGesture(prev.WorkbenchHotkeyModifiers, prev.WorkbenchHotkeyKey);
                 WorkbenchHotkeyHasConflict = true;
                 WorkbenchHotkeyIsActive = false;
-                WorkbenchHotkeyStatusText = "已被其他应用占用";
-                PreferencesFeedback = res.ErrorMessage ?? $"工作台热键 {formatted} 已被占用。";
+                WorkbenchHotkeyStatusText = Loc.T(LKeys.MainVm_HotkeyInUse);
+                PreferencesFeedback = res.ErrorMessage ?? Loc.F(LKeys.MainVm_WorkbenchHotkeyOccupied, formatted);
                 return;
             }
         }
@@ -2280,8 +2404,8 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         WorkbenchHotkeyGesture = formatted;
         WorkbenchHotkeyHasConflict = false;
         WorkbenchHotkeyIsActive = true;
-        WorkbenchHotkeyStatusText = "已生效";
-        PreferencesFeedback = $"工作台热键已生效：{formatted}";
+        WorkbenchHotkeyStatusText = Loc.T(LKeys.MainVm_HotkeyActive);
+        PreferencesFeedback = Loc.F(LKeys.MainVm_WorkbenchHotkeyActive, formatted);
         await _historyService.UpdateSettingsAsync(prev with
         {
             WorkbenchHotkeyModifiers = mods,
@@ -2301,8 +2425,8 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
             PlainTextHotkeyGesture = string.Empty;
             PlainTextHotkeyHasConflict = false;
             PlainTextHotkeyIsActive = false;
-            PlainTextHotkeyStatusText = "已禁用";
-            PreferencesFeedback = "已禁用全局纯文本粘贴热键";
+            PlainTextHotkeyStatusText = Loc.T(LKeys.MainVm_HotkeyDisabled);
+            PreferencesFeedback = Loc.T(LKeys.MainVm_PlainHotkeyDisabled);
             await _historyService.UpdateSettingsAsync(prev with
             {
                 PlainTextPasteHotkeyModifiers = HotkeyModifiers.None,
@@ -2315,7 +2439,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         {
             PlainTextHotkeyHasConflict = true;
             PlainTextHotkeyIsActive = false;
-            PlainTextHotkeyStatusText = "组合键无效";
+            PlainTextHotkeyStatusText = Loc.T(LKeys.MainVm_InvalidCombo);
             return;
         }
 
@@ -2333,8 +2457,8 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
                 PlainTextHotkeyGesture = HotkeyParser.FormatGesture(prev.PlainTextPasteHotkeyModifiers, prev.PlainTextPasteHotkeyKey);
                 PlainTextHotkeyHasConflict = true;
                 PlainTextHotkeyIsActive = false;
-                PlainTextHotkeyStatusText = "已被其他应用占用";
-                PreferencesFeedback = res.ErrorMessage ?? $"纯文本粘贴热键 {formatted} 已被占用。";
+                PlainTextHotkeyStatusText = Loc.T(LKeys.MainVm_HotkeyInUse);
+                PreferencesFeedback = res.ErrorMessage ?? Loc.F(LKeys.MainVm_PlainHotkeyOccupied, formatted);
                 return;
             }
         }
@@ -2342,8 +2466,8 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         PlainTextHotkeyGesture = formatted;
         PlainTextHotkeyHasConflict = false;
         PlainTextHotkeyIsActive = true;
-        PlainTextHotkeyStatusText = "已生效";
-        PreferencesFeedback = $"全局纯文本粘贴热键已生效：{formatted}";
+        PlainTextHotkeyStatusText = Loc.T(LKeys.MainVm_HotkeyActive);
+        PreferencesFeedback = Loc.F(LKeys.MainVm_PlainHotkeyActive, formatted);
         await _historyService.UpdateSettingsAsync(prev with
         {
             PlainTextPasteHotkeyModifiers = mods,
@@ -2359,7 +2483,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         (PauseCaptureHotkeyHasConflict ? 1 : 0);
     public bool HasAnyHotkeyConflict => ActiveHotkeyConflictCount > 0;
     public string TrayHotkeyConflictBadge => ActiveHotkeyConflictCount > 0
-        ? $"{ActiveHotkeyConflictCount} 项热键冲突"
+        ? Loc.F(LKeys.MainVm_HotkeyConflictBadge, ActiveHotkeyConflictCount)
         : string.Empty;
 
     private void NotifyHotkeyConflictSummaryChanged()
@@ -2373,8 +2497,8 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
     {
         var isConflict = !result.Success && _hotkeyService is not NoOpGlobalHotkeyService;
         var status = result.Success
-            ? "已生效"
-            : (isConflict ? "已被其他应用占用" : "当前平台不可用");
+            ? Loc.T(LKeys.MainVm_HotkeyActive)
+            : (isConflict ? Loc.T(LKeys.MainVm_HotkeyInUse) : Loc.T(LKeys.MainVm_PlatformUnavailable));
 
         switch (actionId)
         {
@@ -2408,17 +2532,17 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
             case HotkeyActionIds.QuickPaste:
                 PrimaryHotkeyHasConflict = false;
                 PrimaryHotkeyIsActive = false;
-                PrimaryHotkeyStatusText = "已禁用";
+                PrimaryHotkeyStatusText = Loc.T(LKeys.MainVm_HotkeyDisabled);
                 break;
             case HotkeyActionIds.Workbench:
                 WorkbenchHotkeyHasConflict = false;
                 WorkbenchHotkeyIsActive = false;
-                WorkbenchHotkeyStatusText = "已禁用";
+                WorkbenchHotkeyStatusText = Loc.T(LKeys.MainVm_HotkeyDisabled);
                 break;
             case HotkeyActionIds.PlainTextPaste:
                 PlainTextHotkeyHasConflict = false;
                 PlainTextHotkeyIsActive = false;
-                PlainTextHotkeyStatusText = "已禁用";
+                PlainTextHotkeyStatusText = Loc.T(LKeys.MainVm_HotkeyDisabled);
                 break;
             case HotkeyActionIds.PauseCapture:
                 PauseCaptureHotkeyHasConflict = false;
@@ -2443,8 +2567,8 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
             SavedWorkbenchWidth = null,
             SavedWorkbenchHeight = null
         });
-        PreferencesFeedback = "已重置悬浮窗与工作台的默认尺寸与屏幕位置";
-        ShowTransientStatus("已重置窗口默认尺寸与位置");
+        PreferencesFeedback = Loc.T(LKeys.MainVm_ResetBoundsFeedback);
+        ShowTransientStatus(Loc.T(LKeys.MainVm_ResetBoundsToast));
     }
 
     private async Task ApplyHotkeyAndPersistAsync()
@@ -2452,7 +2576,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         var modifiers = BuildSelectedModifiers();
         if (modifiers == HotkeyModifiers.None)
         {
-            PreferencesFeedback = "全局热键至少需要一个修饰键（Alt / Ctrl / Shift / Win）。";
+            PreferencesFeedback = Loc.T(LKeys.MainVm_ModifierRequired);
             return;
         }
 
@@ -2504,7 +2628,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
             OnPropertyChanged(nameof(LanListenPortBadge));
             IsCaptureEnabled = s.CaptureEnabled;
             IsTemporarilyPaused = _historyService.CapturePausedUntilUtc.HasValue;
-            HotkeyHint = string.IsNullOrWhiteSpace(s.FormatHotkeyDisplay()) ? "未绑定" : s.FormatHotkeyDisplay();
+            HotkeyHint = string.IsNullOrWhiteSpace(s.FormatHotkeyDisplay()) ? Loc.T(LKeys.Common_Unbound) : s.FormatHotkeyDisplay();
             PrimaryHotkeyGesture = HotkeyParser.FormatGesture(s.HotkeyModifiers, s.HotkeyKey);
             WorkbenchHotkeyGesture = HotkeyParser.FormatGesture(s.WorkbenchHotkeyModifiers, s.WorkbenchHotkeyKey);
             PlainTextHotkeyGesture = HotkeyParser.FormatGesture(s.PlainTextPasteHotkeyModifiers, s.PlainTextPasteHotkeyKey);
@@ -2512,21 +2636,21 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
             {
                 PrimaryHotkeyIsActive = false;
                 PrimaryHotkeyHasConflict = false;
-                PrimaryHotkeyStatusText = "已禁用";
+                PrimaryHotkeyStatusText = Loc.T(LKeys.MainVm_HotkeyDisabled);
             }
 
             if (string.IsNullOrEmpty(WorkbenchHotkeyGesture))
             {
                 WorkbenchHotkeyIsActive = false;
                 WorkbenchHotkeyHasConflict = false;
-                WorkbenchHotkeyStatusText = "已禁用";
+                WorkbenchHotkeyStatusText = Loc.T(LKeys.MainVm_HotkeyDisabled);
             }
 
             if (string.IsNullOrEmpty(PlainTextHotkeyGesture))
             {
                 PlainTextHotkeyIsActive = false;
                 PlainTextHotkeyHasConflict = false;
-                PlainTextHotkeyStatusText = "已禁用";
+                PlainTextHotkeyStatusText = Loc.T(LKeys.MainVm_HotkeyDisabled);
             }
 
             LaunchAtStartup = s.LaunchAtStartup;
@@ -2742,6 +2866,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
     {
         if (_disposed) return;
         _disposed = true;
+        Loc.LanguageChanged -= OnLanguageChanged;
         _historyService.HistoryChanged -= OnHistoryChanged;
         _historyService.SettingsChanged -= OnSettingsChanged;
         DetachFluentServices();

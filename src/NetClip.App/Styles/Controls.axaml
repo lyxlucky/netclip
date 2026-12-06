@@ -1,5 +1,11 @@
 <Styles xmlns="https://github.com/avaloniaui"
-        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:loc="using:NetClip.App.Localization">
+  <Styles.Resources>
+    <DataTemplate x:Key="LocalizedOptionTemplate" x:DataType="loc:LocalizedOption">
+      <TextBlock Text="{Binding Label}" TextTrimming="CharacterEllipsis" />
+    </DataTemplate>
+  </Styles.Resources>
 
   <!-- Base Typography Defaults (Window cascades Foreground so Buttons/Chips/NavItems never lose foreground inheritance!) -->
   <Style Selector="Window">

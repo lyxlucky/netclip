@@ -2,6 +2,7 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:vm="using:NetClip.App.ViewModels"
              xmlns:models="using:NetClip.Core.Models"
+             xmlns:loc="using:NetClip.App.Localization"
              x:Class="NetClip.App.Views.Settings.SettingsGeneralTabView"
              x:DataType="vm:SettingsViewModel">
   <StackPanel Spacing="16">
@@ -9,13 +10,27 @@
     <!-- Card 1: Startup & General -->
     <Border Classes="SectionCard" Tag="card_general_startup">
       <StackPanel Spacing="14">
-        <TextBlock Text="常规与启动行为" Classes="HeadlineSm" />
+        <TextBlock Text="{loc:Tr Settings.General.CardStartupTitle}" Classes="HeadlineSm" />
+
+        <Grid ColumnDefinitions="*,Auto" ColumnSpacing="16">
+          <StackPanel Spacing="2" VerticalAlignment="Center">
+            <TextBlock Text="{loc:Tr Settings.General.LanguageTitle}" Classes="TitleMd" />
+            <TextBlock Text="{loc:Tr Settings.General.LanguageDesc}"
+                       Classes="BodySm" TextWrapping="Wrap" />
+          </StackPanel>
+          <ComboBox x:Name="LanguageSelectorComboBox" Grid.Column="1" Classes="FluentCombo" MinWidth="200" VerticalAlignment="Center"
+                    AutomationProperties.Name="{loc:Tr Settings.General.LanguageTitle}"
+                    ItemsSource="{Binding LanguageOptions}"
+                    SelectedIndex="{Binding SelectedLanguageIndex}" />
+        </Grid>
+
+        <Border Height="1" Background="{DynamicResource OutlineVariantBrush}" />
 
         <Border Classes="SettingToggleRow">
           <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="12">
             <StackPanel Grid.Column="0" Spacing="2" VerticalAlignment="Center">
               <StackPanel Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
-                <TextBlock Text="随 Windows 开机自启" Classes="TitleMd" VerticalAlignment="Center" />
+                <TextBlock Text="{loc:Tr Settings.General.LaunchAtStartup}" Classes="TitleMd" VerticalAlignment="Center" />
                 <Border IsVisible="{Binding HasStartupStateWarning}"
                         Background="{DynamicResource ErrorContainerBrush}"
                         CornerRadius="4" Padding="6,1" VerticalAlignment="Center">
@@ -35,7 +50,7 @@
                     IsVisible="{Binding CanRepairStartupRegistration}"
                     Command="{Binding RepairStartupRegistrationCommand}" />
             <ToggleSwitch Grid.Column="2" Classes="FluentSwitch" VerticalAlignment="Center"
-                          AutomationProperties.Name="随 Windows 开机自启"
+                          AutomationProperties.Name="{loc:Tr Settings.General.LaunchAtStartup}"
                           IsEnabled="{Binding IsStartupToggleEnabled}"
                           IsChecked="{Binding LaunchAtStartup}" />
           </Grid>
@@ -46,12 +61,12 @@
         <Border Classes="SettingToggleRow">
           <Grid ColumnDefinitions="*,Auto" ColumnSpacing="16">
             <StackPanel Spacing="2" VerticalAlignment="Center">
-              <TextBlock Text="启动时静默最小化到系统托盘" Classes="TitleMd" />
-              <TextBlock Text="启动 NetClip 后直接驻留系统托盘而不弹出主工作台窗口，适合后台常驻使用。"
+              <TextBlock Text="{loc:Tr Settings.General.StartMinimized}" Classes="TitleMd" />
+              <TextBlock Text="{loc:Tr Settings.General.StartMinimizedDesc}"
                          Classes="BodySm" TextWrapping="Wrap" />
             </StackPanel>
             <ToggleSwitch Grid.Column="1" Classes="FluentSwitch" VerticalAlignment="Center"
-                          AutomationProperties.Name="启动时静默最小化到系统托盘"
+                          AutomationProperties.Name="{loc:Tr Settings.General.StartMinimized}"
                           IsChecked="{Binding StartMinimizedToTray}" />
           </Grid>
         </Border>
@@ -61,12 +76,12 @@
         <Border Classes="SettingToggleRow">
           <Grid ColumnDefinitions="*,Auto" ColumnSpacing="16">
             <StackPanel Spacing="2" VerticalAlignment="Center">
-              <TextBlock Text="在托盘菜单中展示「最近 3 条剪辑」微预览" Classes="TitleMd" />
-              <TextBlock Text="打开系统托盘快捷面板时直接显示最近 3 条剪辑以便一键点击复制或纯文本粘贴。"
+              <TextBlock Text="{loc:Tr Settings.General.ShowRecentInTray}" Classes="TitleMd" />
+              <TextBlock Text="{loc:Tr Settings.General.ShowRecentInTrayDesc}"
                          Classes="BodySm" TextWrapping="Wrap" />
             </StackPanel>
             <ToggleSwitch Grid.Column="1" Classes="FluentSwitch" VerticalAlignment="Center"
-                          AutomationProperties.Name="在托盘菜单中展示最近 3 条剪辑微预览"
+                          AutomationProperties.Name="{loc:Tr Settings.General.ShowRecentInTrayAria}"
                           IsChecked="{Binding ShowRecentClipsInTray}" />
           </Grid>
         </Border>
@@ -76,15 +91,15 @@
         <Border Classes="SettingToggleRow">
           <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="12">
             <StackPanel Grid.Column="0" Spacing="2" VerticalAlignment="Center">
-              <TextBlock Text="启动时自动检查新版本" Classes="TitleMd" />
-              <TextBlock Text="启动后在后台静默检查 GitHub Releases 更新并在托盘提示；通过安装包安装的版本支持 SHA-256 校验与一键覆盖升级。"
+              <TextBlock Text="{loc:Tr Settings.General.AutoCheckUpdates}" Classes="TitleMd" />
+              <TextBlock Text="{loc:Tr Settings.General.AutoCheckUpdatesDesc}"
                          Classes="BodySm" TextWrapping="Wrap" />
             </StackPanel>
-            <Button Grid.Column="1" Classes="BtnLinkSecondary" Content="检查更新" VerticalAlignment="Center"
-                    ToolTip.Tip="打开关于与更新窗口立即检查或安装更新"
+            <Button Grid.Column="1" Classes="BtnLinkSecondary" Content="{loc:Tr Settings.General.CheckUpdatesBtn}" VerticalAlignment="Center"
+                    ToolTip.Tip="{loc:Tr Settings.General.CheckUpdatesTip}"
                     Command="{Binding OpenAboutAndUpdatesCommand}" />
             <ToggleSwitch Grid.Column="2" Classes="FluentSwitch" VerticalAlignment="Center"
-                          AutomationProperties.Name="启动时自动检查新版本"
+                          AutomationProperties.Name="{loc:Tr Settings.General.AutoCheckUpdates}"
                           IsChecked="{Binding AutoCheckUpdatesOnStartup}" />
           </Grid>
         </Border>
@@ -94,12 +109,12 @@
         <Border Classes="SettingToggleRow">
           <Grid ColumnDefinitions="*,Auto" ColumnSpacing="16">
             <StackPanel Spacing="2" VerticalAlignment="Center">
-              <TextBlock Text="自动去重并置顶相同复制" Classes="TitleMd" />
-              <TextBlock Text="开启后，重复复制相同内容（文本按纯文本内容去重）时合并更新原记录并置顶，保留置顶/分组/别名；关闭后每次复制将保留独立新记录。"
+              <TextBlock Text="{loc:Tr Settings.General.AutoDeduplicate}" Classes="TitleMd" />
+              <TextBlock Text="{loc:Tr Settings.General.AutoDeduplicateDesc}"
                          Classes="BodySm" TextWrapping="Wrap" />
             </StackPanel>
             <ToggleSwitch Grid.Column="1" Classes="FluentSwitch" VerticalAlignment="Center"
-                          AutomationProperties.Name="自动去重并置顶相同复制"
+                          AutomationProperties.Name="{loc:Tr Settings.General.AutoDeduplicate}"
                           IsChecked="{Binding AutoDeduplicateAndPromote}" />
           </Grid>
         </Border>
@@ -108,12 +123,12 @@
 
         <Grid ColumnDefinitions="*,Auto" ColumnSpacing="16">
           <StackPanel Spacing="2" VerticalAlignment="Center">
-            <TextBlock Text="系统托盘图标左键单击行为" Classes="TitleMd" />
-            <TextBlock Text="自定义左键单击任务栏托盘图标的动作；右键单击始终打开完整快捷上下文菜单。"
+            <TextBlock Text="{loc:Tr Settings.General.TrayLeftClickTitle}" Classes="TitleMd" />
+            <TextBlock Text="{loc:Tr Settings.General.TrayLeftClickDesc}"
                        Classes="BodySm" TextWrapping="Wrap" />
           </StackPanel>
           <ComboBox Grid.Column="1" Classes="FluentCombo" MinWidth="200" VerticalAlignment="Center"
-                    AutomationProperties.Name="系统托盘图标左键单击行为"
+                    AutomationProperties.Name="{loc:Tr Settings.General.TrayLeftClickTitle}"
                     ItemsSource="{Binding TrayLeftClickActionOptions}"
                     SelectedIndex="{Binding SelectedTrayLeftClickActionIndex}" />
         </Grid>
@@ -126,28 +141,28 @@
         <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
           <StackPanel Spacing="2" VerticalAlignment="Center">
             <StackPanel Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
-              <TextBlock Text="自动归组规则 (Auto-Rules)" Classes="HeadlineSm" VerticalAlignment="Center" />
+              <TextBlock Text="{loc:Tr Settings.General.AutoRulesTitle}" Classes="HeadlineSm" VerticalAlignment="Center" />
               <Border Classes="RealtimeBadge">
-                <TextBlock Text="实时生效" Classes="MonoSm" Foreground="{DynamicResource SecondaryBrush}" />
+                <TextBlock Text="{loc:Tr Settings.General.RealtimeBadge}" Classes="MonoSm" Foreground="{DynamicResource SecondaryBrush}" />
               </Border>
               <Border Background="{DynamicResource SecondaryContainerBrush}" CornerRadius="4" Padding="7,2" VerticalAlignment="Center">
                 <TextBlock Text="{Binding AutoRulesSummaryText}" Classes="MonoSm"
                            Foreground="{DynamicResource OnSecondaryContainerBrush}" />
               </Border>
             </StackPanel>
-            <TextBlock Text="捕获剪贴板内容时按优先级自动匹配并将条目归入指定分组；开关启停与增删立即写入数据库。"
+            <TextBlock Text="{loc:Tr Settings.General.AutoRulesDesc}"
                        Classes="BodySm" TextWrapping="Wrap" />
           </StackPanel>
           <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
-            <Button Classes="BtnSubtle" Content="测试沙盒"
-                    ToolTip.Tip="输入样例文本实时验证命中的规则与目标分组"
+            <Button Classes="BtnSubtle" Content="{loc:Tr Settings.General.RuleSandboxBtn}"
+                    ToolTip.Tip="{loc:Tr Settings.General.RuleSandboxTip}"
                     Command="{Binding ToggleRuleSandboxCommand}" />
             <Button Classes="BtnSecondaryFilled"
                     IsVisible="{Binding !IsAutoRuleEditorOpen}"
                     Command="{Binding BeginCreateAutoRuleCommand}">
               <StackPanel Orientation="Horizontal" Spacing="6">
                 <PathIcon Data="{StaticResource IconAdd}" Width="13" Height="13" />
-                <TextBlock Text="新建规则" Classes="LabelMd" />
+                <TextBlock Text="{loc:Tr Settings.General.NewRuleBtn}" Classes="LabelMd" />
               </StackPanel>
             </Button>
           </StackPanel>
@@ -163,11 +178,11 @@
                        Classes="BodySm" TextWrapping="Wrap" VerticalAlignment="Center"
                        Foreground="{DynamicResource OnSecondaryContainerBrush}" />
             <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
-              <Button Classes="BtnSecondaryFilled" Content="合并导入" Padding="10,4"
+              <Button Classes="BtnSecondaryFilled" Content="{loc:Tr Settings.General.MergeImport}" Padding="10,4"
                       Command="{Binding ApplyImportedAutoRulesMergeCommand}" />
-              <Button Classes="BtnDestructive" Content="覆盖现有" Padding="10,4"
+              <Button Classes="BtnDestructive" Content="{loc:Tr Settings.General.ReplaceExisting}" Padding="10,4"
                       Command="{Binding ApplyImportedAutoRulesReplaceCommand}" />
-              <Button Classes="BtnTertiary" Content="忽略" Padding="8,4"
+              <Button Classes="BtnTertiary" Content="{loc:Tr Settings.General.Ignore}" Padding="8,4"
                       Command="{Binding DismissImportedAutoRulesCommand}" />
             </StackPanel>
           </Grid>
@@ -179,16 +194,16 @@
                 BorderBrush="{DynamicResource OutlineVariantBrush}"
                 BorderThickness="1" CornerRadius="8" Padding="12">
           <StackPanel Spacing="8">
-            <TextBlock Text="规则匹配测试沙盒（实时按优先级验证启用规则）" Classes="TitleMd" />
+            <TextBlock Text="{loc:Tr Settings.General.SandboxTitle}" Classes="TitleMd" />
             <Grid ColumnDefinitions="*,200" ColumnSpacing="8">
               <TextBox Grid.Column="0" Classes="FluentInput"
-                       PlaceholderText="粘贴样例剪贴板文本（如 JSON、docker 命令或 URL）..."
+                       PlaceholderText="{loc:Tr Settings.General.SandboxSamplePlaceholder}"
                        Text="{Binding RuleSandboxSampleText}"
-                       AutomationProperties.Name="规则测试样例文本" />
+                       AutomationProperties.Name="{loc:Tr Settings.General.SandboxSampleAria}" />
               <TextBox Grid.Column="1" Classes="FluentInput"
-                       PlaceholderText="来源进程名（可选）"
+                       PlaceholderText="{loc:Tr Settings.General.SandboxSourcePlaceholder}"
                        Text="{Binding RuleSandboxSourceApp}"
-                       AutomationProperties.Name="规则测试来源进程名" />
+                       AutomationProperties.Name="{loc:Tr Settings.General.SandboxSourceAria}" />
             </Grid>
             <TextBlock Text="{Binding RuleSandboxResultText}" Classes="BodySm" TextWrapping="Wrap"
                        Foreground="{DynamicResource SuccessTextBrush}"
@@ -211,25 +226,25 @@
 
             <Grid ColumnDefinitions="*,*" ColumnSpacing="10">
               <StackPanel Grid.Column="0" Spacing="4">
-                <TextBlock Text="规则名称" Classes="LabelMd" />
-                <TextBox Classes="FluentInput" PlaceholderText="例如：API Token 自动归类"
+                <TextBlock Text="{loc:Tr Settings.General.RuleNameLabel}" Classes="LabelMd" />
+                <TextBox Classes="FluentInput" PlaceholderText="{loc:Tr Settings.General.RuleNamePlaceholder}"
                          Text="{Binding NewAutoRuleName}"
-                         AutomationProperties.Name="自动归组规则名称" />
+                         AutomationProperties.Name="{loc:Tr Settings.General.RuleNameAria}" />
               </StackPanel>
               <StackPanel Grid.Column="1" Spacing="4">
-                <TextBlock Text="匹配条件类型" Classes="LabelMd" />
+                <TextBlock Text="{loc:Tr Settings.General.RuleCondLabel}" Classes="LabelMd" />
                 <ComboBox Classes="FluentCombo" HorizontalAlignment="Stretch"
                           ItemsSource="{Binding AutoRuleConditionOptions}"
                           SelectedIndex="{Binding SelectedAutoRuleConditionIndex}"
-                          AutomationProperties.Name="自动归组规则条件类型" />
+                          AutomationProperties.Name="{loc:Tr Settings.General.RuleCondAria}" />
               </StackPanel>
             </Grid>
 
             <StackPanel Spacing="4" IsVisible="{Binding IsAutoRulePatternVisible}">
-              <TextBlock Text="匹配模式 / 关键词" Classes="LabelMd" />
+              <TextBlock Text="{loc:Tr Settings.General.RulePatternLabel}" Classes="LabelMd" />
               <TextBox Classes="FluentInput" PlaceholderText="{Binding AutoRulePatternPlaceholder}"
                        Text="{Binding NewAutoRulePattern}"
-                       AutomationProperties.Name="自动归组规则匹配模式" />
+                       AutomationProperties.Name="{loc:Tr Settings.General.RulePatternAria}" />
               <TextBlock Text="{Binding AutoRulePatternValidationError}"
                          Classes="BodySm"
                          Foreground="{DynamicResource ErrorBrush}"
@@ -239,20 +254,20 @@
 
             <Grid ColumnDefinitions="*,*" ColumnSpacing="10">
               <StackPanel Grid.Column="0" Spacing="4" IsVisible="{Binding IsAutoRuleSourceAppVisible}">
-                <TextBlock Text="来源应用过滤（可选，逗号分隔）" Classes="LabelMd" />
-                <TextBox Classes="FluentInput" PlaceholderText="留空不限，例如 Code,Cursor"
+                <TextBlock Text="{loc:Tr Settings.General.RuleSourceFilterLabel}" Classes="LabelMd" />
+                <TextBox Classes="FluentInput" PlaceholderText="{loc:Tr Settings.General.RuleSourceFilterPlaceholder}"
                          Text="{Binding NewAutoRuleSourceAppFilter}"
-                         AutomationProperties.Name="来源应用过滤" />
+                         AutomationProperties.Name="{loc:Tr Settings.General.RuleSourceFilterAria}" />
               </StackPanel>
               <StackPanel Grid.Column="{Binding AutoRuleTargetGroupColumn}"
                           Grid.ColumnSpan="{Binding AutoRuleTargetGroupColumnSpan}"
                           Spacing="4">
-                <TextBlock Text="命中后归入目标分组" Classes="LabelMd" />
+                <TextBlock Text="{loc:Tr Settings.General.RuleTargetGroupLabel}" Classes="LabelMd" />
                 <ComboBox Classes="FluentCombo" HorizontalAlignment="Stretch"
                           IsVisible="{Binding HasAvailableGroups}"
                           ItemsSource="{Binding AvailableGroups}"
                           SelectedItem="{Binding SelectedAutoRuleTargetGroup}"
-                          AutomationProperties.Name="规则目标分组">
+                          AutomationProperties.Name="{loc:Tr Settings.General.RuleTargetGroupAria}">
                   <ComboBox.ItemTemplate>
                     <DataTemplate x:DataType="models:ClipGroup">
                       <TextBlock Text="{Binding Name}" />
@@ -260,13 +275,13 @@
                   </ComboBox.ItemTemplate>
                 </ComboBox>
                 <StackPanel Spacing="6" IsVisible="{Binding !HasAvailableGroups}">
-                  <TextBlock Text="当前没有可用自定义分组，可直接新建目标分组：" Classes="BodySm" TextWrapping="Wrap"
+                  <TextBlock Text="{loc:Tr Settings.General.NoGroupsHint}" Classes="BodySm" TextWrapping="Wrap"
                              Foreground="{DynamicResource WarningBrush}" />
                   <Grid ColumnDefinitions="*,Auto" ColumnSpacing="6">
-                    <TextBox Grid.Column="0" Classes="FluentInput" PlaceholderText="输入新分组名称，如 常用链接"
+                    <TextBox Grid.Column="0" Classes="FluentInput" PlaceholderText="{loc:Tr Settings.General.NewGroupPlaceholder}"
                              Text="{Binding NewInlineAutoRuleGroupName}"
-                             AutomationProperties.Name="新建目标分组名称" />
-                    <Button Grid.Column="1" Classes="BtnSecondaryFilled" Content="新建分组"
+                             AutomationProperties.Name="{loc:Tr Settings.General.NewGroupAria}" />
+                    <Button Grid.Column="1" Classes="BtnSecondaryFilled" Content="{loc:Tr Settings.General.NewGroupBtn}"
                             Command="{Binding CreateInlineAutoRuleGroupCommand}" />
                   </Grid>
                 </StackPanel>
@@ -274,7 +289,7 @@
             </Grid>
 
             <StackPanel Orientation="Horizontal" Spacing="8" HorizontalAlignment="Right">
-              <Button Classes="BtnTertiary" Content="取消"
+              <Button Classes="BtnTertiary" Content="{loc:Tr Common.Cancel}"
                       Command="{Binding CancelAutoRuleEditorCommand}" />
               <Button Classes="BtnPrimary" Content="{Binding AutoRuleSubmitButtonText}"
                       IsEnabled="{Binding !HasAutoRulePatternError}"
@@ -288,7 +303,7 @@
                 Background="{DynamicResource SurfaceContainerLowBrush}"
                 BorderBrush="{DynamicResource OutlineVariantBrush}"
                 BorderThickness="1" CornerRadius="6" Padding="14">
-          <TextBlock Text="当前没有配置自动归组规则，点击右上角「新建规则」开始创建。"
+          <TextBlock Text="{loc:Tr Settings.General.EmptyRulesHint}"
                      Classes="BodySm" TextWrapping="Wrap"
                      Foreground="{DynamicResource OnSurfaceVariantBrush}" />
         </Border>
@@ -323,7 +338,7 @@
                               IsVisible="{Binding !IsConfirmingDelete}">
                     <Button Classes="BtnIcon" Width="26" Height="26" VerticalAlignment="Center"
                             IsEnabled="{Binding CanMoveUp}"
-                            AutomationProperties.Name="提高规则优先级" ToolTip.Tip="上移优先级"
+                            AutomationProperties.Name="{loc:Tr Settings.General.RuleMoveUpAria}" ToolTip.Tip="{loc:Tr Settings.General.RuleMoveUpTip}"
                             Command="{Binding $parent[UserControl].((vm:SettingsViewModel)DataContext).MoveAutoRuleUpCommand}"
                             CommandParameter="{Binding}">
                       <PathIcon Data="{StaticResource IconArrowUpward}" Width="12" Height="12" />
@@ -331,7 +346,7 @@
 
                     <Button Classes="BtnIcon" Width="26" Height="26" VerticalAlignment="Center"
                             IsEnabled="{Binding CanMoveDown}"
-                            AutomationProperties.Name="降低规则优先级" ToolTip.Tip="下移优先级"
+                            AutomationProperties.Name="{loc:Tr Settings.General.RuleMoveDownAria}" ToolTip.Tip="{loc:Tr Settings.General.RuleMoveDownTip}"
                             Command="{Binding $parent[UserControl].((vm:SettingsViewModel)DataContext).MoveAutoRuleDownCommand}"
                             CommandParameter="{Binding}">
                       <PathIcon Data="{StaticResource IconArrowDownward}" Width="12" Height="12" />
@@ -339,19 +354,19 @@
 
                     <Button Classes="BtnSubtle" VerticalAlignment="Center"
                             Content="{Binding StatusBadgeText}"
-                            ToolTip.Tip="点击切换启用/暂停状态"
+                            ToolTip.Tip="{loc:Tr Settings.General.RuleToggleTip}"
                             Command="{Binding $parent[UserControl].((vm:SettingsViewModel)DataContext).ToggleAutoRuleCommand}"
                             CommandParameter="{Binding}" />
 
                     <Button Classes="BtnIcon" VerticalAlignment="Center"
-                            AutomationProperties.Name="编辑规则" ToolTip.Tip="编辑此规则"
+                            AutomationProperties.Name="{loc:Tr Settings.General.RuleEditAria}" ToolTip.Tip="{loc:Tr Settings.General.RuleEditTip}"
                             Command="{Binding $parent[UserControl].((vm:SettingsViewModel)DataContext).BeginEditAutoRuleCommand}"
                             CommandParameter="{Binding}">
                       <PathIcon Data="{StaticResource IconEdit}" Width="14" Height="14" />
                     </Button>
 
                     <Button Classes="BtnIcon" VerticalAlignment="Center"
-                            AutomationProperties.Name="删除规则" ToolTip.Tip="删除此规则"
+                            AutomationProperties.Name="{loc:Tr Settings.General.RuleDeleteAria}" ToolTip.Tip="{loc:Tr Settings.General.RuleDeleteTip}"
                             Command="{Binding $parent[UserControl].((vm:SettingsViewModel)DataContext).BeginDeleteAutoRuleCommand}"
                             CommandParameter="{Binding}">
                       <PathIcon Data="{StaticResource IconDelete}" Width="14" Height="14"
@@ -361,10 +376,10 @@
 
                   <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center"
                               IsVisible="{Binding IsConfirmingDelete}">
-                    <Button Classes="BtnTertiary" Content="取消" Padding="8,4"
+                    <Button Classes="BtnTertiary" Content="{loc:Tr Common.Cancel}" Padding="8,4"
                             Command="{Binding $parent[UserControl].((vm:SettingsViewModel)DataContext).CancelDeleteAutoRuleCommand}"
                             CommandParameter="{Binding}" />
-                    <Button Classes="BtnDestructive" Content="确认删除" Padding="10,4"
+                    <Button Classes="BtnDestructive" Content="{loc:Tr Settings.General.ConfirmDelete}" Padding="10,4"
                             Command="{Binding $parent[UserControl].((vm:SettingsViewModel)DataContext).DeleteAutoRuleCommand}"
                             CommandParameter="{Binding}" />
                   </StackPanel>
@@ -381,24 +396,24 @@
       <StackPanel Spacing="12">
         <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
           <StackPanel Spacing="2" VerticalAlignment="Center">
-            <TextBlock Text="全局快捷键概览" Classes="HeadlineSm" />
-            <TextBlock Text="点击「修改」将直接进入快捷键录制模式；窗口内快捷键可在「快捷键与热键」页签调整。"
+            <TextBlock Text="{loc:Tr Settings.General.HotkeysCardTitle}" Classes="HeadlineSm" />
+            <TextBlock Text="{loc:Tr Settings.General.HotkeysCardDesc}"
                        Classes="BodySm" TextWrapping="Wrap" />
           </StackPanel>
-          <Button Grid.Column="1" Classes="BtnSecondary" Content="重置全局热键" VerticalAlignment="Center"
-                  ToolTip.Tip="仅将上方 4 项全局热键恢复为默认值，不影响窗口内快捷键与高级按键开关"
+          <Button Grid.Column="1" Classes="BtnSecondary" Content="{loc:Tr Settings.General.ResetGlobalHotkeysBtn}" VerticalAlignment="Center"
+                  ToolTip.Tip="{loc:Tr Settings.General.ResetGlobalHotkeysTip}"
                   Command="{Binding ResetGlobalHotkeysOnlyCommand}" />
         </Grid>
 
         <Border BorderBrush="{DynamicResource OutlineVariantBrush}" BorderThickness="1" CornerRadius="6" Padding="12,8">
           <Grid ColumnDefinitions="Auto,*,Auto,Auto,Auto" ColumnSpacing="8">
             <Ellipse Grid.Column="0" Width="7" Height="7" Fill="{DynamicResource SuccessBrush}" VerticalAlignment="Center"
-                     IsVisible="{Binding IsQuickPasteHotkeyOk}" AutomationProperties.Name="已正常注册" ToolTip.Tip="已正常注册" />
+                     IsVisible="{Binding IsQuickPasteHotkeyOk}" AutomationProperties.Name="{loc:Tr Settings.General.HotkeyOkTip}" ToolTip.Tip="{loc:Tr Settings.General.HotkeyOkTip}" />
             <Ellipse Grid.Column="0" Width="7" Height="7" Fill="{DynamicResource ErrorBrush}" VerticalAlignment="Center"
-                     IsVisible="{Binding QuickPasteHotkeyHasConflict}" AutomationProperties.Name="存在系统快捷键冲突" ToolTip.Tip="存在系统快捷键冲突" />
+                     IsVisible="{Binding QuickPasteHotkeyHasConflict}" AutomationProperties.Name="{loc:Tr Settings.General.HotkeyConflictTip}" ToolTip.Tip="{loc:Tr Settings.General.HotkeyConflictTip}" />
             <Ellipse Grid.Column="0" Width="7" Height="7" Fill="{DynamicResource OutlineBrush}" VerticalAlignment="Center"
-                     IsVisible="{Binding IsQuickPasteHotkeyUnbound}" AutomationProperties.Name="未绑定" ToolTip.Tip="未绑定" />
-            <TextBlock Grid.Column="1" Text="呼出快捷粘贴弹窗 (Quick Paste)" Classes="BodyMd" VerticalAlignment="Center" />
+                     IsVisible="{Binding IsQuickPasteHotkeyUnbound}" AutomationProperties.Name="{loc:Tr Common.Unbound}" ToolTip.Tip="{loc:Tr Common.Unbound}" />
+            <TextBlock Grid.Column="1" Text="{loc:Tr Settings.General.HotkeyQuickPasteLabel}" Classes="BodyMd" VerticalAlignment="Center" />
             <Border Grid.Column="2" CornerRadius="4" Padding="6,1" VerticalAlignment="Center"
                     Background="{DynamicResource ErrorContainerBrush}" IsVisible="{Binding QuickPasteHotkeyHasConflict}">
               <TextBlock Text="{Binding QuickPasteHotkeyStatusBadge}" Classes="MonoSm" Foreground="{DynamicResource OnErrorContainerBrush}" />
@@ -408,7 +423,7 @@
             <Border Grid.Column="3" Classes="Keycap" VerticalAlignment="Center">
               <TextBlock Text="{Binding QuickPasteHotkeySpaced}" Classes="MonoSm" />
             </Border>
-            <Button Grid.Column="4" Classes="BtnLinkSecondary" Content="修改"
+            <Button Grid.Column="4" Classes="BtnLinkSecondary" Content="{loc:Tr Settings.General.ChangeBtn}"
                     Command="{Binding EditHotkeyFromOverviewCommand}" CommandParameter="quick_paste" />
           </Grid>
         </Border>
@@ -416,12 +431,12 @@
         <Border BorderBrush="{DynamicResource OutlineVariantBrush}" BorderThickness="1" CornerRadius="6" Padding="12,8">
           <Grid ColumnDefinitions="Auto,*,Auto,Auto,Auto" ColumnSpacing="8">
             <Ellipse Grid.Column="0" Width="7" Height="7" Fill="{DynamicResource SuccessBrush}" VerticalAlignment="Center"
-                     IsVisible="{Binding IsWorkbenchHotkeyOk}" AutomationProperties.Name="已正常注册" ToolTip.Tip="已正常注册" />
+                     IsVisible="{Binding IsWorkbenchHotkeyOk}" AutomationProperties.Name="{loc:Tr Settings.General.HotkeyOkTip}" ToolTip.Tip="{loc:Tr Settings.General.HotkeyOkTip}" />
             <Ellipse Grid.Column="0" Width="7" Height="7" Fill="{DynamicResource ErrorBrush}" VerticalAlignment="Center"
-                     IsVisible="{Binding WorkbenchHotkeyHasConflict}" AutomationProperties.Name="存在系统快捷键冲突" ToolTip.Tip="存在系统快捷键冲突" />
+                     IsVisible="{Binding WorkbenchHotkeyHasConflict}" AutomationProperties.Name="{loc:Tr Settings.General.HotkeyConflictTip}" ToolTip.Tip="{loc:Tr Settings.General.HotkeyConflictTip}" />
             <Ellipse Grid.Column="0" Width="7" Height="7" Fill="{DynamicResource OutlineBrush}" VerticalAlignment="Center"
-                     IsVisible="{Binding IsWorkbenchHotkeyUnbound}" AutomationProperties.Name="未绑定" ToolTip.Tip="未绑定" />
-            <TextBlock Grid.Column="1" Text="打开完整管理与预览主窗口 (Workbench)" Classes="BodyMd" VerticalAlignment="Center" />
+                     IsVisible="{Binding IsWorkbenchHotkeyUnbound}" AutomationProperties.Name="{loc:Tr Common.Unbound}" ToolTip.Tip="{loc:Tr Common.Unbound}" />
+            <TextBlock Grid.Column="1" Text="{loc:Tr Settings.General.HotkeyWorkbenchLabel}" Classes="BodyMd" VerticalAlignment="Center" />
             <Border Grid.Column="2" CornerRadius="4" Padding="6,1" VerticalAlignment="Center"
                     Background="{DynamicResource ErrorContainerBrush}" IsVisible="{Binding WorkbenchHotkeyHasConflict}">
               <TextBlock Text="{Binding WorkbenchHotkeyStatusBadge}" Classes="MonoSm" Foreground="{DynamicResource OnErrorContainerBrush}" />
@@ -431,7 +446,7 @@
             <Border Grid.Column="3" Classes="Keycap" VerticalAlignment="Center">
               <TextBlock Text="{Binding WorkbenchHotkeySpaced}" Classes="MonoSm" />
             </Border>
-            <Button Grid.Column="4" Classes="BtnLinkSecondary" Content="修改"
+            <Button Grid.Column="4" Classes="BtnLinkSecondary" Content="{loc:Tr Settings.General.ChangeBtn}"
                     Command="{Binding EditHotkeyFromOverviewCommand}" CommandParameter="workbench" />
           </Grid>
         </Border>
@@ -439,12 +454,12 @@
         <Border BorderBrush="{DynamicResource OutlineVariantBrush}" BorderThickness="1" CornerRadius="6" Padding="12,8">
           <Grid ColumnDefinitions="Auto,*,Auto,Auto,Auto" ColumnSpacing="8">
             <Ellipse Grid.Column="0" Width="7" Height="7" Fill="{DynamicResource SuccessBrush}" VerticalAlignment="Center"
-                     IsVisible="{Binding IsPlainTextHotkeyOk}" AutomationProperties.Name="已正常注册" ToolTip.Tip="已正常注册" />
+                     IsVisible="{Binding IsPlainTextHotkeyOk}" AutomationProperties.Name="{loc:Tr Settings.General.HotkeyOkTip}" ToolTip.Tip="{loc:Tr Settings.General.HotkeyOkTip}" />
             <Ellipse Grid.Column="0" Width="7" Height="7" Fill="{DynamicResource ErrorBrush}" VerticalAlignment="Center"
-                     IsVisible="{Binding PlainTextHotkeyHasConflict}" AutomationProperties.Name="存在系统快捷键冲突" ToolTip.Tip="存在系统快捷键冲突" />
+                     IsVisible="{Binding PlainTextHotkeyHasConflict}" AutomationProperties.Name="{loc:Tr Settings.General.HotkeyConflictTip}" ToolTip.Tip="{loc:Tr Settings.General.HotkeyConflictTip}" />
             <Ellipse Grid.Column="0" Width="7" Height="7" Fill="{DynamicResource OutlineBrush}" VerticalAlignment="Center"
-                     IsVisible="{Binding IsPlainTextHotkeyUnbound}" AutomationProperties.Name="未绑定" ToolTip.Tip="未绑定" />
-            <TextBlock Grid.Column="1" Text="纯文本粘贴最近一次剪辑" Classes="BodyMd" VerticalAlignment="Center" />
+                     IsVisible="{Binding IsPlainTextHotkeyUnbound}" AutomationProperties.Name="{loc:Tr Common.Unbound}" ToolTip.Tip="{loc:Tr Common.Unbound}" />
+            <TextBlock Grid.Column="1" Text="{loc:Tr Settings.General.HotkeyPlainTextLabel}" Classes="BodyMd" VerticalAlignment="Center" />
             <Border Grid.Column="2" CornerRadius="4" Padding="6,1" VerticalAlignment="Center"
                     Background="{DynamicResource ErrorContainerBrush}" IsVisible="{Binding PlainTextHotkeyHasConflict}">
               <TextBlock Text="{Binding PlainTextHotkeyStatusBadge}" Classes="MonoSm" Foreground="{DynamicResource OnErrorContainerBrush}" />
@@ -454,7 +469,7 @@
             <Border Grid.Column="3" Classes="Keycap" VerticalAlignment="Center">
               <TextBlock Text="{Binding PlainTextHotkeySpaced}" Classes="MonoSm" />
             </Border>
-            <Button Grid.Column="4" Classes="BtnLinkSecondary" Content="修改"
+            <Button Grid.Column="4" Classes="BtnLinkSecondary" Content="{loc:Tr Settings.General.ChangeBtn}"
                     Command="{Binding EditHotkeyFromOverviewCommand}" CommandParameter="plain_text" />
           </Grid>
         </Border>
@@ -462,12 +477,12 @@
         <Border BorderBrush="{DynamicResource OutlineVariantBrush}" BorderThickness="1" CornerRadius="6" Padding="12,8">
           <Grid ColumnDefinitions="Auto,*,Auto,Auto,Auto" ColumnSpacing="8">
             <Ellipse Grid.Column="0" Width="7" Height="7" Fill="{DynamicResource SuccessBrush}" VerticalAlignment="Center"
-                     IsVisible="{Binding IsPauseCaptureHotkeyOk}" AutomationProperties.Name="已正常注册" ToolTip.Tip="已正常注册" />
+                     IsVisible="{Binding IsPauseCaptureHotkeyOk}" AutomationProperties.Name="{loc:Tr Settings.General.HotkeyOkTip}" ToolTip.Tip="{loc:Tr Settings.General.HotkeyOkTip}" />
             <Ellipse Grid.Column="0" Width="7" Height="7" Fill="{DynamicResource ErrorBrush}" VerticalAlignment="Center"
-                     IsVisible="{Binding PauseCaptureHotkeyHasConflict}" AutomationProperties.Name="存在系统快捷键冲突" ToolTip.Tip="存在系统快捷键冲突" />
+                     IsVisible="{Binding PauseCaptureHotkeyHasConflict}" AutomationProperties.Name="{loc:Tr Settings.General.HotkeyConflictTip}" ToolTip.Tip="{loc:Tr Settings.General.HotkeyConflictTip}" />
             <Ellipse Grid.Column="0" Width="7" Height="7" Fill="{DynamicResource OutlineBrush}" VerticalAlignment="Center"
-                     IsVisible="{Binding IsPauseCaptureHotkeyUnbound}" AutomationProperties.Name="未绑定" ToolTip.Tip="未绑定" />
-            <TextBlock Grid.Column="1" Text="全局暂停 / 恢复剪贴板监听" Classes="BodyMd" VerticalAlignment="Center" />
+                     IsVisible="{Binding IsPauseCaptureHotkeyUnbound}" AutomationProperties.Name="{loc:Tr Common.Unbound}" ToolTip.Tip="{loc:Tr Common.Unbound}" />
+            <TextBlock Grid.Column="1" Text="{loc:Tr Settings.General.HotkeyPauseLabel}" Classes="BodyMd" VerticalAlignment="Center" />
             <Border Grid.Column="2" CornerRadius="4" Padding="6,1" VerticalAlignment="Center"
                     Background="{DynamicResource ErrorContainerBrush}" IsVisible="{Binding PauseCaptureHotkeyHasConflict}">
               <TextBlock Text="{Binding PauseCaptureHotkeyStatusBadge}" Classes="MonoSm" Foreground="{DynamicResource OnErrorContainerBrush}" />
@@ -477,7 +492,7 @@
             <Border Grid.Column="3" Classes="Keycap" VerticalAlignment="Center">
               <TextBlock Text="{Binding PauseCaptureHotkeySpaced}" Classes="MonoSm" />
             </Border>
-            <Button Grid.Column="4" Classes="BtnLinkSecondary" Content="修改"
+            <Button Grid.Column="4" Classes="BtnLinkSecondary" Content="{loc:Tr Settings.General.ChangeBtn}"
                     Command="{Binding EditHotkeyFromOverviewCommand}" CommandParameter="pause_capture" />
           </Grid>
         </Border>
@@ -487,15 +502,15 @@
     <!-- Card 3: Privacy & LAN Quick Summary -->
     <Border Classes="SectionCard">
       <StackPanel Spacing="12">
-        <TextBlock Text="隐私过滤与局域网同步概览" Classes="HeadlineSm" />
+        <TextBlock Text="{loc:Tr Settings.General.SummaryCardTitle}" Classes="HeadlineSm" />
 
         <Border BorderBrush="{DynamicResource OutlineVariantBrush}" BorderThickness="1" CornerRadius="6" Padding="12,10">
           <Grid ColumnDefinitions="*,Auto" ColumnSpacing="10">
             <StackPanel Spacing="2">
-              <TextBlock Text="忽略敏感进程名单" Classes="TitleMd" />
+              <TextBlock Text="{loc:Tr Settings.General.IgnoredAppsTitle}" Classes="TitleMd" />
               <TextBlock Text="{Binding IgnoredAppsSummaryText}" Classes="BodySm" TextWrapping="Wrap" />
             </StackPanel>
-            <Button Grid.Column="1" Classes="BtnLinkSecondary" Content="前往管理 →" VerticalAlignment="Center"
+            <Button Grid.Column="1" Classes="BtnLinkSecondary" Content="{loc:Tr Settings.General.ManageLink}" VerticalAlignment="Center"
                     Command="{Binding SelectTabCommand}" CommandParameter="privacy" />
           </Grid>
         </Border>
@@ -503,10 +518,10 @@
         <Border BorderBrush="{DynamicResource OutlineVariantBrush}" BorderThickness="1" CornerRadius="6" Padding="12,10">
           <Grid ColumnDefinitions="*,Auto" ColumnSpacing="10">
             <StackPanel Spacing="2">
-              <TextBlock Text="按应用定制粘贴快捷键（终端适配）" Classes="TitleMd" />
+              <TextBlock Text="{loc:Tr Settings.General.CustomPasteTitle}" Classes="TitleMd" />
               <TextBlock Text="{Binding CustomPasteRulesSummaryText}" Classes="BodySm" TextWrapping="Wrap" />
             </StackPanel>
-            <Button Grid.Column="1" Classes="BtnLinkSecondary" Content="前往管理 →" VerticalAlignment="Center"
+            <Button Grid.Column="1" Classes="BtnLinkSecondary" Content="{loc:Tr Settings.General.ManageLink}" VerticalAlignment="Center"
                     Command="{Binding SelectTabCommand}" CommandParameter="privacy" />
           </Grid>
         </Border>
@@ -514,10 +529,10 @@
         <Border BorderBrush="{DynamicResource OutlineVariantBrush}" BorderThickness="1" CornerRadius="6" Padding="12,10">
           <Grid ColumnDefinitions="*,Auto" ColumnSpacing="10">
             <StackPanel Spacing="2">
-              <TextBlock Text="局域网端到端加密同步" Classes="TitleMd" />
+              <TextBlock Text="{loc:Tr Settings.General.LanSyncTitle}" Classes="TitleMd" />
               <TextBlock Text="{Binding LanPeersSummaryText}" Classes="BodySm" TextWrapping="Wrap" />
             </StackPanel>
-            <Button Grid.Column="1" Classes="BtnLinkSecondary" Content="前往配置 →" VerticalAlignment="Center"
+            <Button Grid.Column="1" Classes="BtnLinkSecondary" Content="{loc:Tr Settings.General.ConfigureLink}" VerticalAlignment="Center"
                     Command="{Binding SelectTabCommand}" CommandParameter="lan" />
           </Grid>
         </Border>

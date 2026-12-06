@@ -1,7 +1,9 @@
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
+using NetClip.App.Localization;
 using NetClip.App.Services;
 using NetClip.Core.Abstractions;
+using NetClip.Core.Localization;
 using NetClip.Core.Models;
 using NetClip.Infrastructure.Sync;
 
@@ -10,18 +12,28 @@ namespace NetClip.App.ViewModels;
 /// <summary>
 /// ViewModel for First-Run OnboardingWindow (Screen 19/26).
 /// </summary>
-public sealed partial class OnboardingViewModel : ObservableObject
+public sealed partial class OnboardingViewModel : ObservableObject, IDisposable
 {
     private readonly IClipboardHistoryService _historyService;
     private readonly IStartupRegistrationService _startupService;
     private readonly ILanSyncService _lanSyncService;
     private readonly IDataTransferService _dataTransferService;
     private readonly IUpdateCheckService? _updateCheckService;
+    private bool _suppressLanguageApply;
+    private bool _disposed;
 
     public event EventHandler<bool>? Completed; // bool minimizeToTray
     public event EventHandler? Dismissed;
     public event EventHandler? RequestPickDittoDatabase;
 
+    public IReadOnlyList<LocalizedOption> LanguageOptions { get; } =
+    [
+        new(LKeys.Language_Auto),
+        new(LKeys.Language_ZhCn),
+        new(LKeys.Language_EnUs)
+    ];
+
+    [ObservableProperty] private int _selectedLanguageIndex;
     [ObservableProperty] private bool _launchAtStartup = true;
     [ObservableProperty] private bool _enablePasswordManagerShield = true;
     [ObservableProperty] private bool _enableLanDiscovery = false;
@@ -51,12 +63,50 @@ public sealed partial class OnboardingViewModel : ObservableObject
         _updateCheckService = updateCheckService;
 
         var cur = _historyService.CurrentSettings;
-        if (cur.HasCompletedOnboarding)
+        _suppressLanguageApply = true;
+        try
         {
-            LaunchAtStartup = cur.LaunchAtStartup;
-            EnablePasswordManagerShield = cur.IgnoredApps.Count > 0;
-            EnableLanDiscovery = cur.LanSyncEnabled;
+            SelectedLanguageIndex = Math.Clamp((int)cur.Language, 0, LanguageOptions.Count - 1);
+            if (cur.HasCompletedOnboarding)
+            {
+                LaunchAtStartup = cur.LaunchAtStartup;
+                EnablePasswordManagerShield = cur.IgnoredApps.Count > 0;
+                EnableLanDiscovery = cur.LanSyncEnabled;
+            }
         }
+        finally
+        {
+            _suppressLanguageApply = false;
+        }
+
+        Loc.LanguageChanged += OnLanguageChanged;
+    }
+
+    partial void OnSelectedLanguageIndexChanged(int value)
+    {
+        if (_suppressLanguageApply)
+        {
+            return;
+        }
+
+        var lang = (AppLanguage)Math.Clamp(value, 0, LanguageOptions.Count - 1);
+        Loc.ApplyLanguage(lang);
+    }
+
+    private void OnLanguageChanged(object? sender, AppLanguage e)
+    {
+        UiLoc.DispatchToUi(() =>
+        {
+            if (_disposed) return;
+            LocalizedOption.RefreshAll(LanguageOptions);
+        });
+    }
+
+    public void Dispose()
+    {
+        if (_disposed) return;
+        _disposed = true;
+        Loc.LanguageChanged -= OnLanguageChanged;
     }
 
     public async Task ImportDittoDatabaseAsync(string dittoDbPath)
@@ -64,12 +114,12 @@ public sealed partial class OnboardingViewModel : ObservableObject
         try
         {
             var res = await _dataTransferService.ImportDittoDatabaseAsync(dittoDbPath);
-            ImportStatusText = $"已成功从 Ditto 导入 {res.ImportedEntries} 条历史与 {res.ImportedGroups} 个分组";
+            ImportStatusText = Loc.F(LKeys.Onboarding_ImportSuccess, res.ImportedEntries, res.ImportedGroups);
         }
         catch (Exception ex)
         {
             AppLoggerHub.CreateLogger<OnboardingViewModel>().ViewModelOperationFailed(ex, nameof(OnboardingViewModel), "ImportDittoDatabase");
-            ImportStatusText = $"导入失败：{ex.Message}";
+            ImportStatusText = Loc.F(LKeys.Onboarding_ImportFailed, ex.Message);
         }
     }
 
@@ -78,7 +128,7 @@ public sealed partial class OnboardingViewModel : ObservableObject
     {
         if (IsCheckingUpdates || _updateCheckService is null) return;
         IsCheckingUpdates = true;
-        UpdateStatusText = "正在检查 GitHub 最新版本...";
+        UpdateStatusText = Loc.T(LKeys.Onboarding_CheckingUpdates);
         try
         {
             var res = await _updateCheckService.CheckForUpdatesAsync();
@@ -128,8 +178,10 @@ public sealed partial class OnboardingViewModel : ObservableObject
                 .Except(AppSettings.DefaultIgnoredApps, StringComparer.OrdinalIgnoreCase)
                 .ToArray();
 
+        var selectedLanguage = (AppLanguage)Math.Clamp(SelectedLanguageIndex, 0, LanguageOptions.Count - 1);
         var updated = cur with
         {
+            Language = selectedLanguage,
             HasCompletedOnboarding = true,
             LaunchAtStartup = LaunchAtStartup,
             IgnoredApps = mergedIgnoredApps,
@@ -140,6 +192,7 @@ public sealed partial class OnboardingViewModel : ObservableObject
 
         _startupService.SetLaunchAtStartup(updated.LaunchAtStartup);
         await _historyService.UpdateSettingsAsync(updated);
+        Loc.ApplyLanguage(updated.Language);
 
         if (updated.LanSyncEnabled)
         {

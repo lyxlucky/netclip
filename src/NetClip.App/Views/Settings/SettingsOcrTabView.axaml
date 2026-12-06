@@ -1,6 +1,7 @@
 <UserControl xmlns="https://github.com/avaloniaui"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:vm="using:NetClip.App.ViewModels"
+             xmlns:loc="using:NetClip.App.Localization"
              x:Class="NetClip.App.Views.Settings.SettingsOcrTabView"
              x:DataType="vm:SettingsViewModel">
   <StackPanel Spacing="16">
@@ -12,8 +13,8 @@
       <StackPanel Spacing="14">
         <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
           <StackPanel Grid.Column="0" Spacing="2" VerticalAlignment="Center">
-            <TextBlock Text="OCR 识别引擎" Classes="HeadlineSm" />
-            <TextBlock Text="切换全局截图文字提取引擎。选中截图后自动调用当前引擎识别；各平台凭证独立保存，切换引擎不会清空其他平台密钥。"
+            <TextBlock Text="{loc:Tr Settings.Ocr.EngineTitle}" Classes="HeadlineSm" />
+            <TextBlock Text="{loc:Tr Settings.Ocr.EngineDesc}"
                        Classes="BodySm" TextWrapping="Wrap" />
           </StackPanel>
           <Border Grid.Column="1" CornerRadius="4" Padding="8,3" VerticalAlignment="Top"
@@ -21,10 +22,10 @@
             <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
               <Ellipse Width="6" Height="6" Fill="{DynamicResource SuccessBrush}"
                        IsVisible="{Binding !HasOcrConfigWarning}"
-                       AutomationProperties.Name="当前引擎已就绪" />
+                       AutomationProperties.Name="{loc:Tr Settings.Ocr.ReadyAria}" />
               <Ellipse Width="6" Height="6" Fill="{DynamicResource WarningBrush}"
                        IsVisible="{Binding HasOcrConfigWarning}"
-                       AutomationProperties.Name="当前引擎尚未完成凭证配置" />
+                       AutomationProperties.Name="{loc:Tr Settings.Ocr.WarningAria}" />
               <TextBlock Text="{Binding ActiveOcrProviderSummaryBadge}" Classes="MonoSm"
                          Foreground="{DynamicResource OnSecondaryContainerBrush}" />
             </StackPanel>
@@ -37,22 +38,22 @@
           <Button Grid.Row="0" Grid.Column="0"
                   Classes="ThemeCard" Classes.active="{Binding IsOcrProviderWindows}"
                   Padding="14,12" HorizontalAlignment="Stretch"
-                  AutomationProperties.Name="选择 Windows 离线 OCR 引擎"
+                  AutomationProperties.Name="{loc:Tr Settings.Ocr.SelectWinAria}"
                   Command="{Binding SelectOcrProviderCommand}" CommandParameter="windows">
             <Grid ColumnDefinitions="Auto,*" ColumnSpacing="10">
               <PathIcon Grid.Column="0" Data="{StaticResource IconDocumentScanner}" Width="20" Height="20"
                         VerticalAlignment="Top" Margin="0,2,0,0" />
               <StackPanel Grid.Column="1" Spacing="4">
                 <Grid ColumnDefinitions="*,Auto" ColumnSpacing="6">
-                  <TextBlock Grid.Column="0" Text="Windows 离线 OCR" Classes="LabelLg"
+                  <TextBlock Grid.Column="0" Text="{loc:Tr Settings.Ocr.WinTitle}" Classes="LabelLg"
                              TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
                   <Border Grid.Column="1" CornerRadius="4" Padding="6,1" VerticalAlignment="Center"
                           Background="{DynamicResource SurfaceContainerLowBrush}"
                           BorderBrush="{DynamicResource OutlineVariantBrush}" BorderThickness="1">
-                    <TextBlock Text="免费离线" Classes="MonoSm" />
+                    <TextBlock Text="{loc:Tr Settings.Ocr.WinFreeBadge}" Classes="MonoSm" />
                   </Border>
                 </Grid>
-                <TextBlock Text="系统内置 WinRT 引擎 · 零网络外传 · 零费用" Classes="BodySm" TextWrapping="Wrap" />
+                <TextBlock Text="{loc:Tr Settings.Ocr.WinDesc}" Classes="BodySm" TextWrapping="Wrap" />
               </StackPanel>
             </Grid>
           </Button>
@@ -61,14 +62,14 @@
           <Button Grid.Row="0" Grid.Column="1"
                   Classes="ThemeCard" Classes.active="{Binding IsOcrProviderBaidu}"
                   Padding="14,12" HorizontalAlignment="Stretch"
-                  AutomationProperties.Name="选择百度智能云 OCR 引擎"
+                  AutomationProperties.Name="{loc:Tr Settings.Ocr.SelectBaiduAria}"
                   Command="{Binding SelectOcrProviderCommand}" CommandParameter="baidu">
             <Grid ColumnDefinitions="Auto,*" ColumnSpacing="10">
               <PathIcon Grid.Column="0" Data="{StaticResource IconCloud}" Width="20" Height="20"
                         VerticalAlignment="Top" Margin="0,2,0,0" />
               <StackPanel Grid.Column="1" Spacing="4">
                 <Grid ColumnDefinitions="*,Auto" ColumnSpacing="6">
-                  <TextBlock Grid.Column="0" Text="百度智能云 OCR" Classes="LabelLg"
+                  <TextBlock Grid.Column="0" Text="{loc:Tr Settings.Ocr.BaiduTitle}" Classes="LabelLg"
                              TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
                   <Border Grid.Column="1" CornerRadius="4" Padding="6,1" VerticalAlignment="Center"
                           Background="{DynamicResource SurfaceContainerLowBrush}"
@@ -76,7 +77,7 @@
                     <TextBlock Text="{Binding BaiduConfigStatusBadge}" Classes="MonoSm" />
                   </Border>
                 </Grid>
-                <TextBlock Text="通用标准版 / 高精度版 · 自动朝向与多语言" Classes="BodySm" TextWrapping="Wrap" />
+                <TextBlock Text="{loc:Tr Settings.Ocr.BaiduDesc}" Classes="BodySm" TextWrapping="Wrap" />
               </StackPanel>
             </Grid>
           </Button>
@@ -85,14 +86,14 @@
           <Button Grid.Row="1" Grid.Column="0"
                   Classes="ThemeCard" Classes.active="{Binding IsOcrProviderTencent}"
                   Padding="14,12" HorizontalAlignment="Stretch"
-                  AutomationProperties.Name="选择腾讯云 OCR 引擎"
+                  AutomationProperties.Name="{loc:Tr Settings.Ocr.SelectTencentAria}"
                   Command="{Binding SelectOcrProviderCommand}" CommandParameter="tencent">
             <Grid ColumnDefinitions="Auto,*" ColumnSpacing="10">
               <PathIcon Grid.Column="0" Data="{StaticResource IconCloud}" Width="20" Height="20"
                         VerticalAlignment="Top" Margin="0,2,0,0" />
               <StackPanel Grid.Column="1" Spacing="4">
                 <Grid ColumnDefinitions="*,Auto" ColumnSpacing="6">
-                  <TextBlock Grid.Column="0" Text="腾讯云 OCR" Classes="LabelLg"
+                  <TextBlock Grid.Column="0" Text="{loc:Tr Settings.Ocr.TencentTitle}" Classes="LabelLg"
                              TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
                   <Border Grid.Column="1" CornerRadius="4" Padding="6,1" VerticalAlignment="Center"
                           Background="{DynamicResource SurfaceContainerLowBrush}"
@@ -100,7 +101,7 @@
                     <TextBlock Text="{Binding TencentConfigStatusBadge}" Classes="MonoSm" />
                   </Border>
                 </Grid>
-                <TextBlock Text="通用印刷体 / 高精度版 · TC3-HMAC-SHA256" Classes="BodySm" TextWrapping="Wrap" />
+                <TextBlock Text="{loc:Tr Settings.Ocr.TencentDesc}" Classes="BodySm" TextWrapping="Wrap" />
               </StackPanel>
             </Grid>
           </Button>
@@ -109,14 +110,14 @@
           <Button Grid.Row="1" Grid.Column="1"
                   Classes="ThemeCard" Classes.active="{Binding IsOcrProviderAliyun}"
                   Padding="14,12" HorizontalAlignment="Stretch"
-                  AutomationProperties.Name="选择阿里云 OCR 引擎"
+                  AutomationProperties.Name="{loc:Tr Settings.Ocr.SelectAliyunAria}"
                   Command="{Binding SelectOcrProviderCommand}" CommandParameter="aliyun">
             <Grid ColumnDefinitions="Auto,*" ColumnSpacing="10">
               <PathIcon Grid.Column="0" Data="{StaticResource IconCloud}" Width="20" Height="20"
                         VerticalAlignment="Top" Margin="0,2,0,0" />
               <StackPanel Grid.Column="1" Spacing="4">
                 <Grid ColumnDefinitions="*,Auto" ColumnSpacing="6">
-                  <TextBlock Grid.Column="0" Text="阿里云 OCR" Classes="LabelLg"
+                  <TextBlock Grid.Column="0" Text="{loc:Tr Settings.Ocr.AliyunTitle}" Classes="LabelLg"
                              TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
                   <Border Grid.Column="1" CornerRadius="4" Padding="6,1" VerticalAlignment="Center"
                           Background="{DynamicResource SurfaceContainerLowBrush}"
@@ -124,7 +125,7 @@
                     <TextBlock Text="{Binding AliyunConfigStatusBadge}" Classes="MonoSm" />
                   </Border>
                 </Grid>
-                <TextBlock Text="通用文字 / 全文高精版 · ACS3 二进制直传" Classes="BodySm" TextWrapping="Wrap" />
+                <TextBlock Text="{loc:Tr Settings.Ocr.AliyunDesc}" Classes="BodySm" TextWrapping="Wrap" />
               </StackPanel>
             </Grid>
           </Button>
@@ -139,7 +140,7 @@
             <PathIcon Grid.Column="0" Data="{StaticResource IconInfo}" Width="15" Height="15"
                       Foreground="{DynamicResource InfoIconBrush}" VerticalAlignment="Top" Margin="0,1,0,0" />
             <TextBlock Grid.Column="1"
-                       Text="隐私与错误提示：启用云端引擎后，选中截图将在 250ms 防抖后自动上传至所选云平台识别；失败时直接报错不回退本地。所有 API 密钥经 Windows DPAPI 加密落盘，导出配置 JSON 时自动剥离。"
+                       Text="{loc:Tr Settings.Ocr.CloudPrivacyNotice}"
                        Classes="BodySm" TextWrapping="Wrap" />
           </Grid>
         </Border>
@@ -156,8 +157,8 @@
         <StackPanel Spacing="12" IsVisible="{Binding IsOcrProviderWindows}">
           <Grid ColumnDefinitions="*,Auto" ColumnSpacing="10">
             <StackPanel Grid.Column="0" Spacing="2">
-              <TextBlock Text="Windows 离线 OCR 运行状态" Classes="HeadlineSm" />
-              <TextBlock Text="使用 Windows 10/11 内置 WinRT Windows.Media.Ocr 引擎在本地离线识别，图片不离开本机、无需申请 API 密钥。"
+              <TextBlock Text="{loc:Tr Settings.Ocr.WinStatusTitle}" Classes="HeadlineSm" />
+              <TextBlock Text="{loc:Tr Settings.Ocr.WinStatusDesc}"
                          Classes="BodySm" TextWrapping="Wrap" />
             </StackPanel>
             <Border Grid.Column="1" CornerRadius="4" Padding="8,3" VerticalAlignment="Top"
@@ -171,11 +172,11 @@
             <Button Classes="BtnSecondaryFilled" Margin="0,0,8,0"
                     Content="{Binding TestOcrConnectionButtonLabel}"
                     IsEnabled="{Binding IsNotTestingOcrConnection}"
-                    AutomationProperties.Name="测试本地 Windows 离线 OCR"
+                    AutomationProperties.Name="{loc:Tr Settings.Ocr.TestWinAria}"
                     Command="{Binding TestOcrConnectionCommand}" />
-            <Button Classes="BtnSubtle" Content="打开 Windows 语言设置"
-                    ToolTip.Tip="如未安装中文/英文 OCR 语言包，可在 Windows 设置 → 时间和语言 中添加"
-                    AutomationProperties.Name="打开 Windows 语言设置"
+            <Button Classes="BtnSubtle" Content="{loc:Tr Settings.Ocr.OpenWinLangBtn}"
+                    ToolTip.Tip="{loc:Tr Settings.Ocr.OpenWinLangTip}"
+                    AutomationProperties.Name="{loc:Tr Settings.Ocr.OpenWinLangBtn}"
                     Command="{Binding OpenOcrProviderConsoleCommand}" />
           </WrapPanel>
         </StackPanel>
@@ -184,21 +185,21 @@
         <StackPanel Spacing="12" IsVisible="{Binding IsOcrProviderBaidu}">
           <Grid ColumnDefinitions="*,Auto" ColumnSpacing="10">
             <StackPanel Grid.Column="0" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
-              <TextBlock Text="百度智能云 OCR 配置" Classes="HeadlineSm" VerticalAlignment="Center" />
+              <TextBlock Text="{loc:Tr Settings.Ocr.BaiduConfigTitle}" Classes="HeadlineSm" VerticalAlignment="Center" />
               <Border Background="{DynamicResource SecondaryContainerBrush}" CornerRadius="4" Padding="6,2" VerticalAlignment="Center">
                 <StackPanel Orientation="Horizontal" Spacing="4">
                   <PathIcon Data="{StaticResource IconShieldLock}" Width="11" Height="11"
                             Foreground="{DynamicResource OnSecondaryContainerBrush}" />
-                  <TextBlock Text="DPAPI 加密" Classes="MonoSm"
+                  <TextBlock Text="{loc:Tr Settings.Ocr.DpapiBadge}" Classes="MonoSm"
                              Foreground="{DynamicResource OnSecondaryContainerBrush}" />
                 </StackPanel>
               </Border>
             </StackPanel>
             <Button Grid.Column="1" Classes="BtnLinkSecondary"
-                    AutomationProperties.Name="打开百度智能云 OCR 控制台"
+                    AutomationProperties.Name="{loc:Tr Settings.Ocr.OpenBaiduConsoleAria}"
                     Command="{Binding OpenOcrProviderConsoleCommand}">
               <StackPanel Orientation="Horizontal" Spacing="4">
-                <TextBlock Text="获取密钥指引" Classes="LabelMd" />
+                <TextBlock Text="{loc:Tr Settings.Ocr.KeyGuideBtn}" Classes="LabelMd" />
                 <PathIcon Data="{StaticResource IconOpenInNew}" Width="12" Height="12" />
               </StackPanel>
             </Button>
@@ -206,16 +207,16 @@
 
           <Grid ColumnDefinitions="*,*" ColumnSpacing="12">
             <StackPanel Grid.Column="0" Spacing="4">
-              <TextBlock Text="接口版本" Classes="LabelMd" />
+              <TextBlock Text="{loc:Tr Settings.Ocr.EndpointVersionLabel}" Classes="LabelMd" />
               <ComboBox Classes="FluentCombo" HorizontalAlignment="Stretch"
-                        AutomationProperties.Name="百度智能云 OCR 接口版本"
+                        AutomationProperties.Name="{loc:Tr Settings.Ocr.BaiduEndpointAria}"
                         ItemsSource="{Binding BaiduEndpointModeOptions}"
                         SelectedIndex="{Binding SelectedBaiduEndpointModeIndex}" />
             </StackPanel>
             <StackPanel Grid.Column="1" Spacing="4">
-              <TextBlock Text="识别语言" Classes="LabelMd" />
+              <TextBlock Text="{loc:Tr Settings.Ocr.RecognitionLangLabel}" Classes="LabelMd" />
               <ComboBox Classes="FluentCombo" HorizontalAlignment="Stretch"
-                        AutomationProperties.Name="百度智能云 OCR 识别语言"
+                        AutomationProperties.Name="{loc:Tr Settings.Ocr.BaiduLangAria}"
                         ItemsSource="{Binding BaiduLanguageOptions}"
                         SelectedIndex="{Binding SelectedBaiduLanguageIndex}" />
             </StackPanel>
@@ -224,8 +225,8 @@
           <StackPanel Spacing="4">
             <TextBlock Text="API Key" Classes="LabelMd" />
             <TextBox Classes="FluentInput" FontFamily="{DynamicResource MonoFontFamily}"
-                     PlaceholderText="输入百度智能云文字识别应用的 API Key"
-                     AutomationProperties.Name="百度智能云 OCR API Key"
+                     PlaceholderText="{loc:Tr Settings.Ocr.BaiduApiKeyPlaceholder}"
+                     AutomationProperties.Name="Baidu OCR API Key"
                      Text="{Binding BaiduOcrApiKey}" />
           </StackPanel>
 
@@ -234,11 +235,11 @@
             <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
               <TextBox Grid.Column="0" Classes="FluentInput" FontFamily="{DynamicResource MonoFontFamily}"
                        PasswordChar="•" RevealPassword="{Binding IsBaiduSecretVisible}"
-                       PlaceholderText="输入对应的 Secret Key（本地 DPAPI 加密保存）"
-                       AutomationProperties.Name="百度智能云 OCR Secret Key"
+                       PlaceholderText="{loc:Tr Settings.Ocr.BaiduSecretPlaceholder}"
+                       AutomationProperties.Name="Baidu OCR Secret Key"
                        Text="{Binding BaiduOcrSecretKey}" />
               <Button Grid.Column="1" Classes="BtnSubtle" Content="{Binding BaiduSecretToggleLabel}"
-                      AutomationProperties.Name="切换显示或隐藏百度 Secret Key"
+                      AutomationProperties.Name="{loc:Tr Settings.Ocr.ToggleBaiduSecretAria}"
                       Command="{Binding ToggleBaiduSecretVisibilityCommand}" />
             </Grid>
           </StackPanel>
@@ -246,11 +247,11 @@
           <Border Classes="SettingToggleRow">
             <Grid ColumnDefinitions="*,Auto" ColumnSpacing="16">
               <StackPanel Spacing="1">
-                <TextBlock Text="自动检测图像朝向 (detect_direction)" Classes="LabelMd" />
-                <TextBlock Text="自动校正顺时针/逆时针旋转 90°、180°、270° 的截图文字方向。" Classes="BodySm" TextWrapping="Wrap" />
+                <TextBlock Text="{loc:Tr Settings.Ocr.BaiduDetectDirTitle}" Classes="LabelMd" />
+                <TextBlock Text="{loc:Tr Settings.Ocr.BaiduDetectDirDesc}" Classes="BodySm" TextWrapping="Wrap" />
               </StackPanel>
               <ToggleSwitch Grid.Column="1" Classes="FluentSwitch"
-                            AutomationProperties.Name="百度 OCR 自动检测图像朝向"
+                            AutomationProperties.Name="{loc:Tr Settings.Ocr.BaiduDetectDirAria}"
                             IsChecked="{Binding BaiduOcrDetectDirection}" />
             </Grid>
           </Border>
@@ -260,21 +261,21 @@
         <StackPanel Spacing="12" IsVisible="{Binding IsOcrProviderTencent}">
           <Grid ColumnDefinitions="*,Auto" ColumnSpacing="10">
             <StackPanel Grid.Column="0" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
-              <TextBlock Text="腾讯云 OCR 配置" Classes="HeadlineSm" VerticalAlignment="Center" />
+              <TextBlock Text="{loc:Tr Settings.Ocr.TencentConfigTitle}" Classes="HeadlineSm" VerticalAlignment="Center" />
               <Border Background="{DynamicResource SecondaryContainerBrush}" CornerRadius="4" Padding="6,2" VerticalAlignment="Center">
                 <StackPanel Orientation="Horizontal" Spacing="4">
                   <PathIcon Data="{StaticResource IconShieldLock}" Width="11" Height="11"
                             Foreground="{DynamicResource OnSecondaryContainerBrush}" />
-                  <TextBlock Text="DPAPI 加密" Classes="MonoSm"
+                  <TextBlock Text="{loc:Tr Settings.Ocr.DpapiBadge}" Classes="MonoSm"
                              Foreground="{DynamicResource OnSecondaryContainerBrush}" />
                 </StackPanel>
               </Border>
             </StackPanel>
             <Button Grid.Column="1" Classes="BtnLinkSecondary"
-                    AutomationProperties.Name="打开腾讯云访问管理 API 密钥控制台"
+                    AutomationProperties.Name="{loc:Tr Settings.Ocr.OpenTencentConsoleAria}"
                     Command="{Binding OpenOcrProviderConsoleCommand}">
               <StackPanel Orientation="Horizontal" Spacing="4">
-                <TextBlock Text="获取密钥指引" Classes="LabelMd" />
+                <TextBlock Text="{loc:Tr Settings.Ocr.KeyGuideBtn}" Classes="LabelMd" />
                 <PathIcon Data="{StaticResource IconOpenInNew}" Width="12" Height="12" />
               </StackPanel>
             </Button>
@@ -282,16 +283,16 @@
 
           <Grid ColumnDefinitions="*,*" ColumnSpacing="12">
             <StackPanel Grid.Column="0" Spacing="4">
-              <TextBlock Text="接口版本" Classes="LabelMd" />
+              <TextBlock Text="{loc:Tr Settings.Ocr.EndpointVersionLabel}" Classes="LabelMd" />
               <ComboBox Classes="FluentCombo" HorizontalAlignment="Stretch"
-                        AutomationProperties.Name="腾讯云 OCR 接口版本"
+                        AutomationProperties.Name="{loc:Tr Settings.Ocr.TencentEndpointAria}"
                         ItemsSource="{Binding TencentEndpointModeOptions}"
                         SelectedIndex="{Binding SelectedTencentEndpointModeIndex}" />
             </StackPanel>
             <StackPanel Grid.Column="1" Spacing="4">
-              <TextBlock Text="接入地域 (Region)" Classes="LabelMd" />
+              <TextBlock Text="{loc:Tr Settings.Ocr.RegionLabel}" Classes="LabelMd" />
               <ComboBox Classes="FluentCombo" HorizontalAlignment="Stretch"
-                        AutomationProperties.Name="腾讯云 OCR 接入地域"
+                        AutomationProperties.Name="{loc:Tr Settings.Ocr.TencentRegionAria}"
                         ItemsSource="{Binding TencentRegionOptions}"
                         SelectedIndex="{Binding SelectedTencentRegionIndex}" />
             </StackPanel>
@@ -301,12 +302,12 @@
                       IsEnabled="{Binding IsTencentLanguageSelectorEnabled}"
                       Opacity="{Binding TencentLanguageSelectorOpacity}">
             <Grid ColumnDefinitions="*,Auto">
-              <TextBlock Grid.Column="0" Text="识别语言（标准版专用）" Classes="LabelMd" />
-              <TextBlock Grid.Column="1" Text="高精度版自动多语种识别" Classes="BodySm"
+              <TextBlock Grid.Column="0" Text="{loc:Tr Settings.Ocr.TencentLangLabel}" Classes="LabelMd" />
+              <TextBlock Grid.Column="1" Text="{loc:Tr Settings.Ocr.TencentLangAccurateHint}" Classes="BodySm"
                          IsVisible="{Binding !IsTencentLanguageSelectorEnabled}" />
             </Grid>
             <ComboBox Classes="FluentCombo" HorizontalAlignment="Stretch"
-                      AutomationProperties.Name="腾讯云 OCR 识别语言"
+                      AutomationProperties.Name="{loc:Tr Settings.Ocr.TencentLangAria}"
                       ItemsSource="{Binding TencentLanguageOptions}"
                       SelectedIndex="{Binding SelectedTencentLanguageIndex}" />
           </StackPanel>
@@ -314,8 +315,8 @@
           <StackPanel Spacing="4">
             <TextBlock Text="SecretId" Classes="LabelMd" />
             <TextBox Classes="FluentInput" FontFamily="{DynamicResource MonoFontFamily}"
-                     PlaceholderText="输入腾讯云 API 密钥 SecretId（如 AKID...）"
-                     AutomationProperties.Name="腾讯云 OCR SecretId"
+                     PlaceholderText="{loc:Tr Settings.Ocr.TencentSecretIdPlaceholder}"
+                     AutomationProperties.Name="Tencent OCR SecretId"
                      Text="{Binding TencentOcrSecretId}" />
           </StackPanel>
 
@@ -324,11 +325,11 @@
             <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
               <TextBox Grid.Column="0" Classes="FluentInput" FontFamily="{DynamicResource MonoFontFamily}"
                        PasswordChar="•" RevealPassword="{Binding IsTencentSecretVisible}"
-                       PlaceholderText="输入对应的 SecretKey（本地 DPAPI 加密保存）"
-                       AutomationProperties.Name="腾讯云 OCR SecretKey"
+                       PlaceholderText="{loc:Tr Settings.Ocr.TencentSecretKeyPlaceholder}"
+                       AutomationProperties.Name="Tencent OCR SecretKey"
                        Text="{Binding TencentOcrSecretKey}" />
               <Button Grid.Column="1" Classes="BtnSubtle" Content="{Binding TencentSecretToggleLabel}"
-                      AutomationProperties.Name="切换显示或隐藏腾讯云 SecretKey"
+                      AutomationProperties.Name="{loc:Tr Settings.Ocr.ToggleTencentSecretAria}"
                       Command="{Binding ToggleTencentSecretVisibilityCommand}" />
             </Grid>
           </StackPanel>
@@ -338,21 +339,21 @@
         <StackPanel Spacing="12" IsVisible="{Binding IsOcrProviderAliyun}">
           <Grid ColumnDefinitions="*,Auto" ColumnSpacing="10">
             <StackPanel Grid.Column="0" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
-              <TextBlock Text="阿里云 OCR 配置" Classes="HeadlineSm" VerticalAlignment="Center" />
+              <TextBlock Text="{loc:Tr Settings.Ocr.AliyunConfigTitle}" Classes="HeadlineSm" VerticalAlignment="Center" />
               <Border Background="{DynamicResource SecondaryContainerBrush}" CornerRadius="4" Padding="6,2" VerticalAlignment="Center">
                 <StackPanel Orientation="Horizontal" Spacing="4">
                   <PathIcon Data="{StaticResource IconShieldLock}" Width="11" Height="11"
                             Foreground="{DynamicResource OnSecondaryContainerBrush}" />
-                  <TextBlock Text="DPAPI 加密" Classes="MonoSm"
+                  <TextBlock Text="{loc:Tr Settings.Ocr.DpapiBadge}" Classes="MonoSm"
                              Foreground="{DynamicResource OnSecondaryContainerBrush}" />
                 </StackPanel>
               </Border>
             </StackPanel>
             <Button Grid.Column="1" Classes="BtnLinkSecondary"
-                    AutomationProperties.Name="打开阿里云文字识别控制台"
+                    AutomationProperties.Name="{loc:Tr Settings.Ocr.OpenAliyunConsoleAria}"
                     Command="{Binding OpenOcrProviderConsoleCommand}">
               <StackPanel Orientation="Horizontal" Spacing="4">
-                <TextBlock Text="获取密钥指引" Classes="LabelMd" />
+                <TextBlock Text="{loc:Tr Settings.Ocr.KeyGuideBtn}" Classes="LabelMd" />
                 <PathIcon Data="{StaticResource IconOpenInNew}" Width="12" Height="12" />
               </StackPanel>
             </Button>
@@ -360,16 +361,16 @@
 
           <Grid ColumnDefinitions="*,*" ColumnSpacing="12">
             <StackPanel Grid.Column="0" Spacing="4">
-              <TextBlock Text="接口版本" Classes="LabelMd" />
+              <TextBlock Text="{loc:Tr Settings.Ocr.EndpointVersionLabel}" Classes="LabelMd" />
               <ComboBox Classes="FluentCombo" HorizontalAlignment="Stretch"
-                        AutomationProperties.Name="阿里云 OCR 接口版本"
+                        AutomationProperties.Name="{loc:Tr Settings.Ocr.AliyunEndpointAria}"
                         ItemsSource="{Binding AliyunEndpointModeOptions}"
                         SelectedIndex="{Binding SelectedAliyunEndpointModeIndex}" />
             </StackPanel>
             <StackPanel Grid.Column="1" Spacing="4">
-              <TextBlock Text="服务接入点 (Endpoint)" Classes="LabelMd" />
+              <TextBlock Text="{loc:Tr Settings.Ocr.AliyunServiceEndpointLabel}" Classes="LabelMd" />
               <ComboBox Classes="FluentCombo" HorizontalAlignment="Stretch"
-                        AutomationProperties.Name="阿里云 OCR 服务接入点"
+                        AutomationProperties.Name="{loc:Tr Settings.Ocr.AliyunServiceEndpointAria}"
                         ItemsSource="{Binding AliyunEndpointOptions}"
                         SelectedIndex="{Binding SelectedAliyunEndpointIndex}" />
             </StackPanel>
@@ -378,8 +379,8 @@
           <StackPanel Spacing="4">
             <TextBlock Text="AccessKey ID" Classes="LabelMd" />
             <TextBox Classes="FluentInput" FontFamily="{DynamicResource MonoFontFamily}"
-                     PlaceholderText="输入阿里云 RAM 子账号或主账号 AccessKey ID（推荐仅授予 AliyunOCRFullAccess）"
-                     AutomationProperties.Name="阿里云 OCR AccessKey ID"
+                     PlaceholderText="{loc:Tr Settings.Ocr.AliyunAkPlaceholder}"
+                     AutomationProperties.Name="Aliyun OCR AccessKey ID"
                      Text="{Binding AliyunOcrAccessKeyId}" />
           </StackPanel>
 
@@ -388,11 +389,11 @@
             <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
               <TextBox Grid.Column="0" Classes="FluentInput" FontFamily="{DynamicResource MonoFontFamily}"
                        PasswordChar="•" RevealPassword="{Binding IsAliyunSecretVisible}"
-                       PlaceholderText="输入对应的 AccessKey Secret（本地 DPAPI 加密保存）"
-                       AutomationProperties.Name="阿里云 OCR AccessKey Secret"
+                       PlaceholderText="{loc:Tr Settings.Ocr.AliyunSkPlaceholder}"
+                       AutomationProperties.Name="Aliyun OCR AccessKey Secret"
                        Text="{Binding AliyunOcrAccessKeySecret}" />
               <Button Grid.Column="1" Classes="BtnSubtle" Content="{Binding AliyunSecretToggleLabel}"
-                      AutomationProperties.Name="切换显示或隐藏阿里云 AccessKey Secret"
+                      AutomationProperties.Name="{loc:Tr Settings.Ocr.ToggleAliyunSecretAria}"
                       Command="{Binding ToggleAliyunSecretVisibilityCommand}" />
             </Grid>
           </StackPanel>
@@ -410,10 +411,10 @@
             <Button Grid.Column="0" Classes="BtnSecondaryFilled"
                     Content="{Binding TestOcrConnectionButtonLabel}"
                     IsEnabled="{Binding IsNotTestingOcrConnection}"
-                    AutomationProperties.Name="测试当前云端 OCR 草稿凭证连接"
+                    AutomationProperties.Name="{loc:Tr Settings.Ocr.TestCloudAria}"
                     Command="{Binding TestOcrConnectionCommand}" />
             <TextBlock Grid.Column="1"
-                       Text="使用当前草稿凭证发送一张极小纯文本测试图（约 2 KB），端到端验证鉴权与接口开通状态（消耗 1 次调用额度）。"
+                       Text="{loc:Tr Settings.Ocr.TestCloudDesc}"
                        Classes="BodySm" TextWrapping="Wrap" VerticalAlignment="Center" />
           </Grid>
         </StackPanel>
@@ -425,7 +426,7 @@
                 CornerRadius="6" Padding="10,8">
           <Grid ColumnDefinitions="Auto,*" ColumnSpacing="8">
             <Ellipse Grid.Column="0" Width="7" Height="7" Fill="{DynamicResource SuccessBrush}"
-                     VerticalAlignment="Center" AutomationProperties.Name="连接测试成功" />
+                     VerticalAlignment="Center" AutomationProperties.Name="{loc:Tr Settings.Ocr.TestSuccessAria}" />
             <TextBlock Grid.Column="1" Text="{Binding OcrTestResultMessage}"
                        Classes="BodySm" Foreground="{DynamicResource SuccessTextBrush}" TextWrapping="Wrap" />
           </Grid>
@@ -437,7 +438,7 @@
                 CornerRadius="6" Padding="10,8">
           <Grid ColumnDefinitions="Auto,*" ColumnSpacing="8">
             <Ellipse Grid.Column="0" Width="7" Height="7" Fill="{DynamicResource ErrorBrush}"
-                     VerticalAlignment="Center" AutomationProperties.Name="连接测试失败" />
+                     VerticalAlignment="Center" AutomationProperties.Name="{loc:Tr Settings.Ocr.TestFailedAria}" />
             <TextBlock Grid.Column="1" Text="{Binding OcrTestResultMessage}"
                        Classes="BodySm" Foreground="{DynamicResource OnErrorContainerBrush}" TextWrapping="Wrap" />
           </Grid>
@@ -451,20 +452,20 @@
     <!-- =================================================================== -->
     <Border Classes="SectionCard" Tag="card_ocr_policy">
       <StackPanel Spacing="12">
-        <TextBlock Text="传输压缩、超时与缓存策略" Classes="HeadlineSm" />
+        <TextBlock Text="{loc:Tr Settings.Ocr.PolicyTitle}" Classes="HeadlineSm" />
 
         <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
           <StackPanel Grid.Column="0" Spacing="2" VerticalAlignment="Center">
-            <TextBlock Text="单次云端请求超时 (秒)" Classes="TitleMd" />
-            <TextBlock Text="弱网环境下超时后中止等待并直接展示错误，范围 3–60 秒（推荐 15 秒）。"
+            <TextBlock Text="{loc:Tr Settings.Ocr.TimeoutTitle}" Classes="TitleMd" />
+            <TextBlock Text="{loc:Tr Settings.Ocr.TimeoutDesc}"
                        Classes="BodySm" TextWrapping="Wrap" />
           </StackPanel>
           <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
             <NumericUpDown Minimum="3" Maximum="60" Increment="1" FormatString="0" ParsingNumberStyle="Integer"
                            Width="110" Tag="OcrRequestTimeoutSeconds"
-                           AutomationProperties.Name="单次云端 OCR 请求超时秒数"
+                           AutomationProperties.Name="{loc:Tr Settings.Ocr.TimeoutAria}"
                            Value="{Binding OcrRequestTimeoutSecondsInput}" />
-            <TextBlock Text="秒" Classes="MonoSm" VerticalAlignment="Center" />
+            <TextBlock Text="{loc:Tr Settings.Ocr.SecondsUnit}" Classes="MonoSm" VerticalAlignment="Center" />
           </StackPanel>
         </Grid>
 
@@ -472,12 +473,12 @@
 
         <Grid ColumnDefinitions="*,240" ColumnSpacing="12">
           <StackPanel Grid.Column="0" Spacing="2" VerticalAlignment="Center">
-            <TextBlock Text="云端上传图片最长边压缩上限" Classes="TitleMd" />
-            <TextBlock Text="超过上限的超大截图将自动等比缩放并压缩体积，兼顾清晰度、响应速度与云平台大小限制。"
+            <TextBlock Text="{loc:Tr Settings.Ocr.MaxDimTitle}" Classes="TitleMd" />
+            <TextBlock Text="{loc:Tr Settings.Ocr.MaxDimDesc}"
                        Classes="BodySm" TextWrapping="Wrap" />
           </StackPanel>
           <ComboBox Grid.Column="1" Classes="FluentCombo" HorizontalAlignment="Stretch" VerticalAlignment="Center"
-                    AutomationProperties.Name="云端上传图片最长边压缩上限"
+                    AutomationProperties.Name="{loc:Tr Settings.Ocr.MaxDimTitle}"
                     ItemsSource="{Binding OcrMaxDimensionOptions}"
                     SelectedIndex="{Binding SelectedOcrMaxDimensionIndex}" />
         </Grid>
@@ -487,18 +488,18 @@
         <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
           <StackPanel Grid.Column="0" Spacing="2" VerticalAlignment="Center">
             <StackPanel Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
-              <TextBlock Text="会话级 OCR 识别结果缓存" Classes="TitleMd" VerticalAlignment="Center" />
+              <TextBlock Text="{loc:Tr Settings.Ocr.CacheTitle}" Classes="TitleMd" VerticalAlignment="Center" />
               <Border Classes="RealtimeBadge">
                 <TextBlock Text="{Binding OcrCachedCountBadge}" Classes="MonoSm"
                            Foreground="{DynamicResource SecondaryBrush}" />
               </Border>
             </StackPanel>
-            <TextBlock Text="相同截图在同一引擎与参数下自动复用上次识别结果，避免反复点选条目重复消耗云端额度；工作台点击「重新识别」可强制绕过缓存。"
+            <TextBlock Text="{loc:Tr Settings.Ocr.CacheDesc}"
                        Classes="BodySm" TextWrapping="Wrap" />
           </StackPanel>
-          <Button Grid.Column="1" Classes="BtnSubtle" Content="清空 OCR 缓存" VerticalAlignment="Center"
+          <Button Grid.Column="1" Classes="BtnSubtle" Content="{loc:Tr Settings.Ocr.ClearCacheBtn}" VerticalAlignment="Center"
                   IsEnabled="{Binding HasOcrCachedEntries}"
-                  AutomationProperties.Name="清空会话级 OCR 识别缓存"
+                  AutomationProperties.Name="{loc:Tr Settings.Ocr.ClearCacheAria}"
                   Command="{Binding ClearOcrCacheCommand}" />
         </Grid>
       </StackPanel>

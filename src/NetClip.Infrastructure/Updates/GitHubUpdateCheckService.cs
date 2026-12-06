@@ -8,6 +8,7 @@ using System.Text.Json;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 using NetClip.Core.Abstractions;
+using NetClip.Core.Localization;
 using NetClip.Infrastructure.Data;
 
 namespace NetClip.Infrastructure.Updates;
@@ -98,7 +99,7 @@ public sealed class GitHubUpdateCheckService : IAppUpdateService
                     LatestVersion: null,
                     ReleaseUrl: null,
                     ReleaseNotes: null,
-                    Message: $"检查更新失败（HTTP {(int)response.StatusCode}），当前版本 v{CurrentVersion}。");
+                    Message: Loc.F(LKeys.Infra_Update_CheckHttpFailed, (int)response.StatusCode, CurrentVersion));
             }
 
             var json = await response.Content.ReadAsStringAsync(timeoutCts.Token).ConfigureAwait(false);
@@ -141,7 +142,7 @@ public sealed class GitHubUpdateCheckService : IAppUpdateService
                 LatestVersion: null,
                 ReleaseUrl: null,
                 ReleaseNotes: null,
-                Message: $"检查更新超时（离线或网络不可达），当前版本 v{CurrentVersion}。");
+                Message: Loc.F(LKeys.Infra_Update_CheckTimeout, CurrentVersion));
         }
         catch (Exception ex)
         {
@@ -158,7 +159,7 @@ public sealed class GitHubUpdateCheckService : IAppUpdateService
                 LatestVersion: null,
                 ReleaseUrl: null,
                 ReleaseNotes: null,
-                Message: $"无法连接更新服务器：{ex.Message}");
+                Message: Loc.F(LKeys.Infra_Update_CheckConnectFailed, ex.Message));
         }
     }
 
@@ -175,7 +176,7 @@ public sealed class GitHubUpdateCheckService : IAppUpdateService
                 Succeeded: false,
                 InstallerFilePath: null,
                 VerifiedSha256: null,
-                Message: "当前发布版本未包含可用的 Windows 安装包，请前往 GitHub Releases 手动下载。");
+                Message: Loc.T(LKeys.Infra_Update_NoWindowsInstaller));
         }
 
         var asset = update.InstallerAsset;
@@ -185,7 +186,7 @@ public sealed class GitHubUpdateCheckService : IAppUpdateService
                 Succeeded: false,
                 InstallerFilePath: null,
                 VerifiedSha256: null,
-                Message: "更新安装包文件名不合法，已拒绝下载。");
+                Message: Loc.T(LKeys.Infra_Update_InvalidFileName));
         }
 
         if (asset.SizeBytes > MaxInstallerBytes)
@@ -194,7 +195,7 @@ public sealed class GitHubUpdateCheckService : IAppUpdateService
                 Succeeded: false,
                 InstallerFilePath: null,
                 VerifiedSha256: null,
-                Message: "更新安装包体积超过安全上限（256 MB），已取消自动下载。");
+                Message: Loc.T(LKeys.Infra_Update_PackageTooLarge));
         }
 
         if (!IsAllowedDownloadUrl(asset.DownloadUrl, _enforceAllowedDownloadHosts))
@@ -207,7 +208,7 @@ public sealed class GitHubUpdateCheckService : IAppUpdateService
                 Succeeded: false,
                 InstallerFilePath: null,
                 VerifiedSha256: null,
-                Message: "更新下载地址未通过 HTTPS / GitHub 安全域名校验，已拒绝下载。");
+                Message: Loc.T(LKeys.Infra_Update_UnsafeDownloadHost));
         }
 
         var sw = Stopwatch.GetTimestamp();
@@ -224,7 +225,7 @@ public sealed class GitHubUpdateCheckService : IAppUpdateService
                     Succeeded: false,
                     InstallerFilePath: null,
                     VerifiedSha256: null,
-                    Message: "SHA256SUMS 校验文件地址未通过安全域名校验，已取消自动安装。");
+                    Message: Loc.T(LKeys.Infra_Update_UnsafeChecksumsHost));
             }
 
             expectedSha256 = await FetchExpectedSha256Async(update.ChecksumsUrl, asset.FileName, effectiveCt).ConfigureAwait(false);
@@ -240,7 +241,7 @@ public sealed class GitHubUpdateCheckService : IAppUpdateService
                 Succeeded: false,
                 InstallerFilePath: null,
                 VerifiedSha256: null,
-                Message: "该发布版本缺少 SHA-256 校验信息，出于安全考虑已取消自动安装，请前往 GitHub Releases 手动下载。");
+                Message: Loc.T(LKeys.Infra_Update_MissingSha256));
         }
 
         var versionDirName = SanitizeVersionDirectoryName(update.LatestVersion ?? "latest");
@@ -264,7 +265,7 @@ public sealed class GitHubUpdateCheckService : IAppUpdateService
                     Succeeded: true,
                     InstallerFilePath: finalPath,
                     VerifiedSha256: expectedSha256,
-                    Message: $"安装包已完成校验（v{update.LatestVersion}），正在准备启动安装程序...");
+                    Message: Loc.F(LKeys.Infra_Update_VerifiedReadyToLaunch, update.LatestVersion));
             }
 
             TryDeleteFileSafe(finalPath);
@@ -280,7 +281,7 @@ public sealed class GitHubUpdateCheckService : IAppUpdateService
                     Succeeded: false,
                     InstallerFilePath: null,
                     VerifiedSha256: null,
-                    Message: $"下载更新安装包失败（HTTP {(int)response.StatusCode}）。");
+                    Message: Loc.F(LKeys.Infra_Update_DownloadHttpFailed, (int)response.StatusCode));
             }
 
             var contentLength = response.Content.Headers.ContentLength ?? (asset.SizeBytes > 0 ? asset.SizeBytes : null);
@@ -290,7 +291,7 @@ public sealed class GitHubUpdateCheckService : IAppUpdateService
                     Succeeded: false,
                     InstallerFilePath: null,
                     VerifiedSha256: null,
-                    Message: "下载文件体积超过安全上限（256 MB），已中止下载。");
+                    Message: Loc.T(LKeys.Infra_Update_DownloadSizeAborted));
             }
 
             long totalReceived = 0;
@@ -315,7 +316,7 @@ public sealed class GitHubUpdateCheckService : IAppUpdateService
                     totalReceived += read;
                     if (totalReceived > MaxInstallerBytes)
                     {
-                        throw new InvalidDataException("更新安装包下载体积超过 256 MB 安全限制。");
+                        throw new InvalidDataException(Loc.T(LKeys.Infra_Update_DownloadSizeLimitEx));
                     }
 
                     await fileStream.WriteAsync(buffer.AsMemory(0, read), effectiveCt).ConfigureAwait(false);
@@ -345,7 +346,7 @@ public sealed class GitHubUpdateCheckService : IAppUpdateService
                     Succeeded: false,
                     InstallerFilePath: null,
                     VerifiedSha256: null,
-                    Message: "下载的文件不是有效的 Windows 安装程序（PE 文件头无效），已自动删除。");
+                    Message: Loc.T(LKeys.Infra_Update_InvalidPeHeader));
             }
 
             var expectedBytes = Convert.FromHexString(expectedSha256);
@@ -362,7 +363,7 @@ public sealed class GitHubUpdateCheckService : IAppUpdateService
                     Succeeded: false,
                     InstallerFilePath: null,
                     VerifiedSha256: null,
-                    Message: "安装包 SHA-256 完整性校验失败，文件可能损坏或被篡改，已自动删除。");
+                    Message: Loc.T(LKeys.Infra_Update_Sha256Mismatch));
             }
 
             File.Move(partPath, finalPath, overwrite: true);
@@ -381,7 +382,7 @@ public sealed class GitHubUpdateCheckService : IAppUpdateService
                 Succeeded: true,
                 InstallerFilePath: finalPath,
                 VerifiedSha256: expectedSha256,
-                Message: $"安装包下载完成并通过 SHA-256 校验（v{update.LatestVersion}）。");
+                Message: Loc.F(LKeys.Infra_Update_DownloadVerified, update.LatestVersion));
         }
         catch (OperationCanceledException) when (ct.IsCancellationRequested)
         {
@@ -390,7 +391,7 @@ public sealed class GitHubUpdateCheckService : IAppUpdateService
                 Succeeded: false,
                 InstallerFilePath: null,
                 VerifiedSha256: null,
-                Message: "已取消下载更新。");
+                Message: Loc.T(LKeys.Infra_Update_DownloadCanceled));
         }
         catch (OperationCanceledException)
         {
@@ -404,7 +405,7 @@ public sealed class GitHubUpdateCheckService : IAppUpdateService
                 Succeeded: false,
                 InstallerFilePath: null,
                 VerifiedSha256: null,
-                Message: "下载更新安装包超时，请检查网络后重试或前往 GitHub Releases 手动下载。");
+                Message: Loc.T(LKeys.Infra_Update_DownloadTimeout));
         }
         catch (Exception ex)
         {
@@ -419,7 +420,7 @@ public sealed class GitHubUpdateCheckService : IAppUpdateService
                 Succeeded: false,
                 InstallerFilePath: null,
                 VerifiedSha256: null,
-                Message: $"下载更新失败：{ex.Message}");
+                Message: Loc.F(LKeys.Infra_Update_DownloadFailed, ex.Message));
         }
     }
 
@@ -442,7 +443,7 @@ public sealed class GitHubUpdateCheckService : IAppUpdateService
 
         if (string.IsNullOrWhiteSpace(installerPath))
         {
-            error = "安装包路径为空。";
+            error = Loc.T(LKeys.Infra_Update_InstallerPathEmpty);
             return false;
         }
 
@@ -453,25 +454,25 @@ public sealed class GitHubUpdateCheckService : IAppUpdateService
         }
         catch (Exception ex)
         {
-            error = $"安装包路径无效：{ex.Message}";
+            error = Loc.F(LKeys.Infra_Update_InstallerPathInvalid, ex.Message);
             return false;
         }
 
         if (!IsPathInsideDirectory(fullPath, _updatesStagingDirectory))
         {
-            error = "拒绝执行非更新暂存目录中的安装程序。";
+            error = Loc.T(LKeys.Infra_Update_InstallerOutsideStaging);
             return false;
         }
 
         if (!fullPath.EndsWith(".exe", StringComparison.OrdinalIgnoreCase) || !File.Exists(fullPath))
         {
-            error = "已下载的安装程序不存在或扩展名无效。";
+            error = Loc.T(LKeys.Infra_Update_InstallerMissingOrBadExt);
             return false;
         }
 
         if (!HasPeMzHeader(fullPath))
         {
-            error = "安装程序文件头校验失败。";
+            error = Loc.T(LKeys.Infra_Update_InstallerPeVerifyFailed);
             return false;
         }
 
@@ -598,7 +599,7 @@ public sealed class GitHubUpdateCheckService : IAppUpdateService
                 CanAutoInstall: false,
                 RequiresElevation: false,
                 InstallDirectory: null,
-                Reason: "当前操作系统暂不支持 Windows 安装包自动更新，请前往 GitHub Releases 手动更新。");
+                Reason: Loc.T(LKeys.Infra_Update_InstallModeUnsupportedOs));
         }
 
         if (isPortableMode)
@@ -608,7 +609,7 @@ public sealed class GitHubUpdateCheckService : IAppUpdateService
                 CanAutoInstall: false,
                 RequiresElevation: false,
                 InstallDirectory: appBaseDirectory,
-                Reason: "当前处于便携模式（portable.flag），请前往 GitHub Releases 下载便携压缩包手动替换。");
+                Reason: Loc.T(LKeys.Infra_Update_InstallModePortable));
         }
 
         if (string.IsNullOrWhiteSpace(processPath) ||
@@ -619,7 +620,7 @@ public sealed class GitHubUpdateCheckService : IAppUpdateService
                 CanAutoInstall: false,
                 RequiresElevation: false,
                 InstallDirectory: appBaseDirectory,
-                Reason: "当前处于开发模式（dotnet.exe 宿主），请通过源码构建或前往 GitHub Releases 获取安装包。");
+                Reason: Loc.T(LKeys.Infra_Update_InstallModeDevHost));
         }
 
         if (string.IsNullOrWhiteSpace(appBaseDirectory) || !Directory.Exists(appBaseDirectory))
@@ -629,7 +630,7 @@ public sealed class GitHubUpdateCheckService : IAppUpdateService
                 CanAutoInstall: false,
                 RequiresElevation: false,
                 InstallDirectory: appBaseDirectory,
-                Reason: "未检测到安装目录信息，请前往 GitHub Releases 手动下载更新。");
+                Reason: Loc.T(LKeys.Infra_Update_InstallModeNoDir));
         }
 
         var hasInnoUninstaller = false;
@@ -649,7 +650,7 @@ public sealed class GitHubUpdateCheckService : IAppUpdateService
                 CanAutoInstall: false,
                 RequiresElevation: false,
                 InstallDirectory: appBaseDirectory,
-                Reason: "当前为免安装压缩包版本，暂不支持应用内覆盖更新；请前往 GitHub Releases 下载新版或改用安装版。");
+                Reason: Loc.T(LKeys.Infra_Update_InstallModeZip));
         }
 
         var inProgramFiles =
@@ -663,7 +664,7 @@ public sealed class GitHubUpdateCheckService : IAppUpdateService
                 CanAutoInstall: true,
                 RequiresElevation: true,
                 InstallDirectory: Path.GetFullPath(appBaseDirectory),
-                Reason: "系统级安装版：支持应用内下载、校验并自动安装更新（安装时将弹出 UAC 提权确认）。");
+                Reason: Loc.T(LKeys.Infra_Update_InstallModePerMachine));
         }
 
         return new UpdateInstallCapability(
@@ -671,7 +672,7 @@ public sealed class GitHubUpdateCheckService : IAppUpdateService
             CanAutoInstall: true,
             RequiresElevation: false,
             InstallDirectory: Path.GetFullPath(appBaseDirectory),
-            Reason: "用户级安装版：支持应用内免提权一键静默自动更新。");
+            Reason: Loc.T(LKeys.Infra_Update_InstallModePerUser));
     }
 
     public static UpdateCheckResult ParseLatestReleaseJson(string json, string currentVersion)
@@ -694,7 +695,7 @@ public sealed class GitHubUpdateCheckService : IAppUpdateService
                     LatestVersion: null,
                     ReleaseUrl: htmlUrl,
                     ReleaseNotes: null,
-                    Message: "发布元数据缺少版本号（tag_name）。");
+                    Message: Loc.T(LKeys.Infra_Update_MissingTagName));
             }
 
             var (installerAsset, checksumsUrl) = ParseReleaseAssets(root);
@@ -702,8 +703,8 @@ public sealed class GitHubUpdateCheckService : IAppUpdateService
             var cmp = CompareSemVer(latest, normalizedCurrent);
             var hasUpdate = cmp > 0;
             var msg = hasUpdate
-                ? $"发现新版本 v{latest}（当前 v{normalizedCurrent}）"
-                : $"当前已是最新版本（v{normalizedCurrent}）";
+                ? Loc.F(LKeys.Infra_Update_NewVersionFound, latest, normalizedCurrent)
+                : Loc.F(LKeys.Infra_Update_UpToDate, normalizedCurrent);
 
             return new UpdateCheckResult(
                 Succeeded: true,
@@ -725,7 +726,7 @@ public sealed class GitHubUpdateCheckService : IAppUpdateService
                 LatestVersion: null,
                 ReleaseUrl: null,
                 ReleaseNotes: null,
-                Message: "更新服务器返回了无效的 JSON 响应。");
+                Message: Loc.T(LKeys.Infra_Update_InvalidJsonResponse));
         }
     }
 
@@ -1059,7 +1060,7 @@ public sealed class GitHubUpdateCheckService : IAppUpdateService
         {
             if (!IsAllowedDownloadUrl(currentUrl, _enforceAllowedDownloadHosts))
             {
-                throw new InvalidOperationException("重定向目标不在允许的 HTTPS GitHub 下载域名白名单内。");
+                throw new InvalidOperationException(Loc.T(LKeys.Infra_Update_RedirectUntrustedHost));
             }
 
             using var request = new HttpRequestMessage(HttpMethod.Get, currentUrl);
@@ -1075,7 +1076,7 @@ public sealed class GitHubUpdateCheckService : IAppUpdateService
 
                 if (hop == MaxRedirects)
                 {
-                    throw new InvalidOperationException("下载重定向次数超过安全限制。");
+                    throw new InvalidOperationException(Loc.T(LKeys.Infra_Update_RedirectLimitExceeded));
                 }
 
                 currentUrl = nextUri.AbsoluteUri;
@@ -1086,13 +1087,13 @@ public sealed class GitHubUpdateCheckService : IAppUpdateService
             if (finalUri is not null && !IsAllowedDownloadUrl(finalUri.AbsoluteUri, _enforceAllowedDownloadHosts))
             {
                 response.Dispose();
-                throw new InvalidOperationException("最终下载响应地址未通过 HTTPS GitHub 域名校验。");
+                throw new InvalidOperationException(Loc.T(LKeys.Infra_Update_FinalHostUntrusted));
             }
 
             return response;
         }
 
-        throw new InvalidOperationException("下载重定向次数超过安全限制。");
+        throw new InvalidOperationException(Loc.T(LKeys.Infra_Update_RedirectLimitExceeded));
     }
 
     private static bool IsRedirectStatusCode(HttpStatusCode code)

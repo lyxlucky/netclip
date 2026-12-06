@@ -2,6 +2,7 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:vm="using:NetClip.App.ViewModels"
              xmlns:models="using:NetClip.Core.Models"
+             xmlns:loc="using:NetClip.App.Localization"
              x:Class="NetClip.App.Views.Settings.SettingsLanSyncTabView"
              x:DataType="vm:SettingsViewModel">
   <StackPanel Spacing="16">
@@ -13,50 +14,50 @@
           <Grid ColumnDefinitions="*,Auto" ColumnSpacing="16">
             <StackPanel Spacing="2">
               <StackPanel Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
-                <TextBlock Text="局域网端到端加密同步" Classes="HeadlineSm" VerticalAlignment="Center" />
+                <TextBlock Text="{loc:Tr Settings.Lan.Title}" Classes="HeadlineSm" VerticalAlignment="Center" />
                 <Border CornerRadius="4" Padding="6,2" Background="{DynamicResource SurfaceContainerLowBrush}"
                         BorderBrush="{DynamicResource OutlineVariantBrush}" BorderThickness="1" VerticalAlignment="Center">
                   <StackPanel Orientation="Horizontal" Spacing="5" VerticalAlignment="Center">
-                    <Ellipse Width="6" Height="6" Fill="{DynamicResource SuccessBrush}" AutomationProperties.Name="监听运行中" IsVisible="{Binding IsLanListenerRunning}" />
-                    <Ellipse Width="6" Height="6" Fill="{DynamicResource OutlineBrush}" AutomationProperties.Name="未启动监听" IsVisible="{Binding !IsLanListenerRunning}" />
+                    <Ellipse Width="6" Height="6" Fill="{DynamicResource SuccessBrush}" AutomationProperties.Name="{loc:Tr Settings.Lan.ListenerRunningAria}" IsVisible="{Binding IsLanListenerRunning}" />
+                    <Ellipse Width="6" Height="6" Fill="{DynamicResource OutlineBrush}" AutomationProperties.Name="{loc:Tr Settings.Lan.ListenerStoppedAria}" IsVisible="{Binding !IsLanListenerRunning}" />
                     <TextBlock Text="{Binding LanListenerStatusText}" Classes="MonoSm" />
                   </StackPanel>
                 </Border>
               </StackPanel>
-              <TextBlock Text="基于局域网多网卡 UDP 发现与 TCP v3 ECDHE-PSK 前向安全加密通道，零云端中转。" Classes="BodySm" TextWrapping="Wrap" />
+              <TextBlock Text="{loc:Tr Settings.Lan.Desc}" Classes="BodySm" TextWrapping="Wrap" />
             </StackPanel>
             <ToggleSwitch Grid.Column="1" Classes="FluentSwitch"
-                          AutomationProperties.Name="启用局域网端到端加密同步"
+                          AutomationProperties.Name="{loc:Tr Settings.Lan.EnableAria}"
                           IsChecked="{Binding LanSyncEnabled}" />
           </Grid>
         </Border>
 
         <Grid ColumnDefinitions="*,140,*" ColumnSpacing="12">
           <StackPanel Grid.Column="0" Spacing="4">
-            <TextBlock Text="本机节点名称" Classes="LabelMd" />
+            <TextBlock Text="{loc:Tr Settings.Lan.DeviceNameLabel}" Classes="LabelMd" />
             <TextBox Classes="FluentInput"
-                     AutomationProperties.Name="局域网本机节点名称"
+                     AutomationProperties.Name="{loc:Tr Settings.Lan.DeviceNameAria}"
                      Text="{Binding LanDeviceName}" />
           </StackPanel>
           <StackPanel Grid.Column="1" Spacing="4">
-            <TextBlock Text="监听 TCP 端口" Classes="LabelMd" />
+            <TextBlock Text="{loc:Tr Settings.Lan.PortLabel}" Classes="LabelMd" />
             <NumericUpDown Minimum="1024" Maximum="65534" Increment="1" FormatString="0" ParsingNumberStyle="Integer"
                            Tag="LanSyncPort"
-                           AutomationProperties.Name="局域网监听 TCP 端口"
+                           AutomationProperties.Name="{loc:Tr Settings.Lan.PortAria}"
                            Value="{Binding LanSyncPortInput}" />
           </StackPanel>
           <StackPanel Grid.Column="2" Spacing="4">
-            <TextBlock Text="配对码对外公布 IP（监听覆盖全部网卡）" Classes="LabelMd" TextTrimming="CharacterEllipsis"
-                       ToolTip.Tip="仅影响生成本机短配对码与状态显示使用的 IP；TCP 监听默认绑定全部活跃局域网接口。" />
+            <TextBlock Text="{loc:Tr Settings.Lan.AdvertiseIpLabel}" Classes="LabelMd" TextTrimming="CharacterEllipsis"
+                       ToolTip.Tip="{loc:Tr Settings.Lan.AdvertiseIpTip}" />
             <Grid ColumnDefinitions="*,Auto" ColumnSpacing="6">
               <ComboBox Grid.Column="0" Classes="FluentCombo"
-                        AutomationProperties.Name="配对码对外公布 IP 地址"
+                        AutomationProperties.Name="{loc:Tr Settings.Lan.AdvertiseIpAria}"
                         ItemsSource="{Binding AvailableLanHosts}"
                         SelectedItem="{Binding SelectedPreferredLanHost}"
                         HorizontalAlignment="Stretch" />
-              <Button Grid.Column="1" Classes="BtnSubtle" Content="刷新" Padding="8,4"
-                      AutomationProperties.Name="刷新局域网网卡列表"
-                      ToolTip.Tip="重新枚举当前活跃局域网网卡 IPv4 地址"
+              <Button Grid.Column="1" Classes="BtnSubtle" Content="{loc:Tr Common.Refresh}" Padding="8,4"
+                      AutomationProperties.Name="{loc:Tr Settings.Lan.RefreshNicsAria}"
+                      ToolTip.Tip="{loc:Tr Settings.Lan.RefreshNicsTip}"
                       Command="{Binding RefreshLanHostsCommand}" />
             </Grid>
           </StackPanel>
@@ -65,16 +66,16 @@
         <!-- Two-tier Shared Key row for MinWidth=880 ergonomics ([TAB4-P2-1]) -->
         <StackPanel Spacing="6">
           <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
-            <TextBlock Text="本机 AES-256-GCM 共享配对密钥（256-bit / PBKDF2-600k）" Classes="LabelMd" />
+            <TextBlock Text="{loc:Tr Settings.Lan.SharedKeyLabel}" Classes="LabelMd" />
             <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="10" VerticalAlignment="Center">
-              <TextBlock Classes="MonoSm" Foreground="{DynamicResource OnSurfaceVariantBrush}">
-                <Run Text="长度: " />
-                <Run Text="{Binding LanSharedKeyLengthBadge}" />
-              </TextBlock>
-              <TextBlock Classes="MonoSm" Foreground="{DynamicResource SuccessTextBrush}">
-                <Run Text="HMAC 指纹: " />
-                <Run Text="{Binding LanKeyFingerprint}" />
-              </TextBlock>
+              <StackPanel Orientation="Horizontal">
+                <TextBlock Text="{loc:Tr Settings.Lan.LengthPrefix}" Classes="MonoSm" Foreground="{DynamicResource OnSurfaceVariantBrush}" />
+                <TextBlock Text="{Binding LanSharedKeyLengthBadge}" Classes="MonoSm" Foreground="{DynamicResource OnSurfaceVariantBrush}" />
+              </StackPanel>
+              <StackPanel Orientation="Horizontal">
+                <TextBlock Text="{loc:Tr Settings.Lan.FingerprintPrefix}" Classes="MonoSm" Foreground="{DynamicResource SuccessTextBrush}" />
+                <TextBlock Text="{Binding LanKeyFingerprint}" Classes="MonoSm" Foreground="{DynamicResource SuccessTextBrush}" />
+              </StackPanel>
             </StackPanel>
           </Grid>
 
@@ -82,21 +83,21 @@
           <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="8">
             <TextBox Grid.Column="0" Classes="FluentInput" FontFamily="{DynamicResource MonoFontFamily}"
                      PasswordChar="•" RevealPassword="{Binding IsLanSharedKeyVisible}"
-                     AutomationProperties.Name="局域网 AES-256-GCM 共享配对密钥"
+                     AutomationProperties.Name="{loc:Tr Settings.Lan.SharedKeyAria}"
                      Text="{Binding LanSharedKey}" />
             <Button Grid.Column="1" Classes="BtnSubtle" Content="{Binding LanSharedKeyToggleLabel}"
                     Command="{Binding ToggleLanSharedKeyVisibilityCommand}" />
-            <Button Grid.Column="2" Classes="BtnSubtle" Content="重新生成"
+            <Button Grid.Column="2" Classes="BtnSubtle" Content="{loc:Tr Settings.Lan.RegenerateBtn}"
                     Command="{Binding BeginRegenerateSharedKeyCommand}" />
           </Grid>
 
           <!-- Tier 2: Pairing Code & Firewall Actions -->
           <WrapPanel Orientation="Horizontal">
-            <Button Classes="BtnSecondaryFilled" Margin="0,2,8,0" Content="复制本机配对码"
-                    ToolTip.Tip="生成 NC2-... 短配对码（附带隐私防云同步标记）"
+            <Button Classes="BtnSecondaryFilled" Margin="0,2,8,0" Content="{loc:Tr Settings.Lan.CopyPairingCodeBtn}"
+                    ToolTip.Tip="{loc:Tr Settings.Lan.CopyPairingCodeTip}"
                     Command="{Binding CopyLocalPairingCodeCommand}" />
-            <Button Classes="BtnSubtle" Margin="0,2,8,0" Content="防火墙放行命令"
-                    ToolTip.Tip="复制管理员 PowerShell 防火墙入站放行命令"
+            <Button Classes="BtnSubtle" Margin="0,2,8,0" Content="{loc:Tr Settings.Lan.CopyFirewallBtn}"
+                    ToolTip.Tip="{loc:Tr Settings.Lan.CopyFirewallTip}"
                     Command="{Binding CopyFirewallRuleCommandCommand}" />
           </WrapPanel>
 
@@ -109,9 +110,9 @@
                          Classes="BodySm" TextWrapping="Wrap" VerticalAlignment="Center"
                          Foreground="{DynamicResource OnErrorContainerBrush}" />
               <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
-                <Button Classes="BtnTertiary" Content="取消" Padding="8,4"
+                <Button Classes="BtnTertiary" Content="{loc:Tr Common.Cancel}" Padding="8,4"
                         Command="{Binding CancelRegenerateSharedKeyCommand}" />
-                <Button Classes="BtnDestructive" Content="确认重新生成" Padding="10,4"
+                <Button Classes="BtnDestructive" Content="{loc:Tr Settings.Lan.ConfirmRegenerateBtn}" Padding="10,4"
                         Command="{Binding ConfirmRegenerateSharedKeyCommand}" />
               </StackPanel>
             </Grid>
@@ -128,13 +129,13 @@
     <!-- Card 2: Sync Behavior & Security Policy -->
     <Border Classes="SectionCard">
       <StackPanel Spacing="10">
-        <TextBlock Text="同步行为与安全策略" Classes="HeadlineSm" />
+        <TextBlock Text="{loc:Tr Settings.Lan.PolicyTitle}" Classes="HeadlineSm" />
 
         <Border IsVisible="{Binding !LanSyncEnabled}"
                 Background="{DynamicResource SurfaceContainerLowBrush}"
                 BorderBrush="{DynamicResource OutlineVariantBrush}" BorderThickness="1"
                 CornerRadius="6" Padding="10,6">
-          <TextBlock Text="局域网端到端加密同步总开关当前已关闭，开启上方总开关后以下同步策略生效。"
+          <TextBlock Text="{loc:Tr Settings.Lan.DisabledHint}"
                      Classes="BodySm" TextWrapping="Wrap" />
         </Border>
 
@@ -142,11 +143,11 @@
           <Border Classes="SettingToggleRow">
             <Grid ColumnDefinitions="*,Auto" ColumnSpacing="16">
               <StackPanel Spacing="1">
-                <TextBlock Text="本地复制后自动广播给已启用节点" Classes="LabelMd" />
-                <TextBlock Text="关闭后仅接收外部推送，本机内容需在右键菜单或托盘手动发送。" Classes="BodySm" TextWrapping="Wrap" />
+                <TextBlock Text="{loc:Tr Settings.Lan.AutoBroadcastTitle}" Classes="LabelMd" />
+                <TextBlock Text="{loc:Tr Settings.Lan.AutoBroadcastDesc}" Classes="BodySm" TextWrapping="Wrap" />
               </StackPanel>
               <ToggleSwitch Grid.Column="1" Classes="FluentSwitch"
-                            AutomationProperties.Name="本地复制后自动广播给已启用节点"
+                            AutomationProperties.Name="{loc:Tr Settings.Lan.AutoBroadcastTitle}"
                             IsChecked="{Binding LanAutoBroadcastEnabled}" />
             </Grid>
           </Border>
@@ -155,23 +156,23 @@
             <Border Classes="SettingToggleRow">
               <Grid ColumnDefinitions="*,Auto" ColumnSpacing="16">
                 <StackPanel Spacing="1">
-                  <TextBlock Text="自动广播 PNG 截图" Classes="LabelMd" />
-                  <TextBlock Text="关闭后仅自动广播文本剪辑，截图需在右键菜单或托盘手动推送。" Classes="BodySm" TextWrapping="Wrap" />
+                  <TextBlock Text="{loc:Tr Settings.Lan.AutoSyncImagesTitle}" Classes="LabelMd" />
+                  <TextBlock Text="{loc:Tr Settings.Lan.AutoSyncImagesDesc}" Classes="BodySm" TextWrapping="Wrap" />
                 </StackPanel>
                 <ToggleSwitch Grid.Column="1" Classes="FluentSwitch"
-                              AutomationProperties.Name="自动广播 PNG 截图"
+                              AutomationProperties.Name="{loc:Tr Settings.Lan.AutoSyncImagesTitle}"
                               IsChecked="{Binding LanAutoSyncImages}" />
               </Grid>
             </Border>
 
             <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
               <StackPanel Grid.Column="0" Spacing="1" VerticalAlignment="Center">
-                <TextBlock Text="自动广播单条体积上限 (MB)" Classes="LabelMd" />
-                <TextBlock Text="同时限制超大文本与图片，超出上限的剪辑不自动群发以避免占满局域网带宽。" Classes="BodySm" TextWrapping="Wrap" />
+                <TextBlock Text="{loc:Tr Settings.Lan.MaxAutoSizeTitle}" Classes="LabelMd" />
+                <TextBlock Text="{loc:Tr Settings.Lan.MaxAutoSizeDesc}" Classes="BodySm" TextWrapping="Wrap" />
               </StackPanel>
               <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
                 <NumericUpDown Minimum="1" Maximum="64" Tag="LanMaxAutoSyncSizeMB"
-                               AutomationProperties.Name="局域网自动广播单条体积上限 MB"
+                               AutomationProperties.Name="{loc:Tr Settings.Lan.MaxAutoSizeAria}"
                                Value="{Binding LanMaxAutoSyncSizeMBInput}" Width="110" />
                 <TextBlock Text="MB" Classes="MonoSm" VerticalAlignment="Center" />
               </StackPanel>
@@ -181,11 +182,11 @@
           <Border Classes="SettingToggleRow">
             <Grid ColumnDefinitions="*,Auto" ColumnSpacing="16">
               <StackPanel Spacing="1">
-                <TextBlock Text="收到局域网剪辑时自动写入本机系统剪贴板" Classes="LabelMd" />
-                <TextBlock Text="开启后可实现跨机 Ctrl+C → Ctrl+V 无缝粘贴（内置防回环抑制）。" Classes="BodySm" TextWrapping="Wrap" />
+                <TextBlock Text="{loc:Tr Settings.Lan.AutoWriteClipboardTitle}" Classes="LabelMd" />
+                <TextBlock Text="{loc:Tr Settings.Lan.AutoWriteClipboardDesc}" Classes="BodySm" TextWrapping="Wrap" />
               </StackPanel>
               <ToggleSwitch Grid.Column="1" Classes="FluentSwitch"
-                            AutomationProperties.Name="收到局域网剪辑时自动写入本机系统剪贴板"
+                            AutomationProperties.Name="{loc:Tr Settings.Lan.AutoWriteClipboardTitle}"
                             IsChecked="{Binding LanAutoWriteReceivedToClipboard}" />
             </Grid>
           </Border>
@@ -193,11 +194,11 @@
           <Border Classes="SettingToggleRow">
             <Grid ColumnDefinitions="*,Auto" ColumnSpacing="16">
               <StackPanel Spacing="1">
-                <TextBlock Text="严格白名单模式（仅接收已配对节点推送）" Classes="LabelMd" />
-                <TextBlock Text="开启后即使未配对设备持有本机共享密钥，也会被拒绝写入剪贴板历史。" Classes="BodySm" TextWrapping="Wrap" />
+                <TextBlock Text="{loc:Tr Settings.Lan.WhitelistTitle}" Classes="LabelMd" />
+                <TextBlock Text="{loc:Tr Settings.Lan.WhitelistDesc}" Classes="BodySm" TextWrapping="Wrap" />
               </StackPanel>
               <ToggleSwitch Grid.Column="1" Classes="FluentSwitch"
-                            AutomationProperties.Name="严格白名单模式仅接收已配对节点推送"
+                            AutomationProperties.Name="{loc:Tr Settings.Lan.WhitelistAria}"
                             IsChecked="{Binding LanRequirePairedPeerWhitelist}" />
             </Grid>
           </Border>
@@ -205,11 +206,11 @@
           <Border Classes="SettingToggleRow">
             <Grid ColumnDefinitions="*,Auto" ColumnSpacing="16">
               <StackPanel Spacing="1">
-                <TextBlock Text="后台心跳在线探测与离线自动补发" Classes="LabelMd" />
-                <TextBlock Text="每 30 秒探测节点在线态；对端离线后恢复上线时自动补发待传队列。" Classes="BodySm" TextWrapping="Wrap" />
+                <TextBlock Text="{loc:Tr Settings.Lan.HeartbeatTitle}" Classes="LabelMd" />
+                <TextBlock Text="{loc:Tr Settings.Lan.HeartbeatDesc}" Classes="BodySm" TextWrapping="Wrap" />
               </StackPanel>
               <ToggleSwitch Grid.Column="1" Classes="FluentSwitch"
-                            AutomationProperties.Name="后台心跳在线探测与离线自动补发"
+                            AutomationProperties.Name="{loc:Tr Settings.Lan.HeartbeatTitle}"
                             IsChecked="{Binding LanHeartbeatEnabled}" />
             </Grid>
           </Border>
@@ -227,7 +228,7 @@
         <Border Grid.Row="0" Background="{DynamicResource ErrorContainerBrush}"
                 Padding="14,8" CornerRadius="7,7,0,0">
           <Grid ColumnDefinitions="*,Auto">
-            <TextBlock Text="局域网同步连接异常" Classes="LabelMd" Foreground="{DynamicResource OnErrorContainerBrush}" />
+            <TextBlock Text="{loc:Tr Settings.Lan.ErrorBannerHeader}" Classes="LabelMd" Foreground="{DynamicResource OnErrorContainerBrush}" />
             <TextBlock Grid.Column="1" Text="{Binding LanSyncPort, StringFormat=TCP :{0}}" Classes="MonoSm"
                        Foreground="{DynamicResource OnErrorContainerBrush}" />
           </Grid>
@@ -236,12 +237,12 @@
           <TextBlock Text="{Binding LanErrorCardHeadline}" Classes="TitleMd" />
           <TextBlock Text="{Binding ActiveLanErrorMessage}" Classes="BodySm" TextWrapping="Wrap" />
           <Border Background="{DynamicResource SurfaceContainerLowBrush}" CornerRadius="6" Padding="10,6">
-            <TextBlock Classes="MonoSm" Foreground="{DynamicResource ErrorBrush}" TextWrapping="Wrap">
-              <Run Text="{Binding LanErrorEndpointPrefix}" />
-              <Run Text="{Binding ActiveLanErrorEndpoint}" />
-              <Run Text=" · 状态: " />
-              <Run Text="{Binding ActiveLanErrorCode}" />
-            </TextBlock>
+            <WrapPanel Orientation="Horizontal">
+              <TextBlock Text="{Binding LanErrorEndpointPrefix}" Classes="MonoSm" Foreground="{DynamicResource ErrorBrush}" />
+              <TextBlock Text="{Binding ActiveLanErrorEndpoint}" Classes="MonoSm" Foreground="{DynamicResource ErrorBrush}" />
+              <TextBlock Text="{loc:Tr Settings.Lan.ErrorStatusSep}" Classes="MonoSm" Foreground="{DynamicResource ErrorBrush}" />
+              <TextBlock Text="{Binding ActiveLanErrorCode}" Classes="MonoSm" Foreground="{DynamicResource ErrorBrush}" />
+            </WrapPanel>
           </Border>
         </StackPanel>
         <Border Grid.Row="2" Background="{DynamicResource SurfaceContainerLowBrush}"
@@ -263,15 +264,15 @@
       <StackPanel Spacing="12">
         <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="8">
           <StackPanel Grid.Column="0" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
-            <TextBlock Text="已配对的信任节点" Classes="HeadlineSm" VerticalAlignment="Center" />
+            <TextBlock Text="{loc:Tr Settings.Lan.PeersCardTitle}" Classes="HeadlineSm" VerticalAlignment="Center" />
             <Border Classes="RealtimeBadge">
-              <TextBlock Text="实时生效" Classes="MonoSm" Foreground="{DynamicResource SecondaryBrush}" />
+              <TextBlock Text="{loc:Tr Settings.General.RealtimeBadge}" Classes="MonoSm" Foreground="{DynamicResource SecondaryBrush}" />
             </Border>
           </StackPanel>
           <Button Grid.Column="1" Classes="BtnSubtle" Content="{Binding ProbeLanPeersButtonLabel}"
                   IsEnabled="{Binding IsNotLanProbingBusy}"
                   Command="{Binding ProbeAllLanPeersCommand}" />
-          <Button Grid.Column="2" Classes="BtnPrimary" Content="+ 新增局域网同步设备"
+          <Button Grid.Column="2" Classes="BtnPrimary" Content="{loc:Tr Settings.Lan.AddPeerBtn}"
                   Command="{Binding OpenLanPairingDialogCommand}" />
         </Grid>
 
@@ -285,9 +286,9 @@
                        Classes="BodySm" TextWrapping="Wrap" VerticalAlignment="Center"
                        Foreground="{DynamicResource OnErrorContainerBrush}" />
             <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
-              <Button Classes="BtnTertiary" Content="取消" Padding="8,4"
+              <Button Classes="BtnTertiary" Content="{loc:Tr Common.Cancel}" Padding="8,4"
                       Command="{Binding CancelRemoveLanPeerCommand}" />
-              <Button Classes="BtnDestructive" Content="确认移除" Padding="10,4"
+              <Button Classes="BtnDestructive" Content="{loc:Tr Settings.Lan.ConfirmRemoveBtn}" Padding="10,4"
                       Command="{Binding ConfirmRemoveLanPeerCommand}" />
             </StackPanel>
           </Grid>
@@ -298,7 +299,7 @@
                 Background="{DynamicResource SurfaceContainerLowBrush}"
                 BorderBrush="{DynamicResource OutlineVariantBrush}"
                 BorderThickness="1" CornerRadius="6" Padding="14">
-          <TextBlock Text="当前尚未配对任何局域网同步设备。请先在两台设备上启用局域网同步，点击右上角「+ 新增局域网同步设备」通过自动发现或短配对码快速绑定。"
+          <TextBlock Text="{loc:Tr Settings.Lan.EmptyPeersHint}"
                      Classes="BodySm" TextWrapping="Wrap"
                      Foreground="{DynamicResource OnSurfaceVariantBrush}" />
         </Border>
@@ -314,9 +315,9 @@
                     <!-- Adaptive Grid prevents long deviceName/endpoint from clipping ([TAB4-P2-1]) -->
                     <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="6">
                       <Panel Grid.Column="0" VerticalAlignment="Center">
-                        <Ellipse Width="7" Height="7" Fill="{DynamicResource SuccessBrush}" AutomationProperties.Name="节点在线" IsVisible="{Binding IsOnline}" />
-                        <Ellipse Width="7" Height="7" Fill="{DynamicResource ErrorBrush}" AutomationProperties.Name="节点连接错误" IsVisible="{Binding HasError}" />
-                        <Ellipse Width="7" Height="7" Fill="{DynamicResource OutlineBrush}" AutomationProperties.Name="节点离线" IsVisible="{Binding IsOfflineNoError}" />
+                        <Ellipse Width="7" Height="7" Fill="{DynamicResource SuccessBrush}" AutomationProperties.Name="{loc:Tr Settings.Lan.PeerOnlineAria}" IsVisible="{Binding IsOnline}" />
+                        <Ellipse Width="7" Height="7" Fill="{DynamicResource ErrorBrush}" AutomationProperties.Name="{loc:Tr Settings.Lan.PeerErrorAria}" IsVisible="{Binding HasError}" />
+                        <Ellipse Width="7" Height="7" Fill="{DynamicResource OutlineBrush}" AutomationProperties.Name="{loc:Tr Settings.Lan.PeerOfflineAria}" IsVisible="{Binding IsOfflineNoError}" />
                       </Panel>
                       <TextBlock Grid.Column="1" Classes="MonoMd" FontWeight="SemiBold"
                                  TextTrimming="CharacterEllipsis" VerticalAlignment="Center">
@@ -333,29 +334,29 @@
                         <TextBlock Text="{Binding StatusSummaryLabel}" Classes="MonoSm" />
                       </Border>
                     </Grid>
-                    <TextBlock Classes="BodySm" TextWrapping="Wrap">
-                      <Run Text="{Binding DirectionLabel}" />
-                      <Run Text=" · 指纹 " />
-                      <Run Text="{Binding KeyFingerprint}" />
-                    </TextBlock>
+                    <WrapPanel Orientation="Horizontal">
+                      <TextBlock Text="{Binding DirectionLabel}" Classes="BodySm" />
+                      <TextBlock Text="{loc:Tr Settings.Lan.PeerFingerprintSep}" Classes="BodySm" />
+                      <TextBlock Text="{Binding KeyFingerprint}" Classes="BodySm" />
+                    </WrapPanel>
                   </StackPanel>
                   <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="4" VerticalAlignment="Center">
                     <Button Classes="BtnSubtle" Padding="8,4" Content="{Binding EnabledToggleLabel}"
-                            ToolTip.Tip="启用或暂停与该节点同步"
+                            ToolTip.Tip="{loc:Tr Settings.Lan.PeerToggleTip}"
                             Command="{Binding $parent[UserControl].((vm:SettingsViewModel)DataContext).ToggleLanPeerEnabledCommand}"
                             CommandParameter="{Binding}" />
-                    <Button Classes="BtnSubtle" Padding="8,4" Content="测试"
+                    <Button Classes="BtnSubtle" Padding="8,4" Content="{loc:Tr Settings.Lan.PeerTestBtn}"
                             IsEnabled="{Binding $parent[UserControl].((vm:SettingsViewModel)DataContext).IsNotLanProbingBusy}"
-                            ToolTip.Tip="立即测试加密握手"
+                            ToolTip.Tip="{loc:Tr Settings.Lan.PeerTestTip}"
                             Command="{Binding $parent[UserControl].((vm:SettingsViewModel)DataContext).TestLanPeerCommand}"
                             CommandParameter="{Binding}" />
-                    <Button Classes="BtnSubtle" Padding="8,4" Content="编辑"
-                            ToolTip.Tip="修改 IP、端口、密钥或同步方向"
+                    <Button Classes="BtnSubtle" Padding="8,4" Content="{loc:Tr Common.Edit}"
+                            ToolTip.Tip="{loc:Tr Settings.Lan.PeerEditTip}"
                             Command="{Binding $parent[UserControl].((vm:SettingsViewModel)DataContext).EditLanPeerCommand}"
                             CommandParameter="{Binding}" />
                     <Button Classes="BtnRowIcon BtnRowIconDanger"
-                            AutomationProperties.Name="移除局域网同步节点"
-                            ToolTip.Tip="移除节点"
+                            AutomationProperties.Name="{loc:Tr Settings.Lan.PeerRemoveAria}"
+                            ToolTip.Tip="{loc:Tr Settings.Lan.PeerRemoveTip}"
                             Command="{Binding $parent[UserControl].((vm:SettingsViewModel)DataContext).BeginRemoveLanPeerCommand}"
                             CommandParameter="{Binding}">
                       <PathIcon Data="{StaticResource IconDelete}" Width="14" Height="14" />
@@ -373,10 +374,10 @@
     <Border Classes="SectionCard" IsVisible="{Binding HasRecentLanTransferLogs}">
       <StackPanel Spacing="8">
         <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="6">
-          <TextBlock Grid.Column="0" Text="最近同步传输记录" Classes="LabelMd" VerticalAlignment="Center" />
-          <Button Grid.Column="1" Classes="BtnSubtle" Content="复制日志" Padding="8,3"
+          <TextBlock Grid.Column="0" Text="{loc:Tr Settings.Lan.LogsCardTitle}" Classes="LabelMd" VerticalAlignment="Center" />
+          <Button Grid.Column="1" Classes="BtnSubtle" Content="{loc:Tr Settings.Lan.CopyLogsBtn}" Padding="8,3"
                   Command="{Binding CopyLanTransferLogsCommand}" />
-          <Button Grid.Column="2" Classes="BtnSubtle" Content="清空显示" Padding="8,3"
+          <Button Grid.Column="2" Classes="BtnSubtle" Content="{loc:Tr Settings.Lan.ClearLogsBtn}" Padding="8,3"
                   Command="{Binding ClearLanTransferLogsViewCommand}" />
         </Grid>
         <ScrollViewer MaxHeight="180" VerticalScrollBarVisibility="Auto">

@@ -11,6 +11,7 @@ using Avalonia.VisualTree;
 using NetClip.App.Services;
 using NetClip.App.ViewModels;
 using NetClip.Core.Abstractions;
+using NetClip.Core.Localization;
 using NetClip.Core.Models;
 
 namespace NetClip.App.Views;
@@ -623,11 +624,11 @@ public partial class TrayPopoverWindow : Window
         }
 
         var flyout = new MenuFlyout();
-        flyout.Items.Add(new MenuItem { Header = "暂停 5 分钟", Command = vm.PauseForMinutesCommand, CommandParameter = 5 });
-        flyout.Items.Add(new MenuItem { Header = "暂停 15 分钟", Command = vm.PauseForMinutesCommand, CommandParameter = 15 });
-        flyout.Items.Add(new MenuItem { Header = "暂停 1 小时", Command = vm.PauseForMinutesCommand, CommandParameter = 60 });
+        flyout.Items.Add(new MenuItem { Header = Loc.T(LKeys.TrayPopover_Pause5Min), Command = vm.PauseForMinutesCommand, CommandParameter = 5 });
+        flyout.Items.Add(new MenuItem { Header = Loc.T(LKeys.TrayPopover_Pause15Min), Command = vm.PauseForMinutesCommand, CommandParameter = 15 });
+        flyout.Items.Add(new MenuItem { Header = Loc.T(LKeys.TrayPopover_Pause1Hour), Command = vm.PauseForMinutesCommand, CommandParameter = 60 });
         flyout.Items.Add(new Separator());
-        flyout.Items.Add(new MenuItem { Header = "持续暂停直到手动恢复", Command = vm.PauseIndefinitelyCommand });
+        flyout.Items.Add(new MenuItem { Header = Loc.T(LKeys.TrayPopover_PauseIndefinitely), Command = vm.PauseIndefinitelyCommand });
 
         _isTimedPauseFlyoutOpen = true;
         flyout.Closed += (_, _) => _isTimedPauseFlyoutOpen = false;
@@ -671,7 +672,7 @@ public partial class TrayPopoverWindow : Window
         if (ok)
         {
             vm.ShowTrayFeedback(
-                forcePlainText ? "✓ 已以纯文本复制选中剪辑，请 Ctrl+V 粘贴" : "✓ 已复制到剪贴板，请 Ctrl+V 粘贴",
+                forcePlainText ? Loc.T(LKeys.TrayPopover_CopiedPlainFeedback) : Loc.T(LKeys.TrayPopover_CopiedFeedback),
                 isError: false);
             ScheduleAutoHideAfterFeedback();
         }
@@ -709,7 +710,7 @@ public partial class TrayPopoverWindow : Window
         var ok = await vm.ExecuteLatestPlainTextAsync(allowAutoPaste: false);
         if (ok)
         {
-            vm.ShowTrayFeedback("✓ 已以纯文本复制最新剪辑（未检测到外部目标窗，请 Ctrl+V 粘贴）", isError: false);
+            vm.ShowTrayFeedback(Loc.T(LKeys.TrayPopover_CopiedLatestPlainFeedback), isError: false);
             ScheduleAutoHideAfterFeedback();
         }
     }
@@ -730,7 +731,7 @@ public partial class TrayPopoverWindow : Window
         try
         {
             CancelAutoHide();
-            vm.ShowTrayFeedback($"正在加密发送最新剪辑至 {peer.DeviceName}...", isError: false);
+            vm.ShowTrayFeedback(Loc.F(LKeys.TrayPopover_SendingToPeer, peer.DeviceName), isError: false);
             var (ok, message) = await vm.SendLatestClipToLanPeerWithResultAsync(peer);
             vm.ShowTrayFeedback(message, isError: !ok);
             if (ok)
@@ -755,7 +756,7 @@ public partial class TrayPopoverWindow : Window
         try
         {
             CancelAutoHide();
-            vm.ShowTrayFeedback("正在向已配对局域网设备加密广播...", isError: false);
+            vm.ShowTrayFeedback(Loc.T(LKeys.TrayPopover_BroadcastingAll), isError: false);
             var (ok, message) = await vm.BroadcastLatestClipWithResultAsync();
             vm.ShowTrayFeedback(message, isError: !ok);
             if (ok)

@@ -4,6 +4,7 @@ using System.Net.Sockets;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using NetClip.App.Services;
+using NetClip.Core.Localization;
 using NetClip.Core.Models;
 using NetClip.Core.Services;
 using NetClip.Infrastructure.Logging;
@@ -14,7 +15,8 @@ namespace NetClip.App.ViewModels;
 public sealed partial class SettingsViewModel
 {
     // --- Tab 4: LAN Sync & Encryption (Screen 03 + Dedicated Tab + Error State C) ---
-    public const string AutoDetectLanHostOption = "自动选择最佳物理网卡";
+    public static string AutoDetectLanHostOption => Loc.T(LKeys.Settings_Lan_AutoDetectHost);
+    private string _lastAutoDetectLanHostLabel = AutoDetectLanHostOption;
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(LanPeersSummaryText))]
@@ -53,7 +55,7 @@ public sealed partial class SettingsViewModel
     public string LanSharedKeyLengthBadge => $"{LanSharedKeyLength} / ≥{LanCryptoHelper.MinSharedKeyLength}";
     public bool IsLanSharedKeyInvalid => LanSyncEnabled && LanSharedKeyLength < LanCryptoHelper.MinSharedKeyLength;
     public string LanSharedKeyValidationError => IsLanSharedKeyInvalid
-        ? $"共享密钥至少需要 {LanCryptoHelper.MinSharedKeyLength} 位非空白字符（当前 {LanSharedKeyLength} 位），请补全或点击「重新生成」。"
+        ? Loc.F(LKeys.Settings_Lan_SharedKeyTooShort, LanCryptoHelper.MinSharedKeyLength, LanSharedKeyLength)
         : string.Empty;
 
     [ObservableProperty] private string _lanKeyFingerprint = "UNSET";
@@ -81,7 +83,7 @@ public sealed partial class SettingsViewModel
     [ObservableProperty] private bool _isConfirmingRegenerateSharedKey;
 
     public string ConfirmRegenerateSharedKeyPrompt =>
-        $"当前已配对 {LanPeers.Count} 台信任设备，重新生成并保存后需同步更新对端密钥，确认继续？";
+        Loc.F(LKeys.Settings_Lan_ConfirmRegeneratePrompt, LanPeers.Count);
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(HasConfirmingRemoveLanPeer))]
@@ -91,7 +93,7 @@ public sealed partial class SettingsViewModel
     public bool HasConfirmingRemoveLanPeer => ConfirmingRemoveLanPeer is not null;
     public string ConfirmingRemoveLanPeerPrompt => ConfirmingRemoveLanPeer is null
         ? string.Empty
-        : $"确认移除局域网信任节点「{ConfirmingRemoveLanPeer.DeviceName} ({ConfirmingRemoveLanPeer.Endpoint})」？此操作立即生效且将删除保存的配对密钥。";
+        : Loc.F(LKeys.Settings_Lan_ConfirmRemovePeerPrompt, ConfirmingRemoveLanPeer.DeviceName, ConfirmingRemoveLanPeer.Endpoint);
 
     [ObservableProperty] private string _selectedPreferredLanHost = AutoDetectLanHostOption;
 
@@ -99,13 +101,15 @@ public sealed partial class SettingsViewModel
     [NotifyPropertyChangedFor(nameof(IsLanHealthyBadgeVisible))]
     private bool _isLanListenerRunning;
 
-    [ObservableProperty] private string _lanListenerStatusText = "未启动监听";
+    [ObservableProperty] private string _lanListenerStatusText = Loc.T(LKeys.Settings_Lan_ListenerStopped);
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(LanSharedKeyToggleLabel))]
     private bool _isLanSharedKeyVisible;
 
-    public string LanSharedKeyToggleLabel => IsLanSharedKeyVisible ? "隐藏" : "显示";
+    public string LanSharedKeyToggleLabel => IsLanSharedKeyVisible
+        ? Loc.T(LKeys.Settings_Lan_HideSecret)
+        : Loc.T(LKeys.Settings_Lan_ShowSecret);
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(IsNotLanProbingBusy))]
@@ -113,7 +117,9 @@ public sealed partial class SettingsViewModel
     private bool _isLanProbingBusy;
 
     public bool IsNotLanProbingBusy => !IsLanProbingBusy;
-    public string ProbeLanPeersButtonLabel => IsLanProbingBusy ? "探测中..." : "检测在线态";
+    public string ProbeLanPeersButtonLabel => IsLanProbingBusy
+        ? Loc.T(LKeys.Settings_Lan_ProbingBtn)
+        : Loc.T(LKeys.Settings_Lan_ProbePeersBtn);
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(HasActiveLanError))]
@@ -138,11 +144,17 @@ public sealed partial class SettingsViewModel
         (string.Equals(ActiveLanError.ErrorCode, "PORT_BIND_FAILED", StringComparison.OrdinalIgnoreCase) ||
          ActiveLanError.PeerId == 0);
     public string LanErrorCardHeadline => IsActiveLanErrorPortBind
-        ? "本地监听端口绑定失败"
-        : "无法与对端节点建立加密通道";
-    public string LanErrorEndpointPrefix => IsActiveLanErrorPortBind ? "监听地址: " : "对端: ";
-    public string LanErrorSecondaryActionLabel => IsActiveLanErrorPortBind ? "切换至随机可用端口" : "核对同步密钥";
-    public string LanErrorPrimaryActionLabel => IsActiveLanErrorPortBind ? "重试启动监听" : "立即重试连接";
+        ? Loc.T(LKeys.Settings_Lan_ErrHeadlineBind)
+        : Loc.T(LKeys.Settings_Lan_ErrHeadlinePeer);
+    public string LanErrorEndpointPrefix => IsActiveLanErrorPortBind
+        ? Loc.T(LKeys.Settings_Lan_ErrEndpointBindPrefix)
+        : Loc.T(LKeys.Settings_Lan_ErrEndpointPeerPrefix);
+    public string LanErrorSecondaryActionLabel => IsActiveLanErrorPortBind
+        ? Loc.T(LKeys.Settings_Lan_ErrSecActionPort)
+        : Loc.T(LKeys.Settings_Lan_ErrSecActionKey);
+    public string LanErrorPrimaryActionLabel => IsActiveLanErrorPortBind
+        ? Loc.T(LKeys.Settings_Lan_ErrPriActionBind)
+        : Loc.T(LKeys.Settings_Lan_ErrPriActionPeer);
 
     public ObservableCollection<LanPeer> LanPeers { get; } = new();
     public ObservableCollection<string> AvailableLanHosts { get; } = new();
@@ -150,8 +162,8 @@ public sealed partial class SettingsViewModel
     public bool HasLanPeers => LanPeers.Count > 0;
     public bool HasRecentLanTransferLogs => RecentLanTransferLogs.Count > 0;
     public string LanPeersSummaryText => LanSyncEnabled
-        ? $"已启用局域网同步（TCP :{LanSyncPort}）· 已配对 {LanPeers.Count} 台信任设备"
-        : $"局域网同步未启用 · 已保存 {LanPeers.Count} 台配对设备";
+        ? Loc.F(LKeys.Settings_Lan_SummaryEnabled, LanSyncPort, LanPeers.Count)
+        : Loc.F(LKeys.Settings_Lan_SummaryDisabled, LanPeers.Count);
 
     partial void OnLanSharedKeyChanged(string value)
     {
@@ -163,15 +175,24 @@ public sealed partial class SettingsViewModel
         IsLanListenerRunning = _lanSyncService.IsRunning;
         var effectiveHost = ResolveEffectivePairingHost();
         LanListenerStatusText = _lanSyncService.IsRunning
-            ? $"监听运行中 · {effectiveHost}:{_lanSyncService.ListenPort} (v3 ECDHE-PSK)"
+            ? Loc.F(LKeys.Settings_Lan_ListenerRunningStatus, effectiveHost, _lanSyncService.ListenPort)
             : (_lanSyncService.LastError?.ErrorCode == "PORT_BIND_FAILED"
-                ? $"端口绑定失败 (:{_lanSyncService.ListenPort})"
-                : "未启动监听");
+                ? Loc.F(LKeys.Settings_Lan_ListenerBindFailed, _lanSyncService.ListenPort)
+                : Loc.T(LKeys.Settings_Lan_ListenerStopped));
         ActiveLanError = _lanSyncService.LastError;
         OnPropertyChanged(nameof(HasActiveLanError));
         OnPropertyChanged(nameof(IsLanHealthyBadgeVisible));
         OnPropertyChanged(nameof(HasLanPeers));
         OnPropertyChanged(nameof(LanPeersSummaryText));
+        OnPropertyChanged(nameof(LanSharedKeyToggleLabel));
+        OnPropertyChanged(nameof(LanSharedKeyValidationError));
+        OnPropertyChanged(nameof(ProbeLanPeersButtonLabel));
+        OnPropertyChanged(nameof(ConfirmRegenerateSharedKeyPrompt));
+        OnPropertyChanged(nameof(ConfirmingRemoveLanPeerPrompt));
+        OnPropertyChanged(nameof(LanErrorCardHeadline));
+        OnPropertyChanged(nameof(LanErrorEndpointPrefix));
+        OnPropertyChanged(nameof(LanErrorSecondaryActionLabel));
+        OnPropertyChanged(nameof(LanErrorPrimaryActionLabel));
     }
 
     [RelayCommand]
@@ -194,7 +215,7 @@ public sealed partial class SettingsViewModel
     {
         RefreshAvailableLanHosts();
         SyncLanRuntimeStatus();
-        SetStatus($"已刷新本机局域网网卡列表（共 {Math.Max(0, AvailableLanHosts.Count - 1)} 个可用 IPv4 地址）。", SettingsStatusSeverity.Info);
+        SetStatus(Loc.F(LKeys.Settings_Lan_HostsRefreshed, Math.Max(0, AvailableLanHosts.Count - 1)), SettingsStatusSeverity.Info);
     }
 
     [RelayCommand]
@@ -202,7 +223,7 @@ public sealed partial class SettingsViewModel
     {
         if (string.IsNullOrWhiteSpace(LanSharedKey) || LanSharedKey.Trim().Length < LanCryptoHelper.MinSharedKeyLength)
         {
-            SetStatus($"请先生成或填写有效的 AES-256-GCM 共享密钥（至少 {LanCryptoHelper.MinSharedKeyLength} 位）。", SettingsStatusSeverity.Warning);
+            SetStatus(Loc.F(LKeys.Settings_Lan_KeyRequiredForPairing, LanCryptoHelper.MinSharedKeyLength), SettingsStatusSeverity.Warning);
             return;
         }
 
@@ -214,20 +235,26 @@ public sealed partial class SettingsViewModel
         var unsavedHint = !LanSyncEnabled ||
                           !string.Equals(LanSharedKey.Trim(), _historyService.CurrentSettings.LanSyncSharedKey.Trim(), StringComparison.Ordinal) ||
                           port != _historyService.CurrentSettings.LanSyncPort
-            ? "（注意：当前有未保存的局域网设置变更，请点击「应用」或「保存并关闭」使配对码生效）"
+            ? Loc.T(LKeys.Settings_Lan_PairingUnsavedSuffix)
             : string.Empty;
         SetStatus(
-            $"已安全复制本机短配对码（{localHost}:{port}，已屏蔽系统云剪贴板历史）{unsavedHint}",
+            Loc.F(LKeys.Settings_Lan_PairingCodeCopied, localHost, port, unsavedHint),
             string.IsNullOrEmpty(unsavedHint) ? SettingsStatusSeverity.Success : SettingsStatusSeverity.Warning);
     }
 
     private void RefreshAvailableLanHosts()
     {
-        var preserved = string.IsNullOrWhiteSpace(SelectedPreferredLanHost)
-            ? AutoDetectLanHostOption
+        var currentAutoLabel = AutoDetectLanHostOption;
+        var wasAuto = string.IsNullOrWhiteSpace(SelectedPreferredLanHost) ||
+                      string.Equals(SelectedPreferredLanHost, _lastAutoDetectLanHostLabel, StringComparison.Ordinal) ||
+                      string.Equals(SelectedPreferredLanHost, currentAutoLabel, StringComparison.Ordinal);
+        _lastAutoDetectLanHostLabel = currentAutoLabel;
+
+        var preserved = wasAuto
+            ? currentAutoLabel
             : SelectedPreferredLanHost.Trim();
 
-        var desired = new List<string> { AutoDetectLanHostOption };
+        var desired = new List<string> { currentAutoLabel };
         try
         {
             foreach (var c in LanNetworkHelper.EnumerateActiveIpv4Candidates())
@@ -298,7 +325,7 @@ public sealed partial class SettingsViewModel
             Environment.NewLine +
             $"netsh advfirewall firewall add rule name=\"NetClip LAN Discovery UDP {udpPort}\" dir=in action=allow protocol=UDP localport={udpPort} profile=private";
         await _historyService.CopyTransientTextAsync(script);
-        SetStatus($"已复制 Windows 防火墙放行命令（TCP :{tcpPort} / UDP :{udpPort}），请以管理员 PowerShell 执行。", SettingsStatusSeverity.Success);
+        SetStatus(Loc.F(LKeys.Settings_Lan_FirewallCopied, tcpPort, udpPort), SettingsStatusSeverity.Success);
     }
 
     [RelayCommand]
@@ -315,7 +342,7 @@ public sealed partial class SettingsViewModel
         {
             var nextPort = FindAvailableLanPort(LanSyncPort);
             LanSyncPort = nextPort;
-            SetStatus($"已切换至可用端口 TCP :{nextPort}，点击「重试启动监听」或「应用」生效。", SettingsStatusSeverity.Info);
+            SetStatus(Loc.F(LKeys.Settings_Lan_SwitchedFreePort, nextPort), SettingsStatusSeverity.Info);
             return;
         }
 
@@ -366,7 +393,7 @@ public sealed partial class SettingsViewModel
         try
         {
             var key = string.IsNullOrWhiteSpace(peer.SharedKey) ? LanSharedKey : peer.SharedKey;
-            SetStatus($"正在与 {peer.DeviceName} ({peer.Endpoint}) 建立加密握手测试...", SettingsStatusSeverity.Info);
+            SetStatus(Loc.F(LKeys.Settings_Lan_TestingHandshake, peer.DeviceName, peer.Endpoint), SettingsStatusSeverity.Info);
             var res = await _lanSyncService.TestHandshakeAsync(peer.Host, peer.Port, key);
             if (res.Success)
             {
@@ -380,11 +407,11 @@ public sealed partial class SettingsViewModel
                     LastErrorMessage = null,
                     LastAttemptUtc = DateTimeOffset.UtcNow
                 });
-                SetStatus($"与 {peer.DeviceName} 握手成功（{res.LatencyMs} ms）。", SettingsStatusSeverity.Success);
+                SetStatus(Loc.F(LKeys.Settings_Lan_HandshakeSuccess, peer.DeviceName, res.LatencyMs), SettingsStatusSeverity.Success);
             }
             else
             {
-                SetStatus($"与 {peer.DeviceName} 握手失败（{res.ErrorCode}）：{res.ErrorMessage}", SettingsStatusSeverity.Error);
+                SetStatus(Loc.F(LKeys.Settings_Lan_HandshakeFailed, peer.DeviceName, res.ErrorCode ?? string.Empty, res.ErrorMessage ?? string.Empty), SettingsStatusSeverity.Error);
             }
 
             await RefreshDynamicMetricsAsync();
@@ -404,8 +431,8 @@ public sealed partial class SettingsViewModel
         await RefreshDynamicMetricsAsync();
         SetStatus(
             next
-                ? $"已恢复与 {peer.DeviceName} 的局域网同步。"
-                : $"已暂停与 {peer.DeviceName} 的局域网同步。",
+                ? Loc.F(LKeys.Settings_Lan_PeerResumed, peer.DeviceName)
+                : Loc.F(LKeys.Settings_Lan_PeerPaused, peer.DeviceName),
             SettingsStatusSeverity.Success);
     }
 
@@ -416,10 +443,10 @@ public sealed partial class SettingsViewModel
         IsLanProbingBusy = true;
         try
         {
-            SetStatus("正在检测全部已启用局域网节点在线状态...", SettingsStatusSeverity.Info);
+            SetStatus(Loc.T(LKeys.Settings_Lan_ProbingAllPeers), SettingsStatusSeverity.Info);
             var online = await _lanSyncService.ProbePeersHealthAsync();
             await RefreshDynamicMetricsAsync();
-            SetStatus($"心跳探测完成：{online}/{LanPeers.Count(p => p.IsEnabled)} 台节点在线。", SettingsStatusSeverity.Info);
+            SetStatus(Loc.F(LKeys.Settings_Lan_ProbeAllDone, online, LanPeers.Count(p => p.IsEnabled)), SettingsStatusSeverity.Info);
         }
         finally
         {
@@ -432,13 +459,13 @@ public sealed partial class SettingsViewModel
     {
         if (RecentLanTransferLogs.Count == 0)
         {
-            SetStatus("当前没有可复制的局域网传输记录。", SettingsStatusSeverity.Info);
+            SetStatus(Loc.T(LKeys.Settings_Lan_NoLogsToCopy), SettingsStatusSeverity.Info);
             return;
         }
 
         var lines = string.Join(Environment.NewLine, RecentLanTransferLogs.Select(l => l.DisplayLine));
         await _historyService.CopyTransientTextAsync(lines);
-        SetStatus($"已复制 {RecentLanTransferLogs.Count} 条局域网传输记录到剪贴板。", SettingsStatusSeverity.Success);
+        SetStatus(Loc.F(LKeys.Settings_Lan_LogsCopied, RecentLanTransferLogs.Count), SettingsStatusSeverity.Success);
     }
 
     [RelayCommand]
@@ -446,7 +473,7 @@ public sealed partial class SettingsViewModel
     {
         RecentLanTransferLogs.Clear();
         OnPropertyChanged(nameof(HasRecentLanTransferLogs));
-        SetStatus("已清空当前页面显示的局域网传输记录。", SettingsStatusSeverity.Info);
+        SetStatus(Loc.T(LKeys.Settings_Lan_LogsCleared), SettingsStatusSeverity.Info);
     }
 
     [RelayCommand]
@@ -485,7 +512,7 @@ public sealed partial class SettingsViewModel
     {
         IsConfirmingRegenerateSharedKey = false;
         LanSharedKey = LanCryptoHelper.GenerateRandomSharedKey();
-        SetStatus($"已生成新的 AES-256-GCM 共享密钥（指纹 {LanKeyFingerprint}），点击「应用」或「保存并关闭」生效。", SettingsStatusSeverity.Success);
+        SetStatus(Loc.F(LKeys.Settings_Lan_KeyRegenerated, LanKeyFingerprint), SettingsStatusSeverity.Success);
     }
 
     [RelayCommand]
@@ -529,7 +556,7 @@ public sealed partial class SettingsViewModel
 
         await _lanSyncService.RemovePeerAsync(peer.Id);
         await RefreshDynamicMetricsAsync();
-        SetStatus($"已移除局域网节点 {peer.DeviceName}。", SettingsStatusSeverity.Info);
+        SetStatus(Loc.F(LKeys.Settings_Lan_PeerRemoved, peer.DeviceName), SettingsStatusSeverity.Info);
     }
 
     [RelayCommand]
@@ -543,7 +570,7 @@ public sealed partial class SettingsViewModel
             if (trimmedKey.Length < LanCryptoHelper.MinSharedKeyLength)
             {
                 SetStatus(
-                    $"无法启动监听：共享密钥至少需要 {LanCryptoHelper.MinSharedKeyLength} 位字符，请先补全或重新生成密钥。",
+                    Loc.F(LKeys.Settings_Lan_RetryKeyTooShort, LanCryptoHelper.MinSharedKeyLength),
                     SettingsStatusSeverity.Error);
                 return;
             }
@@ -561,11 +588,11 @@ public sealed partial class SettingsViewModel
                 _savedSnapshot = BuildSettingsDraft();
                 HasUnsavedChanges = false;
                 SettingsApplied?.Invoke(this, updated);
-                SetStatus($"局域网监听已在端口 TCP :{_lanSyncService.ListenPort} 成功启动。", SettingsStatusSeverity.Success);
+                SetStatus(Loc.F(LKeys.Settings_Lan_ListenerStarted, _lanSyncService.ListenPort), SettingsStatusSeverity.Success);
             }
             else
             {
-                var errMsg = _lanSyncService.LastError?.ErrorMessage ?? $"端口 {targetPort} 仍无法绑定，请更换端口后重试。";
+                var errMsg = _lanSyncService.LastError?.ErrorMessage ?? Loc.F(LKeys.Settings_Lan_RetryPortStillFailed, targetPort);
                 SetStatus(errMsg, SettingsStatusSeverity.Error);
             }
 
@@ -590,11 +617,11 @@ public sealed partial class SettingsViewModel
                     LastErrorMessage = null,
                     LastAttemptUtc = DateTimeOffset.UtcNow
                 });
-                SetStatus($"与 {peer.DeviceName} 重新握手成功（{res.LatencyMs} ms）。", SettingsStatusSeverity.Success);
+                SetStatus(Loc.F(LKeys.Settings_Lan_RehandshakeSuccess, peer.DeviceName, res.LatencyMs), SettingsStatusSeverity.Success);
             }
             else
             {
-                SetStatus(res.ErrorMessage ?? "重试连接失败。", SettingsStatusSeverity.Error);
+                SetStatus(res.ErrorMessage ?? Loc.T(LKeys.Settings_Lan_RetryFailedFallback), SettingsStatusSeverity.Error);
             }
 
             await RefreshDynamicMetricsAsync();

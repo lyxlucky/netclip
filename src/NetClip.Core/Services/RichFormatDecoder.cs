@@ -1,4 +1,5 @@
 using System.Text;
+using NetClip.Core.Localization;
 using NetClip.Core.Models;
 
 namespace NetClip.Core.Services;
@@ -16,21 +17,21 @@ public static class RichFormatDecoder
     {
         if (formats.Count == 0)
         {
-            return ("HTML 源码", string.Empty);
+            return (Loc.T(LKeys.Core_RichFormat_HtmlSource), string.Empty);
         }
 
         var html = formats.FirstOrDefault(f =>
             string.Equals(f.FormatName, ClipboardFormatNames.Html, StringComparison.OrdinalIgnoreCase));
         if (html is not null && html.Data.Length > 0)
         {
-            return ("HTML 源码", DecodeHtmlFragment(html.Data));
+            return (Loc.T(LKeys.Core_RichFormat_HtmlSource), DecodeHtmlFragment(html.Data));
         }
 
         var rtf = formats.FirstOrDefault(f =>
             string.Equals(f.FormatName, ClipboardFormatNames.Rtf, StringComparison.OrdinalIgnoreCase));
         if (rtf is not null && rtf.Data.Length > 0)
         {
-            return ("RTF 源码", DecodeTextBytes(rtf.Data));
+            return (Loc.T(LKeys.Core_RichFormat_RtfSource), DecodeTextBytes(rtf.Data));
         }
 
         var first = formats[0];

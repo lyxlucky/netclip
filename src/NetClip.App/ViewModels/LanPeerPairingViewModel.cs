@@ -1,7 +1,9 @@
 using System.Collections.ObjectModel;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
+using NetClip.App.Localization;
 using NetClip.Core.Abstractions;
+using NetClip.Core.Localization;
 using NetClip.Core.Models;
 using NetClip.Core.Services;
 
@@ -21,42 +23,49 @@ public sealed partial class DiscoveredPeerItemViewModel : ObservableObject
     [NotifyPropertyChangedFor(nameof(SelectButtonLabel))]
     private bool _isSelected;
 
-    public string SelectButtonLabel => IsSelected ? "已选中" : "选择";
+    public string SelectButtonLabel => IsSelected
+        ? Loc.T(LKeys.LanPairing_SelectedBtn)
+        : Loc.T(LKeys.LanPairing_SelectBtn);
 
     public DiscoveredPeerItemViewModel(DiscoveredLanPeer model) => Model = model;
+
+    public void RefreshLocalization() => OnPropertyChanged(nameof(SelectButtonLabel));
 }
 
 /// <summary>
 /// ViewModel for LanPeerPairingDialog (Screen 24/25):
 /// Real UDP discovery scan + manual host/port + AES-256-GCM shared key + SHA-256 fingerprint + TCP handshake test.
 /// </summary>
-public sealed partial class LanPeerPairingViewModel : ObservableObject
+public sealed partial class LanPeerPairingViewModel : ObservableObject, IDisposable
 {
     private readonly ILanSyncService _lanSyncService;
     private readonly long _editingPeerId;
     private readonly bool _editingIsEnabled;
     private readonly DateTimeOffset _editingCreatedAtUtc;
     private string? _verifiedRemoteDeviceId;
+    private int? _lastScanFoundCount;
 
     public event EventHandler<LanPeer>? PeerPaired;
     public event EventHandler? Cancelled;
 
     public bool IsEditMode => _editingPeerId > 0;
     public string DialogTitleText => IsEditMode
-        ? "编辑局域网同步节点 (Ditto Friends)"
-        : "配对局域网同步设备 (Ditto Friends)";
-    public string PrimaryActionLabel => IsEditMode ? "保存节点修改" : "添加并信任节点";
+        ? Loc.T(LKeys.LanPairing_TitleEdit)
+        : Loc.T(LKeys.LanPairing_TitleCreate);
+    public string PrimaryActionLabel => IsEditMode
+        ? Loc.T(LKeys.LanPairing_PrimaryEdit)
+        : Loc.T(LKeys.LanPairing_PrimaryCreate);
 
     public ObservableCollection<DiscoveredPeerItemViewModel> DiscoveredPeers { get; } = new();
 
     [ObservableProperty] private DiscoveredPeerItemViewModel? _selectedDiscoveredPeer;
     [ObservableProperty] private bool _isScanning;
-    [ObservableProperty] private string _scanStatusText = "正在扫描局域网节点...";
+    [ObservableProperty] private string _scanStatusText = Loc.T(LKeys.LanPairing_ScanInitial);
     [ObservableProperty] private string _targetHost = string.Empty;
     [ObservableProperty] private int _targetPort = AppSettings.DefaultLanSyncPort;
     [ObservableProperty] private string _targetDeviceName = string.Empty;
     [ObservableProperty] private string _sharedKey = string.Empty;
-    [ObservableProperty] private string _fingerprintStatusText = "输入共享密钥后自动计算 SHA-256 指纹";
+    [ObservableProperty] private string _fingerprintStatusText = Loc.T(LKeys.LanPairing_FingerprintHint);
     [ObservableProperty] private bool _isHandshakeVerified;
     [ObservableProperty] private bool _isHandshakeError;
     [ObservableProperty] private bool _isTestingHandshake;
@@ -66,7 +75,9 @@ public sealed partial class LanPeerPairingViewModel : ObservableObject
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(SharedKeyToggleLabel))]
     private bool _isSharedKeyVisible;
-    public string SharedKeyToggleLabel => IsSharedKeyVisible ? "隐藏" : "显示";
+    public string SharedKeyToggleLabel => IsSharedKeyVisible
+        ? Loc.T(LKeys.Settings_Lan_HideSecret)
+        : Loc.T(LKeys.Settings_Lan_ShowSecret);
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(IsBidirectional))]
@@ -109,6 +120,42 @@ public sealed partial class LanPeerPairingViewModel : ObservableObject
         }
 
         UpdateFingerprintLabel();
+        Loc.LanguageChanged += OnLanguageChanged;
+    }
+
+    private void OnLanguageChanged(object? sender, AppLanguage e)
+    {
+        UiLoc.DispatchToUi(() =>
+        {
+            OnPropertyChanged(nameof(DialogTitleText));
+            OnPropertyChanged(nameof(PrimaryActionLabel));
+            OnPropertyChanged(nameof(SharedKeyToggleLabel));
+            UpdateFingerprintLabel();
+            foreach (var peer in DiscoveredPeers)
+            {
+                peer.RefreshLocalization();
+            }
+
+            if (IsScanning)
+            {
+                ScanStatusText = Loc.T(LKeys.LanPairing_ScanningUdp);
+            }
+            else if (_lastScanFoundCount is int foundCount)
+            {
+                ScanStatusText = foundCount > 0
+                    ? Loc.F(LKeys.LanPairing_ScanFound, foundCount)
+                    : Loc.T(LKeys.LanPairing_ScanNone);
+            }
+            else
+            {
+                ScanStatusText = Loc.T(LKeys.LanPairing_ScanInitial);
+            }
+        });
+    }
+
+    public void Dispose()
+    {
+        Loc.LanguageChanged -= OnLanguageChanged;
     }
 
     partial void OnSharedKeyChanged(string value)
@@ -121,14 +168,14 @@ public sealed partial class LanPeerPairingViewModel : ObservableObject
     {
         if (string.IsNullOrWhiteSpace(SharedKey))
         {
-            FingerprintStatusText = "请输入 AES-256-GCM 共享配对密钥";
+            FingerprintStatusText = Loc.T(LKeys.LanPairing_EnterSharedKey);
             return;
         }
 
         var fp = _lanSyncService.ComputeKeyFingerprint(SharedKey);
         FingerprintStatusText = IsHandshakeVerified
-            ? $"SHA-256 指纹已匹配 ({fp})"
-            : $"本地指纹: {fp}";
+            ? Loc.F(LKeys.LanPairing_FingerprintMatched, fp)
+            : Loc.F(LKeys.LanPairing_FingerprintLocal, fp);
     }
 
     [RelayCommand]
@@ -136,7 +183,7 @@ public sealed partial class LanPeerPairingViewModel : ObservableObject
     {
         if (IsScanning) return;
         IsScanning = true;
-        ScanStatusText = "正在通过 UDP 广播扫描局域网在线节点...";
+        ScanStatusText = Loc.T(LKeys.LanPairing_ScanningUdp);
         DiscoveredPeers.Clear();
         try
         {
@@ -146,9 +193,10 @@ public sealed partial class LanPeerPairingViewModel : ObservableObject
                 DiscoveredPeers.Add(new DiscoveredPeerItemViewModel(peer));
             }
 
+            _lastScanFoundCount = found.Count;
             ScanStatusText = found.Count > 0
-                ? $"发现 {found.Count} 台局域网在线设备"
-                : "未扫描到广播响应（可直接在下方手动输入目标主机 IP）";
+                ? Loc.F(LKeys.LanPairing_ScanFound, found.Count)
+                : Loc.T(LKeys.LanPairing_ScanNone);
         }
         finally
         {
@@ -192,7 +240,7 @@ public sealed partial class LanPeerPairingViewModel : ObservableObject
         if (IsTestingHandshake) return;
         IsTestingHandshake = true;
         IsHandshakeError = false;
-        HandshakeFeedback = "正在建立 AES-256-GCM 加密握手...";
+        HandshakeFeedback = Loc.T(LKeys.LanPairing_TestingHandshake);
         try
         {
             var result = await _lanSyncService.TestHandshakeAsync(TargetHost, TargetPort, SharedKey);
@@ -212,7 +260,7 @@ public sealed partial class LanPeerPairingViewModel : ObservableObject
                 }
 
                 UpdateFingerprintLabel();
-                HandshakeFeedback = $"握手成功 · 对端 {TargetDeviceName} · 延迟 {result.LatencyMs} ms";
+                HandshakeFeedback = Loc.F(LKeys.LanPairing_HandshakeSuccess, TargetDeviceName, result.LatencyMs);
             }
             else
             {
@@ -234,7 +282,7 @@ public sealed partial class LanPeerPairingViewModel : ObservableObject
         if (string.IsNullOrWhiteSpace(TargetHost))
         {
             IsHandshakeError = true;
-            HandshakeFeedback = "请输入目标主机 IP 或计算机名";
+            HandshakeFeedback = Loc.T(LKeys.LanPairing_HostRequired);
             return;
         }
 
@@ -267,7 +315,7 @@ public sealed partial class LanPeerPairingViewModel : ObservableObject
         if (!LanPairingCodeHelper.TryDecode(PairingCodeInput, out var parsed) || parsed is null)
         {
             IsHandshakeError = true;
-            HandshakeFeedback = "配对码格式无效或校验失败（应以 NC2- 开头）。";
+            HandshakeFeedback = Loc.T(LKeys.LanPairing_CodeInvalid);
             return;
         }
 
@@ -278,7 +326,7 @@ public sealed partial class LanPeerPairingViewModel : ObservableObject
         IsHandshakeVerified = false;
         IsHandshakeError = false;
         UpdateFingerprintLabel();
-        HandshakeFeedback = $"已解析配对码：{parsed.DeviceName} ({parsed.Host}:{parsed.Port})，请点击「测试握手」验证连接。";
+        HandshakeFeedback = Loc.F(LKeys.LanPairing_CodeParsed, parsed.DeviceName, parsed.Host, parsed.Port);
     }
 
     public string BuildLocalPairingCode(string localHost)

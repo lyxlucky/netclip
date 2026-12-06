@@ -3,6 +3,8 @@ using Avalonia;
 using Avalonia.Logging;
 using Microsoft.Extensions.Logging;
 using NetClip.App.Services;
+using NetClip.Core.Localization;
+using NetClip.Core.Models;
 using NetClip.Infrastructure.Data;
 using NetClip.Infrastructure.Logging;
 
@@ -14,6 +16,7 @@ internal static class Program
     public static void Main(string[] args)
     {
         var startedAt = Stopwatch.GetTimestamp();
+        Loc.ApplyLanguage(AppLanguage.Auto);
         ProcessRestartHelper.WaitForParentExitIfRequested(args);
         var storagePaths = StoragePathResolver.Resolve();
         var loggingOptions = NetClipLoggingHost.ParseBootstrapOptions(args);

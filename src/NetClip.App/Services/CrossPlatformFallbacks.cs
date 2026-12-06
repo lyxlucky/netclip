@@ -1,4 +1,5 @@
 using NetClip.Core.Abstractions;
+using NetClip.Core.Localization;
 
 namespace NetClip.App.Services;
 
@@ -55,7 +56,7 @@ public sealed class NoOpGlobalHotkeyService : IGlobalHotkeyService
     }
 
     public HotkeyRegistrationResult Register(Core.Models.HotkeyModifiers modifiers, string key)
-        => new(false, "当前平台暂不支持原生全局热键，请通过系统托盘打开面板。");
+        => new(false, Loc.T(LKeys.App_Fallback_PlatformNoGlobalHotkey));
 
     public void Unregister() { }
     public void Dispose() { }

@@ -1,3 +1,5 @@
+using NetClip.Core.Localization;
+
 namespace NetClip.Core.Models;
 
 public enum OcrProviderKind
@@ -124,15 +126,15 @@ public static class OcrProviderMetadata
         return settings.OcrProvider switch
         {
             OcrProviderKind.BaiduCloud => settings.BaiduOcrEndpointMode == BaiduOcrEndpointMode.AccurateBasic
-                ? "百度高精度"
-                : "百度标准版",
+                ? Loc.T(LKeys.Core_Ocr_ShortBaiduAccurate)
+                : Loc.T(LKeys.Core_Ocr_ShortBaiduStandard),
             OcrProviderKind.TencentCloud => settings.TencentOcrEndpointMode == TencentOcrEndpointMode.GeneralAccurate
-                ? "腾讯云高精度"
-                : "腾讯云标准版",
+                ? Loc.T(LKeys.Core_Ocr_ShortTencentAccurate)
+                : Loc.T(LKeys.Core_Ocr_ShortTencentStandard),
             OcrProviderKind.AliyunCloud => settings.AliyunOcrEndpointMode == AliyunOcrEndpointMode.RecognizeAllText
-                ? "阿里云高精版"
-                : "阿里云通用版",
-            _ => "Windows 离线"
+                ? Loc.T(LKeys.Core_Ocr_ShortAliyunAccurate)
+                : Loc.T(LKeys.Core_Ocr_ShortAliyunGeneral),
+            _ => Loc.T(LKeys.Core_Ocr_ShortWindowsOffline)
         };
     }
 
@@ -142,15 +144,15 @@ public static class OcrProviderMetadata
         return settings.OcrProvider switch
         {
             OcrProviderKind.BaiduCloud => settings.BaiduOcrEndpointMode == BaiduOcrEndpointMode.AccurateBasic
-                ? "百度智能云 OCR（高精度版）"
-                : "百度智能云 OCR（标准版）",
+                ? Loc.T(LKeys.Core_Ocr_FullBaiduAccurate)
+                : Loc.T(LKeys.Core_Ocr_FullBaiduStandard),
             OcrProviderKind.TencentCloud => settings.TencentOcrEndpointMode == TencentOcrEndpointMode.GeneralAccurate
-                ? "腾讯云 OCR（高精度版）"
-                : "腾讯云 OCR（通用印刷体）",
+                ? Loc.T(LKeys.Core_Ocr_FullTencentAccurate)
+                : Loc.T(LKeys.Core_Ocr_FullTencentStandard),
             OcrProviderKind.AliyunCloud => settings.AliyunOcrEndpointMode == AliyunOcrEndpointMode.RecognizeAllText
-                ? "阿里云 OCR（全文高精版）"
-                : "阿里云 OCR（通用文字）",
-            _ => "Windows 离线 OCR"
+                ? Loc.T(LKeys.Core_Ocr_FullAliyunAccurate)
+                : Loc.T(LKeys.Core_Ocr_FullAliyunGeneral),
+            _ => Loc.T(LKeys.Core_Ocr_FullWindowsOffline)
         };
     }
 

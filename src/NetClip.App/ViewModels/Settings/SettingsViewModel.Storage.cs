@@ -1,7 +1,9 @@
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
+using NetClip.App.Localization;
 using NetClip.App.Services;
 using NetClip.Core.Abstractions;
+using NetClip.Core.Localization;
 using NetClip.Core.Models;
 using NetClip.Core.Services;
 using NetClip.Infrastructure.Data;
@@ -12,13 +14,19 @@ namespace NetClip.App.ViewModels;
 public sealed partial class SettingsViewModel
 {
     // --- Tab 6: Storage & Maintenance (Screen 06/14) ---
+    private long _lastDbTotalCount;
+    private long _lastImageCount;
+    private long _lastPinnedCount;
+    private int _lastUrlCacheEntryCount;
+    private long _lastUrlCacheTotalBytes;
+
     [ObservableProperty] private string _databaseSizeDisplay = "0.0 MB";
-    [ObservableProperty] private string _databaseCountSubtitle = "含 0 条剪辑记录";
+    [ObservableProperty] private string _databaseCountSubtitle = Loc.F(LKeys.Settings_Storage_DbCountSubtitle, "0");
     [ObservableProperty] private string _imageCacheSizeDisplay = "0.0 MB";
-    [ObservableProperty] private string _imageCacheCountSubtitle = "0 张 PNG/DIB 截图";
+    [ObservableProperty] private string _imageCacheCountSubtitle = Loc.F(LKeys.Settings_Storage_ImageCacheSubtitle, "0");
     [ObservableProperty] private string _urlPreviewCacheSizeDisplay = "0 B";
-    [ObservableProperty] private string _urlPreviewCacheCountSubtitle = "0 条网页预览缓存";
-    [ObservableProperty] private string _pinnedCountDisplay = "0 条";
+    [ObservableProperty] private string _urlPreviewCacheCountSubtitle = Loc.F(LKeys.Settings_Storage_UrlCacheSubtitle, "0");
+    [ObservableProperty] private string _pinnedCountDisplay = Loc.F(LKeys.Settings_Storage_PinnedCountDisplay, "0");
 
     private string _committedDatabaseFilePath = string.Empty;
     private string? _committedConfiguredPointerValue;
@@ -44,12 +52,14 @@ public sealed partial class SettingsViewModel
     public bool IsPortableMode => _storagePaths.IsPortableMode;
     public bool CanEditDatabasePath => !IsPortableMode && !IsMaintenanceBusy;
     public bool CanMigrateDatabasePath => !IsPortableMode && !IsMaintenanceBusy;
-    public string MigrateDatabaseButtonLabel => HasDatabasePathInputChanges ? "迁移数据并切换" : "迁移路径...";
+    public string MigrateDatabaseButtonLabel => HasDatabasePathInputChanges
+        ? Loc.T(LKeys.Settings_Storage_MigrateBtnMove)
+        : Loc.T(LKeys.Settings_Storage_MigrateBtnPick);
     public string MigrateDatabaseTooltip => IsPortableMode
-        ? "当前处于便携模式 (portable.flag)，数据目录固定跟随程序目录，不支持迁移。"
+        ? Loc.T(LKeys.Settings_Storage_MigrateTipPortable)
         : HasDatabasePathInputChanges
-            ? "将当前 SQLite 数据库与图片缓存安全在线备份至上方自定义路径并切换（重启后生效）"
-            : "选择新目录或自定义 .db 路径，将当前数据库与图片缓存安全迁移至新位置（重启后生效）";
+            ? Loc.T(LKeys.Settings_Storage_MigrateTipMove)
+            : Loc.T(LKeys.Settings_Storage_MigrateTipPick);
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(HasPendingDatabasePathChange))]
@@ -62,7 +72,7 @@ public sealed partial class SettingsViewModel
 
     public bool HasPendingDatabasePathChange => !string.IsNullOrWhiteSpace(PendingDatabaseFilePath);
     public string PendingDatabasePathBannerText => HasPendingDatabasePathChange
-        ? $"新数据库路径已就绪：{PendingDatabaseFilePath}（当前会话仍运行于 {_storagePaths.DatabasePath}，重启 NetClip 后切换生效）"
+        ? Loc.F(LKeys.Settings_Storage_PendingDbBanner, PendingDatabaseFilePath!, _storagePaths.DatabasePath)
         : string.Empty;
 
     public bool IsUsingCustomDatabasePath =>
@@ -73,10 +83,10 @@ public sealed partial class SettingsViewModel
     public bool IsUsingDefaultDatabasePath => !IsPortableMode && !IsUsingCustomDatabasePath;
 
     public string StorageModeBadgeText => IsPortableMode
-        ? "便携模式 (portable.flag)"
+        ? Loc.T(LKeys.Settings_Storage_BadgePortable)
         : IsUsingCustomDatabasePath
-            ? "自定义路径"
-            : "默认路径";
+            ? Loc.T(LKeys.Settings_Storage_BadgeCustomPath)
+            : Loc.T(LKeys.Settings_Storage_BadgeDefaultPath);
 
     public bool CanResetDatabasePathToDefault =>
         !IsPortableMode &&
@@ -139,7 +149,7 @@ public sealed partial class SettingsViewModel
         (AutoExpireDays > 0 && (_savedSnapshot.AutoExpireDays == 0 || AutoExpireDays < _savedSnapshot.AutoExpireDays));
 
     public string QuotaTightenedWarningText =>
-        "提示：保存后将立即按新配额清理超出保留上限或已过期的非置顶记录（置顶与永不清理项不受影响）。";
+        Loc.T(LKeys.Settings_Storage_QuotaTightenedWarning);
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(MaxClipSizeMBInput))]
@@ -171,7 +181,7 @@ public sealed partial class SettingsViewModel
         set { if (value.HasValue) UrlPreviewMaxCacheMB = Math.Clamp((int)Math.Round(value.Value), 10, 500); }
     }
 
-    [ObservableProperty] private string _urlPreviewCacheSummaryDisplay = "URL 预览缓存: 0 条 · 0 B";
+    [ObservableProperty] private string _urlPreviewCacheSummaryDisplay = Loc.F(LKeys.Settings_Storage_UrlCacheSummary, "0", "0 B");
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(IsNotMaintenanceBusy))]
@@ -185,12 +195,12 @@ public sealed partial class SettingsViewModel
     [ObservableProperty] private string _maintenanceBusyMessage = string.Empty;
 
     // --- Tab 6: Diagnostics & Logging ---
-    public IReadOnlyList<string> LogLevelOptions { get; } =
+    public IReadOnlyList<LocalizedOption> LogLevelOptions { get; } =
     [
-        "仅警告 (Warning)",
-        "标准 (Information · 推荐)",
-        "调试 (Debug · 排障)",
-        "追踪 (Trace · 详尽)"
+        new(LKeys.Settings_Storage_LogLevelWarning),
+        new(LKeys.Settings_Storage_LogLevelInfo),
+        new(LKeys.Settings_Storage_LogLevelDebug),
+        new(LKeys.Settings_Storage_LogLevelTrace)
     ];
 
     [ObservableProperty]
@@ -212,7 +222,7 @@ public sealed partial class SettingsViewModel
         set { if (value.HasValue) LogRetentionDays = Math.Clamp((int)Math.Round(value.Value), 1, 365); }
     }
 
-    [ObservableProperty] private string _logStorageSummaryDisplay = "logs/ · 0 个文件 · 0 B";
+    [ObservableProperty] private string _logStorageSummaryDisplay = Loc.F(LKeys.Settings_Storage_LogStorageSummary, 0, "0 B");
 
     public bool IsLogLevelOverriddenByStartup => _loggingControl.IsLevelOverriddenByStartup;
     public bool IsLogLevelSelectorEnabled => !IsLogLevelOverriddenByStartup;
@@ -225,27 +235,34 @@ public sealed partial class SettingsViewModel
             var source = _loggingControl.EffectiveLevelSource;
             if (_loggingControl.IsLevelOverriddenByStartup)
             {
-                var srcLabel = source == LogLevelSource.CommandLine ? "CLI 覆盖" : "环境变量覆盖";
+                var srcLabel = source == LogLevelSource.CommandLine
+                    ? Loc.T(LKeys.Settings_Storage_LogSourceCli)
+                    : Loc.T(LKeys.Settings_Storage_LogSourceEnv);
                 return $"{srcLabel}: {level}";
             }
 
             if (level >= AppLogLevelOption.Debug && _loggingControl.DebugAutoRevertAtUtc is { } revertAt)
             {
                 var remainingMin = Math.Max(1, (int)Math.Ceiling((revertAt - DateTimeOffset.UtcNow).TotalMinutes));
-                return $"{level} · 约 {remainingMin} 分钟后自动降回";
+                return Loc.F(LKeys.Settings_Storage_LogBadgeAutoRevert, level, remainingMin);
             }
 
             if (source == LogLevelSource.AutoReverted)
             {
-                return $"当前生效: {level}（已自动降回）";
+                return Loc.F(LKeys.Settings_Storage_LogBadgeAutoReverted, level);
             }
 
-            return $"当前生效: {level}";
+            return Loc.F(LKeys.Settings_Storage_LogBadgeEffective, level);
         }
     }
 
     public string LogLevelOverrideNoticeText => IsLogLevelOverriddenByStartup
-        ? $"当前日志级别正由{(_loggingControl.EffectiveLevelSource == LogLevelSource.CommandLine ? "命令行参数 (--log-level)" : "环境变量 (NETCLIP_LOG_LEVEL)")}强制覆盖为 {_loggingControl.EffectiveLevel}，此处修改将在移除启动覆盖后生效。"
+        ? Loc.F(
+            LKeys.Settings_Storage_LogOverrideNotice,
+            _loggingControl.EffectiveLevelSource == LogLevelSource.CommandLine
+                ? Loc.T(LKeys.Settings_Storage_LogOverrideCli)
+                : Loc.T(LKeys.Settings_Storage_LogOverrideEnv),
+            _loggingControl.EffectiveLevel)
         : string.Empty;
 
     private void OnLoggingControlStateChanged(object? sender, EventArgs e)
@@ -333,7 +350,7 @@ public sealed partial class SettingsViewModel
             HasDatabasePathInputChanges = false;
             IsDatabasePathInvalid = false;
             DatabasePathValidationError = string.Empty;
-            DatabasePathHintText = "便携模式已启用（程序目录存在 portable.flag），数据固定保存在便携 data\\ 目录下；删除该标记文件并重启后即可自定义路径。";
+            DatabasePathHintText = Loc.T(LKeys.Settings_Storage_PortableHint);
             OnPropertyChanged(nameof(HasDatabasePathHint));
             return;
         }
@@ -359,7 +376,7 @@ public sealed partial class SettingsViewModel
         {
             HasDatabasePathInputChanges = true;
             IsDatabasePathInvalid = true;
-            DatabasePathValidationError = $"磁盘驱动器 {root} 不存在或未就绪，请检查路径。";
+            DatabasePathValidationError = Loc.F(LKeys.Settings_Storage_DriveNotFound, root!);
             DatabasePathHintText = string.Empty;
             OnPropertyChanged(nameof(HasDatabasePathHint));
             return;
@@ -390,8 +407,8 @@ public sealed partial class SettingsViewModel
                 IsDatabasePathInvalid = false;
                 DatabasePathValidationError = string.Empty;
                 DatabasePathHintText = StoragePathResolver.IsSamePath(target.DatabasePath, _storagePaths.DatabasePath)
-                    ? "将取消待重启的路径变更，继续使用当前运行中的数据库。"
-                    : $"检测到已有 SQLite 数据库（{ImageInspectionHelper.FormatBytes(existingBytes)}）：{target.DatabasePath}。点「仅切换路径」可直接加载不覆盖；点「迁移数据并切换」将确认后覆盖目标文件。";
+                    ? Loc.T(LKeys.Settings_Storage_RevertPendingHint)
+                    : Loc.F(LKeys.Settings_Storage_ExistingDbHint, ImageInspectionHelper.FormatBytes(existingBytes), target.DatabasePath);
                 OnPropertyChanged(nameof(HasDatabasePathHint));
                 return;
             }
@@ -399,8 +416,8 @@ public sealed partial class SettingsViewModel
             IsDatabasePathInvalid = false;
             DatabasePathValidationError = string.Empty;
             DatabasePathHintText = StoragePathResolver.IsSamePath(target.DatabasePath, _storagePaths.DatabasePath)
-                ? "将取消待重启的路径变更，继续使用当前运行中的数据库。"
-                : $"目标位置尚无数据库：{target.DatabasePath}。推荐点「迁移数据并切换」保留当前历史与截图；点「仅切换路径」将在重启后新建空库。";
+                ? Loc.T(LKeys.Settings_Storage_RevertPendingHint)
+                : Loc.F(LKeys.Settings_Storage_NewDbHint, target.DatabasePath);
             OnPropertyChanged(nameof(HasDatabasePathHint));
             return;
         }
@@ -409,8 +426,8 @@ public sealed partial class SettingsViewModel
         DatabasePathValidationError = string.Empty;
         DatabasePathHintText = !string.IsNullOrWhiteSpace(_committedConfiguredPointerValue) &&
                                _committedConfiguredPointerValue.Contains('%', StringComparison.Ordinal)
-            ? $"当前环境变量模板：{_committedConfiguredPointerValue} · 图片缓存自动关联同级 images\\ 目录。"
-            : "支持直接输入或选择自定义 .db / .sqlite 文件路径、目录路径及环境变量（如 %OneDrive%\\NetClip\\netclip.db），图片缓存将自动关联同级 images\\ 目录。";
+            ? Loc.F(LKeys.Settings_Storage_EnvTemplateHint, _committedConfiguredPointerValue)
+            : Loc.T(LKeys.Settings_Storage_DefaultPathHint);
         OnPropertyChanged(nameof(HasDatabasePathHint));
     }
 
@@ -428,19 +445,33 @@ public sealed partial class SettingsViewModel
         }
         else if (HasDatabasePathInputChanges)
         {
-            SetStatus("已填入自定义数据库路径，请点击「迁移数据并切换」或「仅切换路径」（也可点底部「应用 / 保存并关闭」）。", SettingsStatusSeverity.Info);
+            SetStatus(Loc.T(LKeys.Settings_Storage_DraftPathFilled), SettingsStatusSeverity.Info);
         }
+    }
+
+    private void ReformatStorageKpiLocalizedLabels()
+    {
+        DatabaseCountSubtitle = Loc.F(LKeys.Settings_Storage_DbCountSubtitle, _lastDbTotalCount.ToString("N0"));
+        ImageCacheCountSubtitle = Loc.F(LKeys.Settings_Storage_ImageCacheSubtitle, _lastImageCount.ToString("N0"));
+        PinnedCountDisplay = Loc.F(LKeys.Settings_Storage_PinnedCountDisplay, _lastPinnedCount.ToString("N0"));
+        var urlBytesLabel = ImageInspectionHelper.FormatBytes(_lastUrlCacheTotalBytes);
+        UrlPreviewCacheSizeDisplay = urlBytesLabel;
+        UrlPreviewCacheCountSubtitle = Loc.F(LKeys.Settings_Storage_UrlCacheSubtitle, _lastUrlCacheEntryCount.ToString("N0"));
+        UrlPreviewCacheSummaryDisplay = Loc.F(LKeys.Settings_Storage_UrlCacheSummary, _lastUrlCacheEntryCount.ToString("N0"), urlBytesLabel);
     }
 
     public async Task RefreshStorageKpiMetricsAsync()
     {
         var stats = await _historyService.GetStatsAsync();
         var dbBytes = await _historyService.GetDatabaseSizeBytesAsync();
+        _lastDbTotalCount = stats.TotalCount;
+        _lastImageCount = stats.ImageCount;
+        _lastPinnedCount = stats.PinnedCount;
         DatabaseSizeDisplay = ImageInspectionHelper.FormatBytes(dbBytes);
-        DatabaseCountSubtitle = $"含 {stats.TotalCount:N0} 条剪辑记录";
+        DatabaseCountSubtitle = Loc.F(LKeys.Settings_Storage_DbCountSubtitle, stats.TotalCount.ToString("N0"));
         ImageCacheSizeDisplay = ImageInspectionHelper.FormatBytes(stats.ImageCacheBytes);
-        ImageCacheCountSubtitle = $"{stats.ImageCount:N0} 张 PNG/DIB 截图";
-        PinnedCountDisplay = $"{stats.PinnedCount:N0} 条";
+        ImageCacheCountSubtitle = Loc.F(LKeys.Settings_Storage_ImageCacheSubtitle, stats.ImageCount.ToString("N0"));
+        PinnedCountDisplay = Loc.F(LKeys.Settings_Storage_PinnedCountDisplay, stats.PinnedCount.ToString("N0"));
         if (!HasDatabasePathInputChanges)
         {
             var prevSuppress = _suppressDirtyTracking;
@@ -465,15 +496,19 @@ public sealed partial class SettingsViewModel
         try
         {
             var cacheStats = await _urlPreviewService.GetCacheStatsAsync();
+            _lastUrlCacheEntryCount = cacheStats.EntryCount;
+            _lastUrlCacheTotalBytes = cacheStats.TotalBytes;
             UrlPreviewCacheSizeDisplay = ImageInspectionHelper.FormatBytes(cacheStats.TotalBytes);
-            UrlPreviewCacheCountSubtitle = $"{cacheStats.EntryCount:N0} 条网页预览缓存";
-            UrlPreviewCacheSummaryDisplay = $"URL 预览缓存: {cacheStats.EntryCount:N0} 条 · {UrlPreviewCacheSizeDisplay}";
+            UrlPreviewCacheCountSubtitle = Loc.F(LKeys.Settings_Storage_UrlCacheSubtitle, cacheStats.EntryCount.ToString("N0"));
+            UrlPreviewCacheSummaryDisplay = Loc.F(LKeys.Settings_Storage_UrlCacheSummary, cacheStats.EntryCount.ToString("N0"), UrlPreviewCacheSizeDisplay);
         }
         catch
         {
+            _lastUrlCacheEntryCount = 0;
+            _lastUrlCacheTotalBytes = 0;
             UrlPreviewCacheSizeDisplay = "0 B";
-            UrlPreviewCacheCountSubtitle = "0 条网页预览缓存";
-            UrlPreviewCacheSummaryDisplay = "URL 预览缓存: 0 条 · 0 B";
+            UrlPreviewCacheCountSubtitle = Loc.F(LKeys.Settings_Storage_UrlCacheSubtitle, "0");
+            UrlPreviewCacheSummaryDisplay = Loc.F(LKeys.Settings_Storage_UrlCacheSummary, "0", "0 B");
         }
     }
 
@@ -489,7 +524,7 @@ public sealed partial class SettingsViewModel
             summary = new LogStorageSummary(_storagePaths.LogsDirectory, files.Length, files.Sum(f => f.Length));
         }
 
-        LogStorageSummaryDisplay = $"logs/ · {summary.FileCount} 个文件 · 共 {ImageInspectionHelper.FormatBytes(summary.TotalBytes)}";
+        LogStorageSummaryDisplay = Loc.F(LKeys.Settings_Storage_LogStorageSummary, summary.FileCount, ImageInspectionHelper.FormatBytes(summary.TotalBytes));
     }
 
     [RelayCommand]
@@ -542,7 +577,7 @@ public sealed partial class SettingsViewModel
 
         ReevaluateDatabasePathInputState();
         RecomputeDirtyState();
-        SetStatus("已撤销未应用的自定义数据库路径输入。", SettingsStatusSeverity.Info);
+        SetStatus(Loc.T(LKeys.Settings_Storage_RevertedPathInput), SettingsStatusSeverity.Info);
     }
 
     [RelayCommand]
@@ -568,7 +603,7 @@ public sealed partial class SettingsViewModel
                 false,
                 false,
                 false,
-                "当前处于便携模式（portable.flag），不支持自定义数据库路径。");
+                Loc.T(LKeys.Settings_Storage_PortableUnsupported));
             if (emitStatusBanner)
             {
                 SetStatus(portableRes.Message, SettingsStatusSeverity.Warning);
@@ -580,7 +615,7 @@ public sealed partial class SettingsViewModel
         IsConfirmingOverwriteMigrateDb = false;
         _pendingOverwriteMigrateTarget = null;
         IsMaintenanceBusy = true;
-        MaintenanceBusyMessage = "正在校验并保存自定义数据库路径...";
+        MaintenanceBusyMessage = Loc.T(LKeys.Settings_Storage_BusyValidatingPath);
         try
         {
             var configuredPointer = StoragePathResolver.TryResolveCustomDatabaseTarget(rawTargetPath, out var parsedTarget, out _) &&
@@ -634,7 +669,7 @@ public sealed partial class SettingsViewModel
         }
         catch (Exception ex)
         {
-            var errMsg = $"设置自定义数据库路径失败：{ex.Message}";
+            var errMsg = Loc.F(LKeys.Settings_Storage_SetCustomPathFailed, ex.Message);
             IsDatabasePathInvalid = true;
             DatabasePathValidationError = errMsg;
             OnPropertyChanged(nameof(HasDatabasePathHint));
@@ -657,7 +692,7 @@ public sealed partial class SettingsViewModel
     {
         if (IsPortableMode)
         {
-            SetStatus("当前处于便携模式（portable.flag），无法恢复默认路径。", SettingsStatusSeverity.Warning);
+            SetStatus(Loc.T(LKeys.Settings_Storage_PortableResetBlocked), SettingsStatusSeverity.Warning);
             return;
         }
 
@@ -686,8 +721,8 @@ public sealed partial class SettingsViewModel
         RecomputeDirtyState();
         SetStatus(
             requiresRestart
-                ? $"已恢复默认数据库路径（{defaultDb}），重启 NetClip 后生效。"
-                : $"已恢复默认数据库路径（{defaultDb}，与当前运行路径一致，无需重启）。",
+                ? Loc.F(LKeys.Settings_Storage_ResetDefaultRestart, defaultDb)
+                : Loc.F(LKeys.Settings_Storage_ResetDefaultImmediate, defaultDb),
             SettingsStatusSeverity.Success);
     }
 
@@ -702,14 +737,14 @@ public sealed partial class SettingsViewModel
     {
         if (IsMaintenanceBusy) return;
         IsMaintenanceBusy = true;
-        MaintenanceBusyMessage = "正在清理孤儿图片并压缩 SQLite 数据库 (VACUUM)...";
+        MaintenanceBusyMessage = Loc.T(LKeys.Settings_Storage_BusyVacuum);
         try
         {
             var orphan = await _historyService.CleanupOrphanImagesAsync();
             var res = await _historyService.CompactDatabaseAsync();
             await RefreshDynamicMetricsAsync();
             SetStatus(
-                $"数据库已压缩（释放 {ImageInspectionHelper.FormatBytes(res.ReclaimedBytes + orphan.ReclaimedBytes)}，清理孤儿图 {orphan.DeletedFileCount} 张）。",
+                Loc.F(LKeys.Settings_Storage_VacuumDone, ImageInspectionHelper.FormatBytes(res.ReclaimedBytes + orphan.ReclaimedBytes), orphan.DeletedFileCount),
                 SettingsStatusSeverity.Success);
         }
         finally
@@ -731,12 +766,12 @@ public sealed partial class SettingsViewModel
         if (IsMaintenanceBusy) return;
         ConfirmingClearUnpinned = false;
         IsMaintenanceBusy = true;
-        MaintenanceBusyMessage = "正在清空全部非置顶历史记录...";
+        MaintenanceBusyMessage = Loc.T(LKeys.Settings_Storage_BusyClearUnpinned);
         try
         {
             var deleted = await _historyService.ClearUnpinnedAsync();
             await RefreshDynamicMetricsAsync();
-            SetStatus($"已清空 {deleted} 条非置顶历史记录。", SettingsStatusSeverity.Success);
+            SetStatus(Loc.F(LKeys.Settings_Storage_ClearUnpinnedDone, deleted), SettingsStatusSeverity.Success);
         }
         finally
         {
@@ -749,11 +784,11 @@ public sealed partial class SettingsViewModel
     {
         if (IsMaintenanceBusy) return;
         IsMaintenanceBusy = true;
-        MaintenanceBusyMessage = "正在打包导出全量剪贴板备份 (.ncbak)...";
+        MaintenanceBusyMessage = Loc.T(LKeys.Settings_Storage_BusyExportBackup);
         try
         {
             var count = await _dataTransferService.ExportZipAsync(filePath);
-            SetStatus($"已导出全量备份 (.ncbak)，共 {count} 条剪辑记录。", SettingsStatusSeverity.Success);
+            SetStatus(Loc.F(LKeys.Settings_Storage_ExportBackupDone, count), SettingsStatusSeverity.Success);
         }
         finally
         {
@@ -766,12 +801,12 @@ public sealed partial class SettingsViewModel
     {
         if (IsMaintenanceBusy) return;
         IsMaintenanceBusy = true;
-        MaintenanceBusyMessage = "正在从备份包合并恢复剪贴板历史...";
+        MaintenanceBusyMessage = Loc.T(LKeys.Settings_Storage_BusyRestoreBackup);
         try
         {
             var res = await _dataTransferService.ImportAsync(filePath);
             await RefreshDynamicMetricsAsync();
-            SetStatus($"已恢复备份：新增 {res.ImportedEntries} 条，跳过重复 {res.SkippedDuplicates} 条。", SettingsStatusSeverity.Success);
+            SetStatus(Loc.F(LKeys.Settings_Storage_RestoreBackupDone, res.ImportedEntries, res.SkippedDuplicates), SettingsStatusSeverity.Success);
         }
         finally
         {
@@ -789,7 +824,7 @@ public sealed partial class SettingsViewModel
 
         if (_storagePaths.IsPortableMode)
         {
-            SetStatus("当前处于便携模式（portable.flag），不支持迁移数据库路径。", SettingsStatusSeverity.Warning);
+            SetStatus(Loc.T(LKeys.Settings_Storage_PortableMigrateBlocked), SettingsStatusSeverity.Warning);
             return;
         }
 
@@ -809,7 +844,7 @@ public sealed partial class SettingsViewModel
 
         if (StoragePathResolver.IsSamePath(target.DatabasePath, _storagePaths.DatabasePath))
         {
-            SetStatus("目标路径与当前数据库路径相同，无需迁移。", SettingsStatusSeverity.Warning);
+            SetStatus(Loc.T(LKeys.Settings_Storage_MigrateSamePath), SettingsStatusSeverity.Warning);
             return;
         }
 
@@ -819,9 +854,9 @@ public sealed partial class SettingsViewModel
             try { existingBytes = new FileInfo(target.DatabasePath).Length; } catch { }
             _pendingOverwriteMigrateTarget = rawTarget;
             ConfirmOverwriteMigratePrompt =
-                $"目标位置已存在文件（{ImageInspectionHelper.FormatBytes(existingBytes)}）：{target.DatabasePath}。继续迁移将覆盖该文件；如仅需直接加载已有数据库，请点击「仅切换路径」。";
+                Loc.F(LKeys.Settings_Storage_ConfirmOverwritePrompt, ImageInspectionHelper.FormatBytes(existingBytes), target.DatabasePath);
             IsConfirmingOverwriteMigrateDb = true;
-            SetStatus("目标位置已存在数据库文件，请确认是否覆盖并迁移。", SettingsStatusSeverity.Warning);
+            SetStatus(Loc.T(LKeys.Settings_Storage_ConfirmOverwriteStatus), SettingsStatusSeverity.Warning);
             return;
         }
 
@@ -860,17 +895,17 @@ public sealed partial class SettingsViewModel
 
         if (_storagePaths.IsPortableMode)
         {
-            SetStatus("当前处于便携模式（portable.flag），不支持迁移数据库路径。", SettingsStatusSeverity.Warning);
+            SetStatus(Loc.T(LKeys.Settings_Storage_PortableMigrateBlocked), SettingsStatusSeverity.Warning);
             return;
         }
 
         IsConfirmingOverwriteMigrateDb = false;
         _pendingOverwriteMigrateTarget = null;
         IsMaintenanceBusy = true;
-        MaintenanceBusyMessage = "正在在线备份并迁移数据库与图片缓存...";
+        MaintenanceBusyMessage = Loc.T(LKeys.Settings_Storage_BusyMigrate);
         try
         {
-            SetStatus("正在备份并迁移数据库与图片缓存...", SettingsStatusSeverity.Info);
+            SetStatus(Loc.T(LKeys.Settings_Storage_MigrateStarting), SettingsStatusSeverity.Info);
             var parsedOk = StoragePathResolver.TryResolveCustomDatabaseTarget(targetFolder, out var parsedTarget, out _);
             var result = await StoragePathResolver.MigrateStorageDataAsync(
                 _storagePaths,
@@ -910,7 +945,7 @@ public sealed partial class SettingsViewModel
         }
         catch (Exception ex)
         {
-            SetStatus($"迁移数据库路径失败：{ex.Message}", SettingsStatusSeverity.Error);
+            SetStatus(Loc.F(LKeys.Settings_Storage_MigrateFailed, ex.Message), SettingsStatusSeverity.Error);
         }
         finally
         {
@@ -924,17 +959,17 @@ public sealed partial class SettingsViewModel
     {
         if (IsMaintenanceBusy) return;
         IsMaintenanceBusy = true;
-        MaintenanceBusyMessage = "正在清空 URL 预览缓存与本地缩略图...";
+        MaintenanceBusyMessage = Loc.T(LKeys.Settings_Storage_BusyClearUrlCache);
         try
         {
             await _urlPreviewService.ClearCacheAsync();
             await RefreshUrlPreviewCacheStatsAsync();
-            SetStatus("已清空全部 URL 预览缓存记录与本地缩略图文件。", SettingsStatusSeverity.Success);
-            StatusFeedback?.Invoke(this, "已清空 URL 预览缓存");
+            SetStatus(Loc.T(LKeys.Settings_Storage_ClearUrlCacheDone), SettingsStatusSeverity.Success);
+            StatusFeedback?.Invoke(this, Loc.T(LKeys.Settings_Storage_ClearUrlCacheFeedback));
         }
         catch (Exception ex)
         {
-            SetStatus($"清空 URL 预览缓存失败：{ex.Message}", SettingsStatusSeverity.Error);
+            SetStatus(Loc.F(LKeys.Settings_Storage_ClearUrlCacheFailed, ex.Message), SettingsStatusSeverity.Error);
         }
         finally
         {
@@ -966,8 +1001,8 @@ public sealed partial class SettingsViewModel
         RefreshLogStorageSummary();
         SetStatus(
             deleted > 0
-                ? $"已清理 {deleted} 个历史日志文件（当前活跃日志已保留）"
-                : "当前无历史日志文件可清理",
+                ? Loc.F(LKeys.Settings_Storage_LogsCleaned, deleted)
+                : Loc.T(LKeys.Settings_Storage_LogsNoneToClean),
             deleted > 0 ? SettingsStatusSeverity.Success : SettingsStatusSeverity.Info);
     }
 
@@ -975,7 +1010,7 @@ public sealed partial class SettingsViewModel
     {
         if (IsMaintenanceBusy) return;
         IsMaintenanceBusy = true;
-        MaintenanceBusyMessage = "正在采集并打包脱敏诊断信息 (.zip)...";
+        MaintenanceBusyMessage = Loc.T(LKeys.Settings_Storage_BusyExportDiag);
         try
         {
             var stats = await _historyService.GetStatsAsync();
@@ -995,7 +1030,7 @@ public sealed partial class SettingsViewModel
                 _loggingControl,
                 urlPreviewCacheEntries: urlCacheStats.EntryCount,
                 urlPreviewCacheBytes: urlCacheStats.TotalBytes);
-            var bundleMsg = $"已导出脱敏诊断包（含 {result.IncludedLogFiles} 个日志，{ImageInspectionHelper.FormatBytes(result.BundleBytes)}）";
+            var bundleMsg = Loc.F(LKeys.Settings_Storage_ExportDiagDone, result.IncludedLogFiles, ImageInspectionHelper.FormatBytes(result.BundleBytes));
             SetStatus(bundleMsg, SettingsStatusSeverity.Success);
             StatusFeedback?.Invoke(this, bundleMsg);
         }

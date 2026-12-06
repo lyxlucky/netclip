@@ -4,6 +4,7 @@ using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using NetClip.App.Services;
 using NetClip.Core.Abstractions;
+using NetClip.Core.Localization;
 using NetClip.Core.Models;
 using NetClip.Core.Services;
 
@@ -18,7 +19,7 @@ public sealed partial class EmbeddedUrlItemViewModel : ObservableObject
     public bool HasKnownSiteBadge => !string.IsNullOrWhiteSpace(Details.KnownSiteBadge);
 
     [ObservableProperty] private string _previewTitle = string.Empty;
-    [ObservableProperty] private string _previewStatusText = "点击「加载预览」按需抓取网页标题";
+    [ObservableProperty] private string _previewStatusText = Loc.T(LKeys.MainUrl_EmbeddedDefaultStatus);
     [ObservableProperty] private bool _isLoaded;
     [ObservableProperty] private bool _isLoading;
 
@@ -27,6 +28,18 @@ public sealed partial class EmbeddedUrlItemViewModel : ObservableObject
     public EmbeddedUrlItemViewModel(ParsedUrlDetails details)
     {
         Details = details;
+    }
+
+    public void RefreshLocalization()
+    {
+        if (!IsLoaded && !IsLoading)
+        {
+            PreviewStatusText = Loc.T(LKeys.MainUrl_EmbeddedDefaultStatus);
+        }
+        else if (IsLoading)
+        {
+            PreviewStatusText = Loc.T(LKeys.MainUrl_EmbeddedLoading);
+        }
     }
 
     partial void OnPreviewTitleChanged(string value) => OnPropertyChanged(nameof(HasPreviewTitle));
@@ -56,10 +69,10 @@ public sealed partial class MainWindowViewModel
         !IsInspectorDiffActive &&
         InspectorEmbeddedUrls.Count > 0;
 
-    public string EmbeddedUrlsHeaderLabel => $"检测到 {InspectorEmbeddedUrls.Count} 个网页链接（点击展开预览）";
+    public string EmbeddedUrlsHeaderLabel => Loc.F(LKeys.MainUrl_EmbeddedHeader, InspectorEmbeddedUrls.Count);
 
     public string InspectorUrlSubHeader => SelectedEntry?.ParsedUrl is { } p
-        ? $"text/uri-list · {(p.IsHttps ? "HTTPS 安全连接" : "HTTP 明文链接")} · {InspectorUrlPreview.CacheStatusBadge}"
+        ? $"text/uri-list · {(p.IsHttps ? Loc.T(LKeys.UrlCard_HttpsBadge) : Loc.T(LKeys.UrlCard_HttpBadge))} · {InspectorUrlPreview.CacheStatusBadge}"
         : "text/uri-list";
 
     // QuickPaste compact URL preview bindings
@@ -73,7 +86,7 @@ public sealed partial class MainWindowViewModel
         {
             if (InspectorUrlPreview.IsLoading)
             {
-                return $"{InspectorUrlPreview.HostDisplay} · 正在安全抓取预览...";
+                return Loc.F(LKeys.MainUrl_QuickLoading, InspectorUrlPreview.HostDisplay);
             }
 
             if (InspectorUrlPreview.IsBlockedByPolicy)
@@ -326,7 +339,7 @@ public sealed partial class MainWindowViewModel
         if (SelectedEntry?.ParsedUrl is null) return;
         if (CurrentSettingsSnapshot.UrlPreviewFetchMode == UrlPreviewFetchMode.Disabled)
         {
-            ShowTransientStatus("URL 预览已在设置中禁用（离线模式）");
+            ShowTransientStatus(Loc.T(LKeys.MainUrl_DisabledToast));
             return;
         }
 
@@ -340,14 +353,14 @@ public sealed partial class MainWindowViewModel
         var parsed = target?.ParsedUrl;
         if (parsed is null)
         {
-            ShowTransientStatus("当前条目不是有效的 HTTP/HTTPS 链接");
+            ShowTransientStatus(Loc.T(LKeys.MainUrl_InvalidUrlToast));
             return;
         }
 
         await _historyService.CopyTransientTextAsync(parsed.CleanUrl);
         ShowTransientStatus(parsed.TrackingParamCount > 0
-            ? $"已复制纯净链接（移除 {parsed.TrackingParamCount} 个追踪参数）"
-            : "已复制规范化链接到剪贴板");
+            ? Loc.F(LKeys.MainUrl_CopiedCleanStripped, parsed.TrackingParamCount)
+            : Loc.T(LKeys.MainUrl_CopiedNormalized));
     }
 
     [RelayCommand]
@@ -357,7 +370,7 @@ public sealed partial class MainWindowViewModel
         var parsed = target?.ParsedUrl;
         if (parsed is null)
         {
-            ShowTransientStatus("当前条目不是有效的 HTTP/HTTPS 链接");
+            ShowTransientStatus(Loc.T(LKeys.MainUrl_InvalidUrlToast));
             return;
         }
 
@@ -370,7 +383,7 @@ public sealed partial class MainWindowViewModel
         var markdown = $"[{escapedTitle}]({parsed.CleanUrl})";
 
         await _historyService.CopyTransientTextAsync(markdown);
-        ShowTransientStatus("已复制为 Markdown 链接到剪贴板");
+        ShowTransientStatus(Loc.T(LKeys.MainUrl_CopiedMarkdown));
     }
 
     [RelayCommand]
@@ -379,7 +392,7 @@ public sealed partial class MainWindowViewModel
         if (string.IsNullOrWhiteSpace(url)) return;
         if (ShellFileHelper.OpenExternalUrl(url, out var error))
         {
-            ShowTransientStatus("已在默认浏览器中打开链接");
+            ShowTransientStatus(Loc.T(LKeys.MainFluent_OpenedInBrowser));
         }
         else if (!string.IsNullOrWhiteSpace(error))
         {
@@ -393,12 +406,12 @@ public sealed partial class MainWindowViewModel
         if (item is null || item.IsLoading) return;
         if (CurrentSettingsSnapshot.UrlPreviewFetchMode == UrlPreviewFetchMode.Disabled)
         {
-            item.PreviewStatusText = "当前处于离线模式，无法加载外部网页预览。";
+            item.PreviewStatusText = Loc.T(LKeys.MainUrl_EmbeddedOffline);
             return;
         }
 
         item.IsLoading = true;
-        item.PreviewStatusText = "正在安全抓取网页标题...";
+        item.PreviewStatusText = Loc.T(LKeys.MainUrl_EmbeddedLoading);
         try
         {
             var record = await _urlPreviewService.GetPreviewAsync(item.OriginalUrl).ConfigureAwait(false);
@@ -423,7 +436,7 @@ public sealed partial class MainWindowViewModel
                 else if (record.Status == UrlPreviewStatus.NonHtmlResource)
                 {
                     item.PreviewTitle = item.DisplayHost;
-                    item.PreviewStatusText = $"非 HTML 资源 ({record.ContentType ?? "binary"})";
+                    item.PreviewStatusText = Loc.F(LKeys.MainUrl_EmbeddedNonHtml, record.ContentType ?? "binary");
                 }
                 else
                 {
@@ -437,7 +450,7 @@ public sealed partial class MainWindowViewModel
             _uiPost(() =>
             {
                 item.IsLoading = false;
-                item.PreviewStatusText = "预览加载失败。";
+                item.PreviewStatusText = Loc.T(LKeys.MainUrl_EmbeddedFailed);
             });
         }
     }

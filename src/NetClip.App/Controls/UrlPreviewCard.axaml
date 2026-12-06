@@ -1,5 +1,6 @@
 <UserControl xmlns="https://github.com/avaloniaui"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:loc="using:NetClip.App.Localization"
              xmlns:vm="using:NetClip.App.ViewModels"
              x:Class="NetClip.App.Controls.UrlPreviewCard"
              x:DataType="vm:UrlPreviewCardViewModel">
@@ -22,7 +23,7 @@
           </StackPanel>
           <Button Grid.Column="1" Classes="BtnPrimary" Padding="10,4" FontSize="11"
                   IsVisible="{Binding !IsPreviewDisabledMode}"
-                  Content="加载网页预览"
+                  Content="{loc:Tr UrlCard.LoadPreviewBtn}"
                   Command="{Binding LoadPreviewCommand}" />
         </Grid>
       </Border>
@@ -40,11 +41,11 @@
               <PathIcon Data="{StaticResource IconPublic}" Width="15" Height="15"
                         Foreground="{DynamicResource SecondaryBrush}" />
               <TextBlock Text="{Binding HostDisplay}" Classes="LabelMd" VerticalAlignment="Center" />
-              <TextBlock Text="· 正在安全抓取网页元数据..." Classes="BodySm"
+              <TextBlock Text="{loc:Tr UrlCard.FetchingMeta}" Classes="BodySm"
                          Foreground="{DynamicResource OnSurfaceVariantBrush}" VerticalAlignment="Center" />
             </StackPanel>
             <Button Grid.Column="1" Classes="BtnTertiary" Padding="8,2" FontSize="11"
-                    Content="取消" Command="{Binding CancelLoadingCommand}" />
+                    Content="{loc:Tr Common.Cancel}" Command="{Binding CancelLoadingCommand}" />
           </Grid>
           <ProgressBar Grid.Row="1" IsIndeterminate="True" Height="3" />
           <StackPanel Grid.Row="2" Spacing="6" Opacity="0.45">
@@ -142,7 +143,7 @@
             <TextBlock Text="{Binding NonHtmlSummary}" Classes="BodySm"
                        Foreground="{DynamicResource OnSurfaceVariantBrush}" TextWrapping="Wrap" />
           </StackPanel>
-          <Button Grid.Column="2" Classes="BtnSecondary" Content="打开链接" Padding="10,4" FontSize="11"
+          <Button Grid.Column="2" Classes="BtnSecondary" Content="{loc:Tr UrlCard.OpenLinkBtn}" Padding="10,4" FontSize="11"
                   VerticalAlignment="Center" Command="{Binding OpenUrlCommand}" />
         </Grid>
       </Border>
@@ -165,8 +166,8 @@
           <Button Grid.Column="2" Classes="BtnSecondary" Padding="10,4" FontSize="11"
                   IsVisible="{Binding CanManualOverrideSensitive}"
                   VerticalAlignment="Center"
-                  Content="仍要手动加载"
-                  ToolTip.Tip="已确认此链接安全，手动执行一次预览抓取"
+                  Content="{loc:Tr UrlCard.ForceLoadBtn}"
+                  ToolTip.Tip="{loc:Tr UrlCard.ForceLoadTip}"
                   Command="{Binding ForceLoadSensitiveCommand}" />
         </Grid>
       </Border>
@@ -184,7 +185,7 @@
           <TextBlock Grid.Column="1" Text="{Binding FailedDetail}" Classes="BodySm"
                      TextWrapping="Wrap" VerticalAlignment="Center" />
           <Button Grid.Column="2" Classes="BtnSecondary" Padding="10,4" FontSize="11"
-                  Content="重试加载" VerticalAlignment="Center"
+                  Content="{loc:Tr UrlCard.RetryLoadBtn}" VerticalAlignment="Center"
                   Command="{Binding RefreshPreviewCommand}" />
         </Grid>
       </Border>
@@ -200,7 +201,7 @@
                         IsVisible="{Binding IsHttps}" Foreground="{DynamicResource SuccessBrush}" />
               <PathIcon Data="{StaticResource IconGppMaybe}" Width="13" Height="13"
                         IsVisible="{Binding !IsHttps}" Foreground="{DynamicResource WarningBrush}" />
-              <TextBlock Text="URL 结构化解析 (L1 离线可用)" Classes="LabelMd" VerticalAlignment="Center" />
+              <TextBlock Text="{loc:Tr UrlCard.L1BreakdownHeader}" Classes="LabelMd" VerticalAlignment="Center" />
               <Border IsVisible="{Binding HasKnownSiteBadge}" CornerRadius="4" Padding="6,1"
                       Background="{DynamicResource SecondaryContainerBrush}">
                 <TextBlock Text="{Binding KnownSiteBadge}" Classes="MonoSm"
@@ -215,7 +216,7 @@
               </Border>
               <Button Classes="BtnTertiary" Padding="6,2" FontSize="11"
                       IsVisible="{Binding HasTrackingParams}"
-                      Content="复制纯净链接"
+                      Content="{loc:Tr UrlCard.CopyCleanUrlBtn}"
                       Command="{Binding CopyCleanUrlCommand}" />
             </StackPanel>
           </Grid>
@@ -228,7 +229,7 @@
             <!-- IDN Homograph Warning -->
             <Border IsVisible="{Binding HasIdnSpoofingRisk}" Padding="8,5" CornerRadius="4"
                     Background="{DynamicResource ErrorContainerBrush}">
-              <TextBlock Text="⚠ 检测到混合字符集国际化域名 (IDN 同形异义风险)，已保留 Punycode 原始主机名显示。"
+              <TextBlock Text="{loc:Tr UrlCard.IdnWarning}"
                          Classes="BodySm" Foreground="{DynamicResource OnErrorContainerBrush}" TextWrapping="Wrap" />
             </Border>
 
@@ -236,13 +237,13 @@
             <WrapPanel Orientation="Horizontal">
               <Border Margin="0,0,8,4" Padding="6,2" CornerRadius="4" Background="{DynamicResource SurfaceContainerBrush}">
                 <StackPanel Orientation="Horizontal" Spacing="4">
-                  <TextBlock Text="协议:" Classes="LabelSm" Foreground="{DynamicResource OnSurfaceVariantBrush}" />
+                  <TextBlock Text="{loc:Tr UrlCard.SchemeLabel}" Classes="LabelSm" Foreground="{DynamicResource OnSurfaceVariantBrush}" />
                   <TextBlock Text="{Binding SchemeDisplay}" Classes="MonoSm" />
                 </StackPanel>
               </Border>
               <Border Margin="0,0,8,4" Padding="6,2" CornerRadius="4" Background="{DynamicResource SurfaceContainerBrush}">
                 <StackPanel Orientation="Horizontal" Spacing="4">
-                  <TextBlock Text="主机:" Classes="LabelSm" Foreground="{DynamicResource OnSurfaceVariantBrush}" />
+                  <TextBlock Text="{loc:Tr UrlCard.HostLabel}" Classes="LabelSm" Foreground="{DynamicResource OnSurfaceVariantBrush}" />
                   <SelectableTextBlock Text="{Binding HostDisplay}" Classes="MonoSm" />
                   <TextBlock Text="{Binding NonDefaultPortDisplay}" Classes="MonoSm"
                              IsVisible="{Binding HasNonDefaultPort}"
@@ -251,14 +252,14 @@
               </Border>
               <Border Margin="0,0,8,4" Padding="6,2" CornerRadius="4" Background="{DynamicResource SurfaceContainerBrush}">
                 <StackPanel Orientation="Horizontal" Spacing="4">
-                  <TextBlock Text="路径:" Classes="LabelSm" Foreground="{DynamicResource OnSurfaceVariantBrush}" />
+                  <TextBlock Text="{loc:Tr UrlCard.PathLabel}" Classes="LabelSm" Foreground="{DynamicResource OnSurfaceVariantBrush}" />
                   <SelectableTextBlock Text="{Binding PathDisplay}" Classes="MonoSm" />
                 </StackPanel>
               </Border>
               <Border IsVisible="{Binding HasFragment}" Margin="0,0,8,4" Padding="6,2" CornerRadius="4"
                       Background="{DynamicResource SurfaceContainerBrush}">
                 <StackPanel Orientation="Horizontal" Spacing="4">
-                  <TextBlock Text="锚点:" Classes="LabelSm" Foreground="{DynamicResource OnSurfaceVariantBrush}" />
+                  <TextBlock Text="{loc:Tr UrlCard.FragmentLabel}" Classes="LabelSm" Foreground="{DynamicResource OnSurfaceVariantBrush}" />
                   <SelectableTextBlock Text="{Binding FragmentDisplay}" Classes="MonoSm" />
                 </StackPanel>
               </Border>
@@ -266,7 +267,7 @@
 
             <!-- Query Parameters List with Tracking Badges & Per-Row Sensitive Masking -->
             <StackPanel Spacing="4" IsVisible="{Binding HasQueryParams}">
-              <TextBlock Text="查询参数 (Query Parameters)" Classes="LabelSm"
+              <TextBlock Text="{loc:Tr UrlCard.QueryParamsHeader}" Classes="LabelSm"
                          Foreground="{DynamicResource OnSurfaceVariantBrush}" />
               <ItemsControl ItemsSource="{Binding QueryParams}">
                 <ItemsControl.ItemTemplate>
@@ -282,11 +283,11 @@
                         <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="4" VerticalAlignment="Center">
                           <Border IsVisible="{Binding IsTrackingParam}" CornerRadius="3" Padding="5,1"
                                   Background="{DynamicResource PrimaryContainerBrush}">
-                            <TextBlock Text="追踪" FontSize="10" Foreground="{DynamicResource OnPrimaryContainerBrush}" />
+                            <TextBlock Text="{loc:Tr UrlCard.BadgeTracking}" FontSize="10" Foreground="{DynamicResource OnPrimaryContainerBrush}" />
                           </Border>
                           <Border IsVisible="{Binding IsSensitive}" CornerRadius="3" Padding="5,1"
                                   Background="{DynamicResource ErrorContainerBrush}">
-                            <TextBlock Text="敏感" FontSize="10" Foreground="{DynamicResource OnErrorContainerBrush}" />
+                            <TextBlock Text="{loc:Tr UrlCard.BadgeSensitive}" FontSize="10" Foreground="{DynamicResource OnErrorContainerBrush}" />
                           </Border>
                         </StackPanel>
                         <Button Grid.Column="3" Classes="BtnTertiary" Padding="6,1" FontSize="11"
@@ -302,7 +303,7 @@
 
             <!-- Original Raw URL -->
             <StackPanel Spacing="2">
-              <TextBlock Text="原始链接" Classes="LabelSm" Foreground="{DynamicResource OnSurfaceVariantBrush}" />
+              <TextBlock Text="{loc:Tr UrlCard.RawUrlHeader}" Classes="LabelSm" Foreground="{DynamicResource OnSurfaceVariantBrush}" />
               <SelectableTextBlock Text="{Binding OriginalUrl}" Classes="MonoSm"
                                    Foreground="{DynamicResource SecondaryBrush}" TextWrapping="Wrap" />
             </StackPanel>

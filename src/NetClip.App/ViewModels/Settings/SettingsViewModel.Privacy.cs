@@ -1,6 +1,8 @@
 using System.Collections.ObjectModel;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
+using NetClip.App.Localization;
+using NetClip.Core.Localization;
 using NetClip.Core.Models;
 using NetClip.Core.Services;
 
@@ -35,8 +37,12 @@ public sealed partial class SettingsViewModel
     public bool HasRecentSourceApps => RecentSourceApps.Count > 0;
 
     public string IgnoredAppsSummaryText => IgnoredApps.Count > 0
-        ? $"已屏蔽 {IgnoredApps.Count} 个敏感进程（{string.Join("、", IgnoredApps.Take(3))}{(IgnoredApps.Count > 3 ? " 等" : string.Empty)}）"
-        : "当前未配置自定义忽略进程（仍受 Windows 隐私剪贴板格式保护）";
+        ? Loc.F(
+            LKeys.Settings_Privacy_IgnoredSummary,
+            IgnoredApps.Count,
+            string.Join(Loc.T(LKeys.Settings_Status_ConflictSeparator), IgnoredApps.Take(3)),
+            IgnoredApps.Count > 3 ? Loc.T(LKeys.Settings_Privacy_SummaryMoreSuffix) : string.Empty)
+        : Loc.T(LKeys.Settings_Privacy_IgnoredSummaryEmpty);
 
     public ObservableCollection<AppPasteRuleViewModel> CustomPasteRules { get; } = new();
     [ObservableProperty] private string _newPasteRuleProcessName = string.Empty;
@@ -44,23 +50,27 @@ public sealed partial class SettingsViewModel
 
     public bool HasCustomPasteRules => CustomPasteRules.Count > 0;
 
-    public IReadOnlyList<string> PasteShortcutStyleOptions { get; } =
+    public IReadOnlyList<LocalizedOption> PasteShortcutStyleOptions { get; } =
     [
-        "Ctrl + V（标准粘贴）",
-        "Shift + Insert（终端推荐）",
-        "Ctrl + Shift + V（Windows Terminal）"
+        new(LKeys.Settings_Privacy_PasteStyleStandard),
+        new(LKeys.Settings_Privacy_PasteStyleShiftInsert),
+        new(LKeys.Settings_Privacy_PasteStyleCtrlShiftV)
     ];
 
     public string CustomPasteRulesSummaryText => CustomPasteRules.Count > 0
-        ? $"已配置 {CustomPasteRules.Count} 条应用专属粘贴快捷键（{string.Join("、", CustomPasteRules.Take(3).Select(r => r.ProcessName))}{(CustomPasteRules.Count > 3 ? " 等" : string.Empty)}）"
-        : "全部应用均使用默认 Ctrl+V 模拟粘贴";
+        ? Loc.F(
+            LKeys.Settings_Privacy_CustomPasteSummary,
+            CustomPasteRules.Count,
+            string.Join(Loc.T(LKeys.Settings_Status_ConflictSeparator), CustomPasteRules.Take(3).Select(r => r.ProcessName)),
+            CustomPasteRules.Count > 3 ? Loc.T(LKeys.Settings_Privacy_SummaryMoreSuffix) : string.Empty)
+        : Loc.T(LKeys.Settings_Privacy_CustomPasteSummaryEmpty);
 
     // --- Tab 3: URL Preview & Network Privacy ---
-    public IReadOnlyList<string> UrlPreviewFetchModeOptions { get; } =
+    public IReadOnlyList<LocalizedOption> UrlPreviewFetchModeOptions { get; } =
     [
-        "选中条目时按需加载（推荐）",
-        "仅手动点击加载",
-        "完全禁用（离线模式）"
+        new(LKeys.Settings_Privacy_FetchModeOnSelect),
+        new(LKeys.Settings_Privacy_FetchModeManual),
+        new(LKeys.Settings_Privacy_FetchModeDisabled)
     ];
 
     [ObservableProperty]
@@ -80,8 +90,8 @@ public sealed partial class SettingsViewModel
     [ObservableProperty] private string _newIgnoredPreviewDomainText = string.Empty;
     public bool HasUrlPreviewIgnoredDomains => UrlPreviewIgnoredDomains.Count > 0;
     public string UrlPreviewIgnoredDomainsSummaryText => UrlPreviewIgnoredDomains.Count > 0
-        ? $"已忽略 {UrlPreviewIgnoredDomains.Count} 条预览域名规则"
-        : "未添加自定义忽略预览域名（可添加如 *.corp.local、mail.google.com）";
+        ? Loc.F(LKeys.Settings_Privacy_IgnoredDomainsSummary, UrlPreviewIgnoredDomains.Count)
+        : Loc.T(LKeys.Settings_Privacy_IgnoredDomainsEmpty);
 
     private async Task RefreshRecentSourceAppsAsync()
     {
@@ -118,7 +128,7 @@ public sealed partial class SettingsViewModel
 
         if (IgnoredApps.Any(a => ProcessNameNormalizer.AreEquivalent(a, clean)))
         {
-            SetStatus($"进程「{clean}」已在忽略名单中（不区分大小写及 .exe 后缀）。", SettingsStatusSeverity.Info);
+            SetStatus(Loc.F(LKeys.Settings_Privacy_IgnoredAppExists, clean), SettingsStatusSeverity.Info);
             NewIgnoredAppText = string.Empty;
             return;
         }
@@ -126,7 +136,7 @@ public sealed partial class SettingsViewModel
         IgnoredApps.Add(clean);
         OnPropertyChanged(nameof(HasIgnoredApps));
         OnPropertyChanged(nameof(IgnoredAppsSummaryText));
-        SetStatus($"已添加忽略进程「{clean}」，点击「应用」或「保存并关闭」生效。", SettingsStatusSeverity.Success);
+        SetStatus(Loc.F(LKeys.Settings_Privacy_IgnoredAppAdded, clean), SettingsStatusSeverity.Success);
         NewIgnoredAppText = string.Empty;
     }
 
@@ -145,7 +155,7 @@ public sealed partial class SettingsViewModel
         {
             OnPropertyChanged(nameof(HasIgnoredApps));
             OnPropertyChanged(nameof(IgnoredAppsSummaryText));
-            SetStatus($"已移除忽略进程「{appName}」。", SettingsStatusSeverity.Info);
+            SetStatus(Loc.F(LKeys.Settings_Privacy_IgnoredAppRemoved, appName), SettingsStatusSeverity.Info);
         }
     }
 
@@ -166,8 +176,8 @@ public sealed partial class SettingsViewModel
         OnPropertyChanged(nameof(IgnoredAppsSummaryText));
         SetStatus(
             added > 0
-                ? $"已补充 {added} 项推荐敏感进程（1Password / KeePassXC / Bitwarden），点击「应用」或「保存并关闭」生效。"
-                : "全部推荐密码管理器已在忽略名单中。",
+                ? Loc.F(LKeys.Settings_Privacy_RestoredIgnoredAdded, added)
+                : Loc.T(LKeys.Settings_Privacy_RestoredIgnoredAllPresent),
             added > 0 ? SettingsStatusSeverity.Success : SettingsStatusSeverity.Info);
     }
 
@@ -177,7 +187,7 @@ public sealed partial class SettingsViewModel
         var normalizedKey = ProcessNameNormalizer.NormalizeKey(NewPasteRuleProcessName);
         if (string.IsNullOrWhiteSpace(normalizedKey))
         {
-            SetStatus("请输入目标应用进程名（如 alacritty 或 WindowsTerminal）。", SettingsStatusSeverity.Warning);
+            SetStatus(Loc.T(LKeys.Settings_Privacy_PasteRuleProcessRequired), SettingsStatusSeverity.Warning);
             return;
         }
 
@@ -196,8 +206,8 @@ public sealed partial class SettingsViewModel
         OnPropertyChanged(nameof(CustomPasteRulesSummaryText));
         SetStatus(
             wasUpdated
-                ? $"已更新粘贴规则：{normalizedKey} → {AppPasteRuleViewModel.FormatShortcut(style)}（点击「应用」或「保存并关闭」生效）。"
-                : $"已添加粘贴规则：{normalizedKey} → {AppPasteRuleViewModel.FormatShortcut(style)}（点击「应用」或「保存并关闭」生效）。",
+                ? Loc.F(LKeys.Settings_Privacy_PasteRuleUpdated, normalizedKey, AppPasteRuleViewModel.FormatShortcut(style))
+                : Loc.F(LKeys.Settings_Privacy_PasteRuleAdded, normalizedKey, AppPasteRuleViewModel.FormatShortcut(style)),
             SettingsStatusSeverity.Success);
     }
 
@@ -216,7 +226,7 @@ public sealed partial class SettingsViewModel
         {
             OnPropertyChanged(nameof(HasCustomPasteRules));
             OnPropertyChanged(nameof(CustomPasteRulesSummaryText));
-            SetStatus($"已移除 {rule.ProcessName} 的专属粘贴规则。", SettingsStatusSeverity.Info);
+            SetStatus(Loc.F(LKeys.Settings_Privacy_PasteRuleRemoved, rule.ProcessName), SettingsStatusSeverity.Info);
         }
     }
 
@@ -237,8 +247,8 @@ public sealed partial class SettingsViewModel
         OnPropertyChanged(nameof(CustomPasteRulesSummaryText));
         SetStatus(
             added > 0
-                ? $"已恢复 {added} 条推荐终端粘贴规则（WindowsTerminal / PuTTY / mintty / xshell），点击「应用」或「保存并关闭」生效。"
-                : "全部推荐终端粘贴规则均已配置。",
+                ? Loc.F(LKeys.Settings_Privacy_RestoredPasteRulesAdded, added)
+                : Loc.T(LKeys.Settings_Privacy_RestoredPasteRulesAllPresent),
             added > 0 ? SettingsStatusSeverity.Success : SettingsStatusSeverity.Info);
     }
 
@@ -248,20 +258,20 @@ public sealed partial class SettingsViewModel
         var normalized = AppSettingsSanitizer.NormalizeIgnoredPreviewDomain(NewIgnoredPreviewDomainText);
         if (string.IsNullOrEmpty(normalized))
         {
-            SetStatus("无效的域名规则（示例：mail.google.com 或 *.corp.local）。", SettingsStatusSeverity.Warning);
+            SetStatus(Loc.T(LKeys.Settings_Privacy_DomainInvalid), SettingsStatusSeverity.Warning);
             return;
         }
 
         if (UrlPreviewIgnoredDomains.Any(d => string.Equals(d, normalized, StringComparison.OrdinalIgnoreCase)))
         {
-            SetStatus($"域名规则「{normalized}」已在黑名单中。", SettingsStatusSeverity.Info);
+            SetStatus(Loc.F(LKeys.Settings_Privacy_DomainExists, normalized), SettingsStatusSeverity.Info);
             NewIgnoredPreviewDomainText = string.Empty;
             return;
         }
 
         UrlPreviewIgnoredDomains.Add(normalized);
         NewIgnoredPreviewDomainText = string.Empty;
-        SetStatus($"已添加预览忽略域名「{normalized}」，点击「应用」或「保存并关闭」生效。", SettingsStatusSeverity.Success);
+        SetStatus(Loc.F(LKeys.Settings_Privacy_DomainAdded, normalized), SettingsStatusSeverity.Success);
     }
 
     [RelayCommand]
@@ -270,7 +280,7 @@ public sealed partial class SettingsViewModel
         if (string.IsNullOrWhiteSpace(domain)) return;
         if (UrlPreviewIgnoredDomains.Remove(domain))
         {
-            SetStatus($"已移除预览忽略域名「{domain}」。", SettingsStatusSeverity.Info);
+            SetStatus(Loc.F(LKeys.Settings_Privacy_DomainRemoved, domain), SettingsStatusSeverity.Info);
         }
     }
 }

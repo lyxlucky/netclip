@@ -1,6 +1,7 @@
 <UserControl xmlns="https://github.com/avaloniaui"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:vm="using:NetClip.App.ViewModels"
+             xmlns:loc="using:NetClip.App.Localization"
              x:Class="NetClip.App.Views.Settings.SettingsStorageTabView"
              x:DataType="vm:SettingsViewModel">
   <StackPanel Spacing="16">
@@ -8,14 +9,14 @@
     <!-- Card 1: Balanced 4-Column Storage KPI Overview & Custom DB Path ([TAB6-P2-1]) -->
     <Border Classes="SectionCard" Tag="card_storage_overview">
       <StackPanel Spacing="14">
-        <TextBlock Text="SQLite 数据库位置与占用概览" Classes="HeadlineSm" />
+        <TextBlock Text="{loc:Tr Settings.Storage.OverviewTitle}" Classes="HeadlineSm" />
 
         <Grid ColumnDefinitions="*,*,*,*" ColumnSpacing="10">
           <Border Grid.Column="0" CornerRadius="6" Padding="12"
                   Background="{DynamicResource SurfaceContainerLowBrush}"
                   BorderBrush="{DynamicResource OutlineVariantBrush}" BorderThickness="1">
             <StackPanel Spacing="4">
-              <TextBlock Text="当前数据库体积" Classes="LabelSm" />
+              <TextBlock Text="{loc:Tr Settings.Storage.KpiDbSize}" Classes="LabelSm" />
               <TextBlock Text="{Binding DatabaseSizeDisplay}" Classes="HeadlineMd" />
               <TextBlock Text="{Binding DatabaseCountSubtitle}" Classes="BodySm" TextWrapping="Wrap" />
             </StackPanel>
@@ -24,7 +25,7 @@
                   Background="{DynamicResource SurfaceContainerLowBrush}"
                   BorderBrush="{DynamicResource OutlineVariantBrush}" BorderThickness="1">
             <StackPanel Spacing="4">
-              <TextBlock Text="图片与二进制缓存" Classes="LabelSm" />
+              <TextBlock Text="{loc:Tr Settings.Storage.KpiImageCache}" Classes="LabelSm" />
               <TextBlock Text="{Binding ImageCacheSizeDisplay}" Classes="HeadlineMd" Foreground="{DynamicResource SecondaryBrush}" />
               <TextBlock Text="{Binding ImageCacheCountSubtitle}" Classes="BodySm" TextWrapping="Wrap" />
             </StackPanel>
@@ -33,7 +34,7 @@
                   Background="{DynamicResource SurfaceContainerLowBrush}"
                   BorderBrush="{DynamicResource OutlineVariantBrush}" BorderThickness="1">
             <StackPanel Spacing="4">
-              <TextBlock Text="URL 预览缓存" Classes="LabelSm" />
+              <TextBlock Text="{loc:Tr Settings.Storage.KpiUrlCache}" Classes="LabelSm" />
               <TextBlock Text="{Binding UrlPreviewCacheSizeDisplay}" Classes="HeadlineMd" Foreground="{DynamicResource SecondaryBrush}" />
               <TextBlock Text="{Binding UrlPreviewCacheCountSubtitle}" Classes="BodySm" TextWrapping="Wrap" />
             </StackPanel>
@@ -42,16 +43,16 @@
                   Background="{DynamicResource SurfaceContainerLowBrush}"
                   BorderBrush="{DynamicResource OutlineVariantBrush}" BorderThickness="1">
             <StackPanel Spacing="4">
-              <TextBlock Text="置顶常驻占用" Classes="LabelSm" />
+              <TextBlock Text="{loc:Tr Settings.Storage.KpiPinned}" Classes="LabelSm" />
               <TextBlock Text="{Binding PinnedCountDisplay}" Classes="HeadlineMd" Foreground="{DynamicResource PrimaryBrush}" />
-              <TextBlock Text="永久保留，不参与过期清理" Classes="BodySm" TextWrapping="Wrap" />
+              <TextBlock Text="{loc:Tr Settings.Storage.KpiPinnedDesc}" Classes="BodySm" TextWrapping="Wrap" />
             </StackPanel>
           </Border>
         </Grid>
 
         <StackPanel Spacing="6">
           <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
-            <TextBlock Text="本地 SQLite 数据库文件路径（支持自定义 .db 路径）" Classes="LabelMd" VerticalAlignment="Center" />
+            <TextBlock Text="{loc:Tr Settings.Storage.DbPathLabel}" Classes="LabelMd" VerticalAlignment="Center" />
             <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
               <Border IsVisible="{Binding IsPortableMode}"
                       Background="{DynamicResource SecondaryContainerBrush}"
@@ -69,7 +70,7 @@
                       Background="{DynamicResource SurfaceContainerLowBrush}"
                       BorderBrush="{DynamicResource OutlineVariantBrush}" BorderThickness="1"
                       CornerRadius="4" Padding="6,1" VerticalAlignment="Center">
-                <TextBlock Text="默认路径" Classes="MonoSm"
+                <TextBlock Text="{loc:Tr Settings.Storage.BadgeDefaultPath}" Classes="MonoSm"
                            Foreground="{DynamicResource OnSurfaceVariantBrush}" />
               </Border>
             </StackPanel>
@@ -81,18 +82,18 @@
                      IsReadOnly="{Binding IsPortableMode}"
                      IsEnabled="{Binding IsNotMaintenanceBusy}"
                      FontFamily="{DynamicResource MonoFontFamily}"
-                     PlaceholderText="输入自定义 .db / .sqlite 路径、目录或环境变量（如 %OneDrive%\NetClip\netclip.db）"
-                     AutomationProperties.Name="本地 SQLite 数据库文件路径"
+                     PlaceholderText="{loc:Tr Settings.Storage.DbPathPlaceholder}"
+                     AutomationProperties.Name="{loc:Tr Settings.Storage.DbPathAria}"
                      Text="{Binding DatabaseFilePath}" />
-            <Button Grid.Column="1" Classes="BtnSubtle" Content="选择 .db 文件"
+            <Button Grid.Column="1" Classes="BtnSubtle" Content="{loc:Tr Settings.Storage.PickDbFileBtn}"
                     IsEnabled="{Binding CanEditDatabasePath}"
-                    AutomationProperties.Name="浏览选择自定义数据库文件"
-                    ToolTip.Tip="选择已有 .db / .sqlite 数据库文件，或指定新的自定义 .db 文件保存位置"
+                    AutomationProperties.Name="{loc:Tr Settings.Storage.PickDbFileAria}"
+                    ToolTip.Tip="{loc:Tr Settings.Storage.PickDbFileTip}"
                     Click="OnBrowseDbFileClicked" />
-            <Button Grid.Column="2" Classes="BtnSubtle" Content="选择目录"
+            <Button Grid.Column="2" Classes="BtnSubtle" Content="{loc:Tr Settings.Storage.PickDbFolderBtn}"
                     IsEnabled="{Binding CanEditDatabasePath}"
-                    AutomationProperties.Name="浏览选择自定义数据库存放目录"
-                    ToolTip.Tip="选择自定义存放目录（自动在该目录下使用 netclip.db）"
+                    AutomationProperties.Name="{loc:Tr Settings.Storage.PickDbFolderAria}"
+                    ToolTip.Tip="{loc:Tr Settings.Storage.PickDbFolderTip}"
                     Click="OnBrowseDbFolderClicked" />
           </Grid>
 
@@ -114,17 +115,17 @@
                     IsEnabled="{Binding CanMigrateDatabasePath}"
                     ToolTip.Tip="{Binding MigrateDatabaseTooltip}"
                     Click="OnMigrateDbPathClicked" />
-            <Button Classes="BtnSubtle" Margin="0,2,8,0" Content="仅切换路径"
+            <Button Classes="BtnSubtle" Margin="0,2,8,0" Content="{loc:Tr Settings.Storage.OnlySwitchPathBtn}"
                     IsEnabled="{Binding CanApplyCustomDatabasePath}"
-                    ToolTip.Tip="保存上方自定义路径配置（不复制、不覆盖目标文件），适合直接加载已有 .db 数据库或在重启后新建空库"
+                    ToolTip.Tip="{loc:Tr Settings.Storage.OnlySwitchPathTip}"
                     Command="{Binding ApplyCustomDatabasePathCommand}" />
-            <Button Classes="BtnSubtle" Margin="0,2,8,0" Content="打开目录"
+            <Button Classes="BtnSubtle" Margin="0,2,8,0" Content="{loc:Tr Settings.Storage.OpenFolderBtn}"
                     Command="{Binding OpenDatabaseFolderCommand}" />
-            <Button Classes="BtnSubtle" Margin="0,2,8,0" Content="恢复默认路径"
+            <Button Classes="BtnSubtle" Margin="0,2,8,0" Content="{loc:Tr Settings.Storage.ResetDefaultPathBtn}"
                     IsVisible="{Binding CanResetDatabasePathToDefault}"
                     IsEnabled="{Binding IsNotMaintenanceBusy}"
                     Command="{Binding ResetDatabasePathToDefaultCommand}" />
-            <Button Classes="BtnTertiary" Margin="0,2,0,0" Content="撤销输入"
+            <Button Classes="BtnTertiary" Margin="0,2,0,0" Content="{loc:Tr Settings.Storage.RevertInputBtn}"
                     IsVisible="{Binding HasDatabasePathInputChanges}"
                     IsEnabled="{Binding IsNotMaintenanceBusy}"
                     Command="{Binding RevertDatabasePathInputCommand}" />
@@ -140,9 +141,9 @@
                          Classes="BodySm" TextWrapping="Wrap" VerticalAlignment="Center"
                          Foreground="{DynamicResource OnErrorContainerBrush}" />
               <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
-                <Button Classes="BtnTertiary" Content="取消" Padding="8,4"
+                <Button Classes="BtnTertiary" Content="{loc:Tr Common.Cancel}" Padding="8,4"
                         Command="{Binding CancelOverwriteMigrateDbCommand}" />
-                <Button Classes="BtnDestructive" Content="确认覆盖并迁移" Padding="10,4"
+                <Button Classes="BtnDestructive" Content="{loc:Tr Settings.Storage.ConfirmOverwriteBtn}" Padding="10,4"
                         IsEnabled="{Binding IsNotMaintenanceBusy}"
                         Command="{Binding ConfirmOverwriteMigrateDbCommand}" />
               </StackPanel>
@@ -157,7 +158,7 @@
               <TextBlock Grid.Column="0" Text="{Binding PendingDatabasePathBannerText}"
                          Classes="BodySm" TextWrapping="Wrap" VerticalAlignment="Center"
                          Foreground="{DynamicResource OnSecondaryContainerBrush}" />
-              <Button Grid.Column="1" Classes="BtnPrimary" Content="立即重启生效" Padding="10,4"
+              <Button Grid.Column="1" Classes="BtnPrimary" Content="{loc:Tr Settings.Storage.RestartNowBtn}" Padding="10,4"
                       Command="{Binding RestartApplicationCommand}" />
             </Grid>
           </Border>
@@ -168,31 +169,31 @@
     <!-- Card 2: Auto-Expiry & Quota Rules -->
     <Border Classes="SectionCard" Tag="card_storage_quotas">
       <StackPanel Spacing="12">
-        <TextBlock Text="自动过期与体积配额规则" Classes="HeadlineSm" />
+        <TextBlock Text="{loc:Tr Settings.Storage.QuotasTitle}" Classes="HeadlineSm" />
 
         <Grid ColumnDefinitions="*,*,*" ColumnSpacing="12">
           <StackPanel Grid.Column="0" Spacing="4">
-            <TextBlock Text="最大历史保留条数" Classes="LabelMd" />
+            <TextBlock Text="{loc:Tr Settings.Storage.MaxItemsLabel}" Classes="LabelMd" />
             <NumericUpDown Minimum="20" Maximum="100000" Increment="500" Tag="MaxHistoryItems"
-                           AutomationProperties.Name="最大历史保留条数"
+                           AutomationProperties.Name="{loc:Tr Settings.Storage.MaxItemsLabel}"
                            Value="{Binding MaxHistoryItemsInput}" />
-            <TextBlock Text="最低 20 条；超出后自动淘汰最旧非置顶项" Classes="BodySm" TextWrapping="Wrap" />
+            <TextBlock Text="{loc:Tr Settings.Storage.MaxItemsDesc}" Classes="BodySm" TextWrapping="Wrap" />
           </StackPanel>
 
           <StackPanel Grid.Column="1" Spacing="4">
-            <TextBlock Text="未置顶自动过期天数" Classes="LabelMd" />
+            <TextBlock Text="{loc:Tr Settings.Storage.AutoExpireLabel}" Classes="LabelMd" />
             <NumericUpDown Minimum="0" Maximum="3650" Increment="7" Tag="AutoExpireDays"
-                           AutomationProperties.Name="未置顶记录自动过期天数"
+                           AutomationProperties.Name="{loc:Tr Settings.Storage.AutoExpireAria}"
                            Value="{Binding AutoExpireDaysInput}" />
-            <TextBlock Text="填 0 表示永不按时间自动删除" Classes="BodySm" TextWrapping="Wrap" />
+            <TextBlock Text="{loc:Tr Settings.Storage.AutoExpireDesc}" Classes="BodySm" TextWrapping="Wrap" />
           </StackPanel>
 
           <StackPanel Grid.Column="2" Spacing="4">
-            <TextBlock Text="单条剪辑体积上限 (MB)" Classes="LabelMd" />
+            <TextBlock Text="{loc:Tr Settings.Storage.MaxClipSizeLabel}" Classes="LabelMd" />
             <NumericUpDown Minimum="1" Maximum="500" Increment="5" Tag="MaxClipSizeMB"
-                           AutomationProperties.Name="单条剪辑体积上限 MB"
+                           AutomationProperties.Name="{loc:Tr Settings.Storage.MaxClipSizeAria}"
                            Value="{Binding MaxClipSizeMBInput}" />
-            <TextBlock Text="防止超大位图拖慢数据库写入" Classes="BodySm" TextWrapping="Wrap" />
+            <TextBlock Text="{loc:Tr Settings.Storage.MaxClipSizeDesc}" Classes="BodySm" TextWrapping="Wrap" />
           </StackPanel>
         </Grid>
 
@@ -206,19 +207,19 @@
 
         <Grid ColumnDefinitions="*,*" ColumnSpacing="12">
           <StackPanel Grid.Column="0" Spacing="4">
-            <TextBlock Text="URL 预览缓存过期天数 (1–90 天)" Classes="LabelMd" />
+            <TextBlock Text="{loc:Tr Settings.Storage.UrlTtlLabel}" Classes="LabelMd" />
             <NumericUpDown Minimum="1" Maximum="90" Increment="1" Tag="UrlPreviewCacheTtlDays"
-                           AutomationProperties.Name="URL 预览缓存过期天数"
+                           AutomationProperties.Name="{loc:Tr Settings.Storage.UrlTtlAria}"
                            Value="{Binding UrlPreviewCacheTtlDaysInput}" />
-            <TextBlock Text="默认 7 天；失败记录 10 分钟后自动重试" Classes="BodySm" TextWrapping="Wrap" />
+            <TextBlock Text="{loc:Tr Settings.Storage.UrlTtlDesc}" Classes="BodySm" TextWrapping="Wrap" />
           </StackPanel>
 
           <StackPanel Grid.Column="1" Spacing="4">
-            <TextBlock Text="URL 预览缓存空间上限 (10–500 MB)" Classes="LabelMd" />
+            <TextBlock Text="{loc:Tr Settings.Storage.UrlMaxMbLabel}" Classes="LabelMd" />
             <NumericUpDown Minimum="10" Maximum="500" Increment="10" Tag="UrlPreviewMaxCacheMB"
-                           AutomationProperties.Name="URL 预览缓存空间上限 MB"
+                           AutomationProperties.Name="{loc:Tr Settings.Storage.UrlMaxMbAria}"
                            Value="{Binding UrlPreviewMaxCacheMBInput}" />
-            <TextBlock Text="超出配额后自动按最近最少访问淘汰旧缩略图" Classes="BodySm" TextWrapping="Wrap" />
+            <TextBlock Text="{loc:Tr Settings.Storage.UrlMaxMbDesc}" Classes="BodySm" TextWrapping="Wrap" />
           </StackPanel>
         </Grid>
 
@@ -228,8 +229,8 @@
                 BorderBrush="{DynamicResource OutlineVariantBrush}" BorderThickness="1"
                 CornerRadius="6" Padding="12,8">
           <StackPanel Spacing="2">
-            <TextBlock Text="无损 PNG 去重存储" Classes="LabelMd" />
-            <TextBlock Text="所有捕获的截图与位图均自动保留 32-bit RGBA 透明通道并以无损 PNG + SHA-256 哈希去重存储，避免重复落盘。"
+            <TextBlock Text="{loc:Tr Settings.Storage.LosslessPngTitle}" Classes="LabelMd" />
+            <TextBlock Text="{loc:Tr Settings.Storage.LosslessPngDesc}"
                        Classes="BodySm" TextWrapping="Wrap" />
           </StackPanel>
         </Border>
@@ -240,9 +241,9 @@
     <Border Classes="SectionCard" Tag="card_storage_maintenance">
       <StackPanel Spacing="12">
         <StackPanel Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
-          <TextBlock Text="维护、备份与一键清理" Classes="HeadlineSm" VerticalAlignment="Center" />
+          <TextBlock Text="{loc:Tr Settings.Storage.MaintenanceTitle}" Classes="HeadlineSm" VerticalAlignment="Center" />
           <Border Classes="RealtimeBadge">
-            <TextBlock Text="实时生效" Classes="MonoSm" Foreground="{DynamicResource SecondaryBrush}" />
+            <TextBlock Text="{loc:Tr Settings.General.RealtimeBadge}" Classes="MonoSm" Foreground="{DynamicResource SecondaryBrush}" />
           </Border>
         </StackPanel>
 
@@ -265,7 +266,7 @@
                     Command="{Binding CompactDatabaseCommand}">
               <StackPanel Orientation="Horizontal" Spacing="6">
                 <PathIcon Data="{StaticResource IconCompress}" Width="14" Height="14" Foreground="{DynamicResource SecondaryBrush}" />
-                <TextBlock Text="立即压缩数据库 (VACUUM)" Classes="LabelMd" />
+                <TextBlock Text="{loc:Tr Settings.Storage.VacuumBtn}" Classes="LabelMd" />
               </StackPanel>
             </Button>
 
@@ -274,17 +275,17 @@
                     Click="OnExportNcbakClicked">
               <StackPanel Orientation="Horizontal" Spacing="6">
                 <PathIcon Data="{StaticResource IconBackup}" Width="14" Height="14" Foreground="{DynamicResource SecondaryBrush}" />
-                <TextBlock Text="导出全量备份 (.ncbak)" Classes="LabelMd" />
+                <TextBlock Text="{loc:Tr Settings.Storage.ExportBackupBtn}" Classes="LabelMd" />
               </StackPanel>
             </Button>
 
             <Button Classes="BtnSubtle" Margin="0,0,8,6"
                     IsEnabled="{Binding IsNotMaintenanceBusy}"
-                    ToolTip.Tip="从 .ncbak / .zip / .json 备份合并导入剪贴板记录，自动去重且不会覆盖已有不同记录"
+                    ToolTip.Tip="{loc:Tr Settings.Storage.RestoreBackupTip}"
                     Click="OnRestoreNcbakClicked">
               <StackPanel Orientation="Horizontal" Spacing="6">
                 <PathIcon Data="{StaticResource IconRestore}" Width="14" Height="14" Foreground="{DynamicResource SecondaryBrush}" />
-                <TextBlock Text="从备份恢复" Classes="LabelMd" />
+                <TextBlock Text="{loc:Tr Settings.Storage.RestoreBackupBtn}" Classes="LabelMd" />
               </StackPanel>
             </Button>
 
@@ -293,7 +294,7 @@
                     Command="{Binding ClearUrlPreviewCacheCommand}">
               <StackPanel Orientation="Horizontal" Spacing="6">
                 <PathIcon Data="{StaticResource IconLinkOff}" Width="14" Height="14" Foreground="{DynamicResource SecondaryBrush}" />
-                <TextBlock Text="清空 URL 预览缓存" Classes="LabelMd" />
+                <TextBlock Text="{loc:Tr Settings.Storage.ClearUrlCacheBtn}" Classes="LabelMd" />
               </StackPanel>
             </Button>
           </WrapPanel>
@@ -305,14 +306,14 @@
                     Command="{Binding BeginClearUnpinnedCommand}">
               <StackPanel Orientation="Horizontal" Spacing="6">
                 <PathIcon Data="{StaticResource IconDeleteForever}" Width="14" Height="14" />
-                <TextBlock Text="清空全部非置顶记录" Classes="LabelMd" />
+                <TextBlock Text="{loc:Tr Settings.Storage.ClearUnpinnedBtn}" Classes="LabelMd" />
               </StackPanel>
             </Button>
-            <Button Classes="BtnDestructive" Content="确认清空"
+            <Button Classes="BtnDestructive" Content="{loc:Tr Settings.Storage.ConfirmClearBtn}"
                     IsVisible="{Binding ConfirmingClearUnpinned}"
                     IsEnabled="{Binding IsNotMaintenanceBusy}"
                     Command="{Binding ConfirmClearUnpinnedCommand}" />
-            <Button Classes="BtnTertiary" Content="取消"
+            <Button Classes="BtnTertiary" Content="{loc:Tr Common.Cancel}"
                     IsVisible="{Binding ConfirmingClearUnpinned}"
                     Command="{Binding CancelClearUnpinnedCommand}" />
           </StackPanel>
@@ -325,7 +326,7 @@
       <StackPanel Spacing="12">
         <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
           <StackPanel Grid.Column="0" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
-            <TextBlock Text="诊断与运行日志 (Diagnostics &amp; Logging)" Classes="HeadlineSm" VerticalAlignment="Center" />
+            <TextBlock Text="{loc:Tr Settings.Storage.LoggingTitle}" Classes="HeadlineSm" VerticalAlignment="Center" />
             <Border Background="{DynamicResource SurfaceContainerLowBrush}"
                     BorderBrush="{DynamicResource OutlineVariantBrush}" BorderThickness="1"
                     CornerRadius="4" Padding="6,2" VerticalAlignment="Center">
@@ -347,9 +348,9 @@
 
         <Grid ColumnDefinitions="230,130,*" ColumnSpacing="14">
           <StackPanel Grid.Column="0" Spacing="4">
-            <TextBlock Text="运行日志级别（保存后实时生效）" Classes="LabelMd" />
+            <TextBlock Text="{loc:Tr Settings.Storage.LogLevelLabel}" Classes="LabelMd" />
             <ComboBox Classes="FluentCombo"
-                      AutomationProperties.Name="运行日志级别"
+                      AutomationProperties.Name="{loc:Tr Settings.Storage.LogLevelAria}"
                       ItemsSource="{Binding LogLevelOptions}"
                       SelectedIndex="{Binding SelectedLogLevelIndex}"
                       IsEnabled="{Binding IsLogLevelSelectorEnabled}"
@@ -357,19 +358,19 @@
           </StackPanel>
 
           <StackPanel Grid.Column="1" Spacing="4">
-            <TextBlock Text="日志保留天数" Classes="LabelMd" />
+            <TextBlock Text="{loc:Tr Settings.Storage.LogRetentionLabel}" Classes="LabelMd" />
             <NumericUpDown Minimum="1" Maximum="365" Increment="1" Tag="LogRetentionDays"
-                           AutomationProperties.Name="日志文件保留天数"
+                           AutomationProperties.Name="{loc:Tr Settings.Storage.LogRetentionAria}"
                            Value="{Binding LogRetentionDaysInput}" />
           </StackPanel>
 
           <StackPanel Grid.Column="2" Spacing="6" VerticalAlignment="Center">
-            <CheckBox Content="开启 Debug / Trace 后 30 分钟自动降回标准级别"
-                      AutomationProperties.Name="开启 Debug 或 Trace 后 30 分钟自动降回标准级别"
+            <CheckBox Content="{loc:Tr Settings.Storage.AutoRevertCheck}"
+                      AutomationProperties.Name="{loc:Tr Settings.Storage.AutoRevertAria}"
                       IsEnabled="{Binding IsDebugLogSelected}"
                       IsChecked="{Binding AutoRevertDebugLogAfter30Min}" />
-            <CheckBox Content="同步输出结构化 .clef 日志（用于高级排障分析）"
-                      AutomationProperties.Name="同步输出结构化 clef 日志"
+            <CheckBox Content="{loc:Tr Settings.Storage.StructuredJsonCheck}"
+                      AutomationProperties.Name="{loc:Tr Settings.Storage.StructuredJsonAria}"
                       IsChecked="{Binding EnableStructuredJsonLog}" />
           </StackPanel>
         </Grid>
@@ -378,17 +379,17 @@
                 Background="{DynamicResource SurfaceContainerLowBrush}"
                 BorderBrush="{DynamicResource OutlineVariantBrush}" BorderThickness="1"
                 CornerRadius="6" Padding="12,8">
-          <TextBlock Text="调试日志模式仅记录脱敏元信息与耗时，绝不落盘剪贴板原文、OCR 文本、搜索词或局域网共享密钥。"
+          <TextBlock Text="{loc:Tr Settings.Storage.DebugPrivacyNotice}"
                      Classes="BodySm" TextWrapping="Wrap" />
         </Border>
 
         <WrapPanel Orientation="Horizontal">
-          <Button Classes="BtnSubtle" Margin="0,0,8,4" Content="打开日志目录"
+          <Button Classes="BtnSubtle" Margin="0,0,8,4" Content="{loc:Tr Settings.Storage.OpenLogsBtn}"
                   Command="{Binding OpenLogsDirectoryCommand}" />
-          <Button Classes="BtnSecondaryFilled" Margin="0,0,8,4" Content="导出脱敏诊断包 (.zip)"
+          <Button Classes="BtnSecondaryFilled" Margin="0,0,8,4" Content="{loc:Tr Settings.Storage.ExportDiagBtn}"
                   IsEnabled="{Binding IsNotMaintenanceBusy}"
                   Click="OnExportDiagnosticsBundleClicked" />
-          <Button Classes="BtnSubtle" Margin="0,0,8,4" Content="清理历史日志"
+          <Button Classes="BtnSubtle" Margin="0,0,8,4" Content="{loc:Tr Settings.Storage.CleanupLogsBtn}"
                   IsEnabled="{Binding IsNotMaintenanceBusy}"
                   Command="{Binding CleanupHistoricalLogsCommand}" />
         </WrapPanel>

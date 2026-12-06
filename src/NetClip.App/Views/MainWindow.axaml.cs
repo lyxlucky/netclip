@@ -9,6 +9,7 @@ using NetClip.App.Controls;
 using NetClip.App.Services;
 using NetClip.App.ViewModels;
 using NetClip.Core.Abstractions;
+using NetClip.Core.Localization;
 
 namespace NetClip.App.Views;
 
@@ -308,10 +309,10 @@ public partial class MainWindow : Window
             if (string.IsNullOrWhiteSpace(entry.FullImagePath) || !File.Exists(entry.FullImagePath)) return;
             var file = await StorageProvider.SaveFilePickerAsync(new FilePickerSaveOptions
             {
-                Title = "另存为 PNG 图片",
+                Title = Loc.T(LKeys.Workbench_SavePngPickerTitle),
                 SuggestedFileName = $"NetClip_{DateTime.Now:yyyyMMdd_HHmmss}.png",
                 DefaultExtension = "png",
-                FileTypeChoices = [new FilePickerFileType("PNG 图片") { Patterns = ["*.png"] }]
+                FileTypeChoices = [new FilePickerFileType(Loc.T(LKeys.Workbench_PngFileType)) { Patterns = ["*.png"] }]
             });
             if (file is null) return;
             var dst = file.TryGetLocalPath();
@@ -320,7 +321,7 @@ public partial class MainWindow : Window
                 File.Copy(entry.FullImagePath, dst, overwrite: true);
                 if (DataContext is MainWindowViewModel vm)
                 {
-                    vm.NotifyStatus($"已保存图片至 {Path.GetFileName(dst)}");
+                    vm.NotifyStatus(Loc.F(LKeys.Workbench_SavedImageStatus, Path.GetFileName(dst)));
                 }
             }
         }
@@ -329,7 +330,7 @@ public partial class MainWindow : Window
             AppLoggerHub.CreateLogger<MainWindow>().ViewActionFailed(ex, nameof(MainWindow), "SaveImageAs");
             if (DataContext is MainWindowViewModel vm)
             {
-                vm.NotifyStatus($"保存图片失败：{ex.Message}");
+                vm.NotifyStatus(Loc.F(LKeys.Workbench_SaveImageFailed, ex.Message));
             }
         }
     }
@@ -342,23 +343,23 @@ public partial class MainWindow : Window
             var rendered = await vm.RenderLatexForExportAsync(req.FormulaExpression, req.Options);
             if (!rendered.Succeeded || rendered.PngBytes is null || rendered.PngBytes.Length == 0)
             {
-                vm.NotifyStatus($"公式 PNG 导出失败：{rendered.ErrorMessage ?? "未知错误"}");
+                vm.NotifyStatus(Loc.F(LKeys.Workbench_LatexPngExportFailed, rendered.ErrorMessage ?? Loc.T(LKeys.Common_Unknown)));
                 return;
             }
 
             var file = await StorageProvider.SaveFilePickerAsync(new FilePickerSaveOptions
             {
-                Title = "另存为高清 LaTeX PNG 图片",
+                Title = Loc.T(LKeys.Workbench_SaveLatexPngPickerTitle),
                 SuggestedFileName = $"NetClip_Formula_{DateTime.Now:yyyyMMdd_HHmmss}.png",
                 DefaultExtension = "png",
-                FileTypeChoices = [new FilePickerFileType("PNG 图片") { Patterns = ["*.png"] }]
+                FileTypeChoices = [new FilePickerFileType(Loc.T(LKeys.Workbench_PngFileType)) { Patterns = ["*.png"] }]
             });
             if (file is null) return;
             var dst = file.TryGetLocalPath();
             if (!string.IsNullOrWhiteSpace(dst))
             {
                 await File.WriteAllBytesAsync(dst, rendered.PngBytes);
-                vm.NotifyStatus($"已保存公式图片 ({rendered.PixelWidth} × {rendered.PixelHeight}) 至 {Path.GetFileName(dst)}");
+                vm.NotifyStatus(Loc.F(LKeys.Workbench_SavedLatexPngStatus, rendered.PixelWidth, rendered.PixelHeight, Path.GetFileName(dst)));
             }
         }
         catch (Exception ex)
@@ -366,7 +367,7 @@ public partial class MainWindow : Window
             AppLoggerHub.CreateLogger<MainWindow>().ViewActionFailed(ex, nameof(MainWindow), "SaveLatexPng");
             if (DataContext is MainWindowViewModel vm)
             {
-                vm.NotifyStatus($"保存公式图片失败：{ex.Message}");
+                vm.NotifyStatus(Loc.F(LKeys.Workbench_SaveLatexPngFailed, ex.Message));
             }
         }
     }
@@ -378,10 +379,10 @@ public partial class MainWindow : Window
             if (_dataTransferService is null || ids.Count == 0) return;
             var file = await StorageProvider.SaveFilePickerAsync(new FilePickerSaveOptions
             {
-                Title = "导出选中剪辑",
+                Title = Loc.T(LKeys.Workbench_ExportSelectedPickerTitle),
                 SuggestedFileName = $"NetClip_Selected_{DateTime.Now:yyyyMMdd_HHmm}.json",
                 DefaultExtension = "json",
-                FileTypeChoices = [new FilePickerFileType("JSON 文件") { Patterns = ["*.json"] }]
+                FileTypeChoices = [new FilePickerFileType(Loc.T(LKeys.Workbench_JsonFileType)) { Patterns = ["*.json"] }]
             });
             if (file is null) return;
             var dst = file.TryGetLocalPath();
@@ -390,7 +391,7 @@ public partial class MainWindow : Window
                 var count = await _dataTransferService.ExportSelectedJsonAsync(ids, dst);
                 if (DataContext is MainWindowViewModel vm)
                 {
-                    vm.NotifyStatus($"已导出 {count} 条选中剪辑");
+                    vm.NotifyStatus(Loc.F(LKeys.Workbench_ExportedSelectedStatus, count));
                 }
             }
         }
@@ -399,7 +400,7 @@ public partial class MainWindow : Window
             AppLoggerHub.CreateLogger<MainWindow>().ViewActionFailed(ex, nameof(MainWindow), "ExportSelected");
             if (DataContext is MainWindowViewModel vm)
             {
-                vm.NotifyStatus($"导出选中剪辑失败：{ex.Message}");
+                vm.NotifyStatus(Loc.F(LKeys.Workbench_ExportSelectedFailed, ex.Message));
             }
         }
     }
@@ -410,7 +411,7 @@ public partial class MainWindow : Window
         {
             var files = await StorageProvider.OpenFilePickerAsync(new FilePickerOpenOptions
             {
-                Title = "重新定位失效文件",
+                Title = Loc.T(LKeys.Workbench_RelocatePickerTitle),
                 AllowMultiple = false
             });
             var picked = files.FirstOrDefault()?.TryGetLocalPath();
@@ -424,7 +425,7 @@ public partial class MainWindow : Window
             AppLoggerHub.CreateLogger<MainWindow>().ViewActionFailed(ex, nameof(MainWindow), "RelocateBrokenFile");
             if (DataContext is MainWindowViewModel vm)
             {
-                vm.NotifyStatus($"重新定位文件失败：{ex.Message}");
+                vm.NotifyStatus(Loc.F(LKeys.Workbench_RelocateFailed, ex.Message));
             }
         }
     }

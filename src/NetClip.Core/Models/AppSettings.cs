@@ -1,4 +1,5 @@
 using NetClip.Core.Abstractions;
+using NetClip.Core.Localization;
 
 namespace NetClip.Core.Models;
 
@@ -81,6 +82,7 @@ public sealed record AppSettings
     public bool AutoCompressLargeImages { get; init; } = true;
 
     // General & Behavior (Screen 03 / 05 / 19)
+    public AppLanguage Language { get; init; } = AppLanguage.Auto;
     public bool LaunchAtStartup { get; init; } = false;
     public bool AutoDeduplicateAndPromote { get; init; } = true;
     public bool AutoPasteOnSelect { get; init; } = true;
@@ -291,13 +293,26 @@ public sealed record AppSettings
         return PasteShortcutStyle.CtrlV;
     }
 
+    [System.Text.Json.Serialization.JsonIgnore]
+    public bool HasQuickPasteHotkey => HasHotkey(HotkeyModifiers, HotkeyKey);
+
+    public static bool HasHotkey(HotkeyModifiers modifiers, string? key)
+    {
+        if (modifiers == HotkeyModifiers.None || string.IsNullOrWhiteSpace(key))
+        {
+            return false;
+        }
+
+        return !string.IsNullOrEmpty(Services.HotkeyParser.NormalizeKeyName(key));
+    }
+
     public string FormatHotkeyDisplay() => FormatHotkey(HotkeyModifiers, HotkeyKey);
 
     public static string FormatHotkey(HotkeyModifiers modifiers, string? key, bool spaced = false)
     {
         if (modifiers == HotkeyModifiers.None || string.IsNullOrWhiteSpace(key))
         {
-            return "未绑定";
+            return Loc.T(LKeys.Common_Unbound);
         }
 
         var parts = new List<string>(5);
@@ -308,7 +323,7 @@ public sealed record AppSettings
         var norm = Services.HotkeyParser.NormalizeKeyName(key);
         if (string.IsNullOrEmpty(norm))
         {
-            return "未绑定";
+            return Loc.T(LKeys.Common_Unbound);
         }
 
         parts.Add(norm);

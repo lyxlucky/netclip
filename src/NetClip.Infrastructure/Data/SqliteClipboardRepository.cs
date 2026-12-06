@@ -7,6 +7,7 @@ using Microsoft.Data.Sqlite;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 using NetClip.Core.Abstractions;
+using NetClip.Core.Localization;
 using NetClip.Core.Models;
 using NetClip.Core.Services;
 using NetClip.Infrastructure.Logging;
@@ -1581,16 +1582,16 @@ public sealed class SqliteClipboardRepository : IClipboardRepository
         while (await reader.ReadAsync(ct).ConfigureAwait(false))
         {
             var activeRules = reader.GetInt32(7);
-            var ruleLabel = "手动归类";
+            var ruleLabel = Loc.T(LKeys.Core_Group_ManualRuleLabel);
             if (activeRules > 0)
             {
                 var condType = reader.IsDBNull(8) ? -1 : reader.GetInt32(8);
                 ruleLabel = condType switch
                 {
-                    (int)AutoRuleConditionType.Regex => "正则匹配",
-                    (int)AutoRuleConditionType.Json => "自动规则已启用",
-                    (int)AutoRuleConditionType.UrlContains => "URL 自动匹配",
-                    _ => "自动规则已启用"
+                    (int)AutoRuleConditionType.Regex => Loc.T(LKeys.Core_Group_RegexRuleLabel),
+                    (int)AutoRuleConditionType.Json => Loc.T(LKeys.Core_Group_AutoRuleEnabledLabel),
+                    (int)AutoRuleConditionType.UrlContains => Loc.T(LKeys.Core_Group_UrlRuleLabel),
+                    _ => Loc.T(LKeys.Core_Group_AutoRuleEnabledLabel)
                 };
             }
 
@@ -1638,7 +1639,7 @@ public sealed class SqliteClipboardRepository : IClipboardRepository
             CreatedAtUtc = now,
             EntryCount = 0,
             HasEnabledAutoRule = false,
-            RuleSummaryLabel = "手动归类"
+            RuleSummaryLabel = Loc.T(LKeys.Core_Group_ManualRuleLabel)
         };
     }
 

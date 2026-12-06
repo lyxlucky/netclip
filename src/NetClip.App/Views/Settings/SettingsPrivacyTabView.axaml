@@ -1,6 +1,7 @@
 <UserControl xmlns="https://github.com/avaloniaui"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:vm="using:NetClip.App.ViewModels"
+             xmlns:loc="using:NetClip.App.Localization"
              x:Class="NetClip.App.Views.Settings.SettingsPrivacyTabView"
              x:DataType="vm:SettingsViewModel">
   <StackPanel Spacing="16">
@@ -9,12 +10,12 @@
     <Border Classes="SectionCard">
       <StackPanel Spacing="10">
         <Grid ColumnDefinitions="*,Auto">
-          <TextBlock Text="Windows 系统隐私剪贴板格式拦截" Classes="HeadlineSm" />
+          <TextBlock Text="{loc:Tr Settings.Privacy.WinPrivacyTitle}" Classes="HeadlineSm" />
           <Border Grid.Column="1" Background="{DynamicResource SecondaryContainerBrush}" CornerRadius="4" Padding="8,2">
-            <TextBlock Text="Fail-Closed 已启用" Classes="MonoSm" Foreground="{DynamicResource OnSecondaryContainerBrush}" />
+            <TextBlock Text="{loc:Tr Settings.Privacy.FailClosedBadge}" Classes="MonoSm" Foreground="{DynamicResource OnSecondaryContainerBrush}" />
           </Border>
         </Grid>
-        <TextBlock Text="NetClip 自动识别 ExcludeClipboardContentFromMonitorProcessing、Clipboard Viewer Ignore 与 CanIncludeInClipboardHistory = 0 标记，杜绝密码与机密凭据落盘。"
+        <TextBlock Text="{loc:Tr Settings.Privacy.WinPrivacyDesc}"
                    Classes="BodySm" TextWrapping="Wrap" />
       </StackPanel>
     </Border>
@@ -24,12 +25,12 @@
       <StackPanel Spacing="12">
         <Grid ColumnDefinitions="*,Auto" ColumnSpacing="10">
           <StackPanel Grid.Column="0" Spacing="2">
-            <TextBlock Text="忽略敏感进程名单" Classes="HeadlineSm" />
-            <TextBlock Text="来自以下进程的复制操作将完全跳过捕获与局域网同步（不区分大小写与 .exe 后缀）。"
+            <TextBlock Text="{loc:Tr Settings.Privacy.IgnoredTitle}" Classes="HeadlineSm" />
+            <TextBlock Text="{loc:Tr Settings.Privacy.IgnoredDesc}"
                        Classes="BodySm" TextWrapping="Wrap" />
           </StackPanel>
-          <Button Grid.Column="1" Classes="BtnSubtle" Content="恢复推荐默认" VerticalAlignment="Top"
-                  ToolTip.Tip="一键补充 1Password / KeePassXC / Bitwarden 等常见密码管理器"
+          <Button Grid.Column="1" Classes="BtnSubtle" Content="{loc:Tr Settings.Privacy.RestoreDefaultBtn}" VerticalAlignment="Top"
+                  ToolTip.Tip="{loc:Tr Settings.Privacy.RestoreIgnoredTip}"
                   Command="{Binding RestoreDefaultIgnoredAppsCommand}" />
         </Grid>
 
@@ -40,9 +41,9 @@
                 BorderThickness="1" CornerRadius="6" Padding="12">
           <Grid ColumnDefinitions="*,Auto" ColumnSpacing="10">
             <TextBlock Grid.Column="0"
-                       Text="当前未配置自定义忽略进程（仍受 Windows 隐私剪贴板格式保护），可点击右侧恢复推荐密码管理器名单。"
+                       Text="{loc:Tr Settings.Privacy.IgnoredEmptyHint}"
                        Classes="BodySm" TextWrapping="Wrap" VerticalAlignment="Center" />
-            <Button Grid.Column="1" Classes="BtnSecondary" Content="恢复推荐默认"
+            <Button Grid.Column="1" Classes="BtnSecondary" Content="{loc:Tr Settings.Privacy.RestoreDefaultBtn}"
                     Command="{Binding RestoreDefaultIgnoredAppsCommand}" />
           </Grid>
         </Border>
@@ -59,8 +60,8 @@
                 <StackPanel Orientation="Horizontal" Spacing="6">
                   <TextBlock Text="{Binding}" Classes="MonoSm" VerticalAlignment="Center" />
                   <Button Classes="BtnIcon" Width="24" Height="24"
-                          AutomationProperties.Name="移除忽略进程"
-                          ToolTip.Tip="移除此进程"
+                          AutomationProperties.Name="{loc:Tr Settings.Privacy.RemoveIgnoredAria}"
+                          ToolTip.Tip="{loc:Tr Settings.Privacy.RemoveIgnoredTip}"
                           Command="{Binding $parent[UserControl].((vm:SettingsViewModel)DataContext).RemoveIgnoredAppCommand}"
                           CommandParameter="{Binding}">
                     <PathIcon Data="{StaticResource IconClose}" Width="10" Height="10" />
@@ -73,17 +74,17 @@
 
         <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
           <TextBox x:Name="IgnoredAppInputBox" Grid.Column="0" Classes="FluentInput"
-                   PlaceholderText="输入进程名如 1Password.exe / mstsc.exe（按 Enter 添加）"
-                   AutomationProperties.Name="新增忽略敏感进程名"
+                   PlaceholderText="{loc:Tr Settings.Privacy.IgnoredPlaceholder}"
+                   AutomationProperties.Name="{loc:Tr Settings.Privacy.IgnoredInputAria}"
                    KeyDown="OnIgnoredAppInputKeyDown"
                    Text="{Binding NewIgnoredAppText}" />
-          <Button Grid.Column="1" Classes="BtnSecondaryFilled" Content="添加"
+          <Button Grid.Column="1" Classes="BtnSecondaryFilled" Content="{loc:Tr Settings.Privacy.AddBtn}"
                   Command="{Binding AddIgnoredAppCommand}" />
         </Grid>
 
         <!-- Recent source apps quick-pick strip ([TAB3-P2-1]) -->
         <StackPanel Spacing="6" IsVisible="{Binding HasRecentSourceApps}">
-          <TextBlock Text="最近捕获来源应用（点击一键加入忽略名单）：" Classes="LabelSm" />
+          <TextBlock Text="{loc:Tr Settings.Privacy.RecentAppsIgnoredHeader}" Classes="LabelSm" />
           <ItemsControl ItemsSource="{Binding RecentSourceApps}">
             <ItemsControl.ItemsPanel>
               <ItemsPanelTemplate><WrapPanel Orientation="Horizontal" /></ItemsPanelTemplate>
@@ -91,8 +92,8 @@
             <ItemsControl.ItemTemplate>
               <DataTemplate x:DataType="x:String">
                 <Button Classes="ChipFilter" Margin="0,0,6,6"
-                        AutomationProperties.Name="快速添加该来源应用至忽略名单"
-                        ToolTip.Tip="点击加入忽略名单"
+                        AutomationProperties.Name="{loc:Tr Settings.Privacy.QuickAddIgnoredAria}"
+                        ToolTip.Tip="{loc:Tr Settings.Privacy.QuickAddIgnoredTip}"
                         Command="{Binding $parent[UserControl].((vm:SettingsViewModel)DataContext).QuickAddIgnoredAppCommand}"
                         CommandParameter="{Binding}">
                   <StackPanel Orientation="Horizontal" Spacing="4">
@@ -110,13 +111,13 @@
     <!-- Card 3: Simulated Paste Control -->
     <Border Classes="SectionCard" Tag="card_privacy_paste">
       <StackPanel Spacing="12">
-        <TextBlock Text="模拟粘贴行为控制" Classes="HeadlineSm" />
+        <TextBlock Text="{loc:Tr Settings.Privacy.SimPasteTitle}" Classes="HeadlineSm" />
 
         <Border Classes="SettingToggleRow">
           <Grid ColumnDefinitions="*,Auto" ColumnSpacing="16">
-            <TextBlock Text="选中剪辑后自动向目标窗口发送粘贴按键" Classes="TitleMd" VerticalAlignment="Center" />
+            <TextBlock Text="{loc:Tr Settings.Privacy.AutoPasteTitle}" Classes="TitleMd" VerticalAlignment="Center" />
             <ToggleSwitch Grid.Column="1" Classes="FluentSwitch"
-                          AutomationProperties.Name="选中剪辑后自动向目标窗口发送粘贴按键"
+                          AutomationProperties.Name="{loc:Tr Settings.Privacy.AutoPasteTitle}"
                           IsChecked="{Binding AutoPasteOnSelect}" />
           </Grid>
         </Border>
@@ -125,26 +126,26 @@
                 Background="{DynamicResource SurfaceContainerLowBrush}"
                 BorderBrush="{DynamicResource OutlineVariantBrush}" BorderThickness="1"
                 CornerRadius="6" Padding="10,6">
-          <TextBlock Text="当前已关闭自动粘贴：选中条目仅写回剪贴板；下方粘贴延迟与终端粘贴规则仅在显式触发自动粘贴时生效。"
+          <TextBlock Text="{loc:Tr Settings.Privacy.AutoPasteOffHint}"
                      Classes="BodySm" TextWrapping="Wrap" />
         </Border>
 
         <Border Classes="SettingToggleRow">
           <Grid ColumnDefinitions="*,Auto" ColumnSpacing="16">
-            <TextBlock Text="默认以纯文本格式粘贴（剥离 HTML/RTF）" Classes="TitleMd" VerticalAlignment="Center" />
+            <TextBlock Text="{loc:Tr Settings.Privacy.PlainDefaultTitle}" Classes="TitleMd" VerticalAlignment="Center" />
             <ToggleSwitch Grid.Column="1" Classes="FluentSwitch"
-                          AutomationProperties.Name="默认以纯文本格式粘贴"
+                          AutomationProperties.Name="{loc:Tr Settings.Privacy.PlainDefaultAria}"
                           IsChecked="{Binding PasteAsPlainTextByDefault}" />
           </Grid>
         </Border>
 
         <Grid ColumnDefinitions="*,120" IsEnabled="{Binding AutoPasteOnSelect}" Opacity="{Binding AutoPasteSubOptionsOpacity}">
           <StackPanel Spacing="2">
-            <TextBlock Text="焦点还原后发送粘贴按键延迟 (ms)" Classes="TitleMd" />
-            <TextBlock Text="适配 Electron / 终端窗口的焦点切换耗时，推荐 70ms。" Classes="BodySm" TextWrapping="Wrap" />
+            <TextBlock Text="{loc:Tr Settings.Privacy.PasteDelayTitle}" Classes="TitleMd" />
+            <TextBlock Text="{loc:Tr Settings.Privacy.PasteDelayDesc}" Classes="BodySm" TextWrapping="Wrap" />
           </StackPanel>
           <NumericUpDown Grid.Column="1" Minimum="0" Maximum="1000" Increment="10" Tag="PasteDelayMs"
-                         AutomationProperties.Name="焦点还原后发送粘贴按键延迟毫秒数"
+                         AutomationProperties.Name="{loc:Tr Settings.Privacy.PasteDelayAria}"
                          Value="{Binding PasteDelayMsInput}" />
         </Grid>
       </StackPanel>
@@ -155,12 +156,12 @@
       <StackPanel Spacing="12">
         <Grid ColumnDefinitions="*,Auto" ColumnSpacing="10">
           <StackPanel Grid.Column="0" Spacing="2">
-            <TextBlock Text="按应用定制粘贴快捷键规则 (Custom Paste Rules)" Classes="HeadlineSm" />
-            <TextBlock Text="为 Windows Terminal、PuTTY、Alacritty、MobaXterm 等终端或特殊应用指定专属粘贴快捷键，替代默认 Ctrl+V。"
+            <TextBlock Text="{loc:Tr Settings.Privacy.CustomPasteTitle}" Classes="HeadlineSm" />
+            <TextBlock Text="{loc:Tr Settings.Privacy.CustomPasteDesc}"
                        Classes="BodySm" TextWrapping="Wrap" />
           </StackPanel>
-          <Button Grid.Column="1" Classes="BtnSubtle" Content="恢复推荐默认" VerticalAlignment="Top"
-                  ToolTip.Tip="一键恢复 WindowsTerminal / PuTTY / mintty / xshell 推荐终端规则"
+          <Button Grid.Column="1" Classes="BtnSubtle" Content="{loc:Tr Settings.Privacy.RestoreDefaultBtn}" VerticalAlignment="Top"
+                  ToolTip.Tip="{loc:Tr Settings.Privacy.RestorePasteRulesTip}"
                   Command="{Binding RestoreDefaultCustomPasteRulesCommand}" />
         </Grid>
 
@@ -171,9 +172,9 @@
                 BorderThickness="1" CornerRadius="6" Padding="12">
           <Grid ColumnDefinitions="*,Auto" ColumnSpacing="10">
             <TextBlock Grid.Column="0"
-                       Text="当前未配置应用专属粘贴规则（全部应用使用标准 Ctrl+V），可点击右侧恢复推荐终端适配规则。"
+                       Text="{loc:Tr Settings.Privacy.CustomPasteEmptyHint}"
                        Classes="BodySm" TextWrapping="Wrap" VerticalAlignment="Center" />
-            <Button Grid.Column="1" Classes="BtnSecondary" Content="恢复推荐默认"
+            <Button Grid.Column="1" Classes="BtnSecondary" Content="{loc:Tr Settings.Privacy.RestoreDefaultBtn}"
                     Command="{Binding RestoreDefaultCustomPasteRulesCommand}" />
           </Grid>
         </Border>
@@ -194,7 +195,7 @@
                     <TextBlock Text="{Binding ShortcutDisplay}" Classes="MonoSm" />
                   </Border>
                   <Button Grid.Column="2" Classes="BtnIcon" Width="26" Height="26"
-                          AutomationProperties.Name="移除粘贴规则" ToolTip.Tip="移除此规则"
+                          AutomationProperties.Name="{loc:Tr Settings.Privacy.RemovePasteRuleAria}" ToolTip.Tip="{loc:Tr Settings.Privacy.RemovePasteRuleTip}"
                           Command="{Binding $parent[UserControl].((vm:SettingsViewModel)DataContext).RemoveCustomPasteRuleCommand}"
                           CommandParameter="{Binding}">
                     <PathIcon Data="{StaticResource IconClose}" Width="11" Height="11" />
@@ -207,21 +208,21 @@
 
         <Grid ColumnDefinitions="*,220,Auto" ColumnSpacing="8">
           <TextBox x:Name="PasteRuleProcessInputBox" Grid.Column="0" Classes="FluentInput"
-                   PlaceholderText="输入进程名如 alacritty / wezterm-gui（按 Enter 添加）"
+                   PlaceholderText="{loc:Tr Settings.Privacy.PasteRulePlaceholder}"
                    Text="{Binding NewPasteRuleProcessName}"
                    KeyDown="OnPasteRuleProcessInputKeyDown"
-                   AutomationProperties.Name="粘贴规则目标进程名" />
+                   AutomationProperties.Name="{loc:Tr Settings.Privacy.PasteRuleProcessAria}" />
           <ComboBox Grid.Column="1" Classes="FluentCombo" HorizontalAlignment="Stretch"
                     ItemsSource="{Binding PasteShortcutStyleOptions}"
                     SelectedIndex="{Binding SelectedPasteRuleShortcutIndex}"
-                    AutomationProperties.Name="粘贴快捷键样式" />
-          <Button Grid.Column="2" Classes="BtnSecondaryFilled" Content="添加规则"
+                    AutomationProperties.Name="{loc:Tr Settings.Privacy.PasteRuleStyleAria}" />
+          <Button Grid.Column="2" Classes="BtnSecondaryFilled" Content="{loc:Tr Settings.Privacy.AddRuleBtn}"
                   Command="{Binding AddCustomPasteRuleCommand}" />
         </Grid>
 
         <!-- Recent source apps quick-pick strip for Custom Paste Rules ([TAB3-P2-1]) -->
         <StackPanel Spacing="6" IsVisible="{Binding HasRecentSourceApps}">
-          <TextBlock Text="最近捕获来源应用（点击按上方所选快捷键快速添加）：" Classes="LabelSm" />
+          <TextBlock Text="{loc:Tr Settings.Privacy.RecentAppsPasteHeader}" Classes="LabelSm" />
           <ItemsControl ItemsSource="{Binding RecentSourceApps}">
             <ItemsControl.ItemsPanel>
               <ItemsPanelTemplate><WrapPanel Orientation="Horizontal" /></ItemsPanelTemplate>
@@ -229,8 +230,8 @@
             <ItemsControl.ItemTemplate>
               <DataTemplate x:DataType="x:String">
                 <Button Classes="ChipFilter" Margin="0,0,6,6"
-                        AutomationProperties.Name="快速为该应用添加专属粘贴规则"
-                        ToolTip.Tip="点击添加应用专属粘贴规则"
+                        AutomationProperties.Name="{loc:Tr Settings.Privacy.QuickAddPasteAria}"
+                        ToolTip.Tip="{loc:Tr Settings.Privacy.QuickAddPasteTip}"
                         Command="{Binding $parent[UserControl].((vm:SettingsViewModel)DataContext).QuickAddCustomPasteRuleCommand}"
                         CommandParameter="{Binding}">
                   <StackPanel Orientation="Horizontal" Spacing="4">
@@ -250,8 +251,8 @@
       <StackPanel Spacing="12">
         <Grid ColumnDefinitions="*,Auto">
           <StackPanel Spacing="2">
-            <TextBlock Text="URL 链接预览与外网隐私策略" Classes="HeadlineSm" />
-            <TextBlock Text="所有剪贴板捕获均保持零外网请求；默认仅在选中条目停留 250ms 后按需获取公开网页标题与摘要。"
+            <TextBlock Text="{loc:Tr Settings.Privacy.UrlPrivacyTitle}" Classes="HeadlineSm" />
+            <TextBlock Text="{loc:Tr Settings.Privacy.UrlPrivacyDesc}"
                        Classes="BodySm" TextWrapping="Wrap" />
           </StackPanel>
           <Border Grid.Column="1" CornerRadius="4" Padding="8,3" VerticalAlignment="Top"
@@ -259,7 +260,7 @@
             <StackPanel Orientation="Horizontal" Spacing="4">
               <PathIcon Data="{StaticResource IconShieldLock}" Width="12" Height="12"
                         Foreground="{DynamicResource OnSecondaryContainerBrush}" />
-              <TextBlock Text="SSRF 防护" Classes="MonoSm"
+              <TextBlock Text="{loc:Tr Settings.Privacy.SsrfBadge}" Classes="MonoSm"
                          Foreground="{DynamicResource OnSecondaryContainerBrush}" />
             </StackPanel>
           </Border>
@@ -267,11 +268,11 @@
 
         <Grid ColumnDefinitions="*,240">
           <StackPanel Spacing="2">
-            <TextBlock Text="网页链接预览加载方式" Classes="TitleMd" />
-            <TextBlock Text="离线或禁用模式下仍完整保留 L1 本地域名、参数拆解与去追踪清理功能。" Classes="BodySm" TextWrapping="Wrap" />
+            <TextBlock Text="{loc:Tr Settings.Privacy.UrlFetchModeTitle}" Classes="TitleMd" />
+            <TextBlock Text="{loc:Tr Settings.Privacy.UrlFetchModeDesc}" Classes="BodySm" TextWrapping="Wrap" />
           </StackPanel>
           <ComboBox Grid.Column="1" Classes="FluentCombo" HorizontalAlignment="Stretch"
-                    AutomationProperties.Name="网页链接预览加载方式"
+                    AutomationProperties.Name="{loc:Tr Settings.Privacy.UrlFetchModeTitle}"
                     ItemsSource="{Binding UrlPreviewFetchModeOptions}"
                     SelectedIndex="{Binding SelectedUrlPreviewFetchModeIndex}" />
         </Grid>
@@ -280,7 +281,7 @@
                 Background="{DynamicResource SurfaceContainerLowBrush}"
                 BorderBrush="{DynamicResource OutlineVariantBrush}" BorderThickness="1"
                 CornerRadius="6" Padding="10,6">
-          <TextBlock Text="当前处于完全禁用（离线模式）：不会发起任何外网预览请求，以下联网隐私策略与黑名单暂不触发。"
+          <TextBlock Text="{loc:Tr Settings.Privacy.UrlDisabledHint}"
                      Classes="BodySm" TextWrapping="Wrap" />
         </Border>
 
@@ -290,11 +291,11 @@
           <Border Classes="SettingToggleRow">
             <Grid ColumnDefinitions="*,Auto" ColumnSpacing="16">
               <StackPanel Spacing="2">
-                <TextBlock Text="自动跳过含敏感参数（token / secret / 预签名）的链接" Classes="TitleMd" />
-                <TextBlock Text="防止自动抓取误触发一次性登录链接、密码重置或退订接口，并在预览卡中默认打码。" Classes="BodySm" TextWrapping="Wrap" />
+                <TextBlock Text="{loc:Tr Settings.Privacy.UrlSkipSensitiveTitle}" Classes="TitleMd" />
+                <TextBlock Text="{loc:Tr Settings.Privacy.UrlSkipSensitiveDesc}" Classes="BodySm" TextWrapping="Wrap" />
               </StackPanel>
               <ToggleSwitch Grid.Column="1" Classes="FluentSwitch"
-                            AutomationProperties.Name="自动跳过含敏感参数的链接"
+                            AutomationProperties.Name="{loc:Tr Settings.Privacy.UrlSkipSensitiveAria}"
                             IsChecked="{Binding UrlPreviewSkipSensitiveUrls}" />
             </Grid>
           </Border>
@@ -302,11 +303,11 @@
           <Border Classes="SettingToggleRow">
             <Grid ColumnDefinitions="*,Auto" ColumnSpacing="16">
               <StackPanel Spacing="2">
-                <TextBlock Text="禁止预览访问本机与局域网私网地址（SSRF 防护）" Classes="TitleMd" />
-                <TextBlock Text="在连接层阻断 127.0.0.0/8、RFC 1918 私网、169.254.x.x 云元数据、.local 域名及 DNS Rebinding。" Classes="BodySm" TextWrapping="Wrap" />
+                <TextBlock Text="{loc:Tr Settings.Privacy.UrlBlockPrivateTitle}" Classes="TitleMd" />
+                <TextBlock Text="{loc:Tr Settings.Privacy.UrlBlockPrivateDesc}" Classes="BodySm" TextWrapping="Wrap" />
               </StackPanel>
               <ToggleSwitch Grid.Column="1" Classes="FluentSwitch"
-                            AutomationProperties.Name="禁止预览访问本机与局域网私网地址"
+                            AutomationProperties.Name="{loc:Tr Settings.Privacy.UrlBlockPrivateAria}"
                             IsChecked="{Binding UrlPreviewBlockPrivateNetworks}" />
             </Grid>
           </Border>
@@ -314,11 +315,11 @@
           <Border Classes="SettingToggleRow">
             <Grid ColumnDefinitions="*,Auto" ColumnSpacing="16">
               <StackPanel Spacing="2">
-                <TextBlock Text="允许加载并本地缓存网页封面图与站点图标" Classes="TitleMd" />
-                <TextBlock Text="远端图片将经 Magic Bytes 校验（拒收 SVG）与 Skia 降采样重编码后写入独立缓存目录。" Classes="BodySm" TextWrapping="Wrap" />
+                <TextBlock Text="{loc:Tr Settings.Privacy.UrlLoadImagesTitle}" Classes="TitleMd" />
+                <TextBlock Text="{loc:Tr Settings.Privacy.UrlLoadImagesDesc}" Classes="BodySm" TextWrapping="Wrap" />
               </StackPanel>
               <ToggleSwitch Grid.Column="1" Classes="FluentSwitch"
-                            AutomationProperties.Name="允许加载并本地缓存网页封面图与站点图标"
+                            AutomationProperties.Name="{loc:Tr Settings.Privacy.UrlLoadImagesTitle}"
                             IsChecked="{Binding UrlPreviewLoadImages}" />
             </Grid>
           </Border>
@@ -326,7 +327,7 @@
           <Border Height="1" Background="{DynamicResource OutlineVariantBrush}" />
 
           <StackPanel Spacing="6">
-            <TextBlock Text="忽略预览域名黑名单" Classes="TitleMd" />
+            <TextBlock Text="{loc:Tr Settings.Privacy.UrlIgnoredDomainsTitle}" Classes="TitleMd" />
             <TextBlock Text="{Binding UrlPreviewIgnoredDomainsSummaryText}" Classes="BodySm" TextWrapping="Wrap" />
             <ItemsControl ItemsSource="{Binding UrlPreviewIgnoredDomains}" IsVisible="{Binding HasUrlPreviewIgnoredDomains}">
               <ItemsControl.ItemsPanel>
@@ -342,7 +343,7 @@
                     <StackPanel Orientation="Horizontal" Spacing="6">
                       <TextBlock Text="{Binding}" Classes="MonoSm" VerticalAlignment="Center" />
                       <Button Classes="BtnIcon" Width="24" Height="24" Padding="0"
-                              AutomationProperties.Name="移除忽略域名" ToolTip.Tip="移除此域名"
+                              AutomationProperties.Name="{loc:Tr Settings.Privacy.RemoveDomainAria}" ToolTip.Tip="{loc:Tr Settings.Privacy.RemoveDomainTip}"
                               Command="{Binding $parent[UserControl].((vm:SettingsViewModel)DataContext).RemoveIgnoredPreviewDomainCommand}"
                               CommandParameter="{Binding}">
                         <PathIcon Data="{StaticResource IconClose}" Width="10" Height="10" />
@@ -355,11 +356,11 @@
 
             <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
               <TextBox x:Name="IgnoredDomainInputBox" Grid.Column="0" Classes="FluentInput"
-                       PlaceholderText="输入域名或通配符，如 *.corp.local 或 mail.google.com（按 Enter 添加）"
-                       AutomationProperties.Name="新增忽略预览域名规则"
+                       PlaceholderText="{loc:Tr Settings.Privacy.DomainPlaceholder}"
+                       AutomationProperties.Name="{loc:Tr Settings.Privacy.DomainInputAria}"
                        KeyDown="OnIgnoredDomainInputKeyDown"
                        Text="{Binding NewIgnoredPreviewDomainText}" />
-              <Button Grid.Column="1" Classes="BtnSecondaryFilled" Content="添加域名"
+              <Button Grid.Column="1" Classes="BtnSecondaryFilled" Content="{loc:Tr Settings.Privacy.AddDomainBtn}"
                       Command="{Binding AddIgnoredPreviewDomainCommand}" />
             </Grid>
           </StackPanel>

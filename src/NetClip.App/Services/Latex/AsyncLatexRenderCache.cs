@@ -3,6 +3,7 @@ using System.Globalization;
 using Avalonia.Media.Imaging;
 using Microsoft.Extensions.Logging;
 using NetClip.Core.Abstractions;
+using NetClip.Core.Localization;
 using NetClip.Core.Logging;
 using NetClip.Core.Models;
 using NetClip.Core.Services;
@@ -76,7 +77,7 @@ public sealed class AsyncLatexRenderCache
     {
         if (string.IsNullOrWhiteSpace(latexExpression))
         {
-            return Task.FromResult(new LatexRenderCacheEntry(false, null, null, 0, 0, "公式内容为空。", 0));
+            return Task.FromResult(new LatexRenderCacheEntry(false, null, null, 0, 0, Loc.T(LKeys.Latex_Render_Empty), 0));
         }
 
         var key = BuildCacheKey(latexExpression, options, out var hashHex);
@@ -143,7 +144,7 @@ public sealed class AsyncLatexRenderCache
                     PngBytes: null,
                     PixelWidth: 0,
                     PixelHeight: 0,
-                    ErrorMessage: result.ErrorMessage ?? "LaTeX 渲染失败。",
+                    ErrorMessage: result.ErrorMessage ?? Loc.T(LKeys.Latex_Render_GenericFailed),
                     ElapsedMs: result.ElapsedMs);
             }
 

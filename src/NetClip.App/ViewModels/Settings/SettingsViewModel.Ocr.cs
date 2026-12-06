@@ -1,7 +1,9 @@
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
+using NetClip.App.Localization;
 using NetClip.App.Services;
 using NetClip.Core.Abstractions;
+using NetClip.Core.Localization;
 using NetClip.Core.Models;
 
 namespace NetClip.App.ViewModels;
@@ -10,70 +12,70 @@ public sealed partial class SettingsViewModel
 {
     // --- Tab 7: OCR & Third-Party Cloud Engines ---
 
-    public IReadOnlyList<string> BaiduEndpointModeOptions { get; } =
+    public IReadOnlyList<LocalizedOption> BaiduEndpointModeOptions { get; } =
     [
-        "通用文字识别（标准版）",
-        "通用文字识别（高精度版 · 推荐）"
+        new(LKeys.Settings_Ocr_BaiduModeStandard),
+        new(LKeys.Settings_Ocr_BaiduModeAccurate)
     ];
 
-    public IReadOnlyList<string> BaiduLanguageOptions { get; } =
+    public IReadOnlyList<LocalizedOption> BaiduLanguageOptions { get; } =
     [
-        "自动检测 (auto_detect)",
-        "中英文混合 (CHN_ENG)",
-        "英文 (ENG)",
-        "日语 (JAP)",
-        "韩语 (KOR)"
+        new(LKeys.Settings_Ocr_BaiduLangAuto),
+        new(LKeys.Settings_Ocr_BaiduLangChnEng),
+        new(LKeys.Settings_Ocr_BaiduLangEng),
+        new(LKeys.Settings_Ocr_BaiduLangJap),
+        new(LKeys.Settings_Ocr_BaiduLangKor)
     ];
 
-    public IReadOnlyList<string> TencentEndpointModeOptions { get; } =
+    public IReadOnlyList<LocalizedOption> TencentEndpointModeOptions { get; } =
     [
-        "通用印刷体识别（标准版）",
-        "通用印刷体识别（高精度版 · 推荐）"
+        new(LKeys.Settings_Ocr_TencentModeStandard),
+        new(LKeys.Settings_Ocr_TencentModeAccurate)
     ];
 
-    public IReadOnlyList<string> TencentRegionOptions { get; } =
+    public IReadOnlyList<LocalizedOption> TencentRegionOptions { get; } =
     [
-        "华南地区 · 广州 (ap-guangzhou)",
-        "华东地区 · 上海 (ap-shanghai)",
-        "华北地区 · 北京 (ap-beijing)",
-        "西南地区 · 成都 (ap-chengdu)",
-        "港澳台 · 中国香港 (ap-hongkong)",
-        "亚太东南 · 新加坡 (ap-singapore)"
+        new(LKeys.Settings_Ocr_TencentRegGz),
+        new(LKeys.Settings_Ocr_TencentRegSh),
+        new(LKeys.Settings_Ocr_TencentRegBj),
+        new(LKeys.Settings_Ocr_TencentRegCd),
+        new(LKeys.Settings_Ocr_TencentRegHk),
+        new(LKeys.Settings_Ocr_TencentRegSg)
     ];
 
-    public IReadOnlyList<string> TencentLanguageOptions { get; } =
+    public IReadOnlyList<LocalizedOption> TencentLanguageOptions { get; } =
     [
-        "自动检测 (auto)",
-        "中英文混合 (zh)",
-        "中文/生僻字/繁体 (zh_rare)",
-        "多语种混排 (mix)",
-        "日语 (jap)",
-        "韩语 (kor)"
+        new(LKeys.Settings_Ocr_TencentLangAuto),
+        new(LKeys.Settings_Ocr_TencentLangZh),
+        new(LKeys.Settings_Ocr_TencentLangZhRare),
+        new(LKeys.Settings_Ocr_TencentLangMix),
+        new(LKeys.Settings_Ocr_TencentLangJap),
+        new(LKeys.Settings_Ocr_TencentLangKor)
     ];
 
-    public IReadOnlyList<string> AliyunEndpointModeOptions { get; } =
+    public IReadOnlyList<LocalizedOption> AliyunEndpointModeOptions { get; } =
     [
-        "通用文字识别 (RecognizeGeneral)",
-        "全文识别高精版 (RecognizeAllText · 推荐)"
+        new(LKeys.Settings_Ocr_AliyunModeGeneral),
+        new(LKeys.Settings_Ocr_AliyunModeAllText)
     ];
 
-    public IReadOnlyList<string> AliyunEndpointOptions { get; } =
+    public IReadOnlyList<LocalizedOption> AliyunEndpointOptions { get; } =
     [
-        "华东 1 · 杭州 (ocr-api.cn-hangzhou.aliyuncs.com)",
-        "华东 2 · 上海 (ocr-api.cn-shanghai.aliyuncs.com)",
-        "华北 2 · 北京 (ocr-api.cn-beijing.aliyuncs.com)",
-        "华南 1 · 深圳 (ocr-api.cn-shenzhen.aliyuncs.com)",
-        "中国香港 (ocr-api.cn-hongkong.aliyuncs.com)",
-        "新加坡 (ocr-api.ap-southeast-1.aliyuncs.com)"
+        new(LKeys.Settings_Ocr_AliyunEpHz),
+        new(LKeys.Settings_Ocr_AliyunEpSh),
+        new(LKeys.Settings_Ocr_AliyunEpBj),
+        new(LKeys.Settings_Ocr_AliyunEpSz),
+        new(LKeys.Settings_Ocr_AliyunEpHk),
+        new(LKeys.Settings_Ocr_AliyunEpSg)
     ];
 
-    public IReadOnlyList<string> OcrMaxDimensionOptions { get; } =
+    public IReadOnlyList<LocalizedOption> OcrMaxDimensionOptions { get; } =
     [
-        "原图不缩放（保持原始分辨率）",
-        "1280 px（极速 · 省流量）",
-        "2048 px（均衡 · 推荐）",
-        "3072 px（高清大图）",
-        "4096 px（超清上限）"
+        new(LKeys.Settings_Ocr_MaxDimOriginal),
+        new(LKeys.Settings_Ocr_MaxDim1280),
+        new(LKeys.Settings_Ocr_MaxDim2048),
+        new(LKeys.Settings_Ocr_MaxDim3072),
+        new(LKeys.Settings_Ocr_MaxDim4096)
     ];
 
     private CancellationTokenSource? _ocrTestCts;
@@ -121,7 +123,9 @@ public sealed partial class SettingsViewModel
     [NotifyPropertyChangedFor(nameof(BaiduSecretToggleLabel))]
     private bool _isBaiduSecretVisible;
 
-    public string BaiduSecretToggleLabel => IsBaiduSecretVisible ? "隐藏" : "显示";
+    public string BaiduSecretToggleLabel => IsBaiduSecretVisible
+        ? Loc.T(LKeys.Settings_Lan_HideSecret)
+        : Loc.T(LKeys.Settings_Lan_ShowSecret);
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(ActiveOcrProviderSummaryBadge))]
@@ -156,7 +160,9 @@ public sealed partial class SettingsViewModel
     [NotifyPropertyChangedFor(nameof(TencentSecretToggleLabel))]
     private bool _isTencentSecretVisible;
 
-    public string TencentSecretToggleLabel => IsTencentSecretVisible ? "隐藏" : "显示";
+    public string TencentSecretToggleLabel => IsTencentSecretVisible
+        ? Loc.T(LKeys.Settings_Lan_HideSecret)
+        : Loc.T(LKeys.Settings_Lan_ShowSecret);
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(ActiveOcrProviderSummaryBadge))]
@@ -196,7 +202,9 @@ public sealed partial class SettingsViewModel
     [NotifyPropertyChangedFor(nameof(AliyunSecretToggleLabel))]
     private bool _isAliyunSecretVisible;
 
-    public string AliyunSecretToggleLabel => IsAliyunSecretVisible ? "隐藏" : "显示";
+    public string AliyunSecretToggleLabel => IsAliyunSecretVisible
+        ? Loc.T(LKeys.Settings_Lan_HideSecret)
+        : Loc.T(LKeys.Settings_Lan_ShowSecret);
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(ActiveOcrProviderSummaryBadge))]
@@ -233,7 +241,7 @@ public sealed partial class SettingsViewModel
     [NotifyPropertyChangedFor(nameof(HasOcrCachedEntries))]
     private int _ocrCachedCount;
 
-    public string OcrCachedCountBadge => $"当前已缓存 {OcrCachedCount} 条";
+    public string OcrCachedCountBadge => Loc.F(LKeys.Settings_Ocr_CachedCountBadge, OcrCachedCount);
     public bool HasOcrCachedEntries => OcrCachedCount > 0;
 
     // --- Connection Test State ---
@@ -244,8 +252,8 @@ public sealed partial class SettingsViewModel
 
     public bool IsNotTestingOcrConnection => !IsTestingOcrConnection;
     public string TestOcrConnectionButtonLabel => IsTestingOcrConnection
-        ? "测试中..."
-        : (IsOcrProviderWindows ? "测试本地 OCR" : "测试连接");
+        ? Loc.T(LKeys.Settings_Ocr_TestingBtn)
+        : (IsOcrProviderWindows ? Loc.T(LKeys.Settings_Ocr_TestWinBtn) : Loc.T(LKeys.Settings_Ocr_TestCloudBtn));
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(HasOcrTestResult))]
@@ -260,19 +268,27 @@ public sealed partial class SettingsViewModel
 
     // --- Derived Badges & Inline Validation ---
     public bool IsWindowsOfflineOcrSupported => OperatingSystem.IsWindowsVersionAtLeast(10, 0, 17763);
-    public string WindowsOcrAvailabilityBadge => IsWindowsOfflineOcrSupported ? "系统内置可用" : "当前系统不可用";
+    public string WindowsOcrAvailabilityBadge => IsWindowsOfflineOcrSupported
+        ? Loc.T(LKeys.Settings_Ocr_WinAvailable)
+        : Loc.T(LKeys.Settings_Ocr_WinUnavailable);
 
     public bool IsBaiduConfigured =>
         !string.IsNullOrWhiteSpace(BaiduOcrApiKey) && !string.IsNullOrWhiteSpace(BaiduOcrSecretKey);
-    public string BaiduConfigStatusBadge => IsBaiduConfigured ? "已配置" : "未配置";
+    public string BaiduConfigStatusBadge => IsBaiduConfigured
+        ? Loc.T(LKeys.Settings_Ocr_Configured)
+        : Loc.T(LKeys.Settings_Ocr_Unconfigured);
 
     public bool IsTencentConfigured =>
         !string.IsNullOrWhiteSpace(TencentOcrSecretId) && !string.IsNullOrWhiteSpace(TencentOcrSecretKey);
-    public string TencentConfigStatusBadge => IsTencentConfigured ? "已配置" : "未配置";
+    public string TencentConfigStatusBadge => IsTencentConfigured
+        ? Loc.T(LKeys.Settings_Ocr_Configured)
+        : Loc.T(LKeys.Settings_Ocr_Unconfigured);
 
     public bool IsAliyunConfigured =>
         !string.IsNullOrWhiteSpace(AliyunOcrAccessKeyId) && !string.IsNullOrWhiteSpace(AliyunOcrAccessKeySecret);
-    public string AliyunConfigStatusBadge => IsAliyunConfigured ? "已配置" : "未配置";
+    public string AliyunConfigStatusBadge => IsAliyunConfigured
+        ? Loc.T(LKeys.Settings_Ocr_Configured)
+        : Loc.T(LKeys.Settings_Ocr_Unconfigured);
 
     public bool IsSelectedOcrProviderConfigured => OcrProvider switch
     {
@@ -287,27 +303,24 @@ public sealed partial class SettingsViewModel
 
     public string OcrCredentialsValidationError => OcrProvider switch
     {
-        OcrProviderKind.BaiduCloud when !IsBaiduConfigured =>
-            "启用百度智能云 OCR 需要同时填写 API Key 与 Secret Key，否则无法保存或识别。",
-        OcrProviderKind.TencentCloud when !IsTencentConfigured =>
-            "启用腾讯云 OCR 需要同时填写 SecretId 与 SecretKey，否则无法保存或识别。",
-        OcrProviderKind.AliyunCloud when !IsAliyunConfigured =>
-            "启用阿里云 OCR 需要同时填写 AccessKey ID 与 AccessKey Secret，否则无法保存或识别。",
+        OcrProviderKind.BaiduCloud when !IsBaiduConfigured => Loc.T(LKeys.Settings_Ocr_BaiduCredsMissing),
+        OcrProviderKind.TencentCloud when !IsTencentConfigured => Loc.T(LKeys.Settings_Ocr_TencentCredsMissing),
+        OcrProviderKind.AliyunCloud when !IsAliyunConfigured => Loc.T(LKeys.Settings_Ocr_AliyunCredsMissing),
         _ => string.Empty
     };
 
     public string ActiveOcrProviderSummaryBadge => OcrProvider switch
     {
         OcrProviderKind.BaiduCloud => SelectedBaiduEndpointModeIndex == (int)BaiduOcrEndpointMode.AccurateBasic
-            ? "百度智能云 · 高精度版"
-            : "百度智能云 · 标准版",
+            ? Loc.T(LKeys.Settings_Ocr_SummaryBaiduAccurate)
+            : Loc.T(LKeys.Settings_Ocr_SummaryBaiduStandard),
         OcrProviderKind.TencentCloud => SelectedTencentEndpointModeIndex == (int)TencentOcrEndpointMode.GeneralAccurate
-            ? "腾讯云 · 高精度版"
-            : "腾讯云 · 通用印刷体",
+            ? Loc.T(LKeys.Settings_Ocr_SummaryTencentAccurate)
+            : Loc.T(LKeys.Settings_Ocr_SummaryTencentBasic),
         OcrProviderKind.AliyunCloud => SelectedAliyunEndpointModeIndex == (int)AliyunOcrEndpointMode.RecognizeAllText
-            ? "阿里云 · 全文高精版"
-            : "阿里云 · 通用文字",
-        _ => "Windows 离线 OCR"
+            ? Loc.T(LKeys.Settings_Ocr_SummaryAliyunAllText)
+            : Loc.T(LKeys.Settings_Ocr_SummaryAliyunGeneral),
+        _ => Loc.T(LKeys.Settings_Ocr_WinTitle)
     };
 
     partial void OnOcrProviderChanged(OcrProviderKind value)
@@ -354,7 +367,7 @@ public sealed partial class SettingsViewModel
             }
             catch (Exception ex)
             {
-                SetStatus($"无法打开 Windows 语言设置：{ex.Message}", SettingsStatusSeverity.Warning);
+                SetStatus(Loc.F(LKeys.Settings_Ocr_OpenWinLangFailed, ex.Message), SettingsStatusSeverity.Warning);
             }
 
             return;
@@ -362,7 +375,7 @@ public sealed partial class SettingsViewModel
 
         if (!ShellFileHelper.OpenExternalUrl(url, out var err))
         {
-            SetStatus($"无法打开平台控制台：{err}", SettingsStatusSeverity.Warning);
+            SetStatus(Loc.F(LKeys.Settings_Ocr_OpenConsoleFailed, err ?? string.Empty), SettingsStatusSeverity.Warning);
         }
     }
 
@@ -385,7 +398,7 @@ public sealed partial class SettingsViewModel
         if (_ocrManagerService is null)
         {
             IsOcrTestSucceeded = false;
-            OcrTestResultMessage = "当前运行环境未挂载 OCR 路由服务，无法执行连接测试。";
+            OcrTestResultMessage = Loc.T(LKeys.Settings_Ocr_NoOcrRouter);
             SetStatus(OcrTestResultMessage, SettingsStatusSeverity.Warning);
             return;
         }
@@ -403,18 +416,20 @@ public sealed partial class SettingsViewModel
             IsOcrTestSucceeded = result.Succeeded;
             OcrTestResultMessage = result.Message;
             SetStatus(
-                result.Succeeded ? $"{result.ProviderName} 连接测试通过" : $"{result.ProviderName} 测试失败：{result.Message}",
+                result.Succeeded
+                    ? Loc.F(LKeys.Settings_Ocr_TestPassed, result.ProviderName)
+                    : Loc.F(LKeys.Settings_Ocr_TestFailed, result.ProviderName, result.Message),
                 result.Succeeded ? SettingsStatusSeverity.Success : SettingsStatusSeverity.Error);
         }
         catch (OperationCanceledException)
         {
             IsOcrTestSucceeded = false;
-            OcrTestResultMessage = "已取消 OCR 连接测试。";
+            OcrTestResultMessage = Loc.T(LKeys.Settings_Ocr_TestCancelled);
         }
         catch (Exception ex)
         {
             IsOcrTestSucceeded = false;
-            OcrTestResultMessage = $"测试连接异常：{ex.Message}";
+            OcrTestResultMessage = Loc.F(LKeys.Settings_Ocr_TestException, ex.Message);
             SetStatus(OcrTestResultMessage, SettingsStatusSeverity.Error);
         }
         finally
@@ -437,13 +452,24 @@ public sealed partial class SettingsViewModel
         _ocrManagerService.ClearCache();
         RefreshOcrMetrics();
         SetStatus(
-            prev > 0 ? $"已清空 {prev} 条会话级 OCR 识别缓存。" : "当前没有已缓存的 OCR 识别记录。",
+            prev > 0 ? Loc.F(LKeys.Settings_Ocr_CacheCleared, prev) : Loc.T(LKeys.Settings_Ocr_CacheEmpty),
             SettingsStatusSeverity.Success);
     }
 
     private void RefreshOcrMetrics()
     {
         OcrCachedCount = _ocrManagerService?.CachedResultCount ?? 0;
+        OnPropertyChanged(nameof(OcrCachedCountBadge));
+        OnPropertyChanged(nameof(BaiduSecretToggleLabel));
+        OnPropertyChanged(nameof(TencentSecretToggleLabel));
+        OnPropertyChanged(nameof(AliyunSecretToggleLabel));
+        OnPropertyChanged(nameof(TestOcrConnectionButtonLabel));
+        OnPropertyChanged(nameof(WindowsOcrAvailabilityBadge));
+        OnPropertyChanged(nameof(BaiduConfigStatusBadge));
+        OnPropertyChanged(nameof(TencentConfigStatusBadge));
+        OnPropertyChanged(nameof(AliyunConfigStatusBadge));
+        OnPropertyChanged(nameof(OcrCredentialsValidationError));
+        OnPropertyChanged(nameof(ActiveOcrProviderSummaryBadge));
     }
 
     private void LoadOcrSettings(AppSettings sanitized)

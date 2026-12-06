@@ -3,6 +3,7 @@ using System.Text;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 using NetClip.Core.Abstractions;
+using NetClip.Core.Localization;
 using NetClip.Platform.Windows.Logging;
 
 namespace NetClip.Platform.Windows;
@@ -69,7 +70,7 @@ public sealed class WindowsMediaOcrService : IOcrService
         _logger = logger ?? NullLogger<WindowsMediaOcrService>.Instance;
     }
 
-    public string ProviderName => "Windows Media OCR (离线内置)";
+    public string ProviderName => Loc.T(LKeys.Windows_Ocr_ProviderName);
     public bool IsConfigured => OperatingSystem.IsWindowsVersionAtLeast(10, 0, 17763);
 
     public async Task<OcrExtractionResult> RecognizeAsync(byte[] imageBytes, CancellationToken ct = default)
@@ -82,7 +83,7 @@ public sealed class WindowsMediaOcrService : IOcrService
                 ExtractedText: string.Empty,
                 LineCount: 0,
                 ProviderName: ProviderName,
-                NoticeMessage: "当前操作系统不支持 Windows.Media.Ocr。");
+                NoticeMessage: Loc.T(LKeys.Windows_Ocr_OsUnsupported));
         }
 
         if (imageBytes is null || imageBytes.Length == 0)
@@ -93,7 +94,7 @@ public sealed class WindowsMediaOcrService : IOcrService
                 ExtractedText: string.Empty,
                 LineCount: 0,
                 ProviderName: ProviderName,
-                NoticeMessage: "图片数据为空，无法识别。");
+                NoticeMessage: Loc.T(LKeys.Infra_Ocr_EmptyImage));
         }
 
         var sw = Stopwatch.GetTimestamp();
@@ -119,7 +120,7 @@ public sealed class WindowsMediaOcrService : IOcrService
             using var proc = new Process { StartInfo = psi };
             if (!proc.Start())
             {
-                return new OcrExtractionResult(true, false, string.Empty, 0, ProviderName, "无法启动 Windows OCR 识别进程。");
+                return new OcrExtractionResult(true, false, string.Empty, 0, ProviderName, Loc.T(LKeys.Windows_Ocr_ProcessStartFailed));
             }
 
             using var timeoutCts = CancellationTokenSource.CreateLinkedTokenSource(ct);
@@ -137,7 +138,7 @@ public sealed class WindowsMediaOcrService : IOcrService
                 try { if (!proc.HasExited) proc.Kill(entireProcessTree: true); } catch { }
                 if (ct.IsCancellationRequested) throw;
                 _logger.WindowsOcrTimedOut(OcrTimeout.TotalSeconds, imageBytes.Length);
-                return new OcrExtractionResult(true, false, string.Empty, 0, ProviderName, "Windows OCR 识别超时。");
+                return new OcrExtractionResult(true, false, string.Empty, 0, ProviderName, Loc.T(LKeys.Windows_Ocr_Timeout));
             }
 
             var stdout = (await stdoutTask.ConfigureAwait(false)).Trim();
@@ -152,19 +153,19 @@ public sealed class WindowsMediaOcrService : IOcrService
                     ExtractedText: string.Empty,
                     LineCount: 0,
                     ProviderName: ProviderName,
-                    NoticeMessage: "系统未安装 Windows OCR 语言包，请在 Windows 设置 → 语言 中安装中文/英文语言功能。");
+                    NoticeMessage: Loc.T(LKeys.Windows_Ocr_NoLanguagePack));
             }
 
             if (proc.ExitCode != 0)
             {
                 _logger.WindowsOcrFailed(proc.ExitCode, Stopwatch.GetElapsedTime(sw).TotalMilliseconds, stderr.Length > 200 ? stderr[..200] : stderr);
-                return new OcrExtractionResult(true, false, string.Empty, 0, ProviderName, "Windows OCR 识别失败，请检查图片格式是否完整。");
+                return new OcrExtractionResult(true, false, string.Empty, 0, ProviderName, Loc.T(LKeys.Windows_Ocr_RecognitionFailed));
             }
 
             if (string.IsNullOrWhiteSpace(stdout))
             {
                 _logger.WindowsOcrCompleted(imageBytes.Length, 0, 0, Stopwatch.GetElapsedTime(sw).TotalMilliseconds);
-                return new OcrExtractionResult(true, true, string.Empty, 0, ProviderName, "未在图片中检测到可识别文字。");
+                return new OcrExtractionResult(true, true, string.Empty, 0, ProviderName, Loc.T(LKeys.Infra_Ocr_NoTextDetected));
             }
 
             var lines = stdout.Replace("\r\n", "\n").Split('\n', StringSplitOptions.RemoveEmptyEntries);
@@ -184,7 +185,7 @@ public sealed class WindowsMediaOcrService : IOcrService
         catch (Exception ex)
         {
             _logger.WindowsOcrException(ex, Stopwatch.GetElapsedTime(sw).TotalMilliseconds);
-            return new OcrExtractionResult(true, false, string.Empty, 0, ProviderName, $"OCR 识别异常：{ex.Message}");
+            return new OcrExtractionResult(true, false, string.Empty, 0, ProviderName, Loc.F(LKeys.Windows_Ocr_Exception, ex.Message));
         }
         finally
         {

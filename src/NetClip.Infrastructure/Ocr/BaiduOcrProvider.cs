@@ -6,6 +6,7 @@ using System.Text.Json;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 using NetClip.Core.Abstractions;
+using NetClip.Core.Localization;
 using NetClip.Core.Models;
 using NetClip.Infrastructure.Logging;
 
@@ -43,7 +44,7 @@ public sealed class BaiduOcrProvider : IOcrProvider
     }
 
     public OcrProviderKind Kind => OcrProviderKind.BaiduCloud;
-    public string DisplayName => "百度智能云 OCR";
+    public string DisplayName => Loc.T(LKeys.Infra_Ocr_Baidu_DisplayName);
 
     public bool IsConfigured(AppSettings settings) =>
         OcrProviderMetadata.HasCompleteCredentials(settings, OcrProviderKind.BaiduCloud);
@@ -55,8 +56,8 @@ public sealed class BaiduOcrProvider : IOcrProvider
     {
         ArgumentNullException.ThrowIfNull(settings);
         var providerLabel = settings.BaiduOcrEndpointMode == BaiduOcrEndpointMode.AccurateBasic
-            ? "百度智能云 OCR（高精度版）"
-            : "百度智能云 OCR（标准版）";
+            ? Loc.T(LKeys.Core_Ocr_FullBaiduAccurate)
+            : Loc.T(LKeys.Core_Ocr_FullBaiduStandard);
         var modeName = settings.BaiduOcrEndpointMode.ToString();
 
         if (!IsConfigured(settings))
@@ -67,7 +68,7 @@ public sealed class BaiduOcrProvider : IOcrProvider
                 ExtractedText: string.Empty,
                 LineCount: 0,
                 ProviderName: providerLabel,
-                NoticeMessage: "尚未配置百度智能云 OCR 的 API Key / Secret Key，请前往「设置 → OCR 与文字识别」填写凭证。",
+                NoticeMessage: Loc.T(LKeys.Infra_Ocr_Baidu_MissingCredentials),
                 ErrorCode: "CREDENTIALS_MISSING");
         }
 
@@ -79,7 +80,7 @@ public sealed class BaiduOcrProvider : IOcrProvider
                 ExtractedText: string.Empty,
                 LineCount: 0,
                 ProviderName: providerLabel,
-                NoticeMessage: "图片数据为空，无法识别。",
+                NoticeMessage: Loc.T(LKeys.Infra_Ocr_EmptyImage),
                 ErrorCode: "EMPTY_IMAGE");
         }
 
@@ -117,7 +118,7 @@ public sealed class BaiduOcrProvider : IOcrProvider
                     ExtractedText: string.Empty,
                     LineCount: 0,
                     ProviderName: providerLabel,
-                    NoticeMessage: tokenErrorMsg ?? "获取百度云 Access Token 失败，请核对 API Key 与 Secret Key。",
+                    NoticeMessage: tokenErrorMsg ?? Loc.T(LKeys.Infra_Ocr_Baidu_TokenFailedDefault),
                     ErrorCode: tokenErrorCode ?? "TOKEN_ERROR",
                     ElapsedMs: elapsed);
             }
@@ -162,7 +163,7 @@ public sealed class BaiduOcrProvider : IOcrProvider
                 ExtractedText: string.Empty,
                 LineCount: 0,
                 ProviderName: providerLabel,
-                NoticeMessage: $"百度智能云 OCR 请求超时（已超过 {timeoutSec} 秒），请检查网络连接或适当调大超时时间。",
+                NoticeMessage: Loc.F(LKeys.Infra_Ocr_Baidu_Timeout, timeoutSec),
                 ErrorCode: "TIMEOUT",
                 ElapsedMs: elapsed);
         }
@@ -180,7 +181,7 @@ public sealed class BaiduOcrProvider : IOcrProvider
                 ExtractedText: string.Empty,
                 LineCount: 0,
                 ProviderName: providerLabel,
-                NoticeMessage: $"连接百度智能云 OCR 失败：{ex.Message}",
+                NoticeMessage: Loc.F(LKeys.Infra_Ocr_Baidu_ConnectFailed, ex.Message),
                 ErrorCode: "NETWORK_ERROR",
                 ElapsedMs: elapsed);
         }
@@ -194,7 +195,7 @@ public sealed class BaiduOcrProvider : IOcrProvider
                 ExtractedText: string.Empty,
                 LineCount: 0,
                 ProviderName: providerLabel,
-                NoticeMessage: $"百度智能云 OCR 识别异常：{ex.Message}",
+                NoticeMessage: Loc.F(LKeys.Infra_Ocr_Baidu_Exception, ex.Message),
                 ErrorCode: "UNEXPECTED_ERROR",
                 ElapsedMs: elapsed);
         }
@@ -233,7 +234,7 @@ public sealed class BaiduOcrProvider : IOcrProvider
         using var doc = TryParseJson(body);
         if (doc is null)
         {
-            return (false, null, $"HTTP_{(int)resp.StatusCode}", $"百度 OAuth2 鉴权返回了无法解析的响应（HTTP {(int)resp.StatusCode}）。");
+            return (false, null, $"HTTP_{(int)resp.StatusCode}", Loc.F(LKeys.Infra_Ocr_Baidu_OAuthUnparseable, (int)resp.StatusCode));
         }
 
         var root = doc.RootElement;
@@ -253,8 +254,8 @@ public sealed class BaiduOcrProvider : IOcrProvider
         var errDesc = root.TryGetProperty("error_description", out var dProp) ? dProp.GetString() : string.Empty;
         var friendly = errCode switch
         {
-            "invalid_client" => "百度智能云鉴权失败：API Key 或 Secret Key 不正确，请核对应用凭证。",
-            _ => $"百度智能云鉴权失败（{errCode}）：{(string.IsNullOrWhiteSpace(errDesc) ? "请检查凭证与网络设置" : errDesc)}"
+            "invalid_client" => Loc.T(LKeys.Infra_Ocr_Baidu_AuthInvalidClient),
+            _ => Loc.F(LKeys.Infra_Ocr_Baidu_AuthGeneric, errCode, string.IsNullOrWhiteSpace(errDesc) ? Loc.T(LKeys.Infra_Ocr_Baidu_CheckCredsAndNetwork) : errDesc)
         };
         return (false, null, errCode, friendly);
     }
@@ -309,7 +310,7 @@ public sealed class BaiduOcrProvider : IOcrProvider
         {
             return new OcrExtractionResult(
                 true, false, string.Empty, 0, providerLabel,
-                $"百度智能云 OCR 返回了非 JSON 响应（HTTP {(int)resp.StatusCode}）。",
+                Loc.F(LKeys.Infra_Ocr_Baidu_NonJsonResponse, (int)resp.StatusCode),
                 ErrorCode: $"HTTP_{(int)resp.StatusCode}");
         }
 
@@ -330,7 +331,7 @@ public sealed class BaiduOcrProvider : IOcrProvider
         {
             return new OcrExtractionResult(
                 true, false, string.Empty, 0, providerLabel,
-                $"百度智能云 OCR HTTP 请求失败（状态码 {(int)resp.StatusCode}）。",
+                Loc.F(LKeys.Infra_Ocr_Baidu_HttpFailed, (int)resp.StatusCode),
                 ErrorCode: $"HTTP_{(int)resp.StatusCode}");
         }
 
@@ -352,7 +353,7 @@ public sealed class BaiduOcrProvider : IOcrProvider
 
         if (lines.Count == 0)
         {
-            return new OcrExtractionResult(true, true, string.Empty, 0, providerLabel, "未在图片中检测到可识别文字。");
+            return new OcrExtractionResult(true, true, string.Empty, 0, providerLabel, Loc.T(LKeys.Infra_Ocr_NoTextDetected));
         }
 
         return new OcrExtractionResult(true, true, string.Join(Environment.NewLine, lines), lines.Count, providerLabel);
@@ -360,13 +361,13 @@ public sealed class BaiduOcrProvider : IOcrProvider
 
     private static string MapBaiduErrorMessage(string code, string rawMsg) => code switch
     {
-        "4" or "6" => $"百度智能云无此 OCR 接口调用权限（错误码 {code}），请在百度控制台确认已开通对应文字识别服务。",
-        "17" => "百度智能云 OCR 每日免费/付费调用额度已用尽（错误码 17）。",
-        "18" => "百度智能云 OCR 请求频率超出 QPS 限制（错误码 18），请稍后重试。",
-        "19" => "百度智能云 OCR 总额度已耗尽（错误码 19），请检查账户资源包。",
-        "110" or "111" => $"百度智能云 Access Token 无效或已过期（错误码 {code}），请重新测试连接。",
-        "216201" or "216202" => $"百度智能云拒绝该图片格式或体积超限（错误码 {code}），可在设置中适当降低上传图片最长边上限。",
-        _ => $"百度智能云 OCR 识别失败（错误码 {code}）：{(string.IsNullOrWhiteSpace(rawMsg) ? "未知错误" : rawMsg)}"
+        "4" or "6" => Loc.F(LKeys.Infra_Ocr_Baidu_ErrNoPermission, code),
+        "17" => Loc.T(LKeys.Infra_Ocr_Baidu_ErrDailyLimit),
+        "18" => Loc.T(LKeys.Infra_Ocr_Baidu_ErrQpsLimit),
+        "19" => Loc.T(LKeys.Infra_Ocr_Baidu_ErrTotalLimit),
+        "110" or "111" => Loc.F(LKeys.Infra_Ocr_Baidu_ErrTokenExpired, code),
+        "216201" or "216202" => Loc.F(LKeys.Infra_Ocr_Baidu_ErrImageRejected, code),
+        _ => Loc.F(LKeys.Infra_Ocr_Baidu_ErrGeneric, code, string.IsNullOrWhiteSpace(rawMsg) ? Loc.T(LKeys.Infra_Ocr_UnknownError) : rawMsg)
     };
 
     /// <summary>

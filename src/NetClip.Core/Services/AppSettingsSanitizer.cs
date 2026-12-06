@@ -22,6 +22,7 @@ public static partial class AppSettingsSanitizer
             MaxHistoryItems = Math.Clamp(settings.MaxHistoryItems, AppSettings.MinMaxHistoryItems, AppSettings.MaxAllowedHistoryItems),
             MaxClipSizeMB = Math.Clamp(settings.MaxClipSizeMB, AppSettings.MinMaxClipSizeMB, AppSettings.MaxAllowedClipSizeMB),
             AutoExpireDays = Math.Clamp(settings.AutoExpireDays, 0, 3650),
+            Language = Enum.IsDefined(settings.Language) ? settings.Language : defaults.Language,
             PasteDelayMs = Math.Clamp(settings.PasteDelayMs, 0, 1000),
             TrayLeftClickAction = Enum.IsDefined(settings.TrayLeftClickAction)
                 ? settings.TrayLeftClickAction
@@ -211,7 +212,9 @@ public static partial class AppSettingsSanitizer
 
         var trimmed = raw.Trim();
         if (string.Equals(trimmed, AppSettings.DefaultCjkFallbackDisplay, StringComparison.OrdinalIgnoreCase) ||
-            string.Equals(trimmed, "自动", StringComparison.OrdinalIgnoreCase))
+            string.Equals(trimmed, "自动", StringComparison.OrdinalIgnoreCase) ||
+            string.Equals(trimmed, "Auto", StringComparison.OrdinalIgnoreCase) ||
+            string.Equals(trimmed, "Auto (Microsoft YaHei UI)", StringComparison.OrdinalIgnoreCase))
         {
             return string.Empty;
         }

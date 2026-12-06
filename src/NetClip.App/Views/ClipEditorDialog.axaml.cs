@@ -29,6 +29,7 @@ public partial class ClipEditorDialog : Window
             Close(entry);
         };
         vm.Cancelled += (_, _) => Close(null);
+        Closed += (_, _) => vm.Dispose();
     }
 
     private void OnHeaderPointerPressed(object? sender, PointerPressedEventArgs e)

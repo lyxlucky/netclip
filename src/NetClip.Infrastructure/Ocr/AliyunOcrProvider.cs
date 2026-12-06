@@ -7,6 +7,7 @@ using System.Text.Json;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 using NetClip.Core.Abstractions;
+using NetClip.Core.Localization;
 using NetClip.Core.Models;
 using NetClip.Infrastructure.Logging;
 
@@ -38,7 +39,7 @@ public sealed class AliyunOcrProvider : IOcrProvider
     }
 
     public OcrProviderKind Kind => OcrProviderKind.AliyunCloud;
-    public string DisplayName => "阿里云 OCR";
+    public string DisplayName => Loc.T(LKeys.Infra_Ocr_Aliyun_DisplayName);
 
     public bool IsConfigured(AppSettings settings) =>
         OcrProviderMetadata.HasCompleteCredentials(settings, OcrProviderKind.AliyunCloud);
@@ -51,7 +52,7 @@ public sealed class AliyunOcrProvider : IOcrProvider
         ArgumentNullException.ThrowIfNull(settings);
         var isAllText = settings.AliyunOcrEndpointMode == AliyunOcrEndpointMode.RecognizeAllText;
         var action = isAllText ? "RecognizeAllText" : "RecognizeGeneral";
-        var providerLabel = isAllText ? "阿里云 OCR（全文高精版）" : "阿里云 OCR（通用文字）";
+        var providerLabel = isAllText ? Loc.T(LKeys.Core_Ocr_FullAliyunAccurate) : Loc.T(LKeys.Core_Ocr_FullAliyunGeneral);
 
         if (!IsConfigured(settings))
         {
@@ -61,7 +62,7 @@ public sealed class AliyunOcrProvider : IOcrProvider
                 ExtractedText: string.Empty,
                 LineCount: 0,
                 ProviderName: providerLabel,
-                NoticeMessage: "尚未配置阿里云 OCR 的 AccessKey ID / AccessKey Secret，请前往「设置 → OCR 与文字识别」填写凭证。",
+                NoticeMessage: Loc.T(LKeys.Infra_Ocr_Aliyun_MissingCredentials),
                 ErrorCode: "CREDENTIALS_MISSING");
         }
 
@@ -73,7 +74,7 @@ public sealed class AliyunOcrProvider : IOcrProvider
                 ExtractedText: string.Empty,
                 LineCount: 0,
                 ProviderName: providerLabel,
-                NoticeMessage: "图片数据为空，无法识别。",
+                NoticeMessage: Loc.T(LKeys.Infra_Ocr_EmptyImage),
                 ErrorCode: "EMPTY_IMAGE");
         }
 
@@ -137,7 +138,7 @@ public sealed class AliyunOcrProvider : IOcrProvider
                 _logger.OcrRequestFailed(DisplayName, action, $"HTTP_{(int)resp.StatusCode}", (int)resp.StatusCode, elapsed);
                 return new OcrExtractionResult(
                     true, false, string.Empty, 0, providerLabel,
-                    $"阿里云 OCR 返回了非 JSON 响应（HTTP {(int)resp.StatusCode}）。",
+                    Loc.F(LKeys.Infra_Ocr_Aliyun_NonJsonResponse, (int)resp.StatusCode),
                     ErrorCode: $"HTTP_{(int)resp.StatusCode}",
                     ElapsedMs: elapsed);
             }
@@ -163,7 +164,7 @@ public sealed class AliyunOcrProvider : IOcrProvider
                 _logger.OcrRequestFailed(DisplayName, action, $"HTTP_{(int)resp.StatusCode}", (int)resp.StatusCode, elapsed);
                 return new OcrExtractionResult(
                     true, false, string.Empty, 0, providerLabel,
-                    $"阿里云 OCR HTTP 请求失败（状态码 {(int)resp.StatusCode}）。",
+                    Loc.F(LKeys.Infra_Ocr_Aliyun_HttpFailed, (int)resp.StatusCode),
                     ErrorCode: $"HTTP_{(int)resp.StatusCode}",
                     ElapsedMs: elapsed);
             }
@@ -172,7 +173,7 @@ public sealed class AliyunOcrProvider : IOcrProvider
             if (lines.Count == 0)
             {
                 _logger.OcrRequestCompleted(DisplayName, action, prepared.Bytes.Length, 0, 0, elapsed);
-                return new OcrExtractionResult(true, true, string.Empty, 0, providerLabel, "未在图片中检测到可识别文字。", ElapsedMs: elapsed);
+                return new OcrExtractionResult(true, true, string.Empty, 0, providerLabel, Loc.T(LKeys.Infra_Ocr_NoTextDetected), ElapsedMs: elapsed);
             }
 
             var joined = string.Join(Environment.NewLine, lines);
@@ -185,7 +186,7 @@ public sealed class AliyunOcrProvider : IOcrProvider
             _logger.OcrRequestTimedOut(timeoutSec, DisplayName, action, imageBytes.Length);
             return new OcrExtractionResult(
                 true, false, string.Empty, 0, providerLabel,
-                $"阿里云 OCR 请求超时（已超过 {timeoutSec} 秒），请检查网络连接或适当调大超时时间。",
+                Loc.F(LKeys.Infra_Ocr_Aliyun_Timeout, timeoutSec),
                 ErrorCode: "TIMEOUT",
                 ElapsedMs: elapsed);
         }
@@ -199,7 +200,7 @@ public sealed class AliyunOcrProvider : IOcrProvider
             _logger.OcrRequestFailed(DisplayName, action, "NETWORK_ERROR", (int?)ex.StatusCode, elapsed);
             return new OcrExtractionResult(
                 true, false, string.Empty, 0, providerLabel,
-                $"连接阿里云 OCR 失败：{ex.Message}",
+                Loc.F(LKeys.Infra_Ocr_Aliyun_ConnectFailed, ex.Message),
                 ErrorCode: "NETWORK_ERROR",
                 ElapsedMs: elapsed);
         }
@@ -209,7 +210,7 @@ public sealed class AliyunOcrProvider : IOcrProvider
             _logger.OcrRequestException(ex, DisplayName, action, elapsed);
             return new OcrExtractionResult(
                 true, false, string.Empty, 0, providerLabel,
-                $"阿里云 OCR 识别异常：{ex.Message}",
+                Loc.F(LKeys.Infra_Ocr_Aliyun_Exception, ex.Message),
                 ErrorCode: "UNEXPECTED_ERROR",
                 ElapsedMs: elapsed);
         }
@@ -346,12 +347,12 @@ public sealed class AliyunOcrProvider : IOcrProvider
 
     private static string MapAliyunErrorMessage(string code, string rawMsg) => code switch
     {
-        "InvalidAccessKeyId.NotFound" => "阿里云 AccessKey ID 不存在，请检查密钥是否填写正确。",
-        "SignatureDoesNotMatch" => "阿里云签名验证失败：请核对 AccessKey Secret 是否正确以及系统时钟是否准确。",
-        "Forbidden.RAM" or "Forbidden.SubUser" or "NoPermission" => $"当前 RAM 子账号缺少阿里云 OCR 调用权限（{code}），请授予 AliyunOCRFullAccess 权限。",
-        "Throttling" or "Throttling.User" => $"阿里云 OCR 请求频率触发限流（{code}），请稍后重试。",
-        "Arrearage" or "AccountNotEnough" or "ServiceNotOpened" => $"阿里云 OCR 服务未开通或账户资源包额度不足（{code}）。",
-        _ => $"阿里云 OCR 识别失败（{code}）：{(string.IsNullOrWhiteSpace(rawMsg) ? "未知错误" : rawMsg)}"
+        "InvalidAccessKeyId.NotFound" => Loc.T(LKeys.Infra_Ocr_Aliyun_ErrAccessKeyNotFound),
+        "SignatureDoesNotMatch" => Loc.T(LKeys.Infra_Ocr_Aliyun_ErrSignatureMismatch),
+        "Forbidden.RAM" or "Forbidden.SubUser" or "NoPermission" => Loc.F(LKeys.Infra_Ocr_Aliyun_ErrRamPermission, code),
+        "Throttling" or "Throttling.User" => Loc.F(LKeys.Infra_Ocr_Aliyun_ErrThrottling, code),
+        "Arrearage" or "AccountNotEnough" or "ServiceNotOpened" => Loc.F(LKeys.Infra_Ocr_Aliyun_ErrQuota, code),
+        _ => Loc.F(LKeys.Infra_Ocr_Aliyun_ErrGeneric, code, string.IsNullOrWhiteSpace(rawMsg) ? Loc.T(LKeys.Infra_Ocr_UnknownError) : rawMsg)
     };
 
     private static bool TryGetPropertyIgnoreCase(JsonElement obj, string name, out JsonElement value)

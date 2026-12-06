@@ -1,3 +1,4 @@
+using NetClip.Core.Localization;
 using NetClip.Core.Models;
 
 namespace NetClip.Core.Abstractions;
@@ -59,7 +60,7 @@ public sealed class PluggablePlaceholderOcrService : IOcrService
 {
     public static PluggablePlaceholderOcrService Instance { get; } = new();
 
-    public string ProviderName => "Pluggable OCR (未配置引擎)";
+    public string ProviderName => Loc.T(LKeys.Core_Ocr_PlaceholderProviderName);
     public bool IsConfigured => false;
 
     public Task<OcrExtractionResult> RecognizeAsync(byte[] imageBytes, CancellationToken ct = default)
@@ -70,6 +71,6 @@ public sealed class PluggablePlaceholderOcrService : IOcrService
             ExtractedText: string.Empty,
             LineCount: 0,
             ProviderName: ProviderName,
-            NoticeMessage: "已预留 IOcrService 可插拔接口，当前未挂载第三方离线 OCR 引擎。"));
+            NoticeMessage: Loc.T(LKeys.Core_Ocr_PlaceholderNotice)));
     }
 }

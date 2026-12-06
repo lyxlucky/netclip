@@ -7,6 +7,7 @@ using Microsoft.Data.Sqlite;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 using NetClip.Core.Abstractions;
+using NetClip.Core.Localization;
 using NetClip.Core.Logging;
 using NetClip.Core.Models;
 using NetClip.Core.Services;
@@ -166,13 +167,13 @@ public sealed class DataTransferService : IDataTransferService
         if (fileInfo.Length > MaxManifestBytes)
         {
             _logger.DataImportOversizedRejected(MaxManifestBytes, "settings_json_exceeds_limit");
-            throw new InvalidDataException("配置文件体积超出允许上限。");
+            throw new InvalidDataException(Loc.T(LKeys.Infra_Transfer_ConfigSizeExceeded));
         }
 
         var json = await File.ReadAllTextAsync(filePath, Encoding.UTF8, ct).ConfigureAwait(false);
         if (string.IsNullOrWhiteSpace(json))
         {
-            throw new InvalidDataException("配置文件内容为空。");
+            throw new InvalidDataException(Loc.T(LKeys.Infra_Transfer_ConfigEmpty));
         }
 
         JsonDocument doc;
@@ -182,7 +183,7 @@ public sealed class DataTransferService : IDataTransferService
         }
         catch (JsonException ex)
         {
-            throw new InvalidDataException($"配置文件不是合法的 JSON：{ex.Message}", ex);
+            throw new InvalidDataException(Loc.F(LKeys.Infra_Transfer_ConfigInvalidJson, ex.Message), ex);
         }
 
         using (doc)
@@ -190,7 +191,7 @@ public sealed class DataTransferService : IDataTransferService
             var root = doc.RootElement;
             if (root.ValueKind != JsonValueKind.Object)
             {
-                throw new InvalidDataException("配置文件格式无效：根节点必须为 JSON 对象。");
+                throw new InvalidDataException(Loc.T(LKeys.Infra_Transfer_ConfigRootMustBeObject));
             }
 
             AppSettings? loaded;
@@ -200,13 +201,13 @@ public sealed class DataTransferService : IDataTransferService
                 var schemaValue = schemaProp.ValueKind == JsonValueKind.String ? schemaProp.GetString() : null;
                 if (!string.Equals(schemaValue, ConfigSchemaId, StringComparison.OrdinalIgnoreCase))
                 {
-                    throw new InvalidDataException($"不支持的配置 Schema（\"{schemaValue ?? "unknown"}\"），期望 \"{ConfigSchemaId}\"。");
+                    throw new InvalidDataException(Loc.F(LKeys.Infra_Transfer_ConfigUnsupportedSchema, schemaValue ?? "unknown", ConfigSchemaId));
                 }
 
                 if (!TryGetPropertyIgnoreCase(root, "settings", out var settingsProp) ||
                     settingsProp.ValueKind != JsonValueKind.Object)
                 {
-                    throw new InvalidDataException("配置文件缺少有效的 settings 字段。");
+                    throw new InvalidDataException(Loc.T(LKeys.Infra_Transfer_ConfigMissingSettings));
                 }
 
                 loaded = settingsProp.Deserialize<AppSettings>(JsonOptions);
@@ -250,7 +251,7 @@ public sealed class DataTransferService : IDataTransferService
                     TryGetPropertyIgnoreCase(root, "Groups", out _) ||
                     TryGetPropertyIgnoreCase(root, "FormatVersion", out _))
                 {
-                    throw new InvalidDataException("所选文件是剪贴板历史备份文件，而非 NetClip 配置文件。请前往「存储配额与清理」使用「从备份恢复」。");
+                    throw new InvalidDataException(Loc.T(LKeys.Infra_Transfer_ConfigIsBackupFile));
                 }
 
                 var matchedKnownKeys = 0;
@@ -264,7 +265,7 @@ public sealed class DataTransferService : IDataTransferService
 
                 if (matchedKnownKeys == 0)
                 {
-                    throw new InvalidDataException("所选 JSON 文件不包含有效的 NetClip 配置项，已取消导入。");
+                    throw new InvalidDataException(Loc.T(LKeys.Infra_Transfer_ConfigNoValidSettings));
                 }
 
                 loaded = root.Deserialize<AppSettings>(JsonOptions);
@@ -272,7 +273,7 @@ public sealed class DataTransferService : IDataTransferService
 
             if (loaded is null)
             {
-                throw new InvalidDataException("无法解析 NetClip 配置文件。");
+                throw new InvalidDataException(Loc.T(LKeys.Infra_Transfer_ConfigParseFailed));
             }
 
             var sanitized = AppSettingsSanitizer.Sanitize(loaded);
@@ -362,7 +363,7 @@ public sealed class DataTransferService : IDataTransferService
         var sw = Stopwatch.GetTimestamp();
         if (!File.Exists(filePath))
         {
-            throw new FileNotFoundException("找不到导入文件。", filePath);
+            throw new FileNotFoundException(Loc.T(LKeys.Infra_Transfer_ImportFileNotFound), filePath);
         }
 
         if (filePath.EndsWith(".zip", StringComparison.OrdinalIgnoreCase) ||
@@ -377,12 +378,12 @@ public sealed class DataTransferService : IDataTransferService
         if (fileInfo.Length > MaxManifestBytes)
         {
             _logger.DataImportOversizedRejected(MaxManifestBytes, "json_manifest_exceeds_limit");
-            throw new InvalidDataException("导入的 JSON 备份文件体积超出允许上限（64 MB）。");
+            throw new InvalidDataException(Loc.T(LKeys.Infra_Transfer_BackupSizeExceeded));
         }
 
         var json = await File.ReadAllTextAsync(filePath, Encoding.UTF8, ct).ConfigureAwait(false);
         var manifest = JsonSerializer.Deserialize<ExportManifest>(json, JsonOptions)
-                       ?? throw new InvalidDataException("无法解析 NetClip JSON 导出文件。");
+                       ?? throw new InvalidDataException(Loc.T(LKeys.Infra_Transfer_BackupParseFailed));
         var jsonRes = await ApplyManifestAsync(manifest, imageResolver: null, ct).ConfigureAwait(false);
         _logger.DataImportCompleted("JSON", jsonRes.ImportedEntries, jsonRes.SkippedDuplicates, jsonRes.ImportedGroups, jsonRes.ImportedImages, Stopwatch.GetElapsedTime(sw).TotalMilliseconds);
         return jsonRes;
@@ -394,7 +395,7 @@ public sealed class DataTransferService : IDataTransferService
         var sw = Stopwatch.GetTimestamp();
         if (!File.Exists(dittoDbPath))
         {
-            throw new FileNotFoundException("找不到 Ditto 数据库文件。", dittoDbPath);
+            throw new FileNotFoundException(Loc.T(LKeys.Infra_Transfer_DittoDbNotFound), dittoDbPath);
         }
 
         var connStr = new SqliteConnectionStringBuilder
@@ -411,7 +412,7 @@ public sealed class DataTransferService : IDataTransferService
         var mainCols = await GetTableColumnsAsync(conn, "Main", ct).ConfigureAwait(false);
         if (mainCols.Count == 0)
         {
-            throw new InvalidDataException("所选文件不是有效的 Ditto SQLite 数据库（缺少 Main 表）。");
+            throw new InvalidDataException(Loc.T(LKeys.Infra_Transfer_DittoInvalidDb));
         }
 
         var hasDataTable = (await GetTableColumnsAsync(conn, "Data", ct).ConfigureAwait(false)).Count > 0;
@@ -442,7 +443,7 @@ public sealed class DataTransferService : IDataTransferService
                 }
                 else
                 {
-                    var created = await _repository.CreateGroupAsync(name, "从 Ditto 迁移导入的分组", "folder", "secondary", ct).ConfigureAwait(false);
+                    var created = await _repository.CreateGroupAsync(name, Loc.T(LKeys.Infra_Transfer_DittoGroupDescription), "folder", "secondary", ct).ConfigureAwait(false);
                     existingGroups[name] = created.Id;
                     dittoGroupIdMap[dittoId] = created.Id;
                     importedGroups++;
@@ -554,12 +555,12 @@ public sealed class DataTransferService : IDataTransferService
     {
         using var archive = ZipFile.OpenRead(zipFilePath);
         var manifestEntry = archive.GetEntry(ManifestFileName)
-                            ?? throw new InvalidDataException("ZIP 压缩包中缺少 manifest.json。");
+                            ?? throw new InvalidDataException(Loc.T(LKeys.Infra_Transfer_ZipMissingManifest));
 
         ExportManifest manifest;
         await using (var stream = manifestEntry.Open())
         {
-            var manifestBytes = await ReadStreamBoundedAsync(stream, MaxManifestBytes, "manifest.json 超过允许体积上限（可能是损坏或恶意压缩包）。", ct)
+            var manifestBytes = await ReadStreamBoundedAsync(stream, MaxManifestBytes, Loc.T(LKeys.Infra_Transfer_ZipManifestTooLarge), ct)
                 .ConfigureAwait(false);
             var jsonSpan = manifestBytes.AsSpan();
             if (jsonSpan.Length >= 3 && jsonSpan[0] == 0xEF && jsonSpan[1] == 0xBB && jsonSpan[2] == 0xBF)
@@ -568,7 +569,7 @@ public sealed class DataTransferService : IDataTransferService
             }
 
             manifest = JsonSerializer.Deserialize<ExportManifest>(jsonSpan, JsonOptions)
-                       ?? throw new InvalidDataException("无法解析 ZIP 中的 manifest.json。");
+                       ?? throw new InvalidDataException(Loc.T(LKeys.Infra_Transfer_ZipManifestParseFailed));
         }
 
         return await ApplyManifestAsync(
@@ -584,7 +585,7 @@ public sealed class DataTransferService : IDataTransferService
                 var imgEntry = archive.GetEntry($"images/{safeName}");
                 if (imgEntry is null) return null;
                 using var s = imgEntry.Open();
-                return ReadStreamBoundedSync(s, MaxImageEntryBytes, $"图片条目 {safeName} 超过最大允许解压体积。");
+                return ReadStreamBoundedSync(s, MaxImageEntryBytes, Loc.F(LKeys.Infra_Transfer_ZipImageTooLarge, safeName));
             },
             ct).ConfigureAwait(false);
     }

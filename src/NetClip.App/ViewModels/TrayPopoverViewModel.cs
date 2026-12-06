@@ -4,6 +4,7 @@ using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using NetClip.App.Services;
 using NetClip.Core.Abstractions;
+using NetClip.Core.Localization;
 using NetClip.Core.Models;
 using NetClip.Core.Services;
 
@@ -13,15 +14,51 @@ public sealed partial class TrayRecentClipItem : ObservableObject
 {
     public ClipboardEntry Model { get; }
     public long Id => Model.Id;
-    public string SingleLineSummary { get; }
-    public string TypeLabel { get; }
+    public string TypeLabel => Model.ContentType switch
+    {
+        ClipboardContentType.Image => Loc.T(LKeys.TrayPopover_TypeImage),
+        ClipboardContentType.Files => Loc.T(LKeys.TrayPopover_TypeFiles),
+        _ => Model.SemanticKind switch
+        {
+            SemanticClipKind.Json => "JSON",
+            SemanticClipKind.Code => Loc.T(LKeys.TrayPopover_TypeCode),
+            SemanticClipKind.Cli => "CLI",
+            SemanticClipKind.Link => Loc.T(LKeys.TrayPopover_TypeLink),
+            _ => Loc.T(LKeys.TrayPopover_TypeText)
+        }
+    };
+
+    public string SingleLineSummary
+    {
+        get
+        {
+            var raw = !string.IsNullOrWhiteSpace(Model.Alias)
+                ? Model.Alias!
+                : (Model.ContentType == ClipboardContentType.Image
+                    ? (Model.ImageWidth > 0 && Model.ImageHeight > 0
+                        ? Loc.F(LKeys.TrayPopover_PngScreenshotDims, Model.ImageWidth, Model.ImageHeight)
+                        : Loc.T(LKeys.TrayPopover_PngImageClip))
+                    : (Model.PreviewText ?? Model.TextContent ?? string.Empty));
+            return NormalizeSingleLine(raw);
+        }
+    }
+
     public bool IsImage => Model.ContentType == ClipboardContentType.Image;
     public bool IsFiles => Model.ContentType == ClipboardContentType.Files;
     public bool IsCode => !IsImage && !IsFiles && Model.SemanticKind is SemanticClipKind.Json or SemanticClipKind.Code or SemanticClipKind.Cli;
     public bool IsText => !IsImage && !IsFiles && !IsCode;
     public bool CanPlainTextCopy => !IsImage;
-    public string TooltipText { get; }
-    public string AutomationLabel => $"{TypeLabel}剪辑：{SingleLineSummary}";
+    public string TooltipText
+    {
+        get
+        {
+            var sourcePart = string.IsNullOrWhiteSpace(Model.SourceApp) ? string.Empty : $" · {Model.SourceApp}";
+            var timePart = Model.LastUsedAtUtc.ToLocalTime().ToString("HH:mm:ss");
+            return Loc.F(LKeys.TrayPopover_RecentTooltip, TypeLabel, SingleLineSummary, sourcePart, timePart);
+        }
+    }
+
+    public string AutomationLabel => Loc.F(LKeys.TrayPopover_RecentAutomation, TypeLabel, SingleLineSummary);
 
     [ObservableProperty] private Bitmap? _thumbnail;
     public bool HasThumbnail => Thumbnail is not null;
@@ -31,33 +68,6 @@ public sealed partial class TrayRecentClipItem : ObservableObject
     public TrayRecentClipItem(ClipboardEntry model, string? fullImagePath, Action<Action> uiPost)
     {
         Model = model;
-        TypeLabel = model.ContentType switch
-        {
-            ClipboardContentType.Image => "图片",
-            ClipboardContentType.Files => "文件",
-            _ => model.SemanticKind switch
-            {
-                SemanticClipKind.Json => "JSON",
-                SemanticClipKind.Code => "代码",
-                SemanticClipKind.Cli => "CLI",
-                SemanticClipKind.Link => "链接",
-                _ => "文本"
-            }
-        };
-
-        var raw = !string.IsNullOrWhiteSpace(model.Alias)
-            ? model.Alias!
-            : (model.ContentType == ClipboardContentType.Image
-                ? (model.ImageWidth > 0 && model.ImageHeight > 0
-                    ? $"PNG 截图 ({model.ImageWidth}×{model.ImageHeight})"
-                    : "PNG 图片剪辑")
-                : (model.PreviewText ?? model.TextContent ?? string.Empty));
-
-        SingleLineSummary = NormalizeSingleLine(raw);
-
-        var sourcePart = string.IsNullOrWhiteSpace(model.SourceApp) ? string.Empty : $" · {model.SourceApp}";
-        var timePart = model.LastUsedAtUtc.ToLocalTime().ToString("HH:mm:ss");
-        TooltipText = $"[{TypeLabel}] {SingleLineSummary}{sourcePart} ({timePart})\n点击直接复制/粘贴";
 
         if (IsImage && !string.IsNullOrWhiteSpace(fullImagePath))
         {
@@ -73,6 +83,14 @@ public sealed partial class TrayRecentClipItem : ObservableObject
         }
     }
 
+    public void RefreshLocalization()
+    {
+        OnPropertyChanged(nameof(TypeLabel));
+        OnPropertyChanged(nameof(SingleLineSummary));
+        OnPropertyChanged(nameof(TooltipText));
+        OnPropertyChanged(nameof(AutomationLabel));
+    }
+
     private async Task LoadThumbnailAsync(string fullImagePath, Action<Action> uiPost)
     {
         var bmp = await AsyncBitmapCache.Shared.LoadAsync(fullImagePath, 40).ConfigureAwait(false);
@@ -86,7 +104,7 @@ public sealed partial class TrayRecentClipItem : ObservableObject
     {
         if (string.IsNullOrWhiteSpace(text))
         {
-            return "(空内容)";
+            return Loc.T(LKeys.TrayPopover_EmptyContent);
         }
 
         var normalized = text.Replace("\r\n", " ").Replace('\n', ' ').Replace('\r', ' ').Replace('\t', ' ').Trim();
@@ -162,14 +180,16 @@ public sealed partial class TrayPopoverViewModel : ObservableObject, IDisposable
     private string? _availableUpdateVersion;
 
     public bool HasAvailableUpdate => !string.IsNullOrWhiteSpace(AvailableUpdateVersion);
-    public string AvailableUpdateBadgeText => HasAvailableUpdate ? $"有新版 {AvailableUpdateVersion}" : string.Empty;
+    public string AvailableUpdateBadgeText => HasAvailableUpdate
+        ? Loc.F(LKeys.TrayPopover_UpdateBadge, AvailableUpdateVersion!)
+        : string.Empty;
 
     public bool IsActivelyListening => IsCaptureEnabled && !IsTemporarilyPaused;
     public bool IsShowingPauseCountdown => IsTemporarilyPaused && CapturePausedUntilUtc.HasValue;
 
     public string TrayStatusHeaderTitle => IsActivelyListening
-        ? "NetClip 正在监听"
-        : (IsTemporarilyPaused ? "NetClip 临时免打扰" : "NetClip 已暂停监听");
+        ? Loc.T(LKeys.TrayPopover_HeaderListening)
+        : (IsTemporarilyPaused ? Loc.T(LKeys.TrayPopover_HeaderDnd) : Loc.T(LKeys.TrayPopover_HeaderPaused));
 
     public string TrayStatusHeaderSubtitle
     {
@@ -178,21 +198,26 @@ public sealed partial class TrayPopoverViewModel : ObservableObject, IDisposable
             if (IsTemporarilyPaused && CapturePausedUntilUtc.HasValue)
             {
                 var remaining = CapturePausedUntilUtc.Value - _timeProvider.GetUtcNow();
-                return $"免打扰中 · {TrayStatusFormatter.FormatRemainingCountdown(remaining)} 后自动恢复";
+                return Loc.F(LKeys.TrayPopover_SubtitleDnd, TrayStatusFormatter.FormatRemainingCountdown(remaining));
             }
 
-            return $"今日 {TodayCount:N0} 条 · 共 {AllCount:N0} 条";
+            return Loc.F(LKeys.TrayPopover_SubtitleCounts, TodayCount, AllCount);
         }
     }
 
-    public string TrayPauseButtonLabel => IsActivelyListening ? "暂停" : "恢复";
-    public string TrayPauseButtonAutomationName => IsActivelyListening ? "暂停剪贴板监听" : "恢复剪贴板监听";
-    public string TrayLanMenuLabel => $"局域网同步节点 ({OnlineLanPeerCount} 在线)";
+    public string TrayPauseButtonLabel => IsActivelyListening
+        ? Loc.T(LKeys.TrayPopover_PauseBtn)
+        : Loc.T(LKeys.TrayPopover_ResumeBtn);
+    public string TrayPauseButtonAutomationName => IsActivelyListening
+        ? Loc.T(LKeys.TrayPopover_PauseAria)
+        : Loc.T(LKeys.TrayPopover_ResumeAria);
+    public string TrayLanMenuLabel => Loc.F(LKeys.TrayPopover_LanMenuLabel, OnlineLanPeerCount);
+    public string TrayLanOnlineHeader => Loc.F(LKeys.TrayPopover_OnlineDevicesHeader, OnlineLanPeerCount);
     public bool HasAnyLanPeers => LanPeers.Count > 0;
     public bool IsLanSyncActive => _lanSyncService?.IsRunning == true;
     public string LanListenPortBadge => IsLanSyncActive
-        ? $"端口 {_historyService.CurrentSettings.LanSyncPort}"
-        : "未启用";
+        ? Loc.F(LKeys.TrayPopover_PortBadge, _historyService.CurrentSettings.LanSyncPort)
+        : Loc.T(LKeys.TrayPopover_NotEnabled);
 
     public string TrayQuickPasteHotkeyDisplay => HotkeyParser.FormatGesture(
         _historyService.CurrentSettings.HotkeyModifiers,
@@ -213,16 +238,18 @@ public sealed partial class TrayPopoverViewModel : ObservableObject, IDisposable
         (PauseCaptureHotkeyHasConflict ? 1 : 0);
 
     public bool HasAnyHotkeyConflict => ActiveHotkeyConflictCount > 0;
-    public string TrayHotkeyConflictBadge => ActiveHotkeyConflictCount > 0 ? $"{ActiveHotkeyConflictCount} 项冲突" : string.Empty;
-    public string HotkeyConflictAlertText => $"存在 {ActiveHotkeyConflictCount} 项全局热键冲突 · 点击排查 →";
+    public string TrayHotkeyConflictBadge => ActiveHotkeyConflictCount > 0
+        ? Loc.F(LKeys.TrayPopover_ConflictCountBadge, ActiveHotkeyConflictCount)
+        : string.Empty;
+    public string HotkeyConflictAlertText => Loc.F(LKeys.TrayPopover_ConflictCountAlert, ActiveHotkeyConflictCount);
 
     public bool HasLanSyncError => ActiveLanSyncError is not null;
     public string LanErrorAlertText => ActiveLanSyncError is not null
-        ? $"局域网同步异常 ({ActiveLanSyncError.ErrorCode}) · 点击排查 →"
+        ? Loc.F(LKeys.TrayPopover_LanErrorAlert, ActiveLanSyncError.ErrorCode)
         : string.Empty;
 
     public bool ShowRecentClipsSection => ShowRecentClipsInTray && RecentClips.Count > 0;
-    public string ClearHistoryConfirmText => $"确认清空 {PendingClearCount} 条？";
+    public string ClearHistoryConfirmText => Loc.F(LKeys.TrayPopover_ClearConfirm, PendingClearCount);
 
     public string CurrentAppVersionLabel
     {
@@ -274,7 +301,41 @@ public sealed partial class TrayPopoverViewModel : ObservableObject, IDisposable
             ApplyUpdateCheckState(_appUpdateService.LatestCheckResult);
         }
 
+        Loc.LanguageChanged += OnLanguageChanged;
         SyncFromSettings(_historyService.CurrentSettings);
+    }
+
+    private void OnLanguageChanged(object? sender, AppLanguage e)
+    {
+        if (_disposed) return;
+        _uiPost(() =>
+        {
+            if (_disposed) return;
+            foreach (var item in RecentClips)
+            {
+                item.RefreshLocalization();
+            }
+
+            if (LanPeers.Count > 0)
+            {
+                var snapshot = LanPeers.ToList();
+                LanPeers.Clear();
+                foreach (var peer in snapshot)
+                {
+                    LanPeers.Add(peer);
+                }
+            }
+
+            NotifyListeningStatusProperties();
+            NotifyHotkeyConflictProperties();
+            OnPropertyChanged(nameof(AvailableUpdateBadgeText));
+            OnPropertyChanged(nameof(TrayLanMenuLabel));
+            OnPropertyChanged(nameof(TrayLanOnlineHeader));
+            OnPropertyChanged(nameof(LanListenPortBadge));
+            OnPropertyChanged(nameof(LanErrorAlertText));
+            OnPropertyChanged(nameof(ClearHistoryConfirmText));
+            TrayVisualStateChanged?.Invoke(this, EventArgs.Empty);
+        });
     }
 
     public string BuildTrayToolTip() => TrayStatusFormatter.BuildTrayToolTip(
@@ -379,6 +440,7 @@ public sealed partial class TrayPopoverViewModel : ObservableObject, IDisposable
             ActiveLanSyncError = _lanSyncService.LastError;
             OnPropertyChanged(nameof(HasAnyLanPeers));
             OnPropertyChanged(nameof(TrayLanMenuLabel));
+            OnPropertyChanged(nameof(TrayLanOnlineHeader));
             OnPropertyChanged(nameof(IsLanSyncActive));
             OnPropertyChanged(nameof(LanListenPortBadge));
             OnPropertyChanged(nameof(HasLanSyncError));
@@ -405,7 +467,7 @@ public sealed partial class TrayPopoverViewModel : ObservableObject, IDisposable
             forcePlainText: forcePlainText);
         if (!ok)
         {
-            ShowTrayFeedback("写入剪贴板失败（文件或图片可能已移除）", isError: true);
+            ShowTrayFeedback(Loc.T(LKeys.TrayPopover_CopyFailed), isError: true);
             return false;
         }
 
@@ -428,7 +490,7 @@ public sealed partial class TrayPopoverViewModel : ObservableObject, IDisposable
         var latest = await QueryTrueLatestEntryAsync();
         if (latest is null)
         {
-            ShowTrayFeedback("剪贴板历史为空，暂无可操作记录", isError: true);
+            ShowTrayFeedback(Loc.T(LKeys.TrayPopover_HistoryEmpty), isError: true);
             return false;
         }
 
@@ -438,7 +500,7 @@ public sealed partial class TrayPopoverViewModel : ObservableObject, IDisposable
             forcePlainText: true);
         if (!ok)
         {
-            ShowTrayFeedback("纯文本写入剪贴板失败（文件或图片可能已移除）", isError: true);
+            ShowTrayFeedback(Loc.T(LKeys.TrayPopover_PlainCopyFailed), isError: true);
             return false;
         }
 
@@ -460,51 +522,55 @@ public sealed partial class TrayPopoverViewModel : ObservableObject, IDisposable
     {
         if (peer is null || _lanSyncService is null)
         {
-            return (false, "局域网同步服务未就绪");
+            return (false, Loc.T(LKeys.TrayPopover_LanNotReady));
         }
 
         if (!peer.CanSendFromTray)
         {
             var reason = !peer.IsEnabled
-                ? "该节点已停用"
-                : (peer.Direction == LanSyncDirection.ReceiveOnly ? "该节点为仅接收模式" : "该节点当前离线");
-            return (false, $"无法发送至 {peer.DeviceName}：{reason}");
+                ? Loc.T(LKeys.TrayPopover_PeerDisabled)
+                : (peer.Direction == LanSyncDirection.ReceiveOnly
+                    ? Loc.T(LKeys.TrayPopover_PeerReceiveOnly)
+                    : Loc.T(LKeys.TrayPopover_PeerOffline));
+            return (false, Loc.F(LKeys.TrayPopover_CannotSendToPeer, peer.DeviceName, reason));
         }
 
         var latest = await QueryTrueLatestEntryAsync();
         if (latest is null)
         {
-            return (false, "暂无可发送的本地剪辑");
+            return (false, Loc.T(LKeys.TrayPopover_NoClipToSend));
         }
 
         var (ok, errCode, errMsg) = await _lanSyncService.SendClipToPeerAsync(peer, latest);
         return ok
-            ? (true, $"✓ 已将最新剪辑加密发送至 {peer.DeviceName}")
-            : (false, $"发送失败 ({errCode}): {errMsg}");
+            ? (true, Loc.F(LKeys.TrayPopover_SentToPeerOk, peer.DeviceName))
+            : (false, Loc.F(LKeys.TrayPopover_SendFailed, errCode ?? string.Empty, errMsg ?? string.Empty));
     }
 
     public async Task<(bool Succeeded, string Message)> BroadcastLatestClipWithResultAsync()
     {
         if (_lanSyncService is null)
         {
-            return (false, "局域网同步服务未就绪");
+            return (false, Loc.T(LKeys.TrayPopover_LanNotReady));
         }
 
         if (!IsLanSyncActive)
         {
-            return (false, "局域网同步未启用，请先在设置中开启");
+            return (false, Loc.T(LKeys.TrayPopover_LanDisabledHint));
         }
 
         var latest = await QueryTrueLatestEntryAsync();
         if (latest is null)
         {
-            return (false, "暂无可广播的本地剪辑");
+            return (false, Loc.T(LKeys.TrayPopover_NoClipToBroadcast));
         }
 
         var (sent, failed) = await _lanSyncService.BroadcastClipAsync(latest);
         return sent > 0
-            ? (true, $"✓ 已广播至 {sent} 台局域网设备" + (failed > 0 ? $"（{failed} 台失败）" : ""))
-            : (false, "未发送到任何设备（请先配对并启用双向/发送节点）");
+            ? (true, failed > 0
+                ? Loc.F(LKeys.TrayPopover_BroadcastOkWithFailed, sent, failed)
+                : Loc.F(LKeys.TrayPopover_BroadcastOk, sent))
+            : (false, Loc.T(LKeys.TrayPopover_BroadcastNone));
     }
 
     [RelayCommand]
@@ -518,13 +584,13 @@ public sealed partial class TrayPopoverViewModel : ObservableObject, IDisposable
                 await _historyService.UpdateSettingsAsync(_historyService.CurrentSettings with { CaptureEnabled = true });
             }
 
-            ShowTrayFeedback("✓ 已恢复剪贴板监听", isError: false);
+            ShowTrayFeedback(Loc.T(LKeys.TrayPopover_MonitoringResumed), isError: false);
             return;
         }
 
         var nextEnabled = !IsCaptureEnabled;
         await _historyService.UpdateSettingsAsync(_historyService.CurrentSettings with { CaptureEnabled = nextEnabled });
-        ShowTrayFeedback(nextEnabled ? "✓ 已开启剪贴板监听" : "已暂停剪贴板监听", isError: false);
+        ShowTrayFeedback(nextEnabled ? Loc.T(LKeys.TrayPopover_MonitoringEnabled) : Loc.T(LKeys.TrayPopover_MonitoringPaused), isError: false);
     }
 
     [RelayCommand]
@@ -536,8 +602,10 @@ public sealed partial class TrayPopoverViewModel : ObservableObject, IDisposable
         }
 
         _historyService.PauseCaptureFor(TimeSpan.FromMinutes(minutes));
-        var label = minutes >= 60 ? $"{minutes / 60} 小时" : $"{minutes} 分钟";
-        ShowTrayFeedback($"已开启隐私免打扰 {label}（到期自动恢复）", isError: false);
+        var label = minutes >= 60
+            ? Loc.F(LKeys.TrayPopover_DurationHours, minutes / 60)
+            : Loc.F(LKeys.TrayPopover_DurationMinutes, minutes);
+        ShowTrayFeedback(Loc.F(LKeys.TrayPopover_DndFeedback, label), isError: false);
     }
 
     [RelayCommand]
@@ -553,7 +621,7 @@ public sealed partial class TrayPopoverViewModel : ObservableObject, IDisposable
             await _historyService.UpdateSettingsAsync(_historyService.CurrentSettings with { CaptureEnabled = false });
         }
 
-        ShowTrayFeedback("已持续暂停监听，直到手动恢复", isError: false);
+        ShowTrayFeedback(Loc.T(LKeys.TrayPopover_PausedIndefFeedback), isError: false);
     }
 
     [RelayCommand]
@@ -563,7 +631,7 @@ public sealed partial class TrayPopoverViewModel : ObservableObject, IDisposable
         if (unprotectedCount <= 0)
         {
             CancelClearUnpinned();
-            ShowTrayFeedback("没有可清空的普通记录（置顶/分组/热键项已受保护）", isError: false);
+            ShowTrayFeedback(Loc.T(LKeys.TrayPopover_NoUnprotectedProtected), isError: false);
             return;
         }
 
@@ -614,7 +682,7 @@ public sealed partial class TrayPopoverViewModel : ObservableObject, IDisposable
         CancelClearUnpinned();
         var removed = await _historyService.ClearUnpinnedAsync();
         ShowTrayFeedback(
-            removed > 0 ? $"✓ 已清空 {removed} 条普通记录" : "没有可清空的普通记录",
+            removed > 0 ? Loc.F(LKeys.TrayPopover_ClearedUnpinned, removed) : Loc.T(LKeys.TrayPopover_NoUnprotected),
             isError: false);
         await RefreshAsync();
     }
@@ -792,6 +860,7 @@ public sealed partial class TrayPopoverViewModel : ObservableObject, IDisposable
         if (_disposed) return;
         _disposed = true;
 
+        Loc.LanguageChanged -= OnLanguageChanged;
         _historyService.SettingsChanged -= OnSettingsChanged;
         _historyService.HistoryChanged -= OnHistoryChanged;
         if (_lanSyncService is not null)

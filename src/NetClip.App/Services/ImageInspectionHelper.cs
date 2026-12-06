@@ -3,6 +3,7 @@ using System.Text;
 using Avalonia;
 using Avalonia.Media.Imaging;
 using Avalonia.Platform;
+using NetClip.Core.Localization;
 using NetClip.Core.Models;
 
 namespace NetClip.App.Services;
@@ -150,7 +151,7 @@ public static class ImageInspectionHelper
         if (totalLines > maxLines)
         {
             sb.AppendLine();
-            sb.Append($"... 共 {totalLines:N0} 行（已折叠剩余 {totalLines - maxLines:N0} 行）");
+            sb.Append(Loc.F(LKeys.Inspector_CodeFoldedNotice, totalLines, totalLines - maxLines));
         }
 
         return sb.ToString();
@@ -206,7 +207,7 @@ public static class ImageInspectionHelper
         if (totalLines > maxLines)
         {
             bodySb.Append('\n');
-            bodySb.Append($"... 共 {totalLines:N0} 行（已折叠剩余 {totalLines - maxLines:N0} 行）");
+            bodySb.Append(Loc.F(LKeys.Inspector_CodeFoldedNotice, totalLines, totalLines - maxLines));
             gutterSb.Append('\n');
             gutterSb.Append("…");
         }
@@ -238,7 +239,7 @@ public static class ImageInspectionHelper
 
         if (bytes.Length == 0)
         {
-            return "(空载荷 · 0 Bytes)";
+            return Loc.T(LKeys.Inspector_EmptyPayloadHex);
         }
 
         var len = Math.Min(bytes.Length, maxBytes);
@@ -272,7 +273,7 @@ public static class ImageInspectionHelper
 
         if (totalByteLength > maxBytes)
         {
-            sb.Append($"... 已显示前 {maxBytes:N0} / {totalByteLength:N0} 字节");
+            sb.Append(Loc.F(LKeys.Inspector_HexTruncatedNotice, maxBytes, totalByteLength));
         }
 
         return sb.ToString().TrimEnd();
@@ -295,7 +296,7 @@ public static class ImageInspectionHelper
 
     public static string DetectShortFormatBadge(ClipboardEntry entry)
     {
-        if (entry.IsFromLan) return "同步";
+        if (entry.IsFromLan) return Loc.T(LKeys.Inspector_BadgeSync);
         if (entry.ContentType == ClipboardContentType.Image) return "PNG";
         if (entry.ContentType == ClipboardContentType.Files) return "HDROP";
         var text = entry.TextContent?.TrimStart() ?? string.Empty;
@@ -350,7 +351,7 @@ public static class ImageInspectionHelper
                 FullPath: path,
                 Exists: exists,
                 SizeBytes: size,
-                FormattedSize: isDir ? "文件夹" : FormatBytes(size),
+                FormattedSize: isDir ? Loc.T(LKeys.Inspector_FolderSizeLabel) : FormatBytes(size),
                 IconKey: iconKey));
         }
 

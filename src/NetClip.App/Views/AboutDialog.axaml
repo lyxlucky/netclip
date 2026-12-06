@@ -2,9 +2,10 @@
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:vm="using:NetClip.App.ViewModels"
         xmlns:ctrl="using:NetClip.App.Controls"
+        xmlns:loc="using:NetClip.App.Localization"
         x:Class="NetClip.App.Views.AboutDialog"
         x:DataType="vm:AboutViewModel"
-        Title="关于 NetClip"
+        Title="{loc:Tr About.WindowTitle}"
         Width="560"
         SizeToContent="Height"
         CanResize="False"
@@ -31,11 +32,11 @@
           <StackPanel Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
             <PathIcon Data="{StaticResource IconInfo}" Width="16" Height="16"
                       Foreground="{DynamicResource SecondaryBrush}" />
-            <TextBlock Text="关于 NetClip &amp; 检查更新" Classes="HeadlineSm" VerticalAlignment="Center" />
+            <TextBlock Text="{loc:Tr About.HeaderTitle}" Classes="HeadlineSm" VerticalAlignment="Center" />
           </StackPanel>
           <Button Grid.Column="1" Classes="BtnIconClose"
-                  AutomationProperties.Name="关闭关于窗口"
-                  ToolTip.Tip="关闭 (Esc)"
+                  AutomationProperties.Name="{loc:Tr About.CloseAria}"
+                  ToolTip.Tip="{loc:Tr Onboarding.CloseTip}"
                   Command="{Binding CloseCommand}">
             <PathIcon Data="{StaticResource IconClose}" Width="14" Height="14" />
           </Button>
@@ -64,7 +65,7 @@
                            Foreground="{DynamicResource OnSurfaceVariantBrush}" />
               </Border>
             </WrapPanel>
-            <TextBlock Text="面向 Windows 11 开发者的本地优先剪贴板工作台" Classes="BodySm" />
+            <TextBlock Text="{loc:Tr About.Tagline}" Classes="BodySm" />
             <TextBlock Text="{Binding RuntimeSummary}" Classes="MonoSm"
                        Foreground="{DynamicResource OnSurfaceVariantBrush}" />
           </StackPanel>
@@ -74,9 +75,9 @@
         <Border Classes="SectionCard" Padding="14">
           <StackPanel Spacing="10">
             <Grid ColumnDefinitions="*,Auto">
-              <TextBlock Text="版本与自动更新" Classes="TitleMd" VerticalAlignment="Center" />
+              <TextBlock Text="{loc:Tr About.UpdatesCardTitle}" Classes="TitleMd" VerticalAlignment="Center" />
               <Button Grid.Column="1" Classes="BtnSecondary"
-                      Content="检查更新"
+                      Content="{loc:Tr Onboarding.CheckUpdates}"
                       IsEnabled="{Binding CanCheckForUpdates}"
                       Command="{Binding CheckForUpdatesCommand}" />
             </Grid>
@@ -114,7 +115,7 @@
                            VerticalAlignment="Center" />
                 <Button Grid.Column="1"
                         Classes="BtnTertiary"
-                        Content="取消下载"
+                        Content="{loc:Tr About.CancelDownloadBtn}"
                         Padding="10,3"
                         IsEnabled="{Binding CanCancelDownload}"
                         Command="{Binding CancelDownloadCommand}" />
@@ -134,7 +135,7 @@
                 </StackPanel>
               </Button>
               <Button Classes="BtnSubtle"
-                      Content="查看发布页"
+                      Content="{loc:Tr About.ViewReleasePageBtn}"
                       IsVisible="{Binding ShowSecondaryManualDownloadLink}"
                       Command="{Binding OpenLatestReleaseCommand}" />
             </StackPanel>
@@ -146,7 +147,7 @@
               <StackPanel Orientation="Horizontal" Spacing="6">
                 <PathIcon Data="{StaticResource IconDownload}" Width="14" Height="14"
                           Foreground="{DynamicResource OnPrimaryBrush}" />
-                <TextBlock Text="前往 GitHub Releases 下载新版" Classes="LabelMd"
+                <TextBlock Text="{loc:Tr About.DownloadFromGithubBtn}" Classes="LabelMd"
                            Foreground="{DynamicResource OnPrimaryBrush}" />
               </StackPanel>
             </Button>
@@ -167,7 +168,7 @@
             <StackPanel Orientation="Horizontal" Spacing="6">
               <PathIcon Data="{StaticResource IconFolderOpen}" Width="14" Height="14"
                         Foreground="{DynamicResource SecondaryBrush}" />
-              <TextBlock Text="打开数据目录" Classes="LabelMd" />
+              <TextBlock Text="{loc:Tr About.OpenDataDirBtn}" Classes="LabelMd" />
             </StackPanel>
           </Button>
           <Button Classes="BtnSubtle" Margin="0,0,8,6"
@@ -176,7 +177,7 @@
             <StackPanel Orientation="Horizontal" Spacing="6">
               <PathIcon Data="{StaticResource IconDescription}" Width="14" Height="14"
                         Foreground="{DynamicResource SecondaryBrush}" />
-              <TextBlock Text="打开日志目录" Classes="LabelMd" />
+              <TextBlock Text="{loc:Tr Settings.Storage.OpenLogsBtn}" Classes="LabelMd" />
             </StackPanel>
           </Button>
           <Button Classes="BtnSubtle" Margin="0,0,8,6"
@@ -184,7 +185,7 @@
             <StackPanel Orientation="Horizontal" Spacing="6">
               <PathIcon Data="{StaticResource IconCode}" Width="14" Height="14"
                         Foreground="{DynamicResource SecondaryBrush}" />
-              <TextBlock Text="GitHub 项目主页" Classes="LabelMd" />
+              <TextBlock Text="{loc:Tr About.GithubRepoBtn}" Classes="LabelMd" />
             </StackPanel>
           </Button>
         </WrapPanel>
@@ -197,9 +198,9 @@
               BorderThickness="0,1,0,0"
               Padding="20,12">
         <Grid ColumnDefinitions="*,Auto">
-          <TextBlock Grid.Column="0" Text="MIT License · 本地数据默认完全离线存储"
+          <TextBlock Grid.Column="0" Text="{loc:Tr About.FooterLicense}"
                      Classes="BodySm" VerticalAlignment="Center" />
-          <Button Grid.Column="1" Classes="BtnSecondary" Content="关闭" Padding="18,5"
+          <Button Grid.Column="1" Classes="BtnSecondary" Content="{loc:Tr Common.Close}" Padding="18,5"
                   Command="{Binding CloseCommand}" />
         </Grid>
       </Border>

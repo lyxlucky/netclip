@@ -1,7 +1,9 @@
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
+using NetClip.App.Localization;
 using NetClip.App.Services;
 using NetClip.Core.Abstractions;
+using NetClip.Core.Localization;
 using NetClip.Core.Models;
 using NetClip.Core.Services;
 
@@ -12,11 +14,11 @@ public sealed partial class SettingsViewModel
     // --- Tab 2: Hotkeys & Shortcuts (Screen 20/21) ---
     [ObservableProperty] private string _hotkeyPreset = "NetClip";
 
-    public IReadOnlyList<string> HotkeyPresetOptions { get; } =
+    public IReadOnlyList<LocalizedOption> HotkeyPresetOptions { get; } =
     [
-        "NetClip 推荐方案",
-        "Ditto 经典方案",
-        "自定义方案"
+        new(LKeys.Settings_Hotkeys_PresetNetClip),
+        new(LKeys.Settings_Hotkeys_PresetDitto),
+        new(LKeys.Settings_Hotkeys_PresetCustom)
     ];
 
     [ObservableProperty] private int _selectedHotkeyPresetIndex;
@@ -70,12 +72,12 @@ public sealed partial class SettingsViewModel
     [ObservableProperty] private int _selectedInWindowQuickRangeIndex;
     private bool _isSyncingQuickRange;
 
-    public IReadOnlyList<string> QuickPasteRangeOptions { get; } =
+    public IReadOnlyList<LocalizedOption> QuickPasteRangeOptions { get; } =
     [
-        "Ctrl + 1 .. 9",
-        "Alt + 1 .. 9",
-        "Ctrl + Alt + 1 .. 9",
-        "禁用组合键（仅单按数字键）"
+        LocalizedOption.FromLiteral("Ctrl + 1 .. 9"),
+        LocalizedOption.FromLiteral("Alt + 1 .. 9"),
+        LocalizedOption.FromLiteral("Ctrl + Alt + 1 .. 9"),
+        new(LKeys.Settings_Hotkeys_InQuickDisabled)
     ];
 
     partial void OnInWindowQuickRangeChanged(string value)
@@ -141,7 +143,7 @@ public sealed partial class SettingsViewModel
     [ObservableProperty] private string _inWindowPin = "Ctrl+P";
     [ObservableProperty] private bool _singleDigitQuickPaste = true;
     [ObservableProperty] private bool _allowWinKeyModifier;
-    [ObservableProperty] private string _hotkeyRegistrationSummary = "全局 4/4 已注册 · 窗口内 5 项 · 无系统冲突";
+    [ObservableProperty] private string _hotkeyRegistrationSummary = string.Empty;
     [ObservableProperty] private bool _hasHotkeyConflict;
 
     [ObservableProperty]
@@ -156,6 +158,7 @@ public sealed partial class SettingsViewModel
     [NotifyPropertyChangedFor(nameof(IsRecordingInPin))]
     [NotifyPropertyChangedFor(nameof(IsRecordingInWindow))]
     [NotifyPropertyChangedFor(nameof(RecordingPreviousGesture))]
+    [NotifyPropertyChangedFor(nameof(RecordingKeycapPrompt))]
     private string? _recordingActionKey;
 
     public bool IsRecordingQuickPaste => RecordingActionKey == "quick_paste";
@@ -183,6 +186,8 @@ public sealed partial class SettingsViewModel
         _ => string.Empty
     };
 
+    public string RecordingKeycapPrompt => Loc.F(LKeys.Settings_Hotkeys_RecordingKeycap, RecordingPreviousGesture);
+
     public string QuickPasteHotkeySpaced => FormatSpaced(QuickPasteHotkey);
     public string WorkbenchHotkeySpaced => FormatSpaced(WorkbenchHotkey);
     public string PlainTextHotkeySpaced => FormatSpaced(PlainTextHotkey);
@@ -191,22 +196,30 @@ public sealed partial class SettingsViewModel
     public bool QuickPasteHotkeyHasConflict => _primaryHotkeyConflict && !string.IsNullOrWhiteSpace(QuickPasteHotkey);
     public bool IsQuickPasteHotkeyOk => !QuickPasteHotkeyHasConflict && !string.IsNullOrWhiteSpace(QuickPasteHotkey);
     public bool IsQuickPasteHotkeyUnbound => string.IsNullOrWhiteSpace(QuickPasteHotkey);
-    public string QuickPasteHotkeyStatusBadge => IsQuickPasteHotkeyUnbound ? "未绑定" : (QuickPasteHotkeyHasConflict ? "已被占用" : "已注册");
+    public string QuickPasteHotkeyStatusBadge => IsQuickPasteHotkeyUnbound
+        ? Loc.T(LKeys.Common_Unbound)
+        : (QuickPasteHotkeyHasConflict ? Loc.T(LKeys.Settings_Hotkeys_BadgeConflict) : Loc.T(LKeys.Settings_Hotkeys_BadgeRegistered));
 
     public bool WorkbenchHotkeyHasConflict => _workbenchHotkeyConflict && !string.IsNullOrWhiteSpace(WorkbenchHotkey);
     public bool IsWorkbenchHotkeyOk => !WorkbenchHotkeyHasConflict && !string.IsNullOrWhiteSpace(WorkbenchHotkey);
     public bool IsWorkbenchHotkeyUnbound => string.IsNullOrWhiteSpace(WorkbenchHotkey);
-    public string WorkbenchHotkeyStatusBadge => IsWorkbenchHotkeyUnbound ? "未绑定" : (WorkbenchHotkeyHasConflict ? "已被占用" : "已注册");
+    public string WorkbenchHotkeyStatusBadge => IsWorkbenchHotkeyUnbound
+        ? Loc.T(LKeys.Common_Unbound)
+        : (WorkbenchHotkeyHasConflict ? Loc.T(LKeys.Settings_Hotkeys_BadgeConflict) : Loc.T(LKeys.Settings_Hotkeys_BadgeRegistered));
 
     public bool PlainTextHotkeyHasConflict => _plainTextHotkeyConflict && !string.IsNullOrWhiteSpace(PlainTextHotkey);
     public bool IsPlainTextHotkeyOk => !PlainTextHotkeyHasConflict && !string.IsNullOrWhiteSpace(PlainTextHotkey);
     public bool IsPlainTextHotkeyUnbound => string.IsNullOrWhiteSpace(PlainTextHotkey);
-    public string PlainTextHotkeyStatusBadge => IsPlainTextHotkeyUnbound ? "未绑定" : (PlainTextHotkeyHasConflict ? "已被占用" : "已注册");
+    public string PlainTextHotkeyStatusBadge => IsPlainTextHotkeyUnbound
+        ? Loc.T(LKeys.Common_Unbound)
+        : (PlainTextHotkeyHasConflict ? Loc.T(LKeys.Settings_Hotkeys_BadgeConflict) : Loc.T(LKeys.Settings_Hotkeys_BadgeRegistered));
 
     public bool PauseCaptureHotkeyHasConflict => _pauseCaptureHotkeyConflict && !string.IsNullOrWhiteSpace(PauseCaptureHotkey);
     public bool IsPauseCaptureHotkeyOk => !PauseCaptureHotkeyHasConflict && !string.IsNullOrWhiteSpace(PauseCaptureHotkey);
     public bool IsPauseCaptureHotkeyUnbound => string.IsNullOrWhiteSpace(PauseCaptureHotkey);
-    public string PauseCaptureHotkeyStatusBadge => IsPauseCaptureHotkeyUnbound ? "未绑定" : (PauseCaptureHotkeyHasConflict ? "已被占用" : "已注册");
+    public string PauseCaptureHotkeyStatusBadge => IsPauseCaptureHotkeyUnbound
+        ? Loc.T(LKeys.Common_Unbound)
+        : (PauseCaptureHotkeyHasConflict ? Loc.T(LKeys.Settings_Hotkeys_BadgeConflict) : Loc.T(LKeys.Settings_Hotkeys_BadgeRegistered));
 
     public void UpdateHotkeyConflictState(
         bool primaryConflict,
@@ -281,6 +294,8 @@ public sealed partial class SettingsViewModel
         OnPropertyChanged(nameof(IsPauseCaptureHotkeyOk));
         OnPropertyChanged(nameof(IsPauseCaptureHotkeyUnbound));
         OnPropertyChanged(nameof(PauseCaptureHotkeyStatusBadge));
+        OnPropertyChanged(nameof(RecordingPreviousGesture));
+        OnPropertyChanged(nameof(RecordingKeycapPrompt));
     }
 
     [RelayCommand]
@@ -290,7 +305,7 @@ public sealed partial class SettingsViewModel
         HotkeySearchText = string.Empty;
         ConfirmingClearUnpinned = false;
         RecordingActionKey = actionKey;
-        SetStatus("请按下新的组合键以绑定热键，按 Esc 取消录制。", SettingsStatusSeverity.Info);
+        SetStatus(Loc.T(LKeys.Settings_Hotkeys_EditOverviewHint), SettingsStatusSeverity.Info);
     }
 
     [RelayCommand]
@@ -331,39 +346,39 @@ public sealed partial class SettingsViewModel
         {
             case "quick_paste":
                 QuickPasteHotkey = HotkeyParser.FormatGesture(defaults.HotkeyModifiers, defaults.HotkeyKey);
-                label = "呼出快捷粘贴弹窗";
+                label = Loc.T(LKeys.Settings_Hotkeys_LabelQuickPaste);
                 break;
             case "workbench":
                 WorkbenchHotkey = HotkeyParser.FormatGesture(defaults.WorkbenchHotkeyModifiers, defaults.WorkbenchHotkeyKey);
-                label = "打开完整管理主窗口";
+                label = Loc.T(LKeys.Settings_Hotkeys_LabelWorkbench);
                 break;
             case "plain_text":
                 PlainTextHotkey = HotkeyParser.FormatGesture(defaults.PlainTextPasteHotkeyModifiers, defaults.PlainTextPasteHotkeyKey);
-                label = "纯文本粘贴最近一次剪辑";
+                label = Loc.T(LKeys.Settings_Hotkeys_PlainTextTitle);
                 break;
             case "pause_capture":
                 PauseCaptureHotkey = HotkeyParser.FormatGesture(defaults.PauseCaptureHotkeyModifiers, defaults.PauseCaptureHotkeyKey);
-                label = "全局暂停 / 恢复剪贴板监听";
+                label = Loc.T(LKeys.Settings_General_HotkeyPauseLabel);
                 break;
             case "in_quick":
                 InWindowQuickRange = defaults.InWindowQuickPasteRange;
-                label = "快速粘贴列表第 1–9 项";
+                label = Loc.T(LKeys.Settings_Hotkeys_InQuickTitle);
                 break;
             case "in_plain":
                 InWindowPlainPaste = FormatSpaced(defaults.InWindowPlainPasteShortcut);
-                label = "以纯文本格式粘贴当前选中项";
+                label = Loc.T(LKeys.Settings_Hotkeys_InPlainTitle);
                 break;
             case "in_lightbox":
                 InWindowLightbox = FormatSpaced(defaults.InWindowLightboxShortcut);
-                label = "图片大图预览 / OCR";
+                label = Loc.T(LKeys.Settings_Hotkeys_LabelInLightbox);
                 break;
             case "in_merge":
                 InWindowMergePaste = FormatSpaced(defaults.InWindowMergePasteShortcut);
-                label = "合并粘贴多选条目";
+                label = Loc.T(LKeys.Settings_Hotkeys_InMergeTitle);
                 break;
             case "in_pin":
                 InWindowPin = FormatSpaced(defaults.InWindowPinShortcut);
-                label = "置顶 / 取消置顶当前条目";
+                label = Loc.T(LKeys.Settings_Hotkeys_InPinTitle);
                 break;
             default:
                 return;
@@ -372,7 +387,7 @@ public sealed partial class SettingsViewModel
         RecordingActionKey = null;
         NotifyHotkeyStringsChanged();
         UpdateHotkeySummary();
-        SetStatus($"已恢复「{label}」为默认快捷键。", SettingsStatusSeverity.Success);
+        SetStatus(Loc.F(LKeys.Settings_Hotkeys_ResetSingleDone, label), SettingsStatusSeverity.Success);
     }
 
     public void CommitRecordedHotkey(string gesture)
@@ -393,7 +408,7 @@ public sealed partial class SettingsViewModel
         {
             if (!HotkeyParser.TryParseGesture(gesture, out var newMods, out var newKey))
             {
-                SetStatus("无法识别该组合键，请重新录制或按 Esc 取消。", SettingsStatusSeverity.Warning);
+                SetStatus(Loc.T(LKeys.Settings_Hotkeys_InvalidGesture), SettingsStatusSeverity.Warning);
                 return;
             }
 
@@ -403,7 +418,7 @@ public sealed partial class SettingsViewModel
             {
                 RecordingActionKey = null;
                 SetStatus(
-                    $"热键 {FormatSpaced(canonicalGesture)} 已被「{duplicateGlobal}」使用，请更换其他组合键或先清除原绑定。",
+                    Loc.F(LKeys.Settings_Hotkeys_DuplicateGlobal, FormatSpaced(canonicalGesture), duplicateGlobal),
                     SettingsStatusSeverity.Warning);
                 return;
             }
@@ -424,7 +439,7 @@ public sealed partial class SettingsViewModel
         {
             if (!InWindowShortcutMatcher.TryParse(gesture, out _, out _))
             {
-                SetStatus("无法识别该窗口内快捷键，请重新录制或按 Esc 取消。", SettingsStatusSeverity.Warning);
+                SetStatus(Loc.T(LKeys.Settings_Hotkeys_InvalidInWindow), SettingsStatusSeverity.Warning);
                 return;
             }
 
@@ -432,7 +447,7 @@ public sealed partial class SettingsViewModel
             {
                 RecordingActionKey = null;
                 SetStatus(
-                    $"快捷键 {FormatSpaced(gesture)} 为窗口内置保留快捷键（{reservedName}），不可覆盖，请更换其他组合键。",
+                    Loc.F(LKeys.Settings_Hotkeys_ReservedConflict, FormatSpaced(gesture), reservedName),
                     SettingsStatusSeverity.Warning);
                 return;
             }
@@ -442,7 +457,7 @@ public sealed partial class SettingsViewModel
             {
                 RecordingActionKey = null;
                 SetStatus(
-                    $"窗口内快捷键 {FormatSpaced(gesture)} 已被「{duplicateInWindow}」使用，请更换其他按键。",
+                    Loc.F(LKeys.Settings_Hotkeys_DuplicateInWindow, FormatSpaced(gesture), duplicateInWindow),
                     SettingsStatusSeverity.Warning);
                 return;
             }
@@ -467,10 +482,10 @@ public sealed partial class SettingsViewModel
     {
         var entries = new (string Key, string Label, string Gesture)[]
         {
-            ("quick_paste", "呼出快捷粘贴弹窗", QuickPasteHotkey),
-            ("workbench", "打开完整管理主窗口", WorkbenchHotkey),
-            ("plain_text", "纯文本粘贴最近剪辑", PlainTextHotkey),
-            ("pause_capture", "全局暂停 / 恢复监听", PauseCaptureHotkey)
+            ("quick_paste", Loc.T(LKeys.Settings_Hotkeys_LabelQuickPaste), QuickPasteHotkey),
+            ("workbench", Loc.T(LKeys.Settings_Hotkeys_LabelWorkbench), WorkbenchHotkey),
+            ("plain_text", Loc.T(LKeys.Settings_Hotkeys_LabelPlainText), PlainTextHotkey),
+            ("pause_capture", Loc.T(LKeys.Settings_Hotkeys_LabelPause), PauseCaptureHotkey)
         };
 
         foreach (var entry in entries)
@@ -491,10 +506,10 @@ public sealed partial class SettingsViewModel
     {
         var entries = new (string Key, string Label, string Gesture)[]
         {
-            ("in_plain", "纯文本粘贴当前选中项", InWindowPlainPaste),
-            ("in_lightbox", "图片大图预览 / OCR", InWindowLightbox),
-            ("in_merge", "合并粘贴多选条目", InWindowMergePaste),
-            ("in_pin", "置顶 / 取消置顶", InWindowPin)
+            ("in_plain", Loc.T(LKeys.Settings_Hotkeys_InPlainTitle), InWindowPlainPaste),
+            ("in_lightbox", Loc.T(LKeys.Settings_Hotkeys_LabelInLightbox), InWindowLightbox),
+            ("in_merge", Loc.T(LKeys.Settings_Hotkeys_InMergeTitle), InWindowMergePaste),
+            ("in_pin", Loc.T(LKeys.Settings_Hotkeys_InPinTitle), InWindowPin)
         };
 
         foreach (var entry in entries)
@@ -513,10 +528,10 @@ public sealed partial class SettingsViewModel
     {
         var globals = new (string Label, HotkeyModifiers Mods, string Key)[]
         {
-            ("呼出快捷粘贴弹窗", draft.HotkeyModifiers, draft.HotkeyKey),
-            ("打开完整管理主窗口", draft.WorkbenchHotkeyModifiers, draft.WorkbenchHotkeyKey),
-            ("纯文本粘贴最近剪辑", draft.PlainTextPasteHotkeyModifiers, draft.PlainTextPasteHotkeyKey),
-            ("全局暂停 / 恢复监听", draft.PauseCaptureHotkeyModifiers, draft.PauseCaptureHotkeyKey)
+            (Loc.T(LKeys.Settings_Hotkeys_LabelQuickPaste), draft.HotkeyModifiers, draft.HotkeyKey),
+            (Loc.T(LKeys.Settings_Hotkeys_LabelWorkbench), draft.WorkbenchHotkeyModifiers, draft.WorkbenchHotkeyKey),
+            (Loc.T(LKeys.Settings_Hotkeys_LabelPlainText), draft.PlainTextPasteHotkeyModifiers, draft.PlainTextPasteHotkeyKey),
+            (Loc.T(LKeys.Settings_Hotkeys_LabelPause), draft.PauseCaptureHotkeyModifiers, draft.PauseCaptureHotkeyKey)
         };
 
         for (var i = 0; i < globals.Length; i++)
@@ -529,7 +544,7 @@ public sealed partial class SettingsViewModel
                     string.Equals(globals[i].Key, globals[j].Key, StringComparison.OrdinalIgnoreCase))
                 {
                     var display = FormatSpaced(HotkeyParser.FormatGesture(globals[i].Mods, globals[i].Key));
-                    errorMessage = $"全局热键冲突：「{globals[i].Label}」与「{globals[j].Label}」绑定了相同热键 {display}，请修改后再保存。";
+                    errorMessage = Loc.F(LKeys.Settings_Hotkeys_SaveDuplicateGlobal, globals[i].Label, globals[j].Label, display);
                     return false;
                 }
             }
@@ -537,10 +552,10 @@ public sealed partial class SettingsViewModel
 
         var inWindows = new (string Label, string Gesture)[]
         {
-            ("纯文本粘贴当前选中项", draft.InWindowPlainPasteShortcut),
-            ("图片大图预览 / OCR", draft.InWindowLightboxShortcut),
-            ("合并粘贴多选条目", draft.InWindowMergePasteShortcut),
-            ("置顶 / 取消置顶", draft.InWindowPinShortcut)
+            (Loc.T(LKeys.Settings_Hotkeys_InPlainTitle), draft.InWindowPlainPasteShortcut),
+            (Loc.T(LKeys.Settings_Hotkeys_LabelInLightbox), draft.InWindowLightboxShortcut),
+            (Loc.T(LKeys.Settings_Hotkeys_InMergeTitle), draft.InWindowMergePasteShortcut),
+            (Loc.T(LKeys.Settings_Hotkeys_InPinTitle), draft.InWindowPinShortcut)
         };
 
         for (var i = 0; i < inWindows.Length; i++)
@@ -551,7 +566,7 @@ public sealed partial class SettingsViewModel
                 if (string.IsNullOrWhiteSpace(inWindows[j].Gesture)) continue;
                 if (InWindowShortcutMatcher.AreSameGesture(inWindows[i].Gesture, inWindows[j].Gesture))
                 {
-                    errorMessage = $"窗口内快捷键冲突：「{inWindows[i].Label}」与「{inWindows[j].Label}」使用了相同按键 {FormatSpaced(inWindows[i].Gesture)}，请修改后再保存。";
+                    errorMessage = Loc.F(LKeys.Settings_Hotkeys_SaveDuplicateInWindow, inWindows[i].Label, inWindows[j].Label, FormatSpaced(inWindows[i].Gesture));
                     return false;
                 }
             }
@@ -576,8 +591,8 @@ public sealed partial class SettingsViewModel
 
         HasHotkeyConflict = _activeHotkeyConflictCount > 0;
         HotkeyRegistrationSummary = HasHotkeyConflict
-            ? $"全局 {globalCount}/4 已配置（检测到 {_activeHotkeyConflictCount} 项系统占用冲突） · 窗口内 {inWindowCount} 项"
-            : $"全局 {globalCount}/4 已注册 · 窗口内 {inWindowCount} 项 · 无系统冲突";
+            ? Loc.F(LKeys.Settings_Hotkeys_SummaryWithConflict, globalCount, _activeHotkeyConflictCount, inWindowCount)
+            : Loc.F(LKeys.Settings_Hotkeys_SummaryClean, globalCount, inWindowCount);
     }
 
     [RelayCommand]
@@ -600,7 +615,7 @@ public sealed partial class SettingsViewModel
         RecordingActionKey = null;
         NotifyHotkeyStringsChanged();
         UpdateHotkeySummary();
-        SetStatus("已恢复 NetClip 默认全局热键、窗口内快捷键与高级按键开关。", SettingsStatusSeverity.Success);
+        SetStatus(Loc.T(LKeys.Settings_Hotkeys_ResetAllDone), SettingsStatusSeverity.Success);
     }
 
     private GlobalHotkeySyncSnapshot SyncGlobalHotkeysDirectly(AppSettings s)
@@ -641,7 +656,7 @@ public sealed partial class SettingsViewModel
 
     private static string FormatSpaced(string gesture)
     {
-        if (string.IsNullOrWhiteSpace(gesture)) return "未绑定";
+        if (string.IsNullOrWhiteSpace(gesture)) return Loc.T(LKeys.Common_Unbound);
         return string.Join(" + ", gesture.Split('+', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries));
     }
 }

@@ -1,3 +1,5 @@
+using NetClip.Core.Localization;
+
 namespace NetClip.Core.Models;
 
 public enum LanSyncDirection
@@ -26,25 +28,25 @@ public sealed record LanPeer
     public DateTimeOffset CreatedAtUtc { get; init; } = DateTimeOffset.UtcNow;
 
     public string Endpoint => $"{Host}:{Port}";
-    public string EnabledToggleLabel => IsEnabled ? "已启用" : "已停用";
+    public string EnabledToggleLabel => IsEnabled ? Loc.T(LKeys.Common_Enabled) : Loc.T(LKeys.Common_Disabled);
     public string StatusSummaryLabel => !IsEnabled
-        ? "已暂停同步"
+        ? Loc.T(LKeys.Core_Lan_StatusPaused)
         : (IsOnline
-            ? (LatencyMs.HasValue ? $"在线 · {LatencyMs}ms" : "在线")
-            : (HasError ? $"异常 ({LastErrorCode})" : "离线"));
+            ? (LatencyMs.HasValue ? Loc.F(LKeys.Core_Lan_StatusOnlineLatency, LatencyMs.Value) : Loc.T(LKeys.Core_Lan_StatusOnline))
+            : (HasError ? Loc.F(LKeys.Core_Lan_StatusError, LastErrorCode) : Loc.T(LKeys.Core_Lan_StatusOffline)));
     public string DirectionLabel => Direction switch
     {
-        LanSyncDirection.Bidirectional => "双向同步",
-        LanSyncDirection.SendOnly => "仅发送给对端",
-        LanSyncDirection.ReceiveOnly => "仅接收对端",
-        _ => "双向同步"
+        LanSyncDirection.Bidirectional => Loc.T(LKeys.Core_Lan_DirectionBidirectional),
+        LanSyncDirection.SendOnly => Loc.T(LKeys.Core_Lan_DirectionSendOnly),
+        LanSyncDirection.ReceiveOnly => Loc.T(LKeys.Core_Lan_DirectionReceiveOnly),
+        _ => Loc.T(LKeys.Core_Lan_DirectionBidirectional)
     };
     public string ShortDirectionLabel => Direction switch
     {
-        LanSyncDirection.Bidirectional => "双向",
-        LanSyncDirection.SendOnly => "仅发送",
-        LanSyncDirection.ReceiveOnly => "仅接收",
-        _ => "双向"
+        LanSyncDirection.Bidirectional => Loc.T(LKeys.Core_Lan_DirectionShortBidirectional),
+        LanSyncDirection.SendOnly => Loc.T(LKeys.Core_Lan_DirectionShortSendOnly),
+        LanSyncDirection.ReceiveOnly => Loc.T(LKeys.Core_Lan_DirectionShortReceiveOnly),
+        _ => Loc.T(LKeys.Core_Lan_DirectionShortBidirectional)
     };
     public string LastOctetHint
     {
@@ -64,24 +66,24 @@ public sealed record LanPeer
             var lines = new List<string>(4)
             {
                 $"{DeviceName} ({Endpoint})",
-                $"状态：{StatusSummaryLabel} · {DirectionLabel}"
+                Loc.F(LKeys.Core_Lan_TooltipStatusLine, StatusSummaryLabel, DirectionLabel)
             };
             if (!IsEnabled)
             {
-                lines.Add("不可发送：该节点已停用");
+                lines.Add(Loc.T(LKeys.Core_Lan_TooltipCannotSendDisabled));
             }
             else if (Direction == LanSyncDirection.ReceiveOnly)
             {
-                lines.Add("不可发送：该节点配置为仅接收模式");
+                lines.Add(Loc.T(LKeys.Core_Lan_TooltipCannotSendReceiveOnly));
             }
             else if (!IsOnline)
             {
-                lines.Add("不可发送：节点当前离线");
+                lines.Add(Loc.T(LKeys.Core_Lan_TooltipCannotSendOffline));
             }
 
             if (!string.IsNullOrWhiteSpace(LastErrorMessage))
             {
-                lines.Add($"最近错误：{LastErrorMessage}");
+                lines.Add(Loc.F(LKeys.Core_Lan_TooltipLastError, LastErrorMessage));
             }
 
             return string.Join(Environment.NewLine, lines);
@@ -124,7 +126,14 @@ public sealed record LanSyncTransferLogEntry(
     bool Succeeded,
     string? ErrorCode = null)
 {
+    private string DisplayDirection => Direction switch
+    {
+        "send" => Loc.T(LKeys.Core_Lan_LogDirectionSend),
+        "receive" => Loc.T(LKeys.Core_Lan_LogDirectionReceive),
+        _ => Direction
+    };
+
     public string DisplayLine => Succeeded
-        ? $"[{TimestampUtc.ToLocalTime():HH:mm:ss}] {Direction} {PeerName} ({Endpoint}) · {ByteSize:N0} B · {DurationMs}ms"
-        : $"[{TimestampUtc.ToLocalTime():HH:mm:ss}] {Direction} {PeerName} ({Endpoint}) 失败 ({ErrorCode ?? "ERR"})";
+        ? $"[{TimestampUtc.ToLocalTime():HH:mm:ss}] {DisplayDirection} {PeerName} ({Endpoint}) · {ByteSize:N0} B · {DurationMs}ms"
+        : Loc.F(LKeys.Core_Lan_TransferLogFailed, TimestampUtc.ToLocalTime().ToString("HH:mm:ss"), DisplayDirection, PeerName, Endpoint, ErrorCode ?? "ERR");
 }

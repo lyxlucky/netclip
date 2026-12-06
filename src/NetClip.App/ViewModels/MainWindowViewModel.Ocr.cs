@@ -2,6 +2,7 @@ using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using NetClip.App.Services;
 using NetClip.Core.Abstractions;
+using NetClip.Core.Localization;
 using NetClip.Core.Models;
 
 namespace NetClip.App.ViewModels;
@@ -19,7 +20,7 @@ public sealed partial class MainWindowViewModel
     internal int InspectorOcrDebounceMs { get; set; } = 250;
 
     [ObservableProperty] private bool _isImageOcrPanelActive = true;
-    [ObservableProperty] private string _inspectorOcrText = "正在等待 OCR 识别结果...";
+    [ObservableProperty] private string _inspectorOcrText = Loc.T(LKeys.MainOcr_Waiting);
     [ObservableProperty] private bool _hasInspectorOcrText;
     [ObservableProperty] private string _inspectorOcrStatusBadge = string.Empty;
     [ObservableProperty] private bool _isInspectorOcrError;
@@ -39,7 +40,7 @@ public sealed partial class MainWindowViewModel
     public string InspectorOcrProviderBadge => OcrProviderMetadata.GetShortName(CurrentSettingsSnapshot);
 
     public string QuickOcrButtonTooltip =>
-        $"使用当前引擎（{OcrProviderMetadata.GetDisplayName(CurrentSettingsSnapshot)}）提取并复制图片文字";
+        Loc.F(LKeys.MainOcr_QuickBtnTip, OcrProviderMetadata.GetDisplayName(CurrentSettingsSnapshot));
 
     private void NotifyOcrPropertiesChanged()
     {
@@ -67,8 +68,8 @@ public sealed partial class MainWindowViewModel
 
         if (string.IsNullOrWhiteSpace(entry.FullImagePath) || !File.Exists(entry.FullImagePath))
         {
-            InspectorOcrText = "未找到本地截图文件。";
-            InspectorOcrStatusBadge = "无位图文件";
+            InspectorOcrText = Loc.T(LKeys.MainOcr_FileNotFound);
+            InspectorOcrStatusBadge = Loc.T(LKeys.Lightbox_NoBitmapBadge);
             HasInspectorOcrText = false;
             IsInspectorOcrError = true;
             IsInspectorOcrBusy = false;
@@ -85,8 +86,8 @@ public sealed partial class MainWindowViewModel
         IsInspectorOcrBusy = true;
         IsInspectorOcrError = false;
         HasInspectorOcrText = false;
-        InspectorOcrStatusBadge = "识别中...";
-        InspectorOcrText = $"正在调用 {providerDisplay} 识别文字...";
+        InspectorOcrStatusBadge = Loc.T(LKeys.Lightbox_RecognizingBadge);
+        InspectorOcrText = Loc.F(LKeys.Lightbox_RecognizingDetail, providerDisplay);
 
         return ExecuteInspectorOcrCoreAsync(entry, imagePath, cacheKey, bypassCache, debounceMs, generation, cts.Token);
     }
@@ -138,19 +139,23 @@ public sealed partial class MainWindowViewModel
                     HasInspectorOcrText = hasText;
                     InspectorOcrText = hasText
                         ? res.ExtractedText
-                        : (res.NoticeMessage ?? "未在图片中检测到可识别文字。");
+                        : (res.NoticeMessage ?? Loc.T(LKeys.Lightbox_NoTextDetail));
                     InspectorOcrStatusBadge = hasText
-                        ? (res.FromCache ? $"已识别 {res.LineCount} 行 · 缓存" : $"已识别 {res.LineCount} 行")
-                        : "未检测到文字";
+                        ? (res.FromCache
+                            ? Loc.F(LKeys.Lightbox_LinesCachedBadge, res.LineCount)
+                            : Loc.F(LKeys.Lightbox_LinesBadge, res.LineCount))
+                        : Loc.T(LKeys.Lightbox_NoTextBadge);
                     IsInspectorOcrError = false;
                 }
                 else
                 {
                     HasInspectorOcrText = false;
-                    InspectorOcrText = res.NoticeMessage ?? "OCR 识别失败，请检查引擎凭证配置与网络状态。";
+                    InspectorOcrText = res.NoticeMessage ?? Loc.T(LKeys.Lightbox_FailedDefaultDetail);
                     InspectorOcrStatusBadge = !res.IsConfigured
-                        ? "未配置凭证"
-                        : (string.IsNullOrWhiteSpace(res.ErrorCode) ? "识别失败" : $"失败 · {res.ErrorCode}");
+                        ? Loc.T(LKeys.Lightbox_MissingCredsBadge)
+                        : (string.IsNullOrWhiteSpace(res.ErrorCode)
+                            ? Loc.T(LKeys.Lightbox_FailedBadge)
+                            : Loc.F(LKeys.Lightbox_FailedWithCode, res.ErrorCode));
                     IsInspectorOcrError = true;
                 }
 
@@ -175,8 +180,8 @@ public sealed partial class MainWindowViewModel
                 IsInspectorOcrBusy = false;
                 HasInspectorOcrText = false;
                 IsInspectorOcrError = true;
-                InspectorOcrStatusBadge = "识别异常";
-                InspectorOcrText = $"OCR 识别异常：{ex.Message}";
+                InspectorOcrStatusBadge = Loc.T(LKeys.Lightbox_ExceptionBadge);
+                InspectorOcrText = Loc.F(LKeys.Lightbox_ExceptionDetail, ex.Message);
             });
         }
     }
@@ -207,13 +212,13 @@ public sealed partial class MainWindowViewModel
         var entry = SelectedEntry;
         if (entry is not { IsImage: true } || string.IsNullOrWhiteSpace(entry.FullImagePath) || !File.Exists(entry.FullImagePath))
         {
-            ShowTransientStatus("请先选择一张有效的截图条目");
+            ShowTransientStatus(Loc.T(LKeys.MainOcr_SelectValidImage));
             return;
         }
 
         var providerDisplay = OcrProviderMetadata.GetDisplayName(CurrentSettingsSnapshot);
         IsQuickOcrBusy = true;
-        ShowTransientStatus($"正在调用 {providerDisplay} 识别...");
+        ShowTransientStatus(Loc.F(LKeys.MainOcr_RunningQuick, providerDisplay));
         try
         {
             var bytes = await File.ReadAllBytesAsync(entry.FullImagePath).ConfigureAwait(false);
@@ -224,17 +229,17 @@ public sealed partial class MainWindowViewModel
             if (res.IsConfigured && res.Succeeded && !string.IsNullOrWhiteSpace(res.ExtractedText))
             {
                 await _historyService.CopyTransientTextAsync(res.ExtractedText).ConfigureAwait(false);
-                _uiPost(() => ShowTransientStatus($"已通过 {res.ProviderName} 复制 {res.LineCount} 行识别文本"));
+                _uiPost(() => ShowTransientStatus(Loc.F(LKeys.MainOcr_QuickCopiedLines, res.ProviderName, res.LineCount)));
             }
             else
             {
-                _uiPost(() => ShowTransientStatus(res.NoticeMessage ?? "未从当前截图中识别出文字"));
+                _uiPost(() => ShowTransientStatus(res.NoticeMessage ?? Loc.T(LKeys.MainOcr_QuickNoText)));
             }
         }
         catch (Exception ex)
         {
             AppLoggerHub.CreateLogger<MainWindowViewModel>().ViewModelOperationFailed(ex, nameof(MainWindowViewModel), "CopyOcrText");
-            _uiPost(() => ShowTransientStatus($"OCR 识别失败：{ex.Message}"));
+            _uiPost(() => ShowTransientStatus(Loc.F(LKeys.MainOcr_QuickFailed, ex.Message)));
         }
         finally
         {
@@ -247,11 +252,11 @@ public sealed partial class MainWindowViewModel
     {
         if (!HasInspectorOcrText || string.IsNullOrWhiteSpace(InspectorOcrText))
         {
-            ShowTransientStatus("暂无可复制的 OCR 识别文本");
+            ShowTransientStatus(Loc.T(LKeys.Lightbox_NoOcrToCopy));
             return;
         }
 
         await _historyService.CopyTransientTextAsync(InspectorOcrText);
-        ShowTransientStatus("已复制 OCR 识别文本");
+        ShowTransientStatus(Loc.T(LKeys.MainOcr_CopiedInspector));
     }
 }

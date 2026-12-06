@@ -1,3 +1,5 @@
+using NetClip.Core.Localization;
+
 namespace NetClip.Core.Models;
 
 public static class ClipboardFormatNames
@@ -55,7 +57,7 @@ public sealed record ClipGroup
     public string AccentKind { get; init; } = "secondary";
     public int EntryCount { get; init; }
     public bool HasEnabledAutoRule { get; init; }
-    public string RuleSummaryLabel { get; init; } = "手动归类";
+    public string RuleSummaryLabel { get; init; } = Loc.T(LKeys.Core_Group_ManualRuleLabel);
     public DateTimeOffset CreatedAtUtc { get; init; }
 }
 

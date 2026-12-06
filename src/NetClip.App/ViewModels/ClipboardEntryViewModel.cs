@@ -4,6 +4,7 @@ using Avalonia.Threading;
 using CommunityToolkit.Mvvm.ComponentModel;
 using NetClip.App.Converters;
 using NetClip.App.Services;
+using NetClip.Core.Localization;
 using NetClip.Core.Models;
 using NetClip.Core.Services;
 
@@ -12,6 +13,7 @@ namespace NetClip.App.ViewModels;
 public sealed partial class ClipboardEntryViewModel : ObservableObject, IDisposable
 {
     private readonly string? _fullImagePath;
+    private readonly DateTimeOffset _relativeTimeReferenceUtc;
     private Bitmap? _thumbnail;
     private Bitmap? _fullImage;
     private bool _thumbnailRequested;
@@ -53,9 +55,9 @@ public sealed partial class ClipboardEntryViewModel : ObservableObject, IDisposa
     public string WorkbenchDisplayTitle => HasAlias
         ? Model.Alias!
         : (IsImage
-            ? $"屏幕截图 {ImageDimensionsLabel ?? "PNG"}"
+            ? Loc.F(LKeys.ClipItem_ScreenshotTitle, ImageDimensionsLabel ?? "PNG")
             : (IsFiles
-                ? $"{FileCountLabel} · {(Model.FilePaths.Count > 0 ? Path.GetFileName(Model.FilePaths[0]) : "文件列表")}"
+                ? $"{FileCountLabel} · {(Model.FilePaths.Count > 0 ? Path.GetFileName(Model.FilePaths[0]) : Loc.T(LKeys.ClipItem_FileListFallback))}"
                 : TitleLine));
     public string QuickPasteMetaLine
     {
@@ -65,30 +67,30 @@ public sealed partial class ClipboardEntryViewModel : ObservableObject, IDisposa
             if (IsFromLan && !string.IsNullOrWhiteSpace(OriginDeviceName))
             {
                 parts.Add(string.IsNullOrWhiteSpace(OriginDeviceIp)
-                    ? $"来自 {OriginDeviceName}"
-                    : $"来自 {OriginDeviceName} ({OriginDeviceIp})");
+                    ? Loc.F(LKeys.ClipItem_FromLan, OriginDeviceName)
+                    : Loc.F(LKeys.ClipItem_FromLanWithIp, OriginDeviceName, OriginDeviceIp));
             }
             else
             {
                 parts.Add(SourceApp);
             }
 
-            if (HasGroup) parts.Add($"分组: {GroupName}");
+            if (HasGroup) parts.Add(Loc.F(LKeys.ClipItem_GroupTag, GroupName ?? string.Empty));
             parts.Add(TimeOnlyDisplay);
             parts.Add(SizeLabel);
-            if (PasteCount > 0) parts.Add($"已粘贴 {PasteCount} 次");
+            if (PasteCount > 0) parts.Add(Loc.F(LKeys.ClipItem_PastedTimes, PasteCount));
             return string.Join(" · ", parts);
         }
     }
     public string WorkbenchMetaLeft => HasGroup ? $"{SourceApp} · {GroupName}" : SourceApp;
     public string WorkbenchMetaRight => $"{TimeOnlyDisplay} · {SizeLabel}";
-    public string SizeAndPasteCount => $"{SizeLabel} · {PasteCount} 次";
+    public string SizeAndPasteCount => Loc.F(LKeys.ClipItem_SizeAndPastes, SizeLabel, PasteCount);
     public int LineCount { get; }
-    public string InspectorCodeSubHeader => $"{MimeLabel} · UTF-8 · {LineCount} 行";
+    public string InspectorCodeSubHeader => Loc.F(LKeys.ClipItem_CodeSubHeader, MimeLabel, LineCount);
     public bool IsSecondaryFormatBadge => ShortFormatBadge is "PNG" or "SQL" or "CODE" or "LaTeX";
-    public bool IsTertiaryFormatBadge => ShortFormatBadge is "JSON" or "CMD" or "HDROP" or "同步" or "URL";
+    public bool IsTertiaryFormatBadge => IsFromLan || ShortFormatBadge is "JSON" or "CMD" or "HDROP" or "URL";
     public bool IsPrimaryFormatBadge => IsSelectedInList && ShortFormatBadge is "JSON" or "SQL" or "LaTeX";
-    public bool IsMonoPreview => IsCodeOrCli || IsLatex || ShortFormatBadge is "SQL" or "JSON" or "CMD" or "XAML" or "同步";
+    public bool IsMonoPreview => IsCodeOrCli || IsLatex || IsFromLan || ShortFormatBadge is "SQL" or "JSON" or "CMD" or "XAML";
     public string LeadingIconKey => IsFromLan
         ? "IconLan"
         : (IsPinned
@@ -117,13 +119,13 @@ public sealed partial class ClipboardEntryViewModel : ObservableObject, IDisposa
         ? FullText
         : string.Concat(FullText.AsSpan(0, 500), "…");
     public IReadOnlyList<string> FilePaths => Model.FilePaths;
-    public string SourceApp => string.IsNullOrWhiteSpace(Model.SourceApp) ? "系统剪贴板" : Model.SourceApp!;
-    public string RelativeTime { get; }
+    public string SourceApp => string.IsNullOrWhiteSpace(Model.SourceApp) ? Loc.T(LKeys.ClipItem_SystemClipboard) : Model.SourceApp!;
+    public string RelativeTime => ClipboardConverters.FormatRelativeTime(Model.LastUsedAtUtc, _relativeTimeReferenceUtc);
     public string CreatedAtDisplay => Model.CreatedAtUtc.ToLocalTime().ToString("MM-dd HH:mm:ss");
     public string SizeLabel => ClipboardConverters.FormatByteSize(Model.ByteSize);
     public string CharOrSizeLabel => IsImage
         ? (ImageDimensionsLabel is not null ? $"{ImageDimensionsLabel} · {SizeLabel}" : SizeLabel)
-        : $"{FullText.Length} 字符";
+        : Loc.F(LKeys.Editor_CharCount, FullText.Length);
     public string? ImageDimensionsLabel => Model.ImageWidth is > 0 && Model.ImageHeight is > 0
         ? $"{Model.ImageWidth} × {Model.ImageHeight}"
         : null;
@@ -201,17 +203,19 @@ public sealed partial class ClipboardEntryViewModel : ObservableObject, IDisposa
     public bool HasHotkey => Model.HasHotkey;
     public bool IsCleanupProtected => Model.IsCleanupProtected;
     public string CleanupProtectionLabel => Model.NeverAutoDelete
-        ? "已开启永不自动删除"
+        ? Loc.T(LKeys.ClipItem_ProtectNeverDelete)
         : (Model.HasHotkey
-            ? $"专属热键 {Model.HotkeyGesture}（免清理）"
+            ? Loc.F(LKeys.ClipItem_ProtectHotkey, Model.HotkeyGesture ?? string.Empty)
             : (Model.IsPinned
-                ? "已固定（免清理）"
-                : (HasGroup ? "已分组（免清理）" : "随上限自动清理")));
-    public string NeverAutoDeleteToggleLabel => Model.NeverAutoDelete ? "已保护" : "未开启";
+                ? Loc.T(LKeys.ClipItem_ProtectPinned)
+                : (HasGroup ? Loc.T(LKeys.ClipItem_ProtectGrouped) : Loc.T(LKeys.ClipItem_ProtectNormal))));
+    public string NeverAutoDeleteToggleLabel => Model.NeverAutoDelete
+        ? Loc.T(LKeys.ClipItem_ProtectedShort)
+        : Loc.T(LKeys.ClipItem_NotEnabledShort);
     public string? FullImagePath => _fullImagePath;
-    public string FileCountLabel => $"{Model.FilePaths.Count} 个项目";
+    public string FileCountLabel => Loc.F(LKeys.ClipItem_FileCount, Model.FilePaths.Count);
     public int PasteCount => Model.PasteCount;
-    public string PasteCountDisplay => $"{Model.PasteCount} 次";
+    public string PasteCountDisplay => Loc.F(LKeys.ClipItem_PasteCountShort, Model.PasteCount);
 
     public long? GroupId => Model.GroupId;
     public string? GroupName => Model.GroupName;
@@ -226,8 +230,31 @@ public sealed partial class ClipboardEntryViewModel : ObservableObject, IDisposa
     public string QuickIndexLabel => HotkeyParser.FormatQuickIndexLabel(_quickPasteRange, QuickIndex, _singleDigitQuickPaste);
     public string CompactShortcutLabel => HotkeyParser.FormatCompactQuickIndexLabel(_quickPasteRange, QuickIndex, _singleDigitQuickPaste);
     public string ShortcutWithPinStatus => HasQuickIndexBadge
-        ? (IsPinned ? $"{CompactShortcutLabel} (已固定)" : CompactShortcutLabel)
-        : (IsPinned ? "已固定" : "—");
+        ? (IsPinned ? Loc.F(LKeys.ClipItem_ShortcutPinned, CompactShortcutLabel) : CompactShortcutLabel)
+        : (IsPinned ? Loc.T(LKeys.ClipItem_PinnedShort) : "—");
+
+    public void RefreshLocalization()
+    {
+        OnPropertyChanged(nameof(SemanticBadgeLabel));
+        OnPropertyChanged(nameof(ShortFormatBadge));
+        OnPropertyChanged(nameof(MimeLabel));
+        OnPropertyChanged(nameof(WorkbenchDisplayTitle));
+        OnPropertyChanged(nameof(QuickPasteMetaLine));
+        OnPropertyChanged(nameof(WorkbenchMetaLeft));
+        OnPropertyChanged(nameof(WorkbenchMetaRight));
+        OnPropertyChanged(nameof(SizeAndPasteCount));
+        OnPropertyChanged(nameof(InspectorCodeSubHeader));
+        OnPropertyChanged(nameof(SourceApp));
+        OnPropertyChanged(nameof(RelativeTime));
+        OnPropertyChanged(nameof(CharOrSizeLabel));
+        OnPropertyChanged(nameof(CleanupProtectionLabel));
+        OnPropertyChanged(nameof(NeverAutoDeleteToggleLabel));
+        OnPropertyChanged(nameof(FileCountLabel));
+        OnPropertyChanged(nameof(PasteCountDisplay));
+        OnPropertyChanged(nameof(ShortcutWithPinStatus));
+        OnPropertyChanged(nameof(SourceAndKindLine));
+        OnPropertyChanged(nameof(InspectorMetaLine));
+    }
 
     public void UpdateQuickPasteSummaryLines(int maxLines)
     {
@@ -335,7 +362,7 @@ public sealed partial class ClipboardEntryViewModel : ObservableObject, IDisposa
             quickPasteSummaryMaxLines,
             AppSettings.MinQuickPasteSummaryMaxLines,
             AppSettings.MaxQuickPasteSummaryMaxLines);
-        RelativeTime = ClipboardConverters.FormatRelativeTime(model.LastUsedAtUtc, nowUtc);
+        _relativeTimeReferenceUtc = nowUtc;
 
         var fullText = model.TextContent ?? model.PreviewText;
         LineCount = CountLinesFast(fullText);

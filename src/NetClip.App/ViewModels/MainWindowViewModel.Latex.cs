@@ -7,6 +7,7 @@ using NetClip.App.Controls;
 using NetClip.App.Services;
 using NetClip.App.Services.Latex;
 using NetClip.Core.Abstractions;
+using NetClip.Core.Localization;
 using NetClip.Core.Models;
 using NetClip.Core.Services;
 
@@ -30,6 +31,7 @@ public sealed partial class MainWindowViewModel
 {
     private ILatexRenderService _latexRenderService = NullLatexRenderService.Instance;
     private AsyncLatexRenderCache? _latexRenderCache;
+    private string? _lastLatexGuardReason;
 
     public event EventHandler<SaveLatexPngRequestEventArgs>? SaveLatexPngRequested;
 
@@ -70,8 +72,10 @@ public sealed partial class MainWindowViewModel
     public bool HasInspectorLatexGuardNotice => !string.IsNullOrEmpty(InspectorLatexGuardNotice);
     public string InspectorLatexZoomLabel => $"{(int)Math.Round(InspectorLatexZoom * 100)}%";
     public double InspectorLatexFontSize => Math.Clamp(CurrentSettingsSnapshot.LatexDefaultFontSize, 12, 36);
-    public string InspectorLatexSubHeader =>
-        $"application/x-tex · {(InspectorLatexIsDisplayMode ? "块级公式" : "行内公式")} · {Math.Clamp(CurrentSettingsSnapshot.LatexExportDpiScale, 1, 4)}x DPI";
+    public string InspectorLatexSubHeader => Loc.F(
+        LKeys.MainLatex_SubHeader,
+        InspectorLatexIsDisplayMode ? Loc.T(LKeys.MainLatex_DisplayMode) : Loc.T(LKeys.MainLatex_InlineMode),
+        Math.Clamp(CurrentSettingsSnapshot.LatexExportDpiScale, 1, 4));
 
     public bool IsLatexBgTheme => InspectorLatexBackgroundMode == LatexBackgroundMode.ThemeSurface;
     public bool IsLatexBgLight => InspectorLatexBackgroundMode == LatexBackgroundMode.PaperLight;
@@ -104,7 +108,7 @@ public sealed partial class MainWindowViewModel
         get
         {
             var count = InspectorLatexSegments.Count(s => s.IsFormula);
-            return $"公式渲染 ({count})";
+            return Loc.F(LKeys.MainLatex_EmbeddedPill, count);
         }
     }
 
@@ -137,6 +141,7 @@ public sealed partial class MainWindowViewModel
         InspectorLatexSegments.Clear();
         InspectorLatexZoom = 1.0;
         IsInspectorEmbeddedLatexMode = false;
+        _lastLatexGuardReason = null;
         InspectorLatexGuardNotice = string.Empty;
 
         if (entry is null || !entry.IsText)
@@ -153,14 +158,8 @@ public sealed partial class MainWindowViewModel
 
         if (detection.HasSafetyGuardWarning)
         {
-            InspectorLatexGuardNotice = detection.GuardReason switch
-            {
-                "formula_too_long" => $"公式过长（> {LatexFormulaDetector.MaxSingleFormulaChars:N0} 字符），已切换为源码视图。",
-                "brace_depth_exceeded" => $"花括号嵌套超过安全上限（{LatexFormulaDetector.MaxBraceNestingDepth} 层），已切换为源码视图。",
-                "formula_count_limit" => $"单条文本公式数量超过 {LatexFormulaDetector.MaxEmbeddedFormulas} 个，仅渲染前 {LatexFormulaDetector.MaxEmbeddedFormulas} 段。",
-                "length_limit" => $"文本超过 {LatexFormulaDetector.MaxLatexScanChars:N0} 字符扫描上限，仅扫描前部内容。",
-                _ => string.Empty
-            };
+            _lastLatexGuardReason = detection.GuardReason;
+            InspectorLatexGuardNotice = FormatLatexGuardNotice(detection.GuardReason);
         }
 
         if (entry.IsLatex)
@@ -188,6 +187,25 @@ public sealed partial class MainWindowViewModel
         {
             InspectorLatexExpression = string.Empty;
             InspectorLatexIsDisplayMode = true;
+        }
+
+        NotifyLatexInspectorChanged();
+    }
+
+    private static string FormatLatexGuardNotice(string? reason) => reason switch
+    {
+        "formula_too_long" => Loc.F(LKeys.MainLatex_GuardTooLong, LatexFormulaDetector.MaxSingleFormulaChars),
+        "brace_depth_exceeded" => Loc.F(LKeys.MainLatex_GuardBraceDepth, LatexFormulaDetector.MaxBraceNestingDepth),
+        "formula_count_limit" => Loc.F(LKeys.MainLatex_GuardFormulaLimit, LatexFormulaDetector.MaxEmbeddedFormulas),
+        "length_limit" => Loc.F(LKeys.MainLatex_GuardLengthLimit, LatexFormulaDetector.MaxLatexScanChars),
+        _ => string.Empty
+    };
+
+    private void RefreshLatexLocalization()
+    {
+        if (!string.IsNullOrEmpty(_lastLatexGuardReason))
+        {
+            InspectorLatexGuardNotice = FormatLatexGuardNotice(_lastLatexGuardReason);
         }
 
         NotifyLatexInspectorChanged();
@@ -266,7 +284,7 @@ public sealed partial class MainWindowViewModel
 
         if (string.IsNullOrWhiteSpace(expression))
         {
-            ShowTransientStatus("未检测到可导出的 LaTeX 公式");
+            ShowTransientStatus(Loc.T(LKeys.MainLatex_NoExportableFormula));
             return;
         }
 
@@ -285,7 +303,7 @@ public sealed partial class MainWindowViewModel
     {
         if (seg is null) return;
         await _historyService.CopyTransientTextAsync(seg.RawText);
-        ShowTransientStatus("已复制该段公式源码到剪贴板");
+        ShowTransientStatus(Loc.T(LKeys.MainLatex_CopiedSegmentSource));
     }
 
     [RelayCommand]
@@ -297,7 +315,7 @@ public sealed partial class MainWindowViewModel
             : SelectedEntry.PrimaryLatexExpression;
         if (string.IsNullOrWhiteSpace(expression))
         {
-            ShowTransientStatus("未检测到可导出的 LaTeX 公式");
+            ShowTransientStatus(Loc.T(LKeys.MainLatex_NoExportableFormula));
             return;
         }
 
@@ -316,7 +334,7 @@ public sealed partial class MainWindowViewModel
         var result = await _latexRenderService.RenderToPngAsync(expression, options).ConfigureAwait(false);
         if (!result.Succeeded || result.PngBytes is null || result.PngBytes.Length == 0)
         {
-            ShowTransientStatus($"公式渲染失败：{result.ErrorMessage ?? "未知错误"}");
+            ShowTransientStatus(Loc.F(LKeys.MainLatex_RenderFailed, result.ErrorMessage ?? Loc.T(LKeys.Common_Unknown)));
             return;
         }
 
@@ -332,11 +350,11 @@ public sealed partial class MainWindowViewModel
                 result.PixelHeight,
                 result.PngBytes.Length,
                 options.DpiScale);
-            ShowTransientStatus($"已复制公式高清 PNG ({result.PixelWidth} × {result.PixelHeight})，可直接粘贴到文档/聊天");
+            ShowTransientStatus(Loc.F(LKeys.MainLatex_CopiedHdPng, result.PixelWidth, result.PixelHeight));
         }
         else
         {
-            ShowTransientStatus("写入系统剪贴板失败，请重试");
+            ShowTransientStatus(Loc.T(LKeys.MainLatex_ClipboardRetry));
         }
     }
 

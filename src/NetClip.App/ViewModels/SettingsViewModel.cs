@@ -2,8 +2,10 @@ using System.Collections.ObjectModel;
 using System.Text.Json;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
+using NetClip.App.Localization;
 using NetClip.App.Services;
 using NetClip.Core.Abstractions;
+using NetClip.Core.Localization;
 using NetClip.Core.Models;
 using NetClip.Core.Services;
 using NetClip.Infrastructure.Data;
@@ -100,48 +102,60 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable
 
     public string WindowHeaderTitle => ActiveTab switch
     {
-        "general" => "全局设置 · 常规与规则",
-        "hotkeys" => "全局设置 · 快捷键与热键",
-        "privacy" => "全局设置 · 监听过滤与隐私",
-        "lan" => "全局设置 · 局域网同步与加密",
-        "appearance" => "全局设置 · 外观与快捷弹窗",
-        "storage" => "全局设置 · 存储配额与清理",
-        "ocr" => "全局设置 · OCR 与文字识别",
-        _ => "全局设置与规则中心"
+        "general" => Loc.T(LKeys.Settings_Header_General),
+        "hotkeys" => Loc.T(LKeys.Settings_Header_Hotkeys),
+        "privacy" => Loc.T(LKeys.Settings_Header_Privacy),
+        "lan" => Loc.T(LKeys.Settings_Header_Lan),
+        "appearance" => Loc.T(LKeys.Settings_Header_Appearance),
+        "storage" => Loc.T(LKeys.Settings_Header_Storage),
+        "ocr" => Loc.T(LKeys.Settings_Header_Ocr),
+        _ => Loc.T(LKeys.Settings_Header_Default)
     };
 
     public string AppVersionLabel { get; } = AppVersionHelper.BuildSettingsHeaderVersionLabel();
 
     // --- Cross-Tab Settings Command Search (Ctrl+K / Ctrl+F) ---
-    private static readonly SettingsSearchEntry[] AllSearchableSettings =
-    [
-        new("随 Windows 开机自启", "系统登录自动启动与路径自检", "general", "常规与规则", "开机 自启 startup launch windows", "card_general_startup"),
-        new("启动时静默最小化到托盘", "后台常驻与托盘最近 3 条剪辑", "general", "常规与规则", "托盘 最小化 tray minimized recent", "card_general_startup"),
-        new("启动时自动检查新版本", "后台检查 GitHub Releases 更新并支持安装版一键自动升级", "general", "常规与规则", "自动更新 检查更新 升级 版本 update auto check release inno", "card_general_startup"),
-        new("自动去重并置顶相同复制", "重复内容合并更新与保留副本策略", "general", "常规与规则", "去重 置顶 deduplicate duplicate promote", "card_general_startup"),
-        new("托盘左键单击行为", "托盘面板 / 快捷粘贴 / 主工作台切换", "general", "常规与规则", "托盘 左键 click tray action", "card_general_startup"),
-        new("自动归组规则 (Auto-Rules)", "JSON / 正则 / URL / 来源应用自动分类与沙盒测试", "general", "常规与规则", "规则 自动归组 auto rule regex json url sandbox", "card_general_rules"),
-        new("全局热键与快捷键方案", "呼出快捷粘贴、主窗口、纯文本粘贴、暂停监听", "hotkeys", "快捷键与热键", "快捷键 热键 hotkey preset shortcut keycap", "card_hotkeys_global"),
-        new("窗口内快捷键与单按数字键", "Ctrl+1..9、Shift+Enter、Space、Ctrl+M/P、Win 键", "hotkeys", "快捷键与热键", "窗口内 数字键 win key single digit merge pin", "card_hotkeys_inwindow"),
-        new("忽略敏感进程名单", "密码管理器与远程桌面自动屏蔽捕获", "privacy", "监听过滤与隐私", "隐私 忽略 进程 密码 1password keepass bitwarden privacy ignore", "card_privacy_ignored"),
-        new("模拟粘贴与延迟设置", "自动粘贴、纯文本默认粘贴、焦点还原延迟 ms", "privacy", "监听过滤与隐私", "模拟粘贴 延迟 纯文本 paste delay plain text", "card_privacy_paste"),
-        new("按应用定制粘贴快捷键", "Windows Terminal / PuTTY / Alacritty 终端适配", "privacy", "监听过滤与隐私", "终端 粘贴规则 terminal putty alacritty shift+insert ctrl+shift+v", "card_privacy_pasterules"),
-        new("URL 链接预览与外网隐私策略", "按需加载、敏感参数跳过、SSRF 私网防护、忽略域名黑名单", "privacy", "监听过滤与隐私", "url 链接 预览 隐私 ssrf 内网 黑名单 域名 link preview privacy domain", "card_privacy_url"),
-        new("局域网端到端加密同步", "TCP 端口、共享密钥、短配对码、设备白名单", "lan", "局域网同步与加密", "局域网 同步 端口 加密 密钥 配对 防火墙 lan sync port key peer", "card_lan_core"),
-        new("主题模式与强调色", "浅色 / 深色 / 跟随系统、强调色与系统色同步", "appearance", "外观与快捷弹窗", "外观 主题 深色 浅色 强调色 颜色 theme dark light accent color", "card_appearance_theme"),
-        new("窗口材质与透明度", "Mica 云母、Acrylic 亚克力、纯色与透明滑块", "appearance", "外观与快捷弹窗", "材质 透明 mica acrylic solid opacity blur", "card_appearance_material"),
-        new("字体、字号与排版", "界面字体、中文字体回退、等宽字号、字重、行密度与快捷弹窗多行摘要", "appearance", "外观与快捷弹窗", "字体 字号 密度 等宽 中文 回退 粗细 字重 摘要 摘要行数 行数 系统字体 缩放 font mono cjk weight lines zoom", "card_appearance_typography"),
-        new("快捷弹窗弹出位置", "跟随光标 Caret / 鼠标 / 屏幕居中 / 记忆位置", "appearance", "外观与快捷弹窗", "位置 光标 弹出 气泡 caret cursor position hover", "card_appearance_popup"),
-        new("LaTeX 数学公式渲染", "公式预览、无定界符裸公式识别、字号、DPI 清晰度与透明底导出", "appearance", "外观与快捷弹窗", "latex 数学 公式 渲染 字号 dpi png transparent math formula", "card_appearance_latex"),
-        new("自定义 SQLite 数据库路径与迁移", "自定义 .db 文件路径、目录切换、在线迁移与恢复默认路径", "storage", "存储配额与清理", "自定义 数据库 路径 db sqlite custom path migrate 迁移 位置 存储目录 环境变量", "card_storage_overview"),
-        new("历史上限与自动过期", "最大条目数、过期天数、单条剪辑大小配额", "storage", "存储配额与清理", "存储 上限 过期 大小 配额 quota expire max size", "card_storage_quotas"),
-        new("URL 预览缓存配额与清理", "预览缓存有效期、空间上限 MB 与一键清空缓存", "storage", "存储配额与清理", "url 预览 缓存 清理 配额 ttl mb cache clear", "card_storage_quotas"),
-        new("数据库压缩、迁移与备份", "VACUUM、.ncbak 备份恢复、清空非置顶", "storage", "存储配额与清理", "数据库 压缩 迁移 备份 清理 vacuum backup ncbak sqlite", "card_storage_maintenance"),
-        new("诊断与运行日志", "日志级别、保留天数、结构化 .clef 日志、脱敏诊断包导出", "storage", "存储配额与清理", "日志 诊断 排障 保留天数 log debug trace diagnostics retention", "card_storage_logging"),
-        new("OCR 识别引擎选择", "Windows 离线 OCR、百度智能云、腾讯云、阿里云切换", "ocr", "OCR 与文字识别", "ocr 文字识别 引擎 百度 腾讯 阿里 windows cloud baidu tencent aliyun", "card_ocr_provider"),
-        new("云端 OCR 凭证与连接测试", "API Key / Secret Key / SecretId / AccessKey、精度版本、语言与连接测试", "ocr", "OCR 与文字识别", "ocr 密钥 凭证 api key secret id access key 百度 腾讯云 阿里云 精度 语言 地域 测试连接", "card_ocr_credentials"),
-        new("OCR 超时、上传压缩与结果缓存", "单次云端请求超时、上传最长边压缩上限与会话级 OCR 缓存清理", "ocr", "OCR 与文字识别", "ocr 超时 压缩 缩放 缓存 timeout compress cache clear", "card_ocr_policy")
-    ];
+    private static SettingsSearchEntry[] BuildSearchableSettings()
+    {
+        var generalTab = Loc.T(LKeys.Settings_Nav_General);
+        var hotkeysTab = Loc.T(LKeys.Settings_Nav_Hotkeys);
+        var privacyTab = Loc.T(LKeys.Settings_Nav_Privacy);
+        var lanTab = Loc.T(LKeys.Settings_Nav_Lan);
+        var appearanceTab = Loc.T(LKeys.Settings_Nav_Appearance);
+        var storageTab = Loc.T(LKeys.Settings_Nav_Storage);
+        var ocrTab = Loc.T(LKeys.Settings_Nav_Ocr);
+
+        return
+        [
+            new(Loc.T(LKeys.Settings_Search_LanguageTitle), Loc.T(LKeys.Settings_Search_LanguageSub), "general", generalTab, "语言 界面语言 中文 英文 国际化 language locale english chinese i18n auto", "card_general_startup"),
+            new(Loc.T(LKeys.Settings_Search_StartupTitle), Loc.T(LKeys.Settings_Search_StartupSub), "general", generalTab, "开机 自启 startup launch windows boot", "card_general_startup"),
+            new(Loc.T(LKeys.Settings_Search_StartMinTitle), Loc.T(LKeys.Settings_Search_StartMinSub), "general", generalTab, "托盘 最小化 tray minimized recent silent", "card_general_startup"),
+            new(Loc.T(LKeys.Settings_Search_AutoUpdateTitle), Loc.T(LKeys.Settings_Search_AutoUpdateSub), "general", generalTab, "自动更新 检查更新 升级 版本 update auto check release inno", "card_general_startup"),
+            new(Loc.T(LKeys.Settings_Search_DedupeTitle), Loc.T(LKeys.Settings_Search_DedupeSub), "general", generalTab, "去重 置顶 deduplicate duplicate promote", "card_general_startup"),
+            new(Loc.T(LKeys.Settings_Search_TrayClickTitle), Loc.T(LKeys.Settings_Search_TrayClickSub), "general", generalTab, "托盘 左键 click tray action popover", "card_general_startup"),
+            new(Loc.T(LKeys.Settings_Search_AutoRulesTitle), Loc.T(LKeys.Settings_Search_AutoRulesSub), "general", generalTab, "规则 自动归组 auto rule regex json url sandbox group", "card_general_rules"),
+            new(Loc.T(LKeys.Settings_Search_GlobalHotkeysTitle), Loc.T(LKeys.Settings_Search_GlobalHotkeysSub), "hotkeys", hotkeysTab, "快捷键 热键 hotkey preset shortcut keycap global", "card_hotkeys_global"),
+            new(Loc.T(LKeys.Settings_Search_InWindowHotkeysTitle), Loc.T(LKeys.Settings_Search_InWindowHotkeysSub), "hotkeys", hotkeysTab, "窗口内 数字键 win key single digit merge pin shortcut", "card_hotkeys_inwindow"),
+            new(Loc.T(LKeys.Settings_Search_IgnoredAppsTitle), Loc.T(LKeys.Settings_Search_IgnoredAppsSub), "privacy", privacyTab, "隐私 忽略 进程 密码 1password keepass bitwarden privacy ignore", "card_privacy_ignored"),
+            new(Loc.T(LKeys.Settings_Search_PasteBehaviorTitle), Loc.T(LKeys.Settings_Search_PasteBehaviorSub), "privacy", privacyTab, "模拟粘贴 延迟 纯文本 paste delay plain text", "card_privacy_paste"),
+            new(Loc.T(LKeys.Settings_Search_CustomPasteTitle), Loc.T(LKeys.Settings_Search_CustomPasteSub), "privacy", privacyTab, "终端 粘贴规则 terminal putty alacritty shift+insert ctrl+shift+v", "card_privacy_pasterules"),
+            new(Loc.T(LKeys.Settings_Search_UrlPrivacyTitle), Loc.T(LKeys.Settings_Search_UrlPrivacySub), "privacy", privacyTab, "url 链接 预览 隐私 ssrf 内网 黑名单 域名 link preview privacy domain", "card_privacy_url"),
+            new(Loc.T(LKeys.Settings_Search_LanSyncTitle), Loc.T(LKeys.Settings_Search_LanSyncSub), "lan", lanTab, "局域网 同步 端口 加密 密钥 配对 防火墙 lan sync port key peer", "card_lan_core"),
+            new(Loc.T(LKeys.Settings_Search_ThemeTitle), Loc.T(LKeys.Settings_Search_ThemeSub), "appearance", appearanceTab, "外观 主题 深色 浅色 强调色 颜色 theme dark light accent color", "card_appearance_theme"),
+            new(Loc.T(LKeys.Settings_Search_MaterialTitle), Loc.T(LKeys.Settings_Search_MaterialSub), "appearance", appearanceTab, "材质 透明 mica acrylic solid opacity blur backdrop", "card_appearance_material"),
+            new(Loc.T(LKeys.Settings_Search_TypographyTitle), Loc.T(LKeys.Settings_Search_TypographySub), "appearance", appearanceTab, "字体 字号 密度 等宽 中文 回退 粗细 字重 摘要 摘要行数 行数 系统字体 缩放 font mono cjk weight lines zoom typography", "card_appearance_typography"),
+            new(Loc.T(LKeys.Settings_Search_PopupPosTitle), Loc.T(LKeys.Settings_Search_PopupPosSub), "appearance", appearanceTab, "位置 光标 弹出 气泡 caret cursor position hover popup", "card_appearance_popup"),
+            new(Loc.T(LKeys.Settings_Search_LatexTitle), Loc.T(LKeys.Settings_Search_LatexSub), "appearance", appearanceTab, "latex 数学 公式 渲染 字号 dpi png transparent math formula", "card_appearance_latex"),
+            new(Loc.T(LKeys.Settings_Search_DbPathTitle), Loc.T(LKeys.Settings_Search_DbPathSub), "storage", storageTab, "自定义 数据库 路径 db sqlite custom path migrate 迁移 位置 存储目录 环境变量", "card_storage_overview"),
+            new(Loc.T(LKeys.Settings_Search_QuotasTitle), Loc.T(LKeys.Settings_Search_QuotasSub), "storage", storageTab, "存储 上限 过期 大小 配额 quota expire max size", "card_storage_quotas"),
+            new(Loc.T(LKeys.Settings_Search_UrlCacheTitle), Loc.T(LKeys.Settings_Search_UrlCacheSub), "storage", storageTab, "url 预览 缓存 清理 配额 ttl mb cache clear", "card_storage_quotas"),
+            new(Loc.T(LKeys.Settings_Search_MaintenanceTitle), Loc.T(LKeys.Settings_Search_MaintenanceSub), "storage", storageTab, "数据库 压缩 迁移 备份 清理 vacuum backup ncbak sqlite", "card_storage_maintenance"),
+            new(Loc.T(LKeys.Settings_Search_LoggingTitle), Loc.T(LKeys.Settings_Search_LoggingSub), "storage", storageTab, "日志 诊断 排障 保留天数 log debug trace diagnostics retention", "card_storage_logging"),
+            new(Loc.T(LKeys.Settings_Search_OcrProviderTitle), Loc.T(LKeys.Settings_Search_OcrProviderSub), "ocr", ocrTab, "ocr 文字识别 引擎 百度 腾讯 阿里 windows cloud baidu tencent aliyun", "card_ocr_provider"),
+            new(Loc.T(LKeys.Settings_Search_OcrCredsTitle), Loc.T(LKeys.Settings_Search_OcrCredsSub), "ocr", ocrTab, "ocr 密钥 凭证 api key secret id access key 百度 腾讯云 阿里云 精度 语言 地域 测试连接 credentials", "card_ocr_credentials"),
+            new(Loc.T(LKeys.Settings_Search_OcrPolicyTitle), Loc.T(LKeys.Settings_Search_OcrPolicySub), "ocr", ocrTab, "ocr 超时 压缩 缩放 缓存 timeout compress cache clear", "card_ocr_policy")
+        ];
+    }
 
     public ObservableCollection<SettingsSearchEntry> SettingsSearchResults { get; } = new();
 
@@ -168,7 +182,7 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable
         }
 
         var tokens = q.Split(' ', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
-        foreach (var entry in AllSearchableSettings)
+        foreach (var entry in BuildSearchableSettings())
         {
             var matchedAll = tokens.All(t =>
                 entry.Title.Contains(t, StringComparison.OrdinalIgnoreCase) ||
@@ -213,7 +227,7 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable
         if (entry is null) return;
         SelectTab(entry.TabKey);
         SettingsSearchQuery = string.Empty;
-        SetStatus($"已定位至「{entry.TabLabel} · {entry.Title}」", SettingsStatusSeverity.Info);
+        SetStatus(Loc.F(LKeys.Settings_Status_NavigatedTo, entry.TabLabel, entry.Title), SettingsStatusSeverity.Info);
         if (!string.IsNullOrWhiteSpace(entry.AnchorKey))
         {
             ScrollToAnchorRequested?.Invoke(this, entry.AnchorKey);
@@ -337,6 +351,95 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable
         };
 
         LoadFromSettings(_historyService.CurrentSettings, updateSavedSnapshot: true);
+        Loc.LanguageChanged += OnLanguageChanged;
+    }
+
+    private void OnLanguageChanged(object? sender, AppLanguage e)
+    {
+        UiLoc.DispatchToUi(() =>
+        {
+            if (_disposed) return;
+
+            LocalizedOption.RefreshAll(
+                LanguageOptions,
+                TrayLeftClickActionOptions,
+                AutoRuleConditionOptions,
+                HotkeyPresetOptions,
+                QuickPasteRangeOptions,
+                PasteShortcutStyleOptions,
+                UrlPreviewFetchModeOptions,
+                MaterialOptions,
+                SpawnPositionOptions,
+                LogLevelOptions,
+                BaiduEndpointModeOptions,
+                BaiduLanguageOptions,
+                TencentEndpointModeOptions,
+                TencentRegionOptions,
+                TencentLanguageOptions,
+                AliyunEndpointModeOptions,
+                AliyunEndpointOptions,
+                OcrMaxDimensionOptions);
+
+            if (IsSearchingSettings)
+            {
+                OnSettingsSearchQueryChanged(SettingsSearchQuery);
+            }
+
+            RefreshAvailableLanHosts();
+            if (LanPeers.Count > 0)
+            {
+                var peerSnapshot = LanPeers.ToArray();
+                LanPeers.Clear();
+                foreach (var p in peerSnapshot) LanPeers.Add(p);
+            }
+
+            if (RecentLanTransferLogs.Count > 0)
+            {
+                var logSnapshot = RecentLanTransferLogs.ToArray();
+                RecentLanTransferLogs.Clear();
+                foreach (var l in logSnapshot) RecentLanTransferLogs.Add(l);
+            }
+
+            foreach (var rule in AutoRules)
+            {
+                rule.RefreshLocalization();
+            }
+
+            RebuildFilteredFontLists();
+            NotifyTypographyPreviewChanged();
+
+            OnPropertyChanged(nameof(WindowHeaderTitle));
+            OnPropertyChanged(nameof(StartupRepairButtonLabel));
+            OnPropertyChanged(nameof(StartupStateBadgeText));
+            OnPropertyChanged(nameof(StartupStateHintText));
+            OnPropertyChanged(nameof(AutoRulesSummaryText));
+            OnPropertyChanged(nameof(AutoRuleEditorTitle));
+            OnPropertyChanged(nameof(AutoRuleSubmitButtonText));
+            OnPropertyChanged(nameof(PendingImportedAutoRulesBannerText));
+            OnPropertyChanged(nameof(AutoRulePatternPlaceholder));
+            OnPropertyChanged(nameof(AutoRulePatternValidationError));
+            OnPropertyChanged(nameof(RuleSandboxResultText));
+            RefreshLocalizedTabComputedProperties();
+        });
+    }
+
+    private void RefreshLocalizedTabComputedProperties()
+    {
+        NotifyHotkeyStringsChanged();
+        UpdateHotkeySummary();
+        OnPropertyChanged(nameof(IgnoredAppsSummaryText));
+        OnPropertyChanged(nameof(CustomPasteRulesSummaryText));
+        OnPropertyChanged(nameof(UrlPreviewIgnoredDomainsSummaryText));
+        OnPropertyChanged(nameof(LanPeersSummaryText));
+        SyncLanRuntimeStatus();
+        ReformatStorageKpiLocalizedLabels();
+        ReevaluateDatabasePathInputState();
+        NotifyDatabasePathModeProperties();
+        OnPropertyChanged(nameof(PendingDatabasePathBannerText));
+        OnPropertyChanged(nameof(QuotaTightenedWarningText));
+        RefreshLogStorageSummary();
+        RefreshLoggingRuntimeBadges();
+        RefreshOcrMetrics();
     }
 
     public void Dispose()
@@ -347,10 +450,12 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable
         _ocrTestCts?.Dispose();
         _ocrTestCts = null;
         _loggingControl.LoggingStateChanged -= OnLoggingControlStateChanged;
+        Loc.LanguageChanged -= OnLanguageChanged;
     }
 
     private static readonly HashSet<string> DirtyTrackedPropertyNames = new(StringComparer.Ordinal)
     {
+        nameof(SelectedLanguageIndex),
         nameof(LaunchAtStartup),
         nameof(StartMinimizedToTray),
         nameof(ShowRecentClipsInTray),
@@ -528,6 +633,7 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable
         _suppressDirtyTracking = true;
         try
         {
+            SelectedLanguageIndex = Math.Clamp((int)sanitized.Language, 0, LanguageOptions.Count - 1);
             RefreshStartupState();
             LaunchAtStartup = StartupState switch
             {
@@ -790,7 +896,7 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable
     private void BeginResetAllDefaults()
     {
         IsConfirmingResetAllDefaults = true;
-        SetStatus("将重置全部设置项为出厂默认（保留剪贴板历史、分组与配对设备），确认继续？", SettingsStatusSeverity.Warning);
+        SetStatus(Loc.T(LKeys.Settings_Status_ConfirmResetAll), SettingsStatusSeverity.Warning);
     }
 
     [RelayCommand]
@@ -822,14 +928,14 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable
         };
         LoadFromSettings(reset, updateSavedSnapshot: false);
         PreviewAppearanceLive();
-        SetStatus("已恢复全部默认配置到草稿（保留本机密钥、已填 OCR 凭证与历史数据），点击「应用」或「保存并关闭」生效。", SettingsStatusSeverity.Success);
+        SetStatus(Loc.T(LKeys.Settings_Status_ResetAllAppliedToDraft), SettingsStatusSeverity.Success);
     }
 
     // --- Config JSON Export / Import ---
     public async Task ExportConfigJsonAsync(string filePath)
     {
         await _dataTransferService.ExportSettingsJsonAsync(BuildSettingsDraft(), filePath);
-        SetStatus("已导出 NetClip 配置 JSON（含自动归组规则，已自动剥离敏感密钥）。", SettingsStatusSeverity.Success);
+        SetStatus(Loc.T(LKeys.Settings_Status_ConfigExported), SettingsStatusSeverity.Success);
     }
 
     public async Task ImportConfigJsonAsync(string filePath)
@@ -841,13 +947,13 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable
         }
         catch (Exception ex) when (ex is InvalidDataException or JsonException or IOException or UnauthorizedAccessException)
         {
-            SetStatus($"导入配置失败：{ex.Message}", SettingsStatusSeverity.Error);
+            SetStatus(Loc.F(LKeys.Settings_Status_ConfigImportFailed, ex.Message), SettingsStatusSeverity.Error);
             return;
         }
 
         if (package?.Settings is null)
         {
-            SetStatus("未找到或无法解析配置文件，当前设置未更改。", SettingsStatusSeverity.Error);
+            SetStatus(Loc.T(LKeys.Settings_Status_ConfigParseEmpty), SettingsStatusSeverity.Error);
             return;
         }
 
@@ -897,9 +1003,9 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable
         PendingImportedAutoRulesCount = package.AutoRules.Count;
 
         var rulesHint = package.AutoRules.Count > 0
-            ? $"；另含 {package.AutoRules.Count} 条自动归组规则，可在「常规与规则」中确认合并或覆盖导入"
+            ? Loc.F(LKeys.Settings_Status_ConfigImportedRulesHint, package.AutoRules.Count)
             : string.Empty;
-        SetStatus($"已加载配置 JSON（已保留本机现有局域网密钥与窗口几何{rulesHint}），点击「应用」或「保存并关闭」生效。", SettingsStatusSeverity.Success);
+        SetStatus(Loc.F(LKeys.Settings_Status_ConfigImportedSuccess, rulesHint), SettingsStatusSeverity.Success);
     }
 
     private AppSettings BuildSettingsDraft()
@@ -912,6 +1018,7 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable
 
         var draft = baseSettings with
         {
+            Language = (AppLanguage)Math.Clamp(SelectedLanguageIndex, 0, LanguageOptions.Count - 1),
             LaunchAtStartup = LaunchAtStartup,
             StartMinimizedToTray = StartMinimizedToTray,
             ShowRecentClipsInTray = ShowRecentClipsInTray,
@@ -1019,7 +1126,7 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable
             if (!SyncWindowsAccentColor && IsAccentHexInvalid)
             {
                 ActiveTab = "appearance";
-                SetStatus("无法保存：无效的自定义强调色 HEX 格式（示例：#900708），请修正后再保存。", SettingsStatusSeverity.Error);
+                SetStatus(Loc.T(LKeys.Settings_Status_InvalidAccentOnSave), SettingsStatusSeverity.Error);
                 return;
             }
 
@@ -1027,7 +1134,7 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable
             {
                 ActiveTab = "lan";
                 SetStatus(
-                    $"无法保存：启用局域网同步时，共享密钥至少需要 {LanCryptoHelper.MinSharedKeyLength} 位非空白字符（当前 {updated.LanSyncSharedKey.Trim().Length} 位），请补全或点击「重新生成」。",
+                    Loc.F(LKeys.Settings_Status_InvalidLanKeyOnSave, LanCryptoHelper.MinSharedKeyLength, updated.LanSyncSharedKey.Trim().Length),
                     SettingsStatusSeverity.Error);
                 return;
             }
@@ -1042,7 +1149,7 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable
             if (HasDatabasePathInputChanges && IsDatabasePathInvalid)
             {
                 ActiveTab = "storage";
-                SetStatus($"无法保存自定义数据库路径：{DatabasePathValidationError}", SettingsStatusSeverity.Error);
+                SetStatus(Loc.F(LKeys.Settings_Status_InvalidDbPathOnSave, DatabasePathValidationError), SettingsStatusSeverity.Error);
                 return;
             }
 
@@ -1050,7 +1157,7 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable
                 !OcrProviderMetadata.HasCompleteCredentials(updated, updated.OcrProvider))
             {
                 ActiveTab = "ocr";
-                SetStatus($"无法保存：{OcrCredentialsValidationError}", SettingsStatusSeverity.Error);
+                SetStatus(Loc.F(LKeys.Settings_Status_InvalidOcrOnSave, OcrCredentialsValidationError), SettingsStatusSeverity.Error);
                 return;
             }
 
@@ -1061,7 +1168,7 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable
                 if (!customDbPathResult.Succeeded)
                 {
                     ActiveTab = "storage";
-                    SetStatus($"无法保存自定义数据库路径：{customDbPathResult.Message}", SettingsStatusSeverity.Error);
+                    SetStatus(Loc.F(LKeys.Settings_Status_InvalidDbPathOnSave, customDbPathResult.Message), SettingsStatusSeverity.Error);
                     return;
                 }
             }
@@ -1101,13 +1208,14 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable
                     var actualEnabled = StartupState is StartupRegistrationState.Enabled or StartupRegistrationState.PathMismatch;
                     LaunchAtStartup = actualEnabled;
                     SetStatus(
-                        "开机自启注册表写入失败（可能处于开发模式 dotnet.exe 运行或权限受限），已回滚开关状态。",
+                        Loc.T(LKeys.Settings_Status_StartupRegistryFailed),
                         SettingsStatusSeverity.Error);
                     return;
                 }
             }
 
             await _historyService.UpdateSettingsAsync(updated);
+            Loc.ApplyLanguage(updated.Language);
             if (urlPrivacyChanged)
             {
                 _urlPreviewService.InvalidateMemoryCache();
@@ -1156,9 +1264,9 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable
                 SyncLanRuntimeStatus();
                 if (!_lanSyncService.IsRunning)
                 {
-                    var bindMsg = _lanSyncService.LastError?.ErrorMessage ?? $"无法监听 TCP 端口 {updated.LanSyncPort}";
+                    var bindMsg = _lanSyncService.LastError?.ErrorMessage ?? Loc.F(LKeys.Settings_Status_LanBindFallback, updated.LanSyncPort);
                     SetStatus(bindMsg, SettingsStatusSeverity.Error);
-                    StatusFeedback?.Invoke(this, $"设置已保存，但局域网监听启动失败：{bindMsg}");
+                    StatusFeedback?.Invoke(this, Loc.F(LKeys.Settings_Status_SavedButLanFailed, bindMsg));
                     SettingsApplied?.Invoke(this, updated);
                     return;
                 }
@@ -1175,28 +1283,32 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable
             {
                 var newlyConflictedLabels = new List<string>();
                 if (hotkeySync.PrimaryConflict && (primaryHotkeyChanged || !prevPrimaryConflict))
-                    newlyConflictedLabels.Add($"呼出快捷粘贴 ({QuickPasteHotkeySpaced})");
+                    newlyConflictedLabels.Add(Loc.F(LKeys.Settings_Status_ConflictLabelQuickPaste, QuickPasteHotkeySpaced));
                 if (hotkeySync.WorkbenchConflict && (workbenchHotkeyChanged || !prevWorkbenchConflict))
-                    newlyConflictedLabels.Add($"打开主窗口 ({WorkbenchHotkeySpaced})");
+                    newlyConflictedLabels.Add(Loc.F(LKeys.Settings_Status_ConflictLabelWorkbench, WorkbenchHotkeySpaced));
                 if (hotkeySync.PlainTextConflict && (plainTextHotkeyChanged || !prevPlainTextConflict))
-                    newlyConflictedLabels.Add($"纯文本粘贴 ({PlainTextHotkeySpaced})");
+                    newlyConflictedLabels.Add(Loc.F(LKeys.Settings_Status_ConflictLabelPlainText, PlainTextHotkeySpaced));
                 if (hotkeySync.PauseCaptureConflict && (pauseHotkeyChanged || !prevPauseConflict))
-                    newlyConflictedLabels.Add($"暂停监听 ({PauseCaptureHotkeySpaced})");
+                    newlyConflictedLabels.Add(Loc.F(LKeys.Settings_Status_ConflictLabelPause, PauseCaptureHotkeySpaced));
 
                 if (newlyConflictedLabels.Count > 0)
                 {
                     ActiveTab = "hotkeys";
-                    var conflictMsg = $"设置已保存，但以下全局热键被其他应用占用：{string.Join("、", newlyConflictedLabels)}，请更换组合键。";
+                    var conflictMsg = Loc.F(
+                        LKeys.Settings_Status_SavedWithHotkeyConflict,
+                        string.Join(Loc.T(LKeys.Settings_Status_ConflictSeparator), newlyConflictedLabels));
                     SetStatus(conflictMsg, SettingsStatusSeverity.Warning);
                     StatusFeedback?.Invoke(this, conflictMsg);
                     return;
                 }
             }
 
-            var okMsg = closeAfterSave ? "设置已保存并立即应用" : "设置已应用并生效";
+            var okMsg = closeAfterSave
+                ? Loc.T(LKeys.Settings_Status_SavedAndApplied)
+                : Loc.T(LKeys.Settings_Status_Applied);
             if (customDbPathResult is { Succeeded: true, RequiresRestart: true })
             {
-                okMsg += "（自定义数据库路径将在重启 NetClip 后生效）";
+                okMsg += Loc.T(LKeys.Settings_Status_DbPathRestartSuffix);
             }
 
             SetStatus(okMsg, SettingsStatusSeverity.Success);
@@ -1210,7 +1322,7 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable
         catch (Exception ex)
         {
             AppLoggerHub.CreateLogger<SettingsViewModel>().ViewModelOperationFailed(ex, nameof(SettingsViewModel), "SaveSettingsCoreAsync");
-            SetStatus($"保存设置失败：{ex.Message}", SettingsStatusSeverity.Error);
+            SetStatus(Loc.F(LKeys.Settings_Status_SaveFailed, ex.Message), SettingsStatusSeverity.Error);
         }
         finally
         {
@@ -1224,7 +1336,7 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable
         if (HasUnsavedChanges && !IsConfirmingDiscardChanges)
         {
             IsConfirmingDiscardChanges = true;
-            SetStatus("检测到未保存的设置更改，是否放弃并关闭？", SettingsStatusSeverity.Warning);
+            SetStatus(Loc.T(LKeys.Settings_Status_ConfirmDiscardChanges), SettingsStatusSeverity.Warning);
             return;
         }
 

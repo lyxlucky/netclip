@@ -1,7 +1,13 @@
 <Application xmlns="https://github.com/avaloniaui"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:loc="using:NetClip.App.Localization"
              x:Class="NetClip.Tests.Ui.HeadlessTestApp"
              RequestedThemeVariant="Light">
+  <Application.DataTemplates>
+    <DataTemplate DataType="loc:LocalizedOption">
+      <TextBlock Text="{Binding Label}" TextTrimming="CharacterEllipsis" />
+    </DataTemplate>
+  </Application.DataTemplates>
   <Application.Resources>
     <ResourceDictionary>
       <ResourceDictionary.MergedDictionaries>

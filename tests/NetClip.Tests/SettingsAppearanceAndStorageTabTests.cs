@@ -471,10 +471,10 @@ public sealed class SettingsAppearanceAndStorageTabTests : IAsyncLifetime
         Assert.Contains("PreviewUiFontFamily", tab5Text);
         Assert.Contains("CanDecreaseLatexFontSize", tab5Text);
         Assert.Contains("CanIncreaseLatexFontSize", tab5Text);
-        Assert.Contains("AutomationProperties.Name=\"减小列表字号\"", tab5Text);
-        Assert.Contains("AutomationProperties.Name=\"增大列表字号\"", tab5Text);
-        Assert.Contains("AutomationProperties.Name=\"减小公式默认字号\"", tab5Text);
-        Assert.Contains("AutomationProperties.Name=\"增大公式默认字号\"", tab5Text);
+        Assert.Contains("AutomationProperties.Name=\"{loc:Tr Settings.Appearance.DecreaseListFontAria}\"", tab5Text);
+        Assert.Contains("AutomationProperties.Name=\"{loc:Tr Settings.Appearance.IncreaseListFontAria}\"", tab5Text);
+        Assert.Contains("AutomationProperties.Name=\"{loc:Tr Settings.Appearance.DecreaseLatexFontAria}\"", tab5Text);
+        Assert.Contains("AutomationProperties.Name=\"{loc:Tr Settings.Appearance.IncreaseLatexFontAria}\"", tab5Text);
 
         var tab6Text = File.ReadAllText(Path.Combine(settingsTabsDir, "SettingsStorageTabView.axaml"));
         Assert.Contains("ColumnDefinitions=\"*,*,*,*\"", tab6Text);

@@ -1,6 +1,7 @@
 <UserControl xmlns="https://github.com/avaloniaui"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:vm="using:NetClip.App.ViewModels"
+             xmlns:loc="using:NetClip.App.Localization"
              x:Class="NetClip.App.Views.Settings.SettingsHotkeysTabView"
              x:DataType="vm:SettingsViewModel">
   <StackPanel Spacing="16">
@@ -11,34 +12,34 @@
         <!-- Row 1: Title/Subtitle + Preset Selector + Reset All -->
         <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="8">
           <StackPanel Grid.Column="0" Spacing="3" VerticalAlignment="Center">
-            <TextBlock Text="快捷键与热键映射" Classes="HeadlineSm" />
-            <TextBlock Text="点击任意热键旁的「录制」后直接按下组合键即可绑定，按 Esc 取消录制。"
+            <TextBlock Text="{loc:Tr Settings.Hotkeys.Title}" Classes="HeadlineSm" />
+            <TextBlock Text="{loc:Tr Settings.Hotkeys.Desc}"
                        Classes="BodySm" TextWrapping="Wrap" />
           </StackPanel>
           <ComboBox Grid.Column="1" Classes="FluentCombo" MinWidth="168" VerticalAlignment="Center"
-                    AutomationProperties.Name="选择快捷键预设方案"
+                    AutomationProperties.Name="{loc:Tr Settings.Hotkeys.PresetAria}"
                     ItemsSource="{Binding HotkeyPresetOptions}"
                     SelectedIndex="{Binding SelectedHotkeyPresetIndex}" />
-          <Button Grid.Column="2" Classes="BtnSecondary" Content="全部恢复默认" VerticalAlignment="Center"
-                  ToolTip.Tip="将全部全局热键、窗口内快捷键与高级按键开关恢复为 NetClip 默认方案"
+          <Button Grid.Column="2" Classes="BtnSecondary" Content="{loc:Tr Settings.Hotkeys.ResetAllBtn}" VerticalAlignment="Center"
+                  ToolTip.Tip="{loc:Tr Settings.Hotkeys.ResetAllTip}"
                   Command="{Binding ResetAllHotkeysToDefaultCommand}" />
         </Grid>
 
         <!-- Row 2: Full-width Search Box + Status Summary Pill -->
         <Grid ColumnDefinitions="*,Auto" ColumnSpacing="10">
           <TextBox Grid.Column="0" Classes="FluentInput"
-                   PlaceholderText="搜索动作名称或按键（如 Ctrl+Shift+V、合并粘贴、置顶）..."
-                   AutomationProperties.Name="搜索快捷键动作或按键组合"
+                   PlaceholderText="{loc:Tr Settings.Hotkeys.SearchPlaceholder}"
+                   AutomationProperties.Name="{loc:Tr Settings.Hotkeys.SearchAria}"
                    Text="{Binding HotkeySearchText}" />
           <Border Grid.Column="1" Background="{DynamicResource SurfaceContainerLowBrush}"
                   BorderBrush="{DynamicResource OutlineVariantBrush}" BorderThickness="1"
                   CornerRadius="6" Padding="10,6" VerticalAlignment="Center">
             <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
               <Ellipse Width="7" Height="7" Fill="{DynamicResource SuccessBrush}"
-                       AutomationProperties.Name="热键状态正常"
+                       AutomationProperties.Name="{loc:Tr Settings.Hotkeys.StatusOkAria}"
                        IsVisible="{Binding !HasHotkeyConflict}" />
               <Ellipse Width="7" Height="7" Fill="{DynamicResource ErrorBrush}"
-                       AutomationProperties.Name="存在热键冲突"
+                       AutomationProperties.Name="{loc:Tr Settings.Hotkeys.StatusConflictAria}"
                        IsVisible="{Binding HasHotkeyConflict}" />
               <TextBlock Text="{Binding HotkeyRegistrationSummary}" Classes="MonoSm" />
             </StackPanel>
@@ -51,7 +52,7 @@
     <Border Classes="SectionCard" Tag="card_hotkeys_global" IsVisible="{Binding ShowGlobalHotkeysSection}">
       <StackPanel Spacing="10">
         <Grid ColumnDefinitions="*,Auto">
-          <TextBlock Text="全局热键 (任意应用窗口内生效)" Classes="HeadlineSm" />
+          <TextBlock Text="{loc:Tr Settings.Hotkeys.GlobalSectionTitle}" Classes="HeadlineSm" />
           <TextBlock Grid.Column="1" Text="Win32 RegisterHotKey" Classes="LabelSm" VerticalAlignment="Center" />
         </Grid>
 
@@ -60,13 +61,13 @@
                 IsVisible="{Binding ShowQuickPasteHotkeyRow}">
           <Grid ColumnDefinitions="Auto,*,Auto,Auto,Auto,Auto" ColumnSpacing="8">
             <StackPanel Grid.Column="0" Orientation="Horizontal" Spacing="5" VerticalAlignment="Center">
-              <Ellipse Width="7" Height="7" Fill="{DynamicResource SuccessBrush}" AutomationProperties.Name="已正常注册" IsVisible="{Binding IsQuickPasteHotkeyOk}" />
-              <Ellipse Width="7" Height="7" Fill="{DynamicResource ErrorBrush}" AutomationProperties.Name="存在冲突" IsVisible="{Binding QuickPasteHotkeyHasConflict}" />
-              <Ellipse Width="7" Height="7" Fill="{DynamicResource OutlineBrush}" AutomationProperties.Name="未绑定" IsVisible="{Binding IsQuickPasteHotkeyUnbound}" />
+              <Ellipse Width="7" Height="7" Fill="{DynamicResource SuccessBrush}" AutomationProperties.Name="{loc:Tr Settings.General.HotkeyOkTip}" IsVisible="{Binding IsQuickPasteHotkeyOk}" />
+              <Ellipse Width="7" Height="7" Fill="{DynamicResource ErrorBrush}" AutomationProperties.Name="{loc:Tr Settings.Hotkeys.ConflictShort}" IsVisible="{Binding QuickPasteHotkeyHasConflict}" />
+              <Ellipse Width="7" Height="7" Fill="{DynamicResource OutlineBrush}" AutomationProperties.Name="{loc:Tr Common.Unbound}" IsVisible="{Binding IsQuickPasteHotkeyUnbound}" />
             </StackPanel>
             <StackPanel Grid.Column="1" Spacing="2">
               <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
-                <TextBlock Text="呼出快捷粘贴弹窗 (Quick Paste)" Classes="TitleMd" />
+                <TextBlock Text="{loc:Tr Settings.General.HotkeyQuickPasteLabel}" Classes="TitleMd" />
                 <Border CornerRadius="4" Padding="5,1" Background="{DynamicResource ErrorContainerBrush}"
                         IsVisible="{Binding QuickPasteHotkeyHasConflict}">
                   <TextBlock Text="{Binding QuickPasteHotkeyStatusBadge}" Classes="MonoSm"
@@ -79,9 +80,9 @@
                              Foreground="{DynamicResource OnSurfaceVariantBrush}" />
                 </Border>
               </StackPanel>
-              <TextBlock Text="在当前光标或屏幕居中位置唤醒悬浮粘贴列表" Classes="BodySm" TextWrapping="Wrap"
+              <TextBlock Text="{loc:Tr Settings.Hotkeys.QuickPasteDesc}" Classes="BodySm" TextWrapping="Wrap"
                          IsVisible="{Binding !IsRecordingQuickPaste}" />
-              <TextBlock Text="正在等待按键输入… 请按下组合键（Esc 取消）" Classes="BodySm" TextWrapping="Wrap"
+              <TextBlock Text="{loc:Tr Settings.Hotkeys.WaitingKeyHint}" Classes="BodySm" TextWrapping="Wrap"
                          Foreground="{DynamicResource OnPrimaryContainerBrush}"
                          IsVisible="{Binding IsRecordingQuickPaste}" />
             </StackPanel>
@@ -93,20 +94,20 @@
                     Background="{DynamicResource SurfaceContainerLowestBrush}"
                     BorderBrush="{DynamicResource PrimaryBrush}" BorderThickness="1"
                     IsVisible="{Binding IsRecordingQuickPaste}">
-              <TextBlock Classes="MonoSm" Foreground="{DynamicResource PrimaryBrush}"><Run Text="请按键... (原: " /><Run Text="{Binding RecordingPreviousGesture}" /><Run Text=")" /></TextBlock>
+              <TextBlock Text="{Binding RecordingKeycapPrompt}" Classes="MonoSm" Foreground="{DynamicResource PrimaryBrush}" />
             </Border>
-            <Button Grid.Column="3" Classes="BtnLinkSecondary" Content="录制"
+            <Button Grid.Column="3" Classes="BtnLinkSecondary" Content="{loc:Tr Settings.Hotkeys.RecordBtn}"
                     IsVisible="{Binding !IsRecordingQuickPaste}"
                     Command="{Binding StartRecordingHotkeyCommand}" CommandParameter="quick_paste" />
-            <Button Grid.Column="3" Classes="BtnPrimary" Content="取消" Padding="10,4"
+            <Button Grid.Column="3" Classes="BtnPrimary" Content="{loc:Tr Common.Cancel}" Padding="10,4"
                     IsVisible="{Binding IsRecordingQuickPaste}"
                     Command="{Binding CancelRecordingHotkeyCommand}" />
-            <Button Grid.Column="4" Classes="BtnRowIcon" AutomationProperties.Name="恢复快捷粘贴热键默认值" ToolTip.Tip="恢复默认"
+            <Button Grid.Column="4" Classes="BtnRowIcon" AutomationProperties.Name="{loc:Tr Settings.Hotkeys.ResetQuickPasteAria}" ToolTip.Tip="{loc:Tr Settings.Hotkeys.ResetDefaultTip}"
                     IsVisible="{Binding !IsRecordingQuickPaste}"
                     Command="{Binding ResetSingleHotkeyCommand}" CommandParameter="quick_paste">
               <PathIcon Data="{StaticResource IconRestore}" Width="14" Height="14" />
             </Button>
-            <Button Grid.Column="5" Classes="BtnRowIcon BtnRowIconDanger" AutomationProperties.Name="清除快捷粘贴热键" ToolTip.Tip="清除热键"
+            <Button Grid.Column="5" Classes="BtnRowIcon BtnRowIconDanger" AutomationProperties.Name="{loc:Tr Settings.Hotkeys.ClearQuickPasteAria}" ToolTip.Tip="{loc:Tr Settings.Hotkeys.ClearHotkeyTip}"
                     IsVisible="{Binding !IsRecordingQuickPaste}"
                     Command="{Binding ClearHotkeyCommand}" CommandParameter="quick_paste">
               <PathIcon Data="{StaticResource IconBackspace}" Width="14" Height="14" />
@@ -119,13 +120,13 @@
                 IsVisible="{Binding ShowWorkbenchHotkeyRow}">
           <Grid ColumnDefinitions="Auto,*,Auto,Auto,Auto,Auto" ColumnSpacing="8">
             <StackPanel Grid.Column="0" Orientation="Horizontal" Spacing="5" VerticalAlignment="Center">
-              <Ellipse Width="7" Height="7" Fill="{DynamicResource SuccessBrush}" AutomationProperties.Name="已正常注册" IsVisible="{Binding IsWorkbenchHotkeyOk}" />
-              <Ellipse Width="7" Height="7" Fill="{DynamicResource ErrorBrush}" AutomationProperties.Name="存在冲突" IsVisible="{Binding WorkbenchHotkeyHasConflict}" />
-              <Ellipse Width="7" Height="7" Fill="{DynamicResource OutlineBrush}" AutomationProperties.Name="未绑定" IsVisible="{Binding IsWorkbenchHotkeyUnbound}" />
+              <Ellipse Width="7" Height="7" Fill="{DynamicResource SuccessBrush}" AutomationProperties.Name="{loc:Tr Settings.General.HotkeyOkTip}" IsVisible="{Binding IsWorkbenchHotkeyOk}" />
+              <Ellipse Width="7" Height="7" Fill="{DynamicResource ErrorBrush}" AutomationProperties.Name="{loc:Tr Settings.Hotkeys.ConflictShort}" IsVisible="{Binding WorkbenchHotkeyHasConflict}" />
+              <Ellipse Width="7" Height="7" Fill="{DynamicResource OutlineBrush}" AutomationProperties.Name="{loc:Tr Common.Unbound}" IsVisible="{Binding IsWorkbenchHotkeyUnbound}" />
             </StackPanel>
             <StackPanel Grid.Column="1" Spacing="2">
               <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
-                <TextBlock Text="打开完整管理与预览主窗口" Classes="TitleMd" />
+                <TextBlock Text="{loc:Tr Settings.Hotkeys.WorkbenchTitle}" Classes="TitleMd" />
                 <Border CornerRadius="4" Padding="5,1" Background="{DynamicResource ErrorContainerBrush}"
                         IsVisible="{Binding WorkbenchHotkeyHasConflict}">
                   <TextBlock Text="{Binding WorkbenchHotkeyStatusBadge}" Classes="MonoSm"
@@ -138,9 +139,9 @@
                              Foreground="{DynamicResource OnSurfaceVariantBrush}" />
                 </Border>
               </StackPanel>
-              <TextBlock Text="快速呼出三栏工作台并聚焦历史检索框" Classes="BodySm" TextWrapping="Wrap"
+              <TextBlock Text="{loc:Tr Settings.Hotkeys.WorkbenchDesc}" Classes="BodySm" TextWrapping="Wrap"
                          IsVisible="{Binding !IsRecordingWorkbench}" />
-              <TextBlock Text="正在等待按键输入… 请按下组合键（Esc 取消）" Classes="BodySm" TextWrapping="Wrap"
+              <TextBlock Text="{loc:Tr Settings.Hotkeys.WaitingKeyHint}" Classes="BodySm" TextWrapping="Wrap"
                          Foreground="{DynamicResource OnPrimaryContainerBrush}"
                          IsVisible="{Binding IsRecordingWorkbench}" />
             </StackPanel>
@@ -152,20 +153,20 @@
                     Background="{DynamicResource SurfaceContainerLowestBrush}"
                     BorderBrush="{DynamicResource PrimaryBrush}" BorderThickness="1"
                     IsVisible="{Binding IsRecordingWorkbench}">
-              <TextBlock Classes="MonoSm" Foreground="{DynamicResource PrimaryBrush}"><Run Text="请按键... (原: " /><Run Text="{Binding RecordingPreviousGesture}" /><Run Text=")" /></TextBlock>
+              <TextBlock Text="{Binding RecordingKeycapPrompt}" Classes="MonoSm" Foreground="{DynamicResource PrimaryBrush}" />
             </Border>
-            <Button Grid.Column="3" Classes="BtnLinkSecondary" Content="录制"
+            <Button Grid.Column="3" Classes="BtnLinkSecondary" Content="{loc:Tr Settings.Hotkeys.RecordBtn}"
                     IsVisible="{Binding !IsRecordingWorkbench}"
                     Command="{Binding StartRecordingHotkeyCommand}" CommandParameter="workbench" />
-            <Button Grid.Column="3" Classes="BtnPrimary" Content="取消" Padding="10,4"
+            <Button Grid.Column="3" Classes="BtnPrimary" Content="{loc:Tr Common.Cancel}" Padding="10,4"
                     IsVisible="{Binding IsRecordingWorkbench}"
                     Command="{Binding CancelRecordingHotkeyCommand}" />
-            <Button Grid.Column="4" Classes="BtnRowIcon" AutomationProperties.Name="恢复工作台热键默认值" ToolTip.Tip="恢复默认"
+            <Button Grid.Column="4" Classes="BtnRowIcon" AutomationProperties.Name="{loc:Tr Settings.Hotkeys.ResetWorkbenchAria}" ToolTip.Tip="{loc:Tr Settings.Hotkeys.ResetDefaultTip}"
                     IsVisible="{Binding !IsRecordingWorkbench}"
                     Command="{Binding ResetSingleHotkeyCommand}" CommandParameter="workbench">
               <PathIcon Data="{StaticResource IconRestore}" Width="14" Height="14" />
             </Button>
-            <Button Grid.Column="5" Classes="BtnRowIcon BtnRowIconDanger" AutomationProperties.Name="清除工作台热键" ToolTip.Tip="清除热键"
+            <Button Grid.Column="5" Classes="BtnRowIcon BtnRowIconDanger" AutomationProperties.Name="{loc:Tr Settings.Hotkeys.ClearWorkbenchAria}" ToolTip.Tip="{loc:Tr Settings.Hotkeys.ClearHotkeyTip}"
                     IsVisible="{Binding !IsRecordingWorkbench}"
                     Command="{Binding ClearHotkeyCommand}" CommandParameter="workbench">
               <PathIcon Data="{StaticResource IconBackspace}" Width="14" Height="14" />
@@ -178,13 +179,13 @@
                 IsVisible="{Binding ShowPlainTextHotkeyRow}">
           <Grid ColumnDefinitions="Auto,*,Auto,Auto,Auto,Auto" ColumnSpacing="8">
             <StackPanel Grid.Column="0" Orientation="Horizontal" Spacing="5" VerticalAlignment="Center">
-              <Ellipse Width="7" Height="7" Fill="{DynamicResource SuccessBrush}" AutomationProperties.Name="已正常注册" IsVisible="{Binding IsPlainTextHotkeyOk}" />
-              <Ellipse Width="7" Height="7" Fill="{DynamicResource ErrorBrush}" AutomationProperties.Name="存在冲突" IsVisible="{Binding PlainTextHotkeyHasConflict}" />
-              <Ellipse Width="7" Height="7" Fill="{DynamicResource OutlineBrush}" AutomationProperties.Name="未绑定" IsVisible="{Binding IsPlainTextHotkeyUnbound}" />
+              <Ellipse Width="7" Height="7" Fill="{DynamicResource SuccessBrush}" AutomationProperties.Name="{loc:Tr Settings.General.HotkeyOkTip}" IsVisible="{Binding IsPlainTextHotkeyOk}" />
+              <Ellipse Width="7" Height="7" Fill="{DynamicResource ErrorBrush}" AutomationProperties.Name="{loc:Tr Settings.Hotkeys.ConflictShort}" IsVisible="{Binding PlainTextHotkeyHasConflict}" />
+              <Ellipse Width="7" Height="7" Fill="{DynamicResource OutlineBrush}" AutomationProperties.Name="{loc:Tr Common.Unbound}" IsVisible="{Binding IsPlainTextHotkeyUnbound}" />
             </StackPanel>
             <StackPanel Grid.Column="1" Spacing="2">
               <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
-                <TextBlock Text="纯文本粘贴最近一次剪辑" Classes="TitleMd" />
+                <TextBlock Text="{loc:Tr Settings.Hotkeys.PlainTextTitle}" Classes="TitleMd" />
                 <Border CornerRadius="4" Padding="5,1" Background="{DynamicResource ErrorContainerBrush}"
                         IsVisible="{Binding PlainTextHotkeyHasConflict}">
                   <TextBlock Text="{Binding PlainTextHotkeyStatusBadge}" Classes="MonoSm"
@@ -197,9 +198,9 @@
                              Foreground="{DynamicResource OnSurfaceVariantBrush}" />
                 </Border>
               </StackPanel>
-              <TextBlock Text="剥离 HTML/RTF 富文本样式并直接粘贴" Classes="BodySm" TextWrapping="Wrap"
+              <TextBlock Text="{loc:Tr Settings.Hotkeys.PlainTextDesc}" Classes="BodySm" TextWrapping="Wrap"
                          IsVisible="{Binding !IsRecordingPlainText}" />
-              <TextBlock Text="正在等待按键输入… 请按下组合键（Esc 取消）" Classes="BodySm" TextWrapping="Wrap"
+              <TextBlock Text="{loc:Tr Settings.Hotkeys.WaitingKeyHint}" Classes="BodySm" TextWrapping="Wrap"
                          Foreground="{DynamicResource OnPrimaryContainerBrush}"
                          IsVisible="{Binding IsRecordingPlainText}" />
             </StackPanel>
@@ -211,20 +212,20 @@
                     Background="{DynamicResource SurfaceContainerLowestBrush}"
                     BorderBrush="{DynamicResource PrimaryBrush}" BorderThickness="1"
                     IsVisible="{Binding IsRecordingPlainText}">
-              <TextBlock Classes="MonoSm" Foreground="{DynamicResource PrimaryBrush}"><Run Text="请按键... (原: " /><Run Text="{Binding RecordingPreviousGesture}" /><Run Text=")" /></TextBlock>
+              <TextBlock Text="{Binding RecordingKeycapPrompt}" Classes="MonoSm" Foreground="{DynamicResource PrimaryBrush}" />
             </Border>
-            <Button Grid.Column="3" Classes="BtnLinkSecondary" Content="录制"
+            <Button Grid.Column="3" Classes="BtnLinkSecondary" Content="{loc:Tr Settings.Hotkeys.RecordBtn}"
                     IsVisible="{Binding !IsRecordingPlainText}"
                     Command="{Binding StartRecordingHotkeyCommand}" CommandParameter="plain_text" />
-            <Button Grid.Column="3" Classes="BtnPrimary" Content="取消" Padding="10,4"
+            <Button Grid.Column="3" Classes="BtnPrimary" Content="{loc:Tr Common.Cancel}" Padding="10,4"
                     IsVisible="{Binding IsRecordingPlainText}"
                     Command="{Binding CancelRecordingHotkeyCommand}" />
-            <Button Grid.Column="4" Classes="BtnRowIcon" AutomationProperties.Name="恢复纯文本粘贴热键默认值" ToolTip.Tip="恢复默认"
+            <Button Grid.Column="4" Classes="BtnRowIcon" AutomationProperties.Name="{loc:Tr Settings.Hotkeys.ResetPlainTextAria}" ToolTip.Tip="{loc:Tr Settings.Hotkeys.ResetDefaultTip}"
                     IsVisible="{Binding !IsRecordingPlainText}"
                     Command="{Binding ResetSingleHotkeyCommand}" CommandParameter="plain_text">
               <PathIcon Data="{StaticResource IconRestore}" Width="14" Height="14" />
             </Button>
-            <Button Grid.Column="5" Classes="BtnRowIcon BtnRowIconDanger" AutomationProperties.Name="清除纯文本粘贴热键" ToolTip.Tip="清除热键"
+            <Button Grid.Column="5" Classes="BtnRowIcon BtnRowIconDanger" AutomationProperties.Name="{loc:Tr Settings.Hotkeys.ClearPlainTextAria}" ToolTip.Tip="{loc:Tr Settings.Hotkeys.ClearHotkeyTip}"
                     IsVisible="{Binding !IsRecordingPlainText}"
                     Command="{Binding ClearHotkeyCommand}" CommandParameter="plain_text">
               <PathIcon Data="{StaticResource IconBackspace}" Width="14" Height="14" />
@@ -237,13 +238,13 @@
                 IsVisible="{Binding ShowPauseHotkeyRow}">
           <Grid ColumnDefinitions="Auto,*,Auto,Auto,Auto,Auto" ColumnSpacing="8">
             <StackPanel Grid.Column="0" Orientation="Horizontal" Spacing="5" VerticalAlignment="Center">
-              <Ellipse Width="7" Height="7" Fill="{DynamicResource SuccessBrush}" AutomationProperties.Name="已正常注册" IsVisible="{Binding IsPauseCaptureHotkeyOk}" />
-              <Ellipse Width="7" Height="7" Fill="{DynamicResource ErrorBrush}" AutomationProperties.Name="存在冲突" IsVisible="{Binding PauseCaptureHotkeyHasConflict}" />
-              <Ellipse Width="7" Height="7" Fill="{DynamicResource OutlineBrush}" AutomationProperties.Name="未绑定" IsVisible="{Binding IsPauseCaptureHotkeyUnbound}" />
+              <Ellipse Width="7" Height="7" Fill="{DynamicResource SuccessBrush}" AutomationProperties.Name="{loc:Tr Settings.General.HotkeyOkTip}" IsVisible="{Binding IsPauseCaptureHotkeyOk}" />
+              <Ellipse Width="7" Height="7" Fill="{DynamicResource ErrorBrush}" AutomationProperties.Name="{loc:Tr Settings.Hotkeys.ConflictShort}" IsVisible="{Binding PauseCaptureHotkeyHasConflict}" />
+              <Ellipse Width="7" Height="7" Fill="{DynamicResource OutlineBrush}" AutomationProperties.Name="{loc:Tr Common.Unbound}" IsVisible="{Binding IsPauseCaptureHotkeyUnbound}" />
             </StackPanel>
             <StackPanel Grid.Column="1" Spacing="2">
               <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
-                <TextBlock Text="全局暂停 / 恢复剪贴板监听" Classes="TitleMd" />
+                <TextBlock Text="{loc:Tr Settings.General.HotkeyPauseLabel}" Classes="TitleMd" />
                 <Border CornerRadius="4" Padding="5,1" Background="{DynamicResource ErrorContainerBrush}"
                         IsVisible="{Binding PauseCaptureHotkeyHasConflict}">
                   <TextBlock Text="{Binding PauseCaptureHotkeyStatusBadge}" Classes="MonoSm"
@@ -256,9 +257,9 @@
                              Foreground="{DynamicResource OnSurfaceVariantBrush}" />
                 </Border>
               </StackPanel>
-              <TextBlock Text="临时屏蔽敏感内容捕获并切换托盘状态指示灯" Classes="BodySm" TextWrapping="Wrap"
+              <TextBlock Text="{loc:Tr Settings.Hotkeys.PauseDesc}" Classes="BodySm" TextWrapping="Wrap"
                          IsVisible="{Binding !IsRecordingPauseCapture}" />
-              <TextBlock Text="正在等待按键输入… 请按下组合键（Esc 取消）" Classes="BodySm" TextWrapping="Wrap"
+              <TextBlock Text="{loc:Tr Settings.Hotkeys.WaitingKeyHint}" Classes="BodySm" TextWrapping="Wrap"
                          Foreground="{DynamicResource OnPrimaryContainerBrush}"
                          IsVisible="{Binding IsRecordingPauseCapture}" />
             </StackPanel>
@@ -270,20 +271,20 @@
                     Background="{DynamicResource SurfaceContainerLowestBrush}"
                     BorderBrush="{DynamicResource PrimaryBrush}" BorderThickness="1"
                     IsVisible="{Binding IsRecordingPauseCapture}">
-              <TextBlock Classes="MonoSm" Foreground="{DynamicResource PrimaryBrush}"><Run Text="请按键... (原: " /><Run Text="{Binding RecordingPreviousGesture}" /><Run Text=")" /></TextBlock>
+              <TextBlock Text="{Binding RecordingKeycapPrompt}" Classes="MonoSm" Foreground="{DynamicResource PrimaryBrush}" />
             </Border>
-            <Button Grid.Column="3" Classes="BtnLinkSecondary" Content="录制"
+            <Button Grid.Column="3" Classes="BtnLinkSecondary" Content="{loc:Tr Settings.Hotkeys.RecordBtn}"
                     IsVisible="{Binding !IsRecordingPauseCapture}"
                     Command="{Binding StartRecordingHotkeyCommand}" CommandParameter="pause_capture" />
-            <Button Grid.Column="3" Classes="BtnPrimary" Content="取消" Padding="10,4"
+            <Button Grid.Column="3" Classes="BtnPrimary" Content="{loc:Tr Common.Cancel}" Padding="10,4"
                     IsVisible="{Binding IsRecordingPauseCapture}"
                     Command="{Binding CancelRecordingHotkeyCommand}" />
-            <Button Grid.Column="4" Classes="BtnRowIcon" AutomationProperties.Name="恢复暂停监听热键默认值" ToolTip.Tip="恢复默认"
+            <Button Grid.Column="4" Classes="BtnRowIcon" AutomationProperties.Name="{loc:Tr Settings.Hotkeys.ResetPauseAria}" ToolTip.Tip="{loc:Tr Settings.Hotkeys.ResetDefaultTip}"
                     IsVisible="{Binding !IsRecordingPauseCapture}"
                     Command="{Binding ResetSingleHotkeyCommand}" CommandParameter="pause_capture">
               <PathIcon Data="{StaticResource IconRestore}" Width="14" Height="14" />
             </Button>
-            <Button Grid.Column="5" Classes="BtnRowIcon BtnRowIconDanger" AutomationProperties.Name="清除暂停监听热键" ToolTip.Tip="清除热键"
+            <Button Grid.Column="5" Classes="BtnRowIcon BtnRowIconDanger" AutomationProperties.Name="{loc:Tr Settings.Hotkeys.ClearPauseAria}" ToolTip.Tip="{loc:Tr Settings.Hotkeys.ClearHotkeyTip}"
                     IsVisible="{Binding !IsRecordingPauseCapture}"
                     Command="{Binding ClearHotkeyCommand}" CommandParameter="pause_capture">
               <PathIcon Data="{StaticResource IconBackspace}" Width="14" Height="14" />
@@ -296,10 +297,10 @@
     <!-- Empty search state -->
     <Border Classes="SectionCard" IsVisible="{Binding IsHotkeySearchEmpty}">
       <StackPanel Spacing="10" HorizontalAlignment="Center" Margin="0,8">
-        <TextBlock Text="未找到匹配的快捷键动作或按键组合" Classes="TitleMd" HorizontalAlignment="Center" />
-        <TextBlock Text="可尝试搜索动作关键词（如「粘贴」「置顶」「监听」）或按键名（如「Ctrl+Shift+V」）。"
+        <TextBlock Text="{loc:Tr Settings.Hotkeys.EmptyTitle}" Classes="TitleMd" HorizontalAlignment="Center" />
+        <TextBlock Text="{loc:Tr Settings.Hotkeys.EmptyDesc}"
                    Classes="BodySm" TextWrapping="Wrap" HorizontalAlignment="Center" />
-        <Button Classes="BtnSecondary" Content="清除搜索" HorizontalAlignment="Center"
+        <Button Classes="BtnSecondary" Content="{loc:Tr Settings.Hotkeys.ClearSearchBtn}" HorizontalAlignment="Center"
                 Command="{Binding ClearHotkeySearchCommand}" />
       </StackPanel>
     </Border>
@@ -307,19 +308,19 @@
     <!-- Section 2: In-Window Shortcuts (with single-row restore buttons [TAB2-P2-1]) -->
     <Border Classes="SectionCard" Tag="card_hotkeys_inwindow" IsVisible="{Binding ShowInWindowHotkeysSection}">
       <StackPanel Spacing="10">
-        <TextBlock Text="窗口内操作与导航快捷键" Classes="HeadlineSm" Margin="0,0,0,2" />
+        <TextBlock Text="{loc:Tr Settings.Hotkeys.InWindowSectionTitle}" Classes="HeadlineSm" Margin="0,0,0,2" />
 
         <Border Classes="HotkeyRow" IsVisible="{Binding ShowInWindowQuickRangeRow}">
           <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="8">
             <StackPanel Grid.Column="0" Spacing="2" VerticalAlignment="Center">
-              <TextBlock Text="快速粘贴列表第 1–9 项" Classes="TitleMd" />
-              <TextBlock Text="选择快捷粘贴弹窗内配合数字键 1–9 使用的修饰键组合（实时同步序号标签）" Classes="BodySm" TextWrapping="Wrap" />
+              <TextBlock Text="{loc:Tr Settings.Hotkeys.InQuickTitle}" Classes="TitleMd" />
+              <TextBlock Text="{loc:Tr Settings.Hotkeys.InQuickDesc}" Classes="BodySm" TextWrapping="Wrap" />
             </StackPanel>
             <ComboBox Grid.Column="1" Classes="FluentCombo" MinWidth="200" VerticalAlignment="Center"
-                      AutomationProperties.Name="快速粘贴第 1 至 9 项修饰键"
+                      AutomationProperties.Name="{loc:Tr Settings.Hotkeys.InQuickAria}"
                       ItemsSource="{Binding QuickPasteRangeOptions}"
                       SelectedIndex="{Binding SelectedInWindowQuickRangeIndex}" />
-            <Button Grid.Column="2" Classes="BtnRowIcon" AutomationProperties.Name="恢复快速粘贴数字键默认值" ToolTip.Tip="恢复默认"
+            <Button Grid.Column="2" Classes="BtnRowIcon" AutomationProperties.Name="{loc:Tr Settings.Hotkeys.ResetInQuickAria}" ToolTip.Tip="{loc:Tr Settings.Hotkeys.ResetDefaultTip}"
                     Command="{Binding ResetSingleHotkeyCommand}" CommandParameter="in_quick">
               <PathIcon Data="{StaticResource IconRestore}" Width="14" Height="14" />
             </Button>
@@ -329,8 +330,8 @@
         <Border Classes="HotkeyRow" Classes.recording="{Binding IsRecordingInPlain}" IsVisible="{Binding ShowInWindowPlainPasteRow}">
           <Grid ColumnDefinitions="*,Auto,Auto,Auto" ColumnSpacing="8">
             <StackPanel Grid.Column="0" Spacing="2" VerticalAlignment="Center">
-              <TextBlock Text="以纯文本格式粘贴当前选中项" Classes="TitleMd" />
-              <TextBlock Text="正在等待按键输入… 请按下组合键（Esc 取消）" Classes="BodySm" TextWrapping="Wrap"
+              <TextBlock Text="{loc:Tr Settings.Hotkeys.InPlainTitle}" Classes="TitleMd" />
+              <TextBlock Text="{loc:Tr Settings.Hotkeys.WaitingKeyHint}" Classes="BodySm" TextWrapping="Wrap"
                          Foreground="{DynamicResource OnPrimaryContainerBrush}" IsVisible="{Binding IsRecordingInPlain}" />
             </StackPanel>
             <Border Grid.Column="1" Classes="Keycap" VerticalAlignment="Center" IsVisible="{Binding !IsRecordingInPlain}">
@@ -339,13 +340,13 @@
             <Border Grid.Column="1" CornerRadius="4" Padding="10,4" VerticalAlignment="Center"
                     Background="{DynamicResource SurfaceContainerLowestBrush}" BorderBrush="{DynamicResource PrimaryBrush}" BorderThickness="1"
                     IsVisible="{Binding IsRecordingInPlain}">
-              <TextBlock Classes="MonoSm" Foreground="{DynamicResource PrimaryBrush}"><Run Text="请按键... (原: " /><Run Text="{Binding RecordingPreviousGesture}" /><Run Text=")" /></TextBlock>
+              <TextBlock Text="{Binding RecordingKeycapPrompt}" Classes="MonoSm" Foreground="{DynamicResource PrimaryBrush}" />
             </Border>
-            <Button Grid.Column="2" Classes="BtnLinkSecondary" Content="录制" IsVisible="{Binding !IsRecordingInPlain}"
+            <Button Grid.Column="2" Classes="BtnLinkSecondary" Content="{loc:Tr Settings.Hotkeys.RecordBtn}" IsVisible="{Binding !IsRecordingInPlain}"
                     Command="{Binding StartRecordingHotkeyCommand}" CommandParameter="in_plain" />
-            <Button Grid.Column="2" Classes="BtnPrimary" Content="取消" Padding="10,4" IsVisible="{Binding IsRecordingInPlain}"
+            <Button Grid.Column="2" Classes="BtnPrimary" Content="{loc:Tr Common.Cancel}" Padding="10,4" IsVisible="{Binding IsRecordingInPlain}"
                     Command="{Binding CancelRecordingHotkeyCommand}" />
-            <Button Grid.Column="3" Classes="BtnRowIcon" AutomationProperties.Name="恢复窗口内纯文本粘贴默认值" ToolTip.Tip="恢复默认"
+            <Button Grid.Column="3" Classes="BtnRowIcon" AutomationProperties.Name="{loc:Tr Settings.Hotkeys.ResetInPlainAria}" ToolTip.Tip="{loc:Tr Settings.Hotkeys.ResetDefaultTip}"
                     IsVisible="{Binding !IsRecordingInPlain}"
                     Command="{Binding ResetSingleHotkeyCommand}" CommandParameter="in_plain">
               <PathIcon Data="{StaticResource IconRestore}" Width="14" Height="14" />
@@ -356,8 +357,8 @@
         <Border Classes="HotkeyRow" Classes.recording="{Binding IsRecordingInLightbox}" IsVisible="{Binding ShowInWindowLightboxRow}">
           <Grid ColumnDefinitions="*,Auto,Auto,Auto" ColumnSpacing="8">
             <StackPanel Grid.Column="0" Spacing="2" VerticalAlignment="Center">
-              <TextBlock Text="图片大图预览 / 唤起内置 OCR" Classes="TitleMd" />
-              <TextBlock Text="正在等待按键输入… 请按下组合键（Esc 取消）" Classes="BodySm" TextWrapping="Wrap"
+              <TextBlock Text="{loc:Tr Settings.Hotkeys.InLightboxTitle}" Classes="TitleMd" />
+              <TextBlock Text="{loc:Tr Settings.Hotkeys.WaitingKeyHint}" Classes="BodySm" TextWrapping="Wrap"
                          Foreground="{DynamicResource OnPrimaryContainerBrush}" IsVisible="{Binding IsRecordingInLightbox}" />
             </StackPanel>
             <Border Grid.Column="1" Classes="Keycap" VerticalAlignment="Center" IsVisible="{Binding !IsRecordingInLightbox}">
@@ -366,13 +367,13 @@
             <Border Grid.Column="1" CornerRadius="4" Padding="10,4" VerticalAlignment="Center"
                     Background="{DynamicResource SurfaceContainerLowestBrush}" BorderBrush="{DynamicResource PrimaryBrush}" BorderThickness="1"
                     IsVisible="{Binding IsRecordingInLightbox}">
-              <TextBlock Classes="MonoSm" Foreground="{DynamicResource PrimaryBrush}"><Run Text="请按键... (原: " /><Run Text="{Binding RecordingPreviousGesture}" /><Run Text=")" /></TextBlock>
+              <TextBlock Text="{Binding RecordingKeycapPrompt}" Classes="MonoSm" Foreground="{DynamicResource PrimaryBrush}" />
             </Border>
-            <Button Grid.Column="2" Classes="BtnLinkSecondary" Content="录制" IsVisible="{Binding !IsRecordingInLightbox}"
+            <Button Grid.Column="2" Classes="BtnLinkSecondary" Content="{loc:Tr Settings.Hotkeys.RecordBtn}" IsVisible="{Binding !IsRecordingInLightbox}"
                     Command="{Binding StartRecordingHotkeyCommand}" CommandParameter="in_lightbox" />
-            <Button Grid.Column="2" Classes="BtnPrimary" Content="取消" Padding="10,4" IsVisible="{Binding IsRecordingInLightbox}"
+            <Button Grid.Column="2" Classes="BtnPrimary" Content="{loc:Tr Common.Cancel}" Padding="10,4" IsVisible="{Binding IsRecordingInLightbox}"
                     Command="{Binding CancelRecordingHotkeyCommand}" />
-            <Button Grid.Column="3" Classes="BtnRowIcon" AutomationProperties.Name="恢复图片大图预览快捷键默认值" ToolTip.Tip="恢复默认"
+            <Button Grid.Column="3" Classes="BtnRowIcon" AutomationProperties.Name="{loc:Tr Settings.Hotkeys.ResetInLightboxAria}" ToolTip.Tip="{loc:Tr Settings.Hotkeys.ResetDefaultTip}"
                     IsVisible="{Binding !IsRecordingInLightbox}"
                     Command="{Binding ResetSingleHotkeyCommand}" CommandParameter="in_lightbox">
               <PathIcon Data="{StaticResource IconRestore}" Width="14" Height="14" />
@@ -383,8 +384,8 @@
         <Border Classes="HotkeyRow" Classes.recording="{Binding IsRecordingInMerge}" IsVisible="{Binding ShowInWindowMergePasteRow}">
           <Grid ColumnDefinitions="*,Auto,Auto,Auto" ColumnSpacing="8">
             <StackPanel Grid.Column="0" Spacing="2" VerticalAlignment="Center">
-              <TextBlock Text="合并粘贴多选条目" Classes="TitleMd" />
-              <TextBlock Text="正在等待按键输入… 请按下组合键（Esc 取消）" Classes="BodySm" TextWrapping="Wrap"
+              <TextBlock Text="{loc:Tr Settings.Hotkeys.InMergeTitle}" Classes="TitleMd" />
+              <TextBlock Text="{loc:Tr Settings.Hotkeys.WaitingKeyHint}" Classes="BodySm" TextWrapping="Wrap"
                          Foreground="{DynamicResource OnPrimaryContainerBrush}" IsVisible="{Binding IsRecordingInMerge}" />
             </StackPanel>
             <Border Grid.Column="1" Classes="Keycap" VerticalAlignment="Center" IsVisible="{Binding !IsRecordingInMerge}">
@@ -393,13 +394,13 @@
             <Border Grid.Column="1" CornerRadius="4" Padding="10,4" VerticalAlignment="Center"
                     Background="{DynamicResource SurfaceContainerLowestBrush}" BorderBrush="{DynamicResource PrimaryBrush}" BorderThickness="1"
                     IsVisible="{Binding IsRecordingInMerge}">
-              <TextBlock Classes="MonoSm" Foreground="{DynamicResource PrimaryBrush}"><Run Text="请按键... (原: " /><Run Text="{Binding RecordingPreviousGesture}" /><Run Text=")" /></TextBlock>
+              <TextBlock Text="{Binding RecordingKeycapPrompt}" Classes="MonoSm" Foreground="{DynamicResource PrimaryBrush}" />
             </Border>
-            <Button Grid.Column="2" Classes="BtnLinkSecondary" Content="录制" IsVisible="{Binding !IsRecordingInMerge}"
+            <Button Grid.Column="2" Classes="BtnLinkSecondary" Content="{loc:Tr Settings.Hotkeys.RecordBtn}" IsVisible="{Binding !IsRecordingInMerge}"
                     Command="{Binding StartRecordingHotkeyCommand}" CommandParameter="in_merge" />
-            <Button Grid.Column="2" Classes="BtnPrimary" Content="取消" Padding="10,4" IsVisible="{Binding IsRecordingInMerge}"
+            <Button Grid.Column="2" Classes="BtnPrimary" Content="{loc:Tr Common.Cancel}" Padding="10,4" IsVisible="{Binding IsRecordingInMerge}"
                     Command="{Binding CancelRecordingHotkeyCommand}" />
-            <Button Grid.Column="3" Classes="BtnRowIcon" AutomationProperties.Name="恢复合并粘贴快捷键默认值" ToolTip.Tip="恢复默认"
+            <Button Grid.Column="3" Classes="BtnRowIcon" AutomationProperties.Name="{loc:Tr Settings.Hotkeys.ResetInMergeAria}" ToolTip.Tip="{loc:Tr Settings.Hotkeys.ResetDefaultTip}"
                     IsVisible="{Binding !IsRecordingInMerge}"
                     Command="{Binding ResetSingleHotkeyCommand}" CommandParameter="in_merge">
               <PathIcon Data="{StaticResource IconRestore}" Width="14" Height="14" />
@@ -410,8 +411,8 @@
         <Border Classes="HotkeyRow" Classes.recording="{Binding IsRecordingInPin}" IsVisible="{Binding ShowInWindowPinRow}">
           <Grid ColumnDefinitions="*,Auto,Auto,Auto" ColumnSpacing="8">
             <StackPanel Grid.Column="0" Spacing="2" VerticalAlignment="Center">
-              <TextBlock Text="置顶 / 取消置顶当前条目" Classes="TitleMd" />
-              <TextBlock Text="正在等待按键输入… 请按下组合键（Esc 取消）" Classes="BodySm" TextWrapping="Wrap"
+              <TextBlock Text="{loc:Tr Settings.Hotkeys.InPinTitle}" Classes="TitleMd" />
+              <TextBlock Text="{loc:Tr Settings.Hotkeys.WaitingKeyHint}" Classes="BodySm" TextWrapping="Wrap"
                          Foreground="{DynamicResource OnPrimaryContainerBrush}" IsVisible="{Binding IsRecordingInPin}" />
             </StackPanel>
             <Border Grid.Column="1" Classes="Keycap" VerticalAlignment="Center" IsVisible="{Binding !IsRecordingInPin}">
@@ -420,13 +421,13 @@
             <Border Grid.Column="1" CornerRadius="4" Padding="10,4" VerticalAlignment="Center"
                     Background="{DynamicResource SurfaceContainerLowestBrush}" BorderBrush="{DynamicResource PrimaryBrush}" BorderThickness="1"
                     IsVisible="{Binding IsRecordingInPin}">
-              <TextBlock Classes="MonoSm" Foreground="{DynamicResource PrimaryBrush}"><Run Text="请按键... (原: " /><Run Text="{Binding RecordingPreviousGesture}" /><Run Text=")" /></TextBlock>
+              <TextBlock Text="{Binding RecordingKeycapPrompt}" Classes="MonoSm" Foreground="{DynamicResource PrimaryBrush}" />
             </Border>
-            <Button Grid.Column="2" Classes="BtnLinkSecondary" Content="录制" IsVisible="{Binding !IsRecordingInPin}"
+            <Button Grid.Column="2" Classes="BtnLinkSecondary" Content="{loc:Tr Settings.Hotkeys.RecordBtn}" IsVisible="{Binding !IsRecordingInPin}"
                     Command="{Binding StartRecordingHotkeyCommand}" CommandParameter="in_pin" />
-            <Button Grid.Column="2" Classes="BtnPrimary" Content="取消" Padding="10,4" IsVisible="{Binding IsRecordingInPin}"
+            <Button Grid.Column="2" Classes="BtnPrimary" Content="{loc:Tr Common.Cancel}" Padding="10,4" IsVisible="{Binding IsRecordingInPin}"
                     Command="{Binding CancelRecordingHotkeyCommand}" />
-            <Button Grid.Column="3" Classes="BtnRowIcon" AutomationProperties.Name="恢复置顶快捷键默认值" ToolTip.Tip="恢复默认"
+            <Button Grid.Column="3" Classes="BtnRowIcon" AutomationProperties.Name="{loc:Tr Settings.Hotkeys.ResetInPinAria}" ToolTip.Tip="{loc:Tr Settings.Hotkeys.ResetDefaultTip}"
                     IsVisible="{Binding !IsRecordingInPin}"
                     Command="{Binding ResetSingleHotkeyCommand}" CommandParameter="in_pin">
               <PathIcon Data="{StaticResource IconRestore}" Width="14" Height="14" />
@@ -439,16 +440,16 @@
     <!-- Section 3: Advanced Key Toggles -->
     <Border Classes="SectionCard">
       <StackPanel Spacing="12">
-        <TextBlock Text="高级按键与模拟粘贴" Classes="HeadlineSm" />
+        <TextBlock Text="{loc:Tr Settings.Hotkeys.AdvancedTitle}" Classes="HeadlineSm" />
         <Border Classes="SettingToggleRow">
           <Grid ColumnDefinitions="*,Auto" ColumnSpacing="16">
             <StackPanel Spacing="2" VerticalAlignment="Center">
-              <TextBlock Text="弹窗内单按数字键 1–9 直接粘贴" Classes="TitleMd" />
-              <TextBlock Text="当搜索框未聚焦时，无需按住 Ctrl 即可通过数字键即时粘贴对应序号条目。"
+              <TextBlock Text="{loc:Tr Settings.Hotkeys.SingleDigitTitle}" Classes="TitleMd" />
+              <TextBlock Text="{loc:Tr Settings.Hotkeys.SingleDigitDesc}"
                          Classes="BodySm" TextWrapping="Wrap" />
             </StackPanel>
             <ToggleSwitch Grid.Column="1" Classes="FluentSwitch" VerticalAlignment="Center"
-                          AutomationProperties.Name="弹窗内单按数字键 1 至 9 直接粘贴"
+                          AutomationProperties.Name="{loc:Tr Settings.Hotkeys.SingleDigitAria}"
                           IsChecked="{Binding SingleDigitQuickPaste}" />
           </Grid>
         </Border>
@@ -456,12 +457,12 @@
         <Border Classes="SettingToggleRow">
           <Grid ColumnDefinitions="*,Auto" ColumnSpacing="16">
             <StackPanel Spacing="2" VerticalAlignment="Center">
-              <TextBlock Text="允许将 Windows 徽标键 (Win) 作为全局热键修饰符" Classes="TitleMd" />
-              <TextBlock Text="开启后可录制含 Win 键的全局热键组合；注意部分 Win 组合已被系统占用。"
+              <TextBlock Text="{loc:Tr Settings.Hotkeys.AllowWinTitle}" Classes="TitleMd" />
+              <TextBlock Text="{loc:Tr Settings.Hotkeys.AllowWinDesc}"
                          Classes="BodySm" TextWrapping="Wrap" />
             </StackPanel>
             <ToggleSwitch Grid.Column="1" Classes="FluentSwitch" VerticalAlignment="Center"
-                          AutomationProperties.Name="允许将 Windows 徽标键作为全局热键修饰符"
+                          AutomationProperties.Name="{loc:Tr Settings.Hotkeys.AllowWinAria}"
                           IsChecked="{Binding AllowWinKeyModifier}" />
           </Grid>
         </Border>

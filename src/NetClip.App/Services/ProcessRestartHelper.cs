@@ -2,6 +2,7 @@ using System.ComponentModel;
 using System.Diagnostics;
 using System.Globalization;
 using Microsoft.Extensions.DependencyInjection;
+using NetClip.Core.Localization;
 
 namespace NetClip.App.Services;
 
@@ -174,7 +175,7 @@ public static class ProcessRestartHelper
             started = startNewProcess();
             if (!started)
             {
-                throw new InvalidOperationException("无法启动新的 NetClip 进程。");
+                throw new InvalidOperationException(Loc.T(LKeys.App_Restart_SpawnFailed));
             }
         }
         catch (Exception ex)

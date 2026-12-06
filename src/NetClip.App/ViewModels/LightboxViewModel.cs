@@ -1,8 +1,11 @@
 using Avalonia.Media.Imaging;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
+using NetClip.App.Localization;
 using NetClip.App.Services;
 using NetClip.Core.Abstractions;
+using NetClip.Core.Localization;
+using NetClip.Core.Models;
 
 namespace NetClip.App.ViewModels;
 
@@ -28,17 +31,17 @@ public sealed partial class LightboxViewModel : ObservableObject, IDisposable
         ? $"PNG · {Entry.ImageDimensionsLabel}"
         : "PNG";
 
-    public string HeaderTitle => $"屏幕截图大图预览 ({Entry.SourceApp})";
+    public string HeaderTitle => Loc.F(LKeys.Lightbox_HeaderTitle, Entry.SourceApp);
     public string PixelDimensionsText => Entry.ImageDimensionsLabel is not null
         ? $"{Entry.ImageDimensionsLabel} px"
-        : "未知尺寸";
+        : Loc.T(LKeys.Lightbox_UnknownDimensions);
     public string BitmapSizeText => $"{Entry.SizeLabel} · 32-bit";
 
     [ObservableProperty] private Bitmap? _previewBitmap;
     [ObservableProperty] private double _zoomScale = 1.0;
     [ObservableProperty] private bool _isFitToWindow = true;
-    [ObservableProperty] private string _ocrProviderBadge = "Windows 离线 OCR";
-    [ObservableProperty] private string _ocrStatusBadge = "OCR 就绪";
+    [ObservableProperty] private string _ocrProviderBadge = Loc.T(LKeys.Settings_Ocr_WinTitle);
+    [ObservableProperty] private string _ocrStatusBadge = Loc.T(LKeys.Lightbox_OcrReady);
     [ObservableProperty] private string _ocrExtractedText = string.Empty;
     [ObservableProperty] private bool _hasOcrText;
     [ObservableProperty] private bool _isOcrError;
@@ -81,6 +84,18 @@ public sealed partial class LightboxViewModel : ObservableObject, IDisposable
         {
             PreviewBitmap = entry.FullImage;
         }
+
+        Loc.LanguageChanged += OnLanguageChanged;
+    }
+
+    private void OnLanguageChanged(object? sender, AppLanguage e)
+    {
+        UiLoc.DispatchToUi(() =>
+        {
+            OnPropertyChanged(nameof(HeaderTitle));
+            OnPropertyChanged(nameof(PixelDimensionsText));
+            OcrProviderBadge = ResolveProviderBadge();
+        });
     }
 
     public Task RunOcrAsync() => RunOcrCoreAsync(bypassCache: false);
@@ -98,7 +113,9 @@ public sealed partial class LightboxViewModel : ObservableObject, IDisposable
             return mgr.ActiveProviderShortName;
         }
 
-        return string.IsNullOrWhiteSpace(_ocrService.ProviderName) ? "OCR 引擎" : _ocrService.ProviderName;
+        return string.IsNullOrWhiteSpace(_ocrService.ProviderName)
+            ? Loc.T(LKeys.Lightbox_DefaultProvider)
+            : _ocrService.ProviderName;
     }
 
     private async Task RunOcrCoreAsync(bool bypassCache)
@@ -106,8 +123,8 @@ public sealed partial class LightboxViewModel : ObservableObject, IDisposable
         OcrProviderBadge = ResolveProviderBadge();
         if (string.IsNullOrWhiteSpace(Entry.FullImagePath) || !File.Exists(Entry.FullImagePath))
         {
-            OcrStatusBadge = "无位图文件";
-            OcrExtractedText = "未找到本地 PNG 缓存文件。";
+            OcrStatusBadge = Loc.T(LKeys.Lightbox_NoBitmapBadge);
+            OcrExtractedText = Loc.T(LKeys.Lightbox_NoBitmapDetail);
             HasOcrText = false;
             IsOcrError = true;
             return;
@@ -121,8 +138,8 @@ public sealed partial class LightboxViewModel : ObservableObject, IDisposable
         IsOcrBusy = true;
         IsOcrError = false;
         HasOcrText = false;
-        OcrStatusBadge = "识别中...";
-        OcrExtractedText = $"正在调用 {OcrProviderBadge} 识别文字...";
+        OcrStatusBadge = Loc.T(LKeys.Lightbox_RecognizingBadge);
+        OcrExtractedText = Loc.F(LKeys.Lightbox_RecognizingDetail, OcrProviderBadge);
 
         try
         {
@@ -141,20 +158,24 @@ public sealed partial class LightboxViewModel : ObservableObject, IDisposable
             {
                 var hasText = !string.IsNullOrWhiteSpace(result.ExtractedText);
                 OcrStatusBadge = hasText
-                    ? (result.FromCache ? $"已识别 {result.LineCount} 行 · 缓存" : $"已识别 {result.LineCount} 行")
-                    : "未检测到文字";
+                    ? (result.FromCache
+                        ? Loc.F(LKeys.Lightbox_LinesCachedBadge, result.LineCount)
+                        : Loc.F(LKeys.Lightbox_LinesBadge, result.LineCount))
+                    : Loc.T(LKeys.Lightbox_NoTextBadge);
                 OcrExtractedText = hasText
                     ? result.ExtractedText
-                    : (result.NoticeMessage ?? "未在图片中检测到可识别文字。");
+                    : (result.NoticeMessage ?? Loc.T(LKeys.Lightbox_NoTextDetail));
                 HasOcrText = hasText;
                 IsOcrError = false;
             }
             else
             {
                 OcrStatusBadge = !result.IsConfigured
-                    ? "未配置凭证"
-                    : (string.IsNullOrWhiteSpace(result.ErrorCode) ? "识别失败" : $"失败 · {result.ErrorCode}");
-                OcrExtractedText = result.NoticeMessage ?? "OCR 识别失败，请检查引擎配置与网络状态。";
+                    ? Loc.T(LKeys.Lightbox_MissingCredsBadge)
+                    : (string.IsNullOrWhiteSpace(result.ErrorCode)
+                        ? Loc.T(LKeys.Lightbox_FailedBadge)
+                        : Loc.F(LKeys.Lightbox_FailedWithCode, result.ErrorCode));
+                OcrExtractedText = result.NoticeMessage ?? Loc.T(LKeys.Lightbox_FailedDefaultDetail);
                 HasOcrText = false;
                 IsOcrError = true;
             }
@@ -164,8 +185,8 @@ public sealed partial class LightboxViewModel : ObservableObject, IDisposable
         }
         catch (Exception ex)
         {
-            OcrStatusBadge = "识别异常";
-            OcrExtractedText = $"OCR 识别异常：{ex.Message}";
+            OcrStatusBadge = Loc.T(LKeys.Lightbox_ExceptionBadge);
+            OcrExtractedText = Loc.F(LKeys.Lightbox_ExceptionDetail, ex.Message);
             HasOcrText = false;
             IsOcrError = true;
         }
@@ -218,19 +239,19 @@ public sealed partial class LightboxViewModel : ObservableObject, IDisposable
     {
         if (!HasOcrText || string.IsNullOrWhiteSpace(OcrExtractedText))
         {
-            StatusMessage = "暂无可复制的 OCR 识别文本";
+            StatusMessage = Loc.T(LKeys.Lightbox_NoOcrToCopy);
             return;
         }
 
         await _historyService.CopyTransientTextAsync(OcrExtractedText);
-        StatusMessage = "已复制识别出的文本";
+        StatusMessage = Loc.T(LKeys.Lightbox_CopiedOcr);
     }
 
     [RelayCommand]
     private async Task CopyOriginalImageAsync()
     {
         await _historyService.CopyToClipboardAsync(Entry.Model, countAsPaste: false);
-        StatusMessage = "已复制原图到系统剪贴板";
+        StatusMessage = Loc.T(LKeys.Lightbox_CopiedOriginalImage);
     }
 
     [RelayCommand]
@@ -248,6 +269,7 @@ public sealed partial class LightboxViewModel : ObservableObject, IDisposable
 
     public void Dispose()
     {
+        Loc.LanguageChanged -= OnLanguageChanged;
         _ocrCts?.Cancel();
         _ocrCts?.Dispose();
         _ocrCts = null;

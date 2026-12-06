@@ -7,6 +7,8 @@ using Avalonia.Input;
 using Avalonia.Interactivity;
 using Avalonia.Layout;
 using Avalonia.Media;
+using NetClip.App.Localization;
+using NetClip.Core.Localization;
 using NetClip.Core.Models;
 using NetClip.Core.Services;
 
@@ -33,7 +35,7 @@ public sealed class HotkeyRecorderBox : UserControl
     public static readonly StyledProperty<string> PlaceholderProperty =
         AvaloniaProperty.Register<HotkeyRecorderBox, string>(
             nameof(Placeholder),
-            defaultValue: "点击录制快捷键");
+            defaultValue: string.Empty);
 
     public static readonly StyledProperty<string?> StatusTextProperty =
         AvaloniaProperty.Register<HotkeyRecorderBox, string?>(nameof(StatusText));
@@ -110,7 +112,7 @@ public sealed class HotkeyRecorderBox : UserControl
     private readonly TextBlock _gestureText;
     private readonly Button _clearButton;
     private readonly TextBlock _statusLabel;
-    private string? _transientHint;
+    private string? _transientHintKey;
 
     static HotkeyRecorderBox()
     {
@@ -161,7 +163,7 @@ public sealed class HotkeyRecorderBox : UserControl
             Cursor = new Cursor(StandardCursorType.Hand),
             VerticalAlignment = VerticalAlignment.Center
         };
-        ToolTip.SetTip(_clearButton, "清除/禁用快捷键 (Backspace)");
+        _clearButton.Bind(ToolTip.TipProperty, UiLoc.Bind(LKeys.HotkeyRecorder_ClearTooltip));
         _clearButton.Click += OnClearButtonClick;
 
         var innerGrid = new Grid
@@ -212,11 +214,23 @@ public sealed class HotkeyRecorderBox : UserControl
 
         AddHandler(KeyDownEvent, OnRecorderKeyDown, RoutingStrategies.Tunnel);
         LostFocus += (_, _) => StopRecording();
-        DetachedFromVisualTree += (_, _) => StopRecording();
+        AttachedToVisualTree += (_, _) =>
+        {
+            Loc.LanguageChanged += OnLanguageChanged;
+            RefreshVisualState();
+        };
+        DetachedFromVisualTree += (_, _) =>
+        {
+            Loc.LanguageChanged -= OnLanguageChanged;
+            StopRecording();
+        };
         ActualThemeVariantChanged += (_, _) => RefreshVisualState();
 
         RefreshVisualState();
     }
+
+    private void OnLanguageChanged(object? sender, AppLanguage _)
+        => UiLoc.DispatchToUi(RefreshVisualState);
 
     private void OnCapsulePointerPressed(object? sender, PointerPressedEventArgs e)
     {
@@ -246,7 +260,7 @@ public sealed class HotkeyRecorderBox : UserControl
         if (!IsRecording)
         {
             IsRecording = true;
-            _transientHint = null;
+            _transientHintKey = null;
             Interlocked.Increment(ref _activeRecordingCount);
         }
 
@@ -262,7 +276,7 @@ public sealed class HotkeyRecorderBox : UserControl
         }
 
         IsRecording = false;
-        _transientHint = null;
+        _transientHintKey = null;
         if (Interlocked.Decrement(ref _activeRecordingCount) < 0)
         {
             Interlocked.Exchange(ref _activeRecordingCount, 0);
@@ -310,16 +324,16 @@ public sealed class HotkeyRecorderBox : UserControl
 
         if (!TryBuildGestureFromKey(e.Key, e.KeyModifiers, out var hotkeyMods, out _, out var formatted))
         {
-            _transientHint = e.KeyModifiers == KeyModifiers.None
-                ? "需搭配 Ctrl / Alt / Shift / Win"
-                : "不支持该按键，请更换组合";
+            _transientHintKey = e.KeyModifiers == KeyModifiers.None
+                ? LKeys.HotkeyRecorder_NeedModifier
+                : LKeys.HotkeyRecorder_UnsupportedKey;
             RefreshVisualState();
             return;
         }
 
         if (hotkeyMods.HasFlag(HotkeyModifiers.Win) && !AllowWinKeyModifier)
         {
-            _transientHint = "未允许 Win 键修饰符（请在设置→快捷键中开启）";
+            _transientHintKey = LKeys.HotkeyRecorder_WinKeyDisabled;
             RefreshVisualState();
             return;
         }
@@ -343,6 +357,9 @@ public sealed class HotkeyRecorderBox : UserControl
     private void RefreshVisualState()
     {
         var hasGesture = !string.IsNullOrWhiteSpace(Gesture);
+        var effectivePlaceholder = string.IsNullOrWhiteSpace(Placeholder)
+            ? Loc.T(LKeys.HotkeyRecorder_Placeholder)
+            : Placeholder;
 
         if (IsRecording)
         {
@@ -351,7 +368,7 @@ public sealed class HotkeyRecorderBox : UserControl
             _capsuleBorder.BorderThickness = new Thickness(1.5);
             _statusDot.IsVisible = true;
             _statusDot.Fill = ResolveBrush("AccentBrush", Brushes.DodgerBlue);
-            _gestureText.Text = _transientHint ?? "请按下快捷键...";
+            _gestureText.Text = _transientHintKey is not null ? Loc.T(_transientHintKey) : Loc.T(LKeys.HotkeyRecorder_PressKeys);
             _gestureText.Foreground = ResolveBrush("AccentBrush", Brushes.DodgerBlue);
             _clearButton.IsVisible = false;
         }
@@ -362,7 +379,7 @@ public sealed class HotkeyRecorderBox : UserControl
             _capsuleBorder.BorderThickness = new Thickness(1.4);
             _statusDot.IsVisible = true;
             _statusDot.Fill = ResolveBrush("DangerBrush", Brushes.Crimson);
-            _gestureText.Text = hasGesture ? FormatDisplayGesture(Gesture!) : Placeholder;
+            _gestureText.Text = hasGesture ? FormatDisplayGesture(Gesture!) : effectivePlaceholder;
             _gestureText.Foreground = ResolveBrush("OnDangerSoftBrush", Brushes.DarkRed);
             _clearButton.IsVisible = AllowClear && hasGesture;
         }
@@ -385,14 +402,14 @@ public sealed class HotkeyRecorderBox : UserControl
             _capsuleBorder.BorderBrush = ResolveBrush("OutlineVariantBrush", Brushes.Gray);
             _capsuleBorder.BorderThickness = new Thickness(1);
             _statusDot.IsVisible = false;
-            _gestureText.Text = Placeholder;
+            _gestureText.Text = effectivePlaceholder;
             _gestureText.Foreground = ResolveBrush("MutedTextBrush", Brushes.Gray);
             _clearButton.IsVisible = false;
         }
 
         _clearButton.Foreground = ResolveBrush("MutedTextBrush", Brushes.Gray);
 
-        var status = IsRecording ? "Esc 取消 · Backspace 清空" : StatusText;
+        var status = IsRecording ? Loc.T(LKeys.HotkeyRecorder_RecordingHint) : StatusText;
         _statusLabel.IsVisible = !string.IsNullOrWhiteSpace(status);
         _statusLabel.Text = status ?? string.Empty;
         _statusLabel.Foreground = IsRecording

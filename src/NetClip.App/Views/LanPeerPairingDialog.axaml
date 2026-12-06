@@ -1,9 +1,10 @@
 ﻿<Window xmlns="https://github.com/avaloniaui"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:vm="using:NetClip.App.ViewModels"
+        xmlns:loc="using:NetClip.App.Localization"
         x:Class="NetClip.App.Views.LanPeerPairingDialog"
         x:DataType="vm:LanPeerPairingViewModel"
-        Title="配对局域网同步设备 — NetClip"
+        Title="{loc:Tr LanPairing.WindowTitle}"
         Width="640"
         Height="580"
         MinWidth="560"
@@ -34,7 +35,7 @@
                       Foreground="{DynamicResource SecondaryBrush}" />
             <TextBlock Text="{Binding DialogTitleText}" Classes="HeadlineSm" VerticalAlignment="Center" />
           </StackPanel>
-          <Button Grid.Column="1" Classes="BtnIconClose" AutomationProperties.Name="关闭局域网配对" ToolTip.Tip="关闭 (Esc)" Command="{Binding CancelCommand}">
+          <Button Grid.Column="1" Classes="BtnIconClose" AutomationProperties.Name="{loc:Tr LanPairing.CloseAria}" ToolTip.Tip="{loc:Tr Onboarding.CloseTip}" Command="{Binding CancelCommand}">
             <PathIcon Data="{StaticResource IconClose}" Width="14" Height="14" />
           </Button>
         </Grid>
@@ -47,11 +48,11 @@
           <!-- 1. Auto-Discovered LAN Nodes (unified divide-y list + full-row SecondaryContainer highlight) -->
           <StackPanel Spacing="8">
             <Grid ColumnDefinitions="*,Auto">
-              <TextBlock Text="局域网自动发现的在线节点" Classes="LabelMd" VerticalAlignment="Center" />
+              <TextBlock Text="{loc:Tr LanPairing.DiscoveredHeader}" Classes="LabelMd" VerticalAlignment="Center" />
               <Button Grid.Column="1" Classes="BtnLinkSecondary" Padding="6,2" Command="{Binding RescanCommand}">
                 <StackPanel Orientation="Horizontal" Spacing="4">
                   <PathIcon Data="{StaticResource IconRefresh}" Width="12" Height="12" />
-                  <TextBlock Text="重新扫描" Classes="LabelSm" Foreground="{DynamicResource SecondaryBrush}" />
+                  <TextBlock Text="{loc:Tr LanPairing.RescanBtn}" Classes="LabelSm" Foreground="{DynamicResource SecondaryBrush}" />
                 </StackPanel>
               </Button>
             </Grid>
@@ -82,24 +83,24 @@
                                   <Run Text="{Binding Port}" />
                                   <Run Text=")" />
                                 </TextBlock>
-                                <TextBlock Classes="BodySm">
-                                  <Run Text="{Binding OsVersion}" />
-                                  <Run Text=" · " />
-                                  <Run Text="{Binding AppVersion}" />
-                                  <Run Text=" · 延迟 " />
-                                  <Run Text="{Binding LatencyMs}" />
-                                  <Run Text="ms" />
-                                </TextBlock>
+                                <WrapPanel Orientation="Horizontal">
+                                  <TextBlock Text="{Binding OsVersion}" Classes="BodySm" />
+                                  <TextBlock Text=" · " Classes="BodySm" />
+                                  <TextBlock Text="{Binding AppVersion}" Classes="BodySm" />
+                                  <TextBlock Text="{loc:Tr LanPairing.LatencyPrefix}" Classes="BodySm" />
+                                  <TextBlock Text="{Binding LatencyMs}" Classes="BodySm" />
+                                  <TextBlock Text="ms" Classes="BodySm" />
+                                </WrapPanel>
                               </StackPanel>
                               <Border Grid.Column="1" VerticalAlignment="Center" CornerRadius="4" Padding="8,3"
                                       Background="{DynamicResource SubtleButtonBrush}"
                                       BorderBrush="{DynamicResource OutlineVariantBrush}" BorderThickness="1">
-                                <TextBlock Text="选择" Classes="LabelSm" Foreground="{DynamicResource OnSurfaceBrush}" />
+                                <TextBlock Text="{loc:Tr LanPairing.SelectBtn}" Classes="LabelSm" Foreground="{DynamicResource OnSurfaceBrush}" />
                               </Border>
                             </Grid>
                           </Border>
 
-                          <!-- Selected Row (exact SecondaryContainer highlight + borderless 已选中 pill) -->
+                          <!-- Selected Row -->
                           <Border IsVisible="{Binding IsSelected}" Padding="12,8"
                                   BorderBrush="{DynamicResource SecondaryBrush}" BorderThickness="0,0,0,1"
                                   Background="{DynamicResource SecondaryContainerBrush}">
@@ -113,18 +114,18 @@
                                   <Run Text="{Binding Port}" />
                                   <Run Text=")" />
                                 </TextBlock>
-                                <TextBlock Classes="BodySm" Foreground="{DynamicResource OnSecondaryContainerBrush}">
-                                  <Run Text="{Binding OsVersion}" />
-                                  <Run Text=" · " />
-                                  <Run Text="{Binding AppVersion}" />
-                                  <Run Text=" · 延迟 " />
-                                  <Run Text="{Binding LatencyMs}" />
-                                  <Run Text="ms" />
-                                </TextBlock>
+                                <WrapPanel Orientation="Horizontal">
+                                  <TextBlock Text="{Binding OsVersion}" Classes="BodySm" Foreground="{DynamicResource OnSecondaryContainerBrush}" />
+                                  <TextBlock Text=" · " Classes="BodySm" Foreground="{DynamicResource OnSecondaryContainerBrush}" />
+                                  <TextBlock Text="{Binding AppVersion}" Classes="BodySm" Foreground="{DynamicResource OnSecondaryContainerBrush}" />
+                                  <TextBlock Text="{loc:Tr LanPairing.LatencyPrefix}" Classes="BodySm" Foreground="{DynamicResource OnSecondaryContainerBrush}" />
+                                  <TextBlock Text="{Binding LatencyMs}" Classes="BodySm" Foreground="{DynamicResource OnSecondaryContainerBrush}" />
+                                  <TextBlock Text="ms" Classes="BodySm" Foreground="{DynamicResource OnSecondaryContainerBrush}" />
+                                </WrapPanel>
                               </StackPanel>
                               <Border Grid.Column="1" VerticalAlignment="Center" CornerRadius="4" Padding="8,3"
                                       Background="{DynamicResource DialogSurfaceBrush}">
-                                <TextBlock Text="已选中" Classes="LabelSm" Foreground="{DynamicResource SecondaryBrush}" />
+                                <TextBlock Text="{loc:Tr LanPairing.SelectedBtn}" Classes="LabelSm" Foreground="{DynamicResource SecondaryBrush}" />
                               </Border>
                             </Grid>
                           </Border>
@@ -139,12 +140,12 @@
 
           <!-- 1.5 Quick Short Pairing Code Import (NC2-...) -->
           <StackPanel Spacing="4">
-            <TextBlock Text="短配对码快速导入（可选）" Classes="LabelMd" />
+            <TextBlock Text="{loc:Tr LanPairing.PairingCodeLabel}" Classes="LabelMd" />
             <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
               <TextBox Grid.Column="0" Classes="FluentInput" FontFamily="{DynamicResource MonoFontFamily}"
-                       PlaceholderText="粘贴对端分享的 NC2-... 配对码一键填充 IP/端口/密钥"
+                       PlaceholderText="{loc:Tr LanPairing.PairingCodePlaceholder}"
                        Text="{Binding PairingCodeInput}" />
-              <Button Grid.Column="1" Classes="BtnSubtle" Content="解析配对码" Padding="10,5"
+              <Button Grid.Column="1" Classes="BtnSubtle" Content="{loc:Tr LanPairing.ParseCodeBtn}" Padding="10,5"
                       Command="{Binding ApplyPairingCodeCommand}" />
             </Grid>
           </StackPanel>
@@ -152,19 +153,19 @@
           <!-- 2. Manual Device Name / Host / Port Inputs -->
           <Grid ColumnDefinitions="1.3*,1.7*,0.9*" ColumnSpacing="10">
             <StackPanel Grid.Column="0" Spacing="4">
-              <TextBlock Text="节点显示名称" Classes="LabelMd" />
+              <TextBlock Text="{loc:Tr LanPairing.DeviceNameLabel}" Classes="LabelMd" />
               <TextBox Classes="FluentInput"
-                       PlaceholderText="如 LAPTOP-WIN11"
+                       PlaceholderText="{loc:Tr LanPairing.DeviceNamePlaceholder}"
                        Text="{Binding TargetDeviceName}" />
             </StackPanel>
             <StackPanel Grid.Column="1" Spacing="4">
-              <TextBlock Text="目标主机 IP 或计算机名" Classes="LabelMd" />
+              <TextBlock Text="{loc:Tr LanPairing.HostLabel}" Classes="LabelMd" />
               <TextBox Classes="FluentInput" FontFamily="{DynamicResource MonoFontFamily}"
-                       PlaceholderText="如 192.168.1.65"
+                       PlaceholderText="{loc:Tr LanPairing.HostPlaceholder}"
                        Text="{Binding TargetHost}" />
             </StackPanel>
             <StackPanel Grid.Column="2" Spacing="4">
-              <TextBlock Text="TCP 端口" Classes="LabelMd" />
+              <TextBlock Text="{loc:Tr LanPairing.PortLabel}" Classes="LabelMd" />
               <NumericUpDown Minimum="1" Maximum="65535" Increment="1" FormatString="0" ParsingNumberStyle="Integer" Value="{Binding TargetPort}" />
             </StackPanel>
           </Grid>
@@ -172,7 +173,7 @@
           <!-- 3. AES-256-GCM Shared Key & Test Handshake -->
           <StackPanel Spacing="6">
             <Grid ColumnDefinitions="*,Auto">
-              <TextBlock Text="AES-256-GCM 共享配对密钥" Classes="LabelMd" />
+              <TextBlock Text="{loc:Tr LanPairing.SharedKeyLabel}" Classes="LabelMd" />
               <TextBlock Grid.Column="1" Text="{Binding FingerprintStatusText}" Classes="MonoSm"
                          Foreground="{DynamicResource SuccessTextBrush}" />
             </Grid>
@@ -182,7 +183,7 @@
                        Text="{Binding SharedKey}" />
               <Button Grid.Column="1" Classes="BtnSubtle" Content="{Binding SharedKeyToggleLabel}" Padding="10,5"
                       Command="{Binding ToggleSharedKeyVisibilityCommand}" />
-              <Button Grid.Column="2" Classes="BtnSubtle" Content="测试握手" Padding="12,5"
+              <Button Grid.Column="2" Classes="BtnSubtle" Content="{loc:Tr LanPairing.TestHandshakeBtn}" Padding="12,5"
                       Command="{Binding TestHandshakeCommand}" />
             </Grid>
             <Panel IsVisible="{Binding HandshakeFeedback, Converter={x:Static StringConverters.IsNotNullOrEmpty}}">
@@ -197,16 +198,16 @@
 
           <!-- 4. 3-Way Sync Direction Policy -->
           <StackPanel Spacing="6">
-            <TextBlock Text="同步方向策略" Classes="LabelMd" />
+            <TextBlock Text="{loc:Tr LanPairing.DirectionLabel}" Classes="LabelMd" />
             <Grid ColumnDefinitions="*,*,*" ColumnSpacing="8">
               <Button Grid.Column="0" Classes="ChipFilter" Classes.active="{Binding IsBidirectional}"
-                      Content="双向同步" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center" Padding="8,6"
+                      Content="{loc:Tr LanPairing.DirBidirectional}" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center" Padding="8,6"
                       Command="{Binding SetDirectionCommand}" CommandParameter="bidirectional" />
               <Button Grid.Column="1" Classes="ChipFilter" Classes.active="{Binding IsSendOnly}"
-                      Content="仅发送给对端" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center" Padding="8,6"
+                      Content="{loc:Tr LanPairing.DirSendOnly}" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center" Padding="8,6"
                       Command="{Binding SetDirectionCommand}" CommandParameter="send" />
               <Button Grid.Column="2" Classes="ChipFilter" Classes.active="{Binding IsReceiveOnly}"
-                      Content="仅接收对端" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center" Padding="8,6"
+                      Content="{loc:Tr LanPairing.DirReceiveOnly}" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center" Padding="8,6"
                       Command="{Binding SetDirectionCommand}" CommandParameter="receive" />
             </Grid>
           </StackPanel>
@@ -214,14 +215,14 @@
         </StackPanel>
       </ScrollViewer>
 
-      <!-- Footer Actions (exact SurfaceContainerLowBrush + borderless BtnTertiary 取消) -->
+      <!-- Footer Actions -->
       <Border Grid.Row="2"
               Background="{DynamicResource SurfaceContainerLowBrush}"
               BorderBrush="{DynamicResource OutlineVariantBrush}"
               BorderThickness="0,1,0,0"
               Padding="16,12">
         <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Spacing="8">
-          <Button Classes="BtnTertiary" Content="取消" Command="{Binding CancelCommand}" />
+          <Button Classes="BtnTertiary" Content="{loc:Tr Common.Cancel}" Command="{Binding CancelCommand}" />
           <Button Classes="BtnPrimary" Content="{Binding PrimaryActionLabel}" Padding="16,6"
                   Command="{Binding AddAndTrustPeerCommand}" />
         </StackPanel>

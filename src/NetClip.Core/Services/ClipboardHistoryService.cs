@@ -3,6 +3,7 @@ using System.Text;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 using NetClip.Core.Abstractions;
+using NetClip.Core.Localization;
 using NetClip.Core.Logging;
 using NetClip.Core.Models;
 
@@ -688,7 +689,7 @@ public sealed class ClipboardHistoryService : IClipboardHistoryService, IDisposa
         {
             if (!HotkeyParser.TryParseGesture(hotkeyGesture, out var mods, out var key))
             {
-                throw new ArgumentException($"无效的快捷键格式：{hotkeyGesture}", nameof(hotkeyGesture));
+                throw new ArgumentException(Loc.F(LKeys.Core_History_InvalidHotkeyGesture, hotkeyGesture), nameof(hotkeyGesture));
             }
 
             normalizedHotkey = HotkeyParser.FormatGesture(mods, key);
@@ -862,7 +863,7 @@ public sealed class ClipboardHistoryService : IClipboardHistoryService, IDisposa
         {
             if (!HotkeyParser.TryParseGesture(hotkeyGesture, out var mods, out var key))
             {
-                throw new ArgumentException($"无效的快捷键格式：{hotkeyGesture}", nameof(hotkeyGesture));
+                throw new ArgumentException(Loc.F(LKeys.Core_History_InvalidHotkeyGesture, hotkeyGesture), nameof(hotkeyGesture));
             }
 
             normalized = HotkeyParser.FormatGesture(mods, key);
@@ -1236,7 +1237,7 @@ public sealed class ClipboardHistoryService : IClipboardHistoryService, IDisposa
     {
         if (string.IsNullOrWhiteSpace(newName))
         {
-            throw new ArgumentException("分组名称不能为空。", nameof(newName));
+            throw new ArgumentException(Loc.T(LKeys.Core_History_GroupNameEmpty), nameof(newName));
         }
 
         await _repository.RenameGroupAsync(groupId, newName.Trim(), ct).ConfigureAwait(false);

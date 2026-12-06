@@ -1,9 +1,10 @@
 ﻿<Window xmlns="https://github.com/avaloniaui"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:vm="using:NetClip.App.ViewModels"
+        xmlns:loc="using:NetClip.App.Localization"
         x:Class="NetClip.App.Views.SettingsWindow"
         x:DataType="vm:SettingsViewModel"
-        Title="全局设置与规则中心 — NetClip"
+        Title="{loc:Tr Settings.WindowTitle}"
         Width="1060"
         Height="740"
         MinWidth="880"
@@ -33,7 +34,7 @@
               PointerPressed="OnHeaderPointerPressed">
         <Grid ColumnDefinitions="*,Auto">
           <StackPanel Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
-            <Button Classes="BtnIcon" AutomationProperties.Name="返回主窗口" ToolTip.Tip="返回主窗口" Command="{Binding CancelCommand}">
+            <Button Classes="BtnIcon" AutomationProperties.Name="{loc:Tr Settings.Shell.BackTip}" ToolTip.Tip="{loc:Tr Settings.Shell.BackTip}" Command="{Binding CancelCommand}">
               <PathIcon Data="{StaticResource IconArrowBack}" Width="14" Height="14" />
             </Button>
             <TextBlock Text="{Binding WindowHeaderTitle}" Classes="HeadlineSm" VerticalAlignment="Center" />
@@ -43,11 +44,11 @@
             <TextBlock Text="{Binding AppVersionLabel}" Classes="MonoSm"
                        Foreground="{DynamicResource OnSurfaceVariantBrush}" VerticalAlignment="Center" Margin="0,0,8,0" />
             <Button x:Name="MaximizeButton" Classes="BtnIcon"
-                    AutomationProperties.Name="最大化或还原设置窗口" ToolTip.Tip="最大化 / 还原"
+                    AutomationProperties.Name="{loc:Tr Settings.Shell.MaximizeAria}" ToolTip.Tip="{loc:Tr Settings.Shell.MaximizeTip}"
                     Click="OnMaximizeRestoreClicked">
               <PathIcon x:Name="MaximizeButtonIcon" Data="{StaticResource IconCropSquare}" Width="13" Height="13" />
             </Button>
-            <Button Classes="BtnIconClose" AutomationProperties.Name="关闭设置" ToolTip.Tip="关闭设置" Command="{Binding CancelCommand}">
+            <Button Classes="BtnIconClose" AutomationProperties.Name="{loc:Tr Settings.Shell.CloseTip}" ToolTip.Tip="{loc:Tr Settings.Shell.CloseTip}" Command="{Binding CancelCommand}">
               <PathIcon Data="{StaticResource IconClose}" Width="14" Height="14" />
             </Button>
           </StackPanel>
@@ -55,11 +56,11 @@
       </Border>
 
       <!-- =================================================================== -->
-      <!-- 2. Two-Column Settings Shell (240px Sidebar | Lazy Tab Host)        -->
+      <!-- 2. Two-Column Settings Shell (252px Sidebar | Lazy Tab Host)        -->
       <!-- =================================================================== -->
-      <Grid Grid.Row="1" ColumnDefinitions="240,*">
+      <Grid Grid.Row="1" ColumnDefinitions="252,*">
 
-        <!-- Left 6-Tab Navigation Sidebar -->
+        <!-- Left 7-Tab Navigation Sidebar -->
         <Border Grid.Column="0"
                 Background="{DynamicResource SurfaceContainerLowBrush}"
                 BorderBrush="{DynamicResource OutlineVariantBrush}"
@@ -69,16 +70,16 @@
             <!-- Quick Cross-Tab Settings Search (Ctrl+K / Ctrl+F) -->
             <StackPanel Grid.Row="0" Spacing="6">
               <TextBox x:Name="SettingsSearchBox" Classes="FluentInput"
-                       PlaceholderText="搜索设置项 (Ctrl+K)..."
+                       PlaceholderText="{loc:Tr Settings.Shell.SearchPlaceholder}"
                        Text="{Binding SettingsSearchQuery}"
-                       AutomationProperties.Name="跨页签搜索设置项" />
+                       AutomationProperties.Name="{loc:Tr Settings.Shell.SearchAria}" />
 
               <Border IsVisible="{Binding IsSearchingSettings}"
                       Background="{DynamicResource SurfaceContainerLowestBrush}"
                       BorderBrush="{DynamicResource OutlineVariantBrush}"
                       BorderThickness="1" CornerRadius="6" Padding="4" MaxHeight="220">
                 <StackPanel Spacing="2">
-                  <TextBlock Text="未找到匹配的设置项" Classes="BodySm" Padding="8,6"
+                  <TextBlock Text="{loc:Tr Settings.Shell.SearchEmpty}" Classes="BodySm" Padding="8,6"
                              TextWrapping="Wrap"
                              Foreground="{DynamicResource OnSurfaceVariantBrush}"
                              IsVisible="{Binding !HasSettingsSearchResults}" />
@@ -88,7 +89,7 @@
                            MaxHeight="210"
                            Background="Transparent"
                            BorderThickness="0"
-                           AutomationProperties.Name="设置搜索结果列表"
+                           AutomationProperties.Name="{loc:Tr Settings.Shell.SearchResultsAria}"
                            PointerReleased="OnSearchResultPointerReleased">
                     <ListBox.Styles>
                       <Style Selector="ListBoxItem">
@@ -140,94 +141,94 @@
               </Border>
             </StackPanel>
 
-            <!-- 6-Tab Navigation Buttons with Accessible Status Indicators -->
+            <!-- 7-Tab Navigation Buttons with Accessible Status Indicators -->
             <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto">
               <StackPanel x:Name="NavSidebarPanel" Spacing="4">
                 <Button Classes="NavItem" Classes.active="{Binding IsTabGeneral}"
-                        AutomationProperties.Name="常规与规则 (Ctrl+1)"
+                        AutomationProperties.Name="{loc:Tr Settings.Nav.GeneralAria}"
                         Command="{Binding SelectTabCommand}" CommandParameter="general">
                   <Grid ColumnDefinitions="*,Auto">
                     <StackPanel Orientation="Horizontal" Spacing="10">
                       <PathIcon Data="{StaticResource IconTune}" Width="16" Height="16" />
-                      <TextBlock Text="常规与规则" Classes="LabelLg" />
+                      <TextBlock Text="{loc:Tr Settings.Nav.General}" Classes="LabelLg" TextTrimming="CharacterEllipsis" />
                     </StackPanel>
                     <Ellipse Grid.Column="1" Width="7" Height="7" Fill="{DynamicResource WarningBrush}" VerticalAlignment="Center"
-                             AutomationProperties.Name="开机自启存在警告"
+                             AutomationProperties.Name="{loc:Tr Settings.Nav.StartupWarningAria}"
                              IsVisible="{Binding HasStartupStateWarning}" ToolTip.Tip="{Binding StartupStateBadgeText}" />
                   </Grid>
                 </Button>
 
                 <Button Classes="NavItem" Classes.active="{Binding IsTabHotkeys}"
-                        AutomationProperties.Name="快捷键与热键 (Ctrl+2)"
+                        AutomationProperties.Name="{loc:Tr Settings.Nav.HotkeysAria}"
                         Command="{Binding SelectTabCommand}" CommandParameter="hotkeys">
                   <Grid ColumnDefinitions="*,Auto">
                     <StackPanel Orientation="Horizontal" Spacing="10">
                       <PathIcon Data="{StaticResource IconKeyboard}" Width="16" Height="16" />
-                      <TextBlock Text="快捷键与热键" Classes="LabelLg" />
+                      <TextBlock Text="{loc:Tr Settings.Nav.Hotkeys}" Classes="LabelLg" TextTrimming="CharacterEllipsis" />
                     </StackPanel>
                     <Ellipse Grid.Column="1" Width="7" Height="7" Fill="{DynamicResource ErrorBrush}" VerticalAlignment="Center"
-                             AutomationProperties.Name="存在全局热键冲突"
-                             IsVisible="{Binding HasHotkeyConflict}" ToolTip.Tip="存在全局热键冲突" />
+                             AutomationProperties.Name="{loc:Tr Settings.Nav.HotkeyConflictTip}"
+                             IsVisible="{Binding HasHotkeyConflict}" ToolTip.Tip="{loc:Tr Settings.Nav.HotkeyConflictTip}" />
                   </Grid>
                 </Button>
 
                 <Button Classes="NavItem" Classes.active="{Binding IsTabPrivacy}"
-                        AutomationProperties.Name="监听过滤与隐私 (Ctrl+3)"
+                        AutomationProperties.Name="{loc:Tr Settings.Nav.PrivacyAria}"
                         Command="{Binding SelectTabCommand}" CommandParameter="privacy">
                   <StackPanel Orientation="Horizontal" Spacing="10">
                     <PathIcon Data="{StaticResource IconSecurity}" Width="16" Height="16" />
-                    <TextBlock Text="监听过滤与隐私" Classes="LabelLg" />
+                    <TextBlock Text="{loc:Tr Settings.Nav.Privacy}" Classes="LabelLg" TextTrimming="CharacterEllipsis" />
                   </StackPanel>
                 </Button>
 
                 <Button Classes="NavItem" Classes.active="{Binding IsTabLanSync}"
-                        AutomationProperties.Name="局域网同步与加密 (Ctrl+4)"
+                        AutomationProperties.Name="{loc:Tr Settings.Nav.LanAria}"
                         Command="{Binding SelectTabCommand}" CommandParameter="lan">
                   <Grid ColumnDefinitions="*,Auto">
                     <StackPanel Orientation="Horizontal" Spacing="10">
                       <PathIcon Data="{StaticResource IconLan}" Width="16" Height="16" />
-                      <TextBlock Text="局域网同步与加密" Classes="LabelLg" />
+                      <TextBlock Text="{loc:Tr Settings.Nav.Lan}" Classes="LabelLg" TextTrimming="CharacterEllipsis" />
                     </StackPanel>
                     <Ellipse Grid.Column="1" Width="7" Height="7" Fill="{DynamicResource ErrorBrush}" VerticalAlignment="Center"
-                             AutomationProperties.Name="局域网同步存在异常"
-                             IsVisible="{Binding HasActiveLanError}" ToolTip.Tip="局域网同步存在异常" />
+                             AutomationProperties.Name="{loc:Tr Settings.Nav.LanErrorTip}"
+                             IsVisible="{Binding HasActiveLanError}" ToolTip.Tip="{loc:Tr Settings.Nav.LanErrorTip}" />
                     <Ellipse Grid.Column="1" Width="7" Height="7" Fill="{DynamicResource SuccessBrush}" VerticalAlignment="Center"
-                             AutomationProperties.Name="局域网加密监听运行中"
-                             IsVisible="{Binding IsLanHealthyBadgeVisible}" ToolTip.Tip="局域网加密监听运行中" />
+                             AutomationProperties.Name="{loc:Tr Settings.Nav.LanHealthyTip}"
+                             IsVisible="{Binding IsLanHealthyBadgeVisible}" ToolTip.Tip="{loc:Tr Settings.Nav.LanHealthyTip}" />
                   </Grid>
                 </Button>
 
                 <Button Classes="NavItem" Classes.active="{Binding IsTabAppearance}"
-                        AutomationProperties.Name="外观与快捷弹窗 (Ctrl+5)"
+                        AutomationProperties.Name="{loc:Tr Settings.Nav.AppearanceAria}"
                         Command="{Binding SelectTabCommand}" CommandParameter="appearance">
                   <StackPanel Orientation="Horizontal" Spacing="10">
                     <PathIcon Data="{StaticResource IconPalette}" Width="16" Height="16" />
-                    <TextBlock Text="外观与快捷弹窗" Classes="LabelLg" />
+                    <TextBlock Text="{loc:Tr Settings.Nav.Appearance}" Classes="LabelLg" TextTrimming="CharacterEllipsis" />
                   </StackPanel>
                 </Button>
 
                 <Button Classes="NavItem" Classes.active="{Binding IsTabStorage}"
-                        AutomationProperties.Name="存储配额与清理 (Ctrl+6)"
+                        AutomationProperties.Name="{loc:Tr Settings.Nav.StorageAria}"
                         Command="{Binding SelectTabCommand}" CommandParameter="storage">
                   <StackPanel Orientation="Horizontal" Spacing="10">
                     <PathIcon Data="{StaticResource IconDatabase}" Width="16" Height="16" />
-                    <TextBlock Text="存储配额与清理" Classes="LabelLg" />
+                    <TextBlock Text="{loc:Tr Settings.Nav.Storage}" Classes="LabelLg" TextTrimming="CharacterEllipsis" />
                   </StackPanel>
                 </Button>
 
                 <Button Classes="NavItem" Classes.active="{Binding IsTabOcr}"
-                        AutomationProperties.Name="OCR 与文字识别 (Ctrl+7)"
+                        AutomationProperties.Name="{loc:Tr Settings.Nav.OcrAria}"
                         Command="{Binding SelectTabCommand}" CommandParameter="ocr">
                   <Grid ColumnDefinitions="*,Auto">
                     <StackPanel Orientation="Horizontal" Spacing="10">
                       <PathIcon Data="{StaticResource IconDocumentScanner}" Width="16" Height="16" />
-                      <TextBlock Text="OCR 与文字识别" Classes="LabelLg" />
+                      <TextBlock Text="{loc:Tr Settings.Nav.Ocr}" Classes="LabelLg" TextTrimming="CharacterEllipsis" />
                     </StackPanel>
                     <Ellipse Grid.Column="1" Width="7" Height="7" Fill="{DynamicResource WarningBrush}" VerticalAlignment="Center"
-                             AutomationProperties.Name="云端 OCR 凭证尚未完整配置"
-                             IsVisible="{Binding HasOcrConfigWarning}" ToolTip.Tip="所选云端 OCR 引擎缺少必填密钥" />
+                             AutomationProperties.Name="{loc:Tr Settings.Nav.OcrWarningAria}"
+                             IsVisible="{Binding HasOcrConfigWarning}" ToolTip.Tip="{loc:Tr Settings.Nav.OcrWarningTip}" />
                     <Ellipse Grid.Column="1" Width="7" Height="7" Fill="{DynamicResource SuccessBrush}" VerticalAlignment="Center"
-                             AutomationProperties.Name="云端 OCR 已配置就绪"
+                             AutomationProperties.Name="{loc:Tr Settings.Nav.OcrReadyAria}"
                              IsVisible="{Binding IsCloudOcrReadyBadgeVisible}" ToolTip.Tip="{Binding ActiveOcrProviderSummaryBadge}" />
                   </Grid>
                 </Button>
@@ -239,17 +240,17 @@
               <StackPanel Spacing="6">
                 <Button Classes="BtnSubtle" HorizontalAlignment="Stretch"
                         IsVisible="{Binding !IsConfirmingResetAllDefaults}"
-                        ToolTip.Tip="仅恢复配置项为默认值，不删除剪贴板历史、分组或配对设备"
+                        ToolTip.Tip="{loc:Tr Settings.Shell.ResetAllTip}"
                         Command="{Binding BeginResetAllDefaultsCommand}">
                   <StackPanel Orientation="Horizontal" Spacing="6" HorizontalAlignment="Center">
                     <PathIcon Data="{StaticResource IconRestore}" Width="13" Height="13" />
-                    <TextBlock Text="恢复全部默认配置" Classes="LabelMd" />
+                    <TextBlock Text="{loc:Tr Settings.Shell.ResetAll}" Classes="LabelMd" />
                   </StackPanel>
                 </Button>
                 <Grid ColumnDefinitions="*,*" ColumnSpacing="6" IsVisible="{Binding IsConfirmingResetAllDefaults}">
-                  <Button Grid.Column="0" Classes="BtnTertiary" Content="取消" HorizontalAlignment="Stretch"
+                  <Button Grid.Column="0" Classes="BtnTertiary" Content="{loc:Tr Common.Cancel}" HorizontalAlignment="Stretch"
                           Command="{Binding CancelResetAllDefaultsCommand}" />
-                  <Button Grid.Column="1" Classes="BtnDestructive" Content="确认重置" HorizontalAlignment="Stretch"
+                  <Button Grid.Column="1" Classes="BtnDestructive" Content="{loc:Tr Settings.Shell.ConfirmReset}" HorizontalAlignment="Stretch"
                           Command="{Binding ConfirmResetAllDefaultsCommand}" />
                 </Grid>
               </StackPanel>
@@ -273,14 +274,14 @@
               Padding="24,12">
         <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="12">
           <StackPanel Grid.Column="0" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
-            <Button Classes="BtnSubtle" Content="导出配置 JSON" Click="OnExportConfigJsonClicked"
+            <Button Classes="BtnSubtle" Content="{loc:Tr Settings.Shell.ExportConfig}" Click="OnExportConfigJsonClicked"
                     IsEnabled="{Binding IsNotSaving}" />
-            <Button Classes="BtnSubtle" Content="导入配置" Click="OnImportConfigJsonClicked"
+            <Button Classes="BtnSubtle" Content="{loc:Tr Settings.Shell.ImportConfig}" Click="OnImportConfigJsonClicked"
                     IsEnabled="{Binding IsNotSaving}" />
             <Border IsVisible="{Binding HasUnsavedChanges}"
                     Background="{DynamicResource SecondaryContainerBrush}"
                     CornerRadius="4" Padding="7,2" VerticalAlignment="Center">
-              <TextBlock Text="未保存更改" Classes="MonoSm"
+              <TextBlock Text="{loc:Tr Settings.Shell.UnsavedBadge}" Classes="MonoSm"
                          Foreground="{DynamicResource OnSecondaryContainerBrush}" />
             </Border>
           </StackPanel>
@@ -292,13 +293,13 @@
                 ToolTip.Tip="{Binding StatusBannerText}">
             <Panel Grid.Column="0" VerticalAlignment="Center">
               <Ellipse Width="7" Height="7" Fill="{DynamicResource SecondaryBrush}" VerticalAlignment="Center"
-                       AutomationProperties.Name="提示信息" IsVisible="{Binding IsStatusInfo}" />
+                       AutomationProperties.Name="{loc:Tr Settings.Shell.StatusInfoAria}" IsVisible="{Binding IsStatusInfo}" />
               <Ellipse Width="7" Height="7" Fill="{DynamicResource SuccessBrush}" VerticalAlignment="Center"
-                       AutomationProperties.Name="操作成功" IsVisible="{Binding IsStatusSuccess}" />
+                       AutomationProperties.Name="{loc:Tr Settings.Shell.StatusSuccessAria}" IsVisible="{Binding IsStatusSuccess}" />
               <Ellipse Width="7" Height="7" Fill="{DynamicResource WarningBrush}" VerticalAlignment="Center"
-                       AutomationProperties.Name="操作警告" IsVisible="{Binding IsStatusWarning}" />
+                       AutomationProperties.Name="{loc:Tr Settings.Shell.StatusWarningAria}" IsVisible="{Binding IsStatusWarning}" />
               <Ellipse Width="7" Height="7" Fill="{DynamicResource ErrorBrush}" VerticalAlignment="Center"
-                       AutomationProperties.Name="操作错误" IsVisible="{Binding IsStatusError}" />
+                       AutomationProperties.Name="{loc:Tr Settings.Shell.StatusErrorAria}" IsVisible="{Binding IsStatusError}" />
             </Panel>
 
             <Panel Grid.Column="1" VerticalAlignment="Center">
@@ -321,7 +322,7 @@
             </Panel>
 
             <Button Grid.Column="2" Classes="BtnIcon" Width="20" Height="20" Padding="0"
-                    AutomationProperties.Name="关闭状态提示" ToolTip.Tip="关闭提示"
+                    AutomationProperties.Name="{loc:Tr Settings.Shell.DismissStatusAria}" ToolTip.Tip="{loc:Tr Settings.Shell.DismissStatusAria}"
                     Command="{Binding DismissStatusBannerCommand}">
               <PathIcon Data="{StaticResource IconClose}" Width="10" Height="10" />
             </Button>
@@ -330,14 +331,14 @@
           <!-- Standard Save / Apply / Cancel Actions -->
           <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center"
                       IsVisible="{Binding !IsConfirmingDiscardChanges}">
-            <Button Classes="BtnTertiary" Content="取消" Padding="14,5" FontSize="13"
+            <Button Classes="BtnTertiary" Content="{loc:Tr Common.Cancel}" Padding="14,5" FontSize="13"
                     IsEnabled="{Binding IsNotSaving}"
                     Command="{Binding CancelCommand}" />
-            <Button Classes="BtnSecondary" Content="应用" Padding="16,5" FontSize="13"
-                    ToolTip.Tip="保存并立即生效（保持设置窗口打开，快捷键 Ctrl+S）"
+            <Button Classes="BtnSecondary" Content="{loc:Tr Common.Apply}" Padding="16,5" FontSize="13"
+                    ToolTip.Tip="{loc:Tr Settings.Shell.ApplyTip}"
                     IsEnabled="{Binding IsNotSaving}"
                     Command="{Binding ApplyOnlyCommand}" />
-            <Button Classes="BtnPrimary" Content="保存并关闭" Padding="20,6" FontSize="13"
+            <Button Classes="BtnPrimary" Content="{loc:Tr Settings.Shell.SaveAndClose}" Padding="20,6" FontSize="13"
                     IsEnabled="{Binding IsNotSaving}"
                     Command="{Binding SaveAndApplyCommand}" />
           </StackPanel>
@@ -345,9 +346,9 @@
           <!-- Inline Unsaved Changes Discard Confirmation -->
           <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center"
                       IsVisible="{Binding IsConfirmingDiscardChanges}">
-            <Button Classes="BtnTertiary" Content="继续编辑" Padding="14,5" FontSize="13"
+            <Button Classes="BtnTertiary" Content="{loc:Tr Settings.Shell.ContinueEditing}" Padding="14,5" FontSize="13"
                     Command="{Binding ContinueEditingCommand}" />
-            <Button Classes="BtnDestructive" Content="放弃并关闭" Padding="16,5" FontSize="13"
+            <Button Classes="BtnDestructive" Content="{loc:Tr Settings.Shell.DiscardAndClose}" Padding="16,5" FontSize="13"
                     Command="{Binding ConfirmDiscardAndCloseCommand}" />
           </StackPanel>
         </Grid>

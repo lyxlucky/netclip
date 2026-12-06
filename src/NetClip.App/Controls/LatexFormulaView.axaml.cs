@@ -5,7 +5,9 @@ using Avalonia.Media;
 using Avalonia.Media.Imaging;
 using Avalonia.Styling;
 using Avalonia.Threading;
+using NetClip.App.Localization;
 using NetClip.App.Services.Latex;
+using NetClip.Core.Localization;
 using NetClip.Core.Models;
 
 namespace NetClip.App.Controls;
@@ -49,6 +51,7 @@ public partial class LatexFormulaView : UserControl
     private bool _isAttached;
     private Point? _panOrigin;
     private Vector _panStartOffset;
+    private string? _lastErrorRawMessage;
 
     public string? LatexText
     {
@@ -131,6 +134,7 @@ public partial class LatexFormulaView : UserControl
         base.OnAttachedToVisualTree(e);
         _isAttached = true;
         ActualThemeVariantChanged += OnThemeVariantChanged;
+        Loc.LanguageChanged += OnLanguageChanged;
         ApplyLayoutMode();
         ScheduleRender(immediate: true);
     }
@@ -139,9 +143,24 @@ public partial class LatexFormulaView : UserControl
     {
         _isAttached = false;
         ActualThemeVariantChanged -= OnThemeVariantChanged;
+        Loc.LanguageChanged -= OnLanguageChanged;
         CancelPendingRender();
         base.OnDetachedFromVisualTree(e);
     }
+
+    private void OnLanguageChanged(object? sender, AppLanguage _)
+    {
+        if (!_isAttached || !ErrorBanner.IsVisible) return;
+        UiLoc.DispatchToUi(() =>
+        {
+            ErrorMessageText.Text = FormatFallbackErrorMessage(_lastErrorRawMessage);
+        });
+    }
+
+    private static string FormatFallbackErrorMessage(string? rawError) =>
+        string.IsNullOrWhiteSpace(rawError)
+            ? Loc.T(LKeys.Latex_View_FallbackGeneric)
+            : Loc.F(LKeys.Latex_View_FallbackSyntax, rawError);
 
     private void OnThemeVariantChanged(object? sender, EventArgs e)
     {
@@ -362,11 +381,8 @@ public partial class LatexFormulaView : UserControl
         FormulaSurfaceBorder.IsVisible = false;
         CompactHost.IsVisible = false;
 
-        var message = string.IsNullOrWhiteSpace(entry.ErrorMessage)
-            ? "公式解析失败，已回退显示原始源码。"
-            : $"语法提示：{entry.ErrorMessage}（已回退显示原始源码）";
-
-        ErrorMessageText.Text = message;
+        _lastErrorRawMessage = entry.ErrorMessage;
+        ErrorMessageText.Text = FormatFallbackErrorMessage(entry.ErrorMessage);
         ErrorBanner.IsVisible = !CompactMode;
         FallbackSourceText.CodeText = rawText;
         FallbackSourceHost.IsVisible = true;

@@ -4,6 +4,7 @@ using System.Text;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 using NetClip.Core.Abstractions;
+using NetClip.Core.Localization;
 using NetClip.Core.Models;
 using NetClip.Core.Services;
 using NetClip.Infrastructure.Logging;
@@ -93,7 +94,7 @@ public sealed class OcrRouterService : IOcrManagerService
                 ExtractedText: string.Empty,
                 LineCount: 0,
                 ProviderName: OcrProviderMetadata.GetDisplayName(settings),
-                NoticeMessage: "图片数据为空，无法识别。",
+                NoticeMessage: Loc.T(LKeys.Infra_Ocr_EmptyImage),
                 ErrorCode: "EMPTY_IMAGE");
         }
 
@@ -132,15 +133,15 @@ public sealed class OcrRouterService : IOcrManagerService
                     ? null
                     : result.ExtractedText.Replace("\r\n", " ").Replace("\n", " ").Trim();
                 var msg = sample is not null
-                    ? $"连接成功 · 耗时 {elapsed:F0} ms · 识别样本：「{sample}」"
-                    : $"连接成功 · 耗时 {elapsed:F0} ms（接口响应正常）";
+                    ? Loc.F(LKeys.Infra_Ocr_TestSuccessWithSample, elapsed, sample)
+                    : Loc.F(LKeys.Infra_Ocr_TestSuccess, elapsed);
                 _logger.OcrConnectionTestCompleted(providerDisplay, true, "OK", elapsed);
                 return new OcrConnectionTestResult(true, providerDisplay, elapsed, msg, sample);
             }
 
             var errCode = result.ErrorCode ?? (result.IsConfigured ? "OCR_FAILED" : "NOT_CONFIGURED");
             var failMsg = string.IsNullOrWhiteSpace(result.NoticeMessage)
-                ? "连接测试未通过，请核对凭证配置与网络状态。"
+                ? Loc.T(LKeys.Infra_Ocr_TestFailedDefault)
                 : result.NoticeMessage;
             _logger.OcrConnectionTestCompleted(providerDisplay, false, errCode, elapsed);
             return new OcrConnectionTestResult(false, providerDisplay, elapsed, failMsg, ErrorCode: errCode);
@@ -153,7 +154,7 @@ public sealed class OcrRouterService : IOcrManagerService
         {
             var elapsed = Stopwatch.GetElapsedTime(sw).TotalMilliseconds;
             _logger.OcrConnectionTestCompleted(providerDisplay, false, "EXCEPTION", elapsed);
-            return new OcrConnectionTestResult(false, providerDisplay, elapsed, $"测试连接异常：{ex.Message}", ErrorCode: "EXCEPTION");
+            return new OcrConnectionTestResult(false, providerDisplay, elapsed, Loc.F(LKeys.Infra_Ocr_TestException, ex.Message), ErrorCode: "EXCEPTION");
         }
     }
 
@@ -187,7 +188,7 @@ public sealed class OcrRouterService : IOcrManagerService
             ExtractedText: string.Empty,
             LineCount: 0,
             ProviderName: OcrProviderMetadata.GetDisplayName(settings),
-            NoticeMessage: $"未注册所选 OCR 引擎实现（{settings.OcrProvider}）。",
+            NoticeMessage: Loc.F(LKeys.Infra_Ocr_ProviderNotRegistered, settings.OcrProvider),
             ErrorCode: "PROVIDER_NOT_REGISTERED"));
     }
 

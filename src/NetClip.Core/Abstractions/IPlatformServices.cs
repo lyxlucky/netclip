@@ -1,3 +1,4 @@
+using NetClip.Core.Localization;
 using NetClip.Core.Models;
 
 namespace NetClip.Core.Abstractions;
@@ -106,7 +107,7 @@ public interface IGlobalHotkeyService : IDisposable
 
     HotkeyRegistrationResult Register(HotkeyModifiers modifiers, string key);
     HotkeyRegistrationResult RegisterNamed(string actionId, HotkeyModifiers modifiers, string key)
-        => new(false, "当前平台暂不支持多全局热键。");
+        => new(false, Loc.T(LKeys.Core_Hotkey_PlatformUnsupported));
     void Unregister();
     void UnregisterNamed(string actionId) { }
     void UnregisterByPrefix(string prefix) { }

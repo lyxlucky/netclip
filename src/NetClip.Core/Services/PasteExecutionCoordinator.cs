@@ -2,6 +2,7 @@ using System.Diagnostics;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 using NetClip.Core.Abstractions;
+using NetClip.Core.Localization;
 using NetClip.Core.Logging;
 using NetClip.Core.Models;
 
@@ -69,11 +70,11 @@ public sealed class PasteExecutionCoordinator
 
         var procLabel = !string.IsNullOrWhiteSpace(result.TargetProcessName)
             ? result.TargetProcessName!
-            : (!string.IsNullOrWhiteSpace(targetProcess) ? targetProcess! : "目标应用");
+            : (!string.IsNullOrWhiteSpace(targetProcess) ? targetProcess! : Loc.T(LKeys.Core_Paste_TargetAppFallback));
 
         if (result.BlockedByElevation)
         {
-            var message = $"目标窗口 ({procLabel}) 以管理员运行，已复制到剪贴板，请手动粘贴";
+            var message = Loc.F(LKeys.Core_Paste_BlockedByElevation, procLabel);
             _logger.AutoPasteBlockedByUipi(procLabel, shortcut.ToString(), elapsedMs);
             BlockedByElevation?.Invoke(this, new PasteBlockedByElevationEventArgs(result, procLabel, message));
         }

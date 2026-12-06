@@ -3,6 +3,7 @@ using System.Text.Json;
 using Microsoft.Data.Sqlite;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
+using NetClip.Core.Localization;
 using NetClip.Core.Logging;
 using NetClip.Infrastructure.Logging;
 
@@ -171,19 +172,19 @@ public static class StoragePathResolver
         var cleaned = NormalizeRawPathInput(rawPath);
         if (string.IsNullOrWhiteSpace(cleaned))
         {
-            throw new ArgumentException("路径不能为空。", nameof(rawPath));
+            throw new ArgumentException(Loc.T(LKeys.Infra_Storage_PathEmpty), nameof(rawPath));
         }
 
         var expanded = Environment.ExpandEnvironmentVariables(cleaned);
         if (expanded.IndexOfAny(Path.GetInvalidPathChars()) >= 0 ||
             expanded.IndexOfAny(['*', '?', '<', '>', '|', '"']) >= 0)
         {
-            throw new ArgumentException("路径包含非法字符。", nameof(rawPath));
+            throw new ArgumentException(Loc.T(LKeys.Infra_Storage_PathIllegalChars), nameof(rawPath));
         }
 
         if (!Path.IsPathFullyQualified(expanded))
         {
-            throw new ArgumentException("路径必须为绝对路径（如 D:\\NetClip\\netclip.db），或确保环境变量已正确定义。", nameof(rawPath));
+            throw new ArgumentException(Loc.T(LKeys.Infra_Storage_PathMustBeAbsolute), nameof(rawPath));
         }
 
         return Path.GetFullPath(expanded);
@@ -198,7 +199,7 @@ public static class StoragePathResolver
         var cleaned = NormalizeRawPathInput(rawPath);
         if (string.IsNullOrWhiteSpace(cleaned))
         {
-            error = "请输入自定义数据库文件路径或目录路径。";
+            error = Loc.T(LKeys.Infra_Storage_EnterDbOrDirPath);
             return false;
         }
 
@@ -230,14 +231,14 @@ public static class StoragePathResolver
                 string.IsNullOrWhiteSpace(stem) ||
                 fileName.IndexOfAny(Path.GetInvalidFileNameChars()) >= 0)
             {
-                error = "数据库文件名无效，请指定有效名称（例如 netclip.db）。";
+                error = Loc.T(LKeys.Infra_Storage_InvalidDbFileName);
                 return false;
             }
 
             var parentDir = Path.GetDirectoryName(expanded);
             if (string.IsNullOrWhiteSpace(parentDir))
             {
-                error = "无法解析数据库文件所在目录，请指定完整的绝对路径。";
+                error = Loc.T(LKeys.Infra_Storage_CannotResolveDir);
                 return false;
             }
 
@@ -249,7 +250,7 @@ public static class StoragePathResolver
         {
             if (!endsWithSeparator && !Directory.Exists(expanded) && File.Exists(expanded))
             {
-                error = "目标路径已存在非数据库文件，请选择目录或 .db / .sqlite / .sqlite3 / .db3 文件路径。";
+                error = Loc.T(LKeys.Infra_Storage_TargetNotDbFile);
                 return false;
             }
 
@@ -298,7 +299,7 @@ public static class StoragePathResolver
 
             if (info.Length < SqliteHeaderMagic.Length)
             {
-                error = "目标文件不是有效的 SQLite 数据库文件（文件头不完整）。";
+                error = Loc.T(LKeys.Infra_Storage_InvalidSqliteHeaderIncomplete);
                 return false;
             }
 
@@ -318,7 +319,7 @@ public static class StoragePathResolver
 
             if (totalRead < SqliteHeaderMagic.Length || !header.SequenceEqual(SqliteHeaderMagic))
             {
-                error = "目标文件不是有效的 SQLite 3 数据库文件，请选择正确的 .db 文件或新路径。";
+                error = Loc.T(LKeys.Infra_Storage_InvalidSqlite3Header);
                 return false;
             }
 
@@ -326,7 +327,7 @@ public static class StoragePathResolver
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
-            error = $"无法读取目标数据库文件：{ex.Message}";
+            error = Loc.F(LKeys.Infra_Storage_CannotReadDbFile, ex.Message);
             return false;
         }
     }
@@ -488,7 +489,7 @@ public static class StoragePathResolver
                 false,
                 false,
                 false,
-                "当前处于便携模式（portable.flag），不支持自定义数据库路径。");
+                Loc.T(LKeys.Infra_Storage_PortableNoCustomPath));
         }
 
         if (!TryResolveCustomDatabaseTarget(rawTargetPath, out var target, out var resolveError) || target is null)
@@ -523,7 +524,7 @@ public static class StoragePathResolver
             }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or NotSupportedException)
             {
-                return (true, string.Empty, exists, $"目标目录不可写或无法访问：{ex.Message}");
+                return (true, string.Empty, exists, Loc.F(LKeys.Infra_Storage_DirNotWritable, ex.Message));
             }
         }, ct).ConfigureAwait(false);
 
@@ -563,15 +564,15 @@ public static class StoragePathResolver
                 RequiresRestart: false,
                 existingDbDetected,
                 isResetToDefault
-                    ? $"已恢复默认数据库路径（{target.DatabasePath}，与当前运行路径一致，无需重启）。"
-                    : $"已保持当前数据库路径（{target.DatabasePath}，无需重启）。");
+                    ? Loc.F(LKeys.Infra_Storage_ResetDefaultNoRestart, target.DatabasePath)
+                    : Loc.F(LKeys.Infra_Storage_KeptCurrentNoRestart, target.DatabasePath));
         }
 
         var message = isResetToDefault
-            ? $"已恢复默认数据库路径（{target.DatabasePath}），重启 NetClip 后生效。"
+            ? Loc.F(LKeys.Infra_Storage_ResetDefaultRestart, target.DatabasePath)
             : existingDbDetected
-                ? $"已切换自定义数据库路径至已有数据库：{target.DatabasePath}（未覆盖原文件，重启 NetClip 后加载生效）。"
-                : $"已设置自定义数据库路径：{target.DatabasePath}（重启 NetClip 后将在此位置创建新数据库；如需保留当前历史请点击「迁移数据并切换」）。";
+                ? Loc.F(LKeys.Infra_Storage_SwitchedExistingDb, target.DatabasePath)
+                : Loc.F(LKeys.Infra_Storage_SetNewDbPath, target.DatabasePath);
 
         return new CustomDatabasePathUpdateResult(
             true,
@@ -604,12 +605,12 @@ public static class StoragePathResolver
                 false,
                 currentPaths.DatabasePath,
                 0,
-                "当前处于便携模式（portable.flag），不支持迁移数据库路径。");
+                Loc.T(LKeys.Infra_Storage_PortableNoMigrate));
         }
 
         if (string.IsNullOrWhiteSpace(targetPath))
         {
-            return new StorageMigrationResult(false, currentPaths.DatabasePath, 0, "请选择有效的目标路径。");
+            return new StorageMigrationResult(false, currentPaths.DatabasePath, 0, Loc.T(LKeys.Infra_Storage_SelectValidTarget));
         }
 
         if (!TryResolveCustomDatabaseTarget(targetPath, out var target, out var resolveError) || target is null)
@@ -623,7 +624,7 @@ public static class StoragePathResolver
 
         if (string.Equals(targetDbPath, currentDbFull, StringComparison.OrdinalIgnoreCase))
         {
-            return new StorageMigrationResult(false, targetDbPath, 0, "目标路径与当前数据库路径相同，无需迁移。");
+            return new StorageMigrationResult(false, targetDbPath, 0, Loc.T(LKeys.Infra_Storage_TargetSameAsCurrent));
         }
 
         var stdDir = string.IsNullOrWhiteSpace(defaultDataDirectory)
@@ -691,7 +692,7 @@ public static class StoragePathResolver
                 var info = new FileInfo(tempDbPath);
                 if (!info.Exists || info.Length == 0)
                 {
-                    throw new IOException("数据库备份校验失败：目标文件为空。");
+                    throw new IOException(Loc.T(LKeys.Infra_Storage_BackupVerifyEmpty));
                 }
 
                 backupBytes = info.Length;
@@ -738,7 +739,7 @@ public static class StoragePathResolver
             true,
             targetDbPath,
             copiedImages,
-            $"已迁移数据库与 {copiedImages} 张图片至 {targetDbPath}（重启应用后切换生效）。");
+            Loc.F(LKeys.Infra_Storage_MigrationSucceeded, copiedImages, targetDbPath));
     }
 
     private static void TryDeleteFileIfExists(string path)

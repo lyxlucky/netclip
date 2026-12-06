@@ -1,8 +1,11 @@
 using System.Globalization;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
+using NetClip.App.Localization;
 using NetClip.App.Services;
 using NetClip.Core.Abstractions;
+using NetClip.Core.Localization;
+using NetClip.Core.Models;
 using NetClip.Infrastructure.Data;
 
 namespace NetClip.App.ViewModels;
@@ -27,6 +30,7 @@ public sealed partial class AboutViewModel : ObservableObject, IDisposable
     private UpdateCheckResult? _latestUpdateResult;
     private string? _downloadedInstallerPath;
     private CancellationTokenSource? _downloadCts;
+    private string _lastInitialUpdateHint = Loc.T(LKeys.About_InitialUpdateHint);
     private bool _disposed;
 
     public event EventHandler? RequestClose;
@@ -39,10 +43,10 @@ public sealed partial class AboutViewModel : ObservableObject, IDisposable
 
     public string InstallModeBadgeText => _installCapability?.Mode switch
     {
-        UpdateInstallMode.InnoUser => "用户级安装版 · 自动更新",
-        UpdateInstallMode.InnoMachine => "系统级安装版 · 自动更新",
-        UpdateInstallMode.Portable => "便携免安装版",
-        UpdateInstallMode.Development => "开发模式",
+        UpdateInstallMode.InnoUser => Loc.T(LKeys.About_BadgeInnoUser),
+        UpdateInstallMode.InnoMachine => Loc.T(LKeys.About_BadgeInnoMachine),
+        UpdateInstallMode.Portable => Loc.T(LKeys.About_BadgePortable),
+        UpdateInstallMode.Development => Loc.T(LKeys.About_BadgeDev),
         _ => string.Empty
     };
 
@@ -72,7 +76,7 @@ public sealed partial class AboutViewModel : ObservableObject, IDisposable
     [ObservableProperty] private bool _isDownloadProgressIndeterminate;
     [ObservableProperty] private string _downloadProgressText = string.Empty;
 
-    [ObservableProperty] private string _updateStatusText = "点击「检查更新」获取 GitHub Releases 最新版本信息。";
+    [ObservableProperty] private string _updateStatusText = Loc.T(LKeys.About_InitialUpdateHint);
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(HasLatestReleaseUrl))]
@@ -120,8 +124,8 @@ public sealed partial class AboutViewModel : ObservableObject, IDisposable
             if (HasDownloadedVerifiedInstaller)
             {
                 return string.IsNullOrWhiteSpace(latestVer)
-                    ? "立即安装并重启"
-                    : $"立即安装 v{latestVer} 并重启";
+                    ? Loc.T(LKeys.About_InstallNowNoVer)
+                    : Loc.F(LKeys.About_InstallNowVer, latestVer);
             }
 
             var sizeBytes = _latestUpdateResult?.InstallerAsset?.SizeBytes ?? 0;
@@ -130,8 +134,8 @@ public sealed partial class AboutViewModel : ObservableObject, IDisposable
                 : string.Empty;
 
             return string.IsNullOrWhiteSpace(latestVer)
-                ? $"下载并自动更新{sizeSuffix}"
-                : $"下载并安装 v{latestVer}{sizeSuffix}";
+                ? Loc.F(LKeys.About_DownloadAutoNoVer, sizeSuffix)
+                : Loc.F(LKeys.About_DownloadAutoVer, latestVer, sizeSuffix);
         }
     }
 
@@ -150,6 +154,26 @@ public sealed partial class AboutViewModel : ObservableObject, IDisposable
         {
             ApplyUpdateCheckResult(cached);
         }
+
+        Loc.LanguageChanged += OnLanguageChanged;
+    }
+
+    private void OnLanguageChanged(object? sender, AppLanguage e)
+    {
+        UiLoc.DispatchToUi(() =>
+        {
+            if (_disposed) return;
+            var nextInitialHint = Loc.T(LKeys.About_InitialUpdateHint);
+            if (string.Equals(UpdateStatusText, _lastInitialUpdateHint, StringComparison.Ordinal))
+            {
+                UpdateStatusText = nextInitialHint;
+            }
+
+            _lastInitialUpdateHint = nextInitialHint;
+            OnPropertyChanged(nameof(InstallModeBadgeText));
+            OnPropertyChanged(nameof(InstallModeHintText));
+            OnPropertyChanged(nameof(AutoInstallButtonText));
+        });
     }
 
     [RelayCommand]
@@ -161,7 +185,7 @@ public sealed partial class AboutViewModel : ObservableObject, IDisposable
         }
 
         IsCheckingUpdates = true;
-        UpdateStatusText = "正在检查 GitHub Releases 最新版本...";
+        UpdateStatusText = Loc.T(LKeys.About_CheckingGithub);
         try
         {
             var res = await _updateCheckService.CheckForUpdatesAsync();
@@ -170,7 +194,7 @@ public sealed partial class AboutViewModel : ObservableObject, IDisposable
         catch (Exception ex)
         {
             AppLoggerHub.CreateLogger<AboutViewModel>().ViewModelOperationFailed(ex, nameof(AboutViewModel), "CheckForUpdates");
-            UpdateStatusText = $"检查更新失败：{ex.Message}";
+            UpdateStatusText = Loc.F(LKeys.About_CheckFailed, ex.Message);
             ClearUpdateState();
         }
         finally
@@ -199,8 +223,8 @@ public sealed partial class AboutViewModel : ObservableObject, IDisposable
         IsDownloadingUpdate = true;
         DownloadProgressPercent = 0;
         IsDownloadProgressIndeterminate = true;
-        DownloadProgressText = "正在连接 GitHub 下载更新安装包并获取 SHA-256 校验摘要...";
-        UpdateStatusText = $"正在下载 NetClip v{_latestUpdateResult.LatestVersion} 安装包...";
+        DownloadProgressText = Loc.T(LKeys.About_ConnectingDownload);
+        UpdateStatusText = Loc.F(LKeys.About_DownloadingVersion, _latestUpdateResult.LatestVersion ?? string.Empty);
 
         _downloadCts?.Cancel();
         _downloadCts?.Dispose();
@@ -216,15 +240,19 @@ public sealed partial class AboutViewModel : ObservableObject, IDisposable
                 DownloadProgressPercent = p.Percentage.Value;
                 var receivedMb = p.BytesReceived / (1024.0 * 1024.0);
                 var totalMb = (p.TotalBytes ?? p.BytesReceived) / (1024.0 * 1024.0);
-                DownloadProgressText = string.Create(
-                    CultureInfo.InvariantCulture,
-                    $"正在下载：{receivedMb:F1} MB / {totalMb:F1} MB ({p.Percentage.Value:F0}%)");
+                DownloadProgressText = Loc.F(
+                    LKeys.About_DownloadProgressPct,
+                    receivedMb.ToString("F1", CultureInfo.InvariantCulture),
+                    totalMb.ToString("F1", CultureInfo.InvariantCulture),
+                    p.Percentage.Value.ToString("F0", CultureInfo.InvariantCulture));
             }
             else
             {
                 IsDownloadProgressIndeterminate = true;
                 var receivedMb = p.BytesReceived / (1024.0 * 1024.0);
-                DownloadProgressText = string.Create(CultureInfo.InvariantCulture, $"正在下载：{receivedMb:F1} MB...");
+                DownloadProgressText = Loc.F(
+                    LKeys.About_DownloadProgressBytes,
+                    receivedMb.ToString("F1", CultureInfo.InvariantCulture));
             }
         });
 
@@ -243,19 +271,19 @@ public sealed partial class AboutViewModel : ObservableObject, IDisposable
             HasDownloadedVerifiedInstaller = true;
             DownloadProgressPercent = 100;
             IsDownloadProgressIndeterminate = false;
-            DownloadProgressText = "SHA-256 校验通过，正在启动静默安装程序...";
+            DownloadProgressText = Loc.T(LKeys.About_Sha256Launching);
 
             TryStartVerifiedInstaller(result.InstallerFilePath);
         }
         catch (OperationCanceledException)
         {
-            UpdateStatusText = "已取消下载更新。";
+            UpdateStatusText = Loc.T(LKeys.About_DownloadCancelled);
             DownloadProgressText = string.Empty;
         }
         catch (Exception ex)
         {
             AppLoggerHub.CreateLogger<AboutViewModel>().ViewModelOperationFailed(ex, nameof(AboutViewModel), "DownloadAndInstallUpdate");
-            UpdateStatusText = $"自动更新失败：{ex.Message}";
+            UpdateStatusText = Loc.F(LKeys.About_AutoUpdateFailed, ex.Message);
             DownloadProgressText = string.Empty;
         }
         finally
@@ -323,6 +351,7 @@ public sealed partial class AboutViewModel : ObservableObject, IDisposable
     {
         if (_disposed) return;
         _disposed = true;
+        Loc.LanguageChanged -= OnLanguageChanged;
         try { _downloadCts?.Cancel(); } catch (ObjectDisposedException) { }
         try { _downloadCts?.Dispose(); } catch { }
         _downloadCts = null;
@@ -373,18 +402,18 @@ public sealed partial class AboutViewModel : ObservableObject, IDisposable
     {
         if (_launchInstaller is null)
         {
-            UpdateStatusText = "安装包已校验完成，但当前环境未配置自动启动安装程序。";
+            UpdateStatusText = Loc.T(LKeys.About_InstallerNoLauncher);
             return;
         }
 
         if (_launchInstaller(installerPath, out var launchError))
         {
-            UpdateStatusText = "已启动安装程序，NetClip 将自动关闭并在更新完成后重新启动...";
+            UpdateStatusText = Loc.T(LKeys.About_InstallerLaunched);
             return;
         }
 
         UpdateStatusText = string.IsNullOrWhiteSpace(launchError)
-            ? "未能启动安装程序（可能已取消权限确认），可点击上方按钮重试。"
+            ? Loc.T(LKeys.About_InstallerLaunchCancelled)
             : launchError;
         DownloadProgressText = string.Empty;
     }

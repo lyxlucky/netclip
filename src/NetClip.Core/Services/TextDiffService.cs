@@ -1,4 +1,5 @@
 using System.Text;
+using NetClip.Core.Localization;
 
 namespace NetClip.Core.Services;
 
@@ -11,8 +12,8 @@ public sealed record TextDiffResult(
 {
     public bool AreIdentical => AddedLines == 0 && RemovedLines == 0;
     public string SummaryLabel => AreIdentical
-        ? "两条剪辑文本完全一致"
-        : $"+{AddedLines} 行新增 · -{RemovedLines} 行删除 · {UnchangedLines} 行相同";
+        ? Loc.T(LKeys.Core_Diff_Identical)
+        : Loc.F(LKeys.Core_Diff_Summary, AddedLines, RemovedLines, UnchangedLines);
 }
 
 /// <summary>
@@ -25,9 +26,11 @@ public static class TextDiffService
     public static TextDiffResult ComputeUnifiedDiff(
         string? leftText,
         string? rightText,
-        string leftLabel = "剪辑 A",
-        string rightLabel = "剪辑 B")
+        string? leftLabel = null,
+        string? rightLabel = null)
     {
+        var effectiveLeftLabel = leftLabel ?? Loc.T(LKeys.Core_Diff_DefaultLeftLabel);
+        var effectiveRightLabel = rightLabel ?? Loc.T(LKeys.Core_Diff_DefaultRightLabel);
         var leftAll = SplitNormalizedLines(leftText);
         var rightAll = SplitNormalizedLines(rightText);
 
@@ -51,8 +54,8 @@ public static class TextDiffService
         }
 
         var sb = new StringBuilder();
-        sb.Append("--- ").AppendLine(leftLabel);
-        sb.Append("+++ ").AppendLine(rightLabel);
+        sb.Append("--- ").AppendLine(effectiveLeftLabel);
+        sb.Append("+++ ").AppendLine(effectiveRightLabel);
         sb.Append("@@ -1,").Append(m).Append(" +1,").Append(n).AppendLine(" @@");
 
         var added = 0;
@@ -100,7 +103,7 @@ public static class TextDiffService
 
         if (truncated)
         {
-            sb.AppendLine($"@@ 内容超出 {MaxDiffLinesPerSide} 行上限，仅对比前 {MaxDiffLinesPerSide} 行 @@");
+            sb.AppendLine(Loc.F(LKeys.Core_Diff_TruncatedHeader, MaxDiffLinesPerSide));
         }
 
         return new TextDiffResult(added, removed, unchanged, sb.ToString().TrimEnd(), truncated);

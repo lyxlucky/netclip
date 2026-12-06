@@ -5,6 +5,7 @@ using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using NetClip.App.Converters;
 using NetClip.App.Services;
+using NetClip.Core.Localization;
 using NetClip.Core.Models;
 
 namespace NetClip.App.ViewModels;
@@ -32,7 +33,9 @@ public sealed partial class UrlQueryParamViewModel : ObservableObject
     private bool _isRevealed;
 
     public string DisplayValue => IsSensitive && !IsRevealed ? "••••••••" : RawValue;
-    public string RevealToggleLabel => IsRevealed ? "隐藏" : "显隐";
+    public string RevealToggleLabel => IsRevealed
+        ? Loc.T(LKeys.Settings_Lan_HideSecret)
+        : Loc.T(LKeys.UrlCard_ParamReveal);
 
     public UrlQueryParamViewModel(UrlQueryParamItem item)
     {
@@ -41,6 +44,8 @@ public sealed partial class UrlQueryParamViewModel : ObservableObject
         IsSensitive = item.IsSensitive;
         IsTrackingParam = item.IsTrackingParam;
     }
+
+    public void RefreshLocalization() => OnPropertyChanged(nameof(RevealToggleLabel));
 
     [RelayCommand]
     private void ToggleReveal()
@@ -63,6 +68,7 @@ public sealed partial class UrlPreviewCardViewModel : ObservableObject
     private readonly Action? _requestOpen;
     private readonly Action? _requestCopyClean;
     private readonly Action? _requestCopyMarkdown;
+    private DateTimeOffset? _lastRecordNowUtc;
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(IsManualWait))]
@@ -98,14 +104,14 @@ public sealed partial class UrlPreviewCardViewModel : ObservableObject
     [ObservableProperty] private string _displaySiteName = string.Empty;
     [ObservableProperty] private string _httpStatusBadge = string.Empty;
     [ObservableProperty] private bool _hasHttpStatusBadge;
-    [ObservableProperty] private string _cacheStatusBadge = "L1 离线解析";
+    [ObservableProperty] private string _cacheStatusBadge = Loc.T(LKeys.UrlCard_CacheL1);
     [ObservableProperty] private string _nonHtmlSummary = string.Empty;
     [ObservableProperty] private string _nonHtmlContentTypeBadge = string.Empty;
     [ObservableProperty] private string _blockedHeadline = string.Empty;
     [ObservableProperty] private string _blockedDetail = string.Empty;
     [ObservableProperty] private bool _canManualOverrideSensitive;
     [ObservableProperty] private string _failedDetail = string.Empty;
-    [ObservableProperty] private string _manualWaitHint = "当前为手动预览模式，尚未发起网络请求。";
+    [ObservableProperty] private string _manualWaitHint = Loc.T(LKeys.UrlCard_ManualHintDefault);
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(HasThumbnail))]
@@ -120,8 +126,12 @@ public sealed partial class UrlPreviewCardViewModel : ObservableObject
     public bool HasQueryParams => QueryParams.Count > 0;
     public bool HasThumbnail => ThumbnailBitmap is not null;
     public bool HasFavicon => FaviconBitmap is not null;
-    public string SecurityBadgeText => IsHttps ? "HTTPS 安全连接" : "HTTP 明文链接";
-    public string TrackingSummaryText => TrackingParamCount > 0 ? $"已发现 {TrackingParamCount} 个追踪参数" : string.Empty;
+    public string SecurityBadgeText => IsHttps
+        ? Loc.T(LKeys.UrlCard_HttpsBadge)
+        : Loc.T(LKeys.UrlCard_HttpBadge);
+    public string TrackingSummaryText => TrackingParamCount > 0
+        ? Loc.F(LKeys.UrlCard_TrackingSummary, TrackingParamCount)
+        : string.Empty;
 
     public bool IsManualWait => UiState == UrlPreviewUiState.IdleManualWait;
     public bool IsLoading => UiState == UrlPreviewUiState.Loading;
@@ -171,13 +181,14 @@ public sealed partial class UrlPreviewCardViewModel : ObservableObject
         DisplaySiteName = string.Empty;
         HttpStatusBadge = string.Empty;
         HasHttpStatusBadge = false;
-        CacheStatusBadge = "L1 离线解析";
+        CacheStatusBadge = Loc.T(LKeys.UrlCard_CacheL1);
         NonHtmlSummary = string.Empty;
         NonHtmlContentTypeBadge = string.Empty;
         BlockedHeadline = string.Empty;
         BlockedDetail = string.Empty;
         CanManualOverrideSensitive = false;
         FailedDetail = string.Empty;
+        _lastRecordNowUtc = null;
         ThumbnailBitmap = null;
         FaviconBitmap = null;
         QueryParams.Clear();
@@ -218,10 +229,12 @@ public sealed partial class UrlPreviewCardViewModel : ObservableObject
         HasDescription = !string.IsNullOrWhiteSpace(details.Path) && details.Path != "/";
         HttpStatusBadge = string.Empty;
         HasHttpStatusBadge = false;
-        CacheStatusBadge = fetchMode == UrlPreviewFetchMode.Disabled ? "离线模式 · 仅 L1 本地解析" : "L1 本地解析就绪";
+        CacheStatusBadge = fetchMode == UrlPreviewFetchMode.Disabled
+            ? Loc.T(LKeys.UrlCard_CacheDisabled)
+            : Loc.T(LKeys.UrlCard_CacheL1Ready);
         ManualWaitHint = fetchMode == UrlPreviewFetchMode.Disabled
-            ? "已开启离线模式，禁止外部网络预览请求（可在设置 → 隐私中更改）。"
-            : "当前为手动预览模式，尚未发起网络请求。";
+            ? Loc.T(LKeys.UrlCard_ManualHintDisabled)
+            : Loc.T(LKeys.UrlCard_ManualHintDefault);
 
         QueryParams.Clear();
         foreach (var q in details.QueryParams)
@@ -239,7 +252,7 @@ public sealed partial class UrlPreviewCardViewModel : ObservableObject
     public void SetLoading()
     {
         UiState = UrlPreviewUiState.Loading;
-        CacheStatusBadge = "正在安全抓取网页元数据...";
+        CacheStatusBadge = Loc.T(LKeys.UrlCard_CacheFetching);
     }
 
     public void ApplyRecord(
@@ -249,13 +262,14 @@ public sealed partial class UrlPreviewCardViewModel : ObservableObject
         bool loadImages = true)
     {
         CurrentRecord = record;
+        _lastRecordNowUtc = nowUtc;
         HttpStatusBadge = record.HttpStatusCode.HasValue ? $"{record.HttpStatusCode.Value}" : string.Empty;
         HasHttpStatusBadge = record.HttpStatusCode.HasValue;
 
         var ageText = ClipboardConverters.FormatRelativeTime(record.FetchedAtUtc, nowUtc);
         CacheStatusBadge = record.Status is UrlPreviewStatus.Succeeded or UrlPreviewStatus.NonHtmlResource
-            ? $"缓存时间: {ageText}"
-            : "L1 本地解析";
+            ? Loc.F(LKeys.UrlCard_CacheTime, ageText)
+            : Loc.T(LKeys.UrlCard_CacheLocal);
 
         switch (record.Status)
         {
@@ -280,7 +294,7 @@ public sealed partial class UrlPreviewCardViewModel : ObservableObject
                 var sizePart = record.ContentLength is > 0
                     ? $" · {ClipboardConverters.FormatByteSize(record.ContentLength.Value)}"
                     : string.Empty;
-                NonHtmlSummary = $"远端资源为 {friendlyKind}{sizePart}，已仅读取响应头，未自动下载正文。";
+                NonHtmlSummary = Loc.F(LKeys.UrlCard_NonHtmlSummary, friendlyKind, sizePart);
                 DisplayTitle = $"{friendlyKind} · {HostDisplay}";
                 UiState = UrlPreviewUiState.NonHtmlResource;
                 break;
@@ -293,6 +307,63 @@ public sealed partial class UrlPreviewCardViewModel : ObservableObject
             default:
                 FailedDetail = DescribeFailure(record.ErrorCode, record.HttpStatusCode);
                 UiState = UrlPreviewUiState.Failed;
+                break;
+        }
+    }
+
+    public void RefreshLocalization()
+    {
+        OnPropertyChanged(nameof(SecurityBadgeText));
+        OnPropertyChanged(nameof(TrackingSummaryText));
+        foreach (var param in QueryParams)
+        {
+            param.RefreshLocalization();
+        }
+
+        ManualWaitHint = IsPreviewDisabledMode
+            ? Loc.T(LKeys.UrlCard_ManualHintDisabled)
+            : Loc.T(LKeys.UrlCard_ManualHintDefault);
+
+        if (UiState == UrlPreviewUiState.Loading)
+        {
+            CacheStatusBadge = Loc.T(LKeys.UrlCard_CacheFetching);
+            return;
+        }
+
+        if (CurrentRecord is null)
+        {
+            CacheStatusBadge = ParsedDetails is null
+                ? Loc.T(LKeys.UrlCard_CacheL1)
+                : (IsPreviewDisabledMode ? Loc.T(LKeys.UrlCard_CacheDisabled) : Loc.T(LKeys.UrlCard_CacheL1Ready));
+            return;
+        }
+
+        var nowUtc = _lastRecordNowUtc ?? DateTimeOffset.UtcNow;
+        var ageText = ClipboardConverters.FormatRelativeTime(CurrentRecord.FetchedAtUtc, nowUtc);
+        CacheStatusBadge = CurrentRecord.Status is UrlPreviewStatus.Succeeded or UrlPreviewStatus.NonHtmlResource
+            ? Loc.F(LKeys.UrlCard_CacheTime, ageText)
+            : Loc.T(LKeys.UrlCard_CacheLocal);
+
+        switch (CurrentRecord.Status)
+        {
+            case UrlPreviewStatus.NonHtmlResource:
+                var friendlyKind = DescribeContentType(CurrentRecord.ContentType);
+                var sizePart = CurrentRecord.ContentLength is > 0
+                    ? $" · {ClipboardConverters.FormatByteSize(CurrentRecord.ContentLength.Value)}"
+                    : string.Empty;
+                NonHtmlSummary = Loc.F(LKeys.UrlCard_NonHtmlSummary, friendlyKind, sizePart);
+                DisplayTitle = $"{friendlyKind} · {HostDisplay}";
+                break;
+
+            case UrlPreviewStatus.BlockedByPolicy:
+                (BlockedHeadline, BlockedDetail, CanManualOverrideSensitive) = DescribePolicyBlock(CurrentRecord.ErrorCode, ParsedDetails);
+                break;
+
+            case UrlPreviewStatus.Succeeded:
+                break;
+
+            default:
+                FailedDetail = DescribeFailure(CurrentRecord.ErrorCode, CurrentRecord.HttpStatusCode);
                 break;
         }
     }
@@ -358,57 +429,57 @@ public sealed partial class UrlPreviewCardViewModel : ObservableObject
         return errorCode switch
         {
             "sensitive_query_param" => (
-                "隐私保护：已暂停自动联网抓取",
+                Loc.T(LKeys.UrlCard_BlockSensitiveTitle),
                 string.IsNullOrWhiteSpace(sensitiveKey)
-                    ? "检测到 URL 含有敏感令牌、JWT 或一次性验证路径，已跳过自动外联，下方敏感参数值已默认打码。"
-                    : $"检测到敏感参数 `{sensitiveKey}`（可能为一次性登录令牌或预签名链接），已跳过自动外联。",
+                    ? Loc.T(LKeys.UrlCard_BlockSensitiveGeneric)
+                    : Loc.F(LKeys.UrlCard_BlockSensitiveKey, sensitiveKey),
                 true),
             "ignored_domain" => (
-                "域名策略：位于预览黑名单中",
-                $"主机 `{details?.DisplayHost ?? ""}` 匹配了设置中的忽略预览域名规则，仅展示 L1 本地解析。",
+                Loc.T(LKeys.UrlCard_BlockDomainTitle),
+                Loc.F(LKeys.UrlCard_BlockDomainDetail, details?.DisplayHost ?? ""),
                 false),
             "loopback" => (
-                "SSRF 安全拦截：已阻断本机回环地址",
-                $"目标地址 `{details?.DisplayHost ?? ""}` 指向本机回环（127.0.0.0/8 或 ::1），严禁预览请求探测本机端口。",
+                Loc.T(LKeys.UrlCard_BlockLoopbackTitle),
+                Loc.F(LKeys.UrlCard_BlockLoopbackDetail, details?.DisplayHost ?? ""),
                 false),
             "private_network" or "private_ipv4" or "private_ipv6" or "link_local" or "cgnat" => (
-                "SSRF 安全拦截：已阻断内网 / 保留地址",
-                $"目标主机 `{details?.DisplayHost ?? ""}` 属于内网或云元数据保留网段，已拒绝发起网络请求。",
+                Loc.T(LKeys.UrlCard_BlockPrivateTitle),
+                Loc.F(LKeys.UrlCard_BlockPrivateDetail, details?.DisplayHost ?? ""),
                 false),
             "redirect_downgrade" => (
-                "安全拦截：检测到 HTTPS → HTTP 协议降级重定向",
-                "远端服务器尝试将加密链接降级跳转至明文 HTTP 地址，已中止预览加载。",
+                Loc.T(LKeys.UrlCard_BlockDowngradeTitle),
+                Loc.T(LKeys.UrlCard_BlockDowngradeDetail),
                 false),
             "preview_disabled" => (
-                "当前处于离线模式",
-                "URL 外部预览已在设置中禁用，以下提供完整的 L1 本地结构化解析。",
+                Loc.T(LKeys.UrlCard_BlockDisabledTitle),
+                Loc.T(LKeys.UrlCard_BlockDisabledDetail),
                 false),
             _ => (
-                "安全策略已拦截外部预览",
-                $"拦截原因：{errorCode ?? "policy_blocked"}，仅展示 L1 本地离线解析。",
+                Loc.T(LKeys.UrlCard_BlockGenericTitle),
+                Loc.F(LKeys.UrlCard_BlockGenericDetail, errorCode ?? "policy_blocked"),
                 false)
         };
     }
 
     public static string DescribeFailure(string? errorCode, int? statusCode) => errorCode switch
     {
-        "timeout" => "请求超时（> 5 秒），目标站点响应过慢或当前网络不可达。",
-        "too_many_redirects" => "重定向次数过多（超过 3 跳上限），已中止抓取。",
-        "redirect_loop" => "检测到重定向环路，无法获取网页元数据。",
-        "network_error" => "网络连接失败（离线、DNS 解析失败或 TLS 握手被拒绝）。",
-        _ when statusCode.HasValue => $"远端服务器返回 HTTP {statusCode.Value}（可能启用了防爬校验或页面不存在）。",
-        _ => $"无法加载网页预览（{errorCode ?? "unknown_error"}），下方保留完整 L1 本地结构化解析。"
+        "timeout" => Loc.T(LKeys.UrlCard_FailTimeout),
+        "too_many_redirects" => Loc.T(LKeys.UrlCard_FailTooManyRedirects),
+        "redirect_loop" => Loc.T(LKeys.UrlCard_FailRedirectLoop),
+        "network_error" => Loc.T(LKeys.UrlCard_FailNetwork),
+        _ when statusCode.HasValue => Loc.F(LKeys.UrlCard_FailHttpStatus, statusCode.Value),
+        _ => Loc.F(LKeys.UrlCard_FailGeneric, errorCode ?? "unknown_error")
     };
 
     private static string DescribeContentType(string? contentType) => contentType?.ToLowerInvariant() switch
     {
-        "application/pdf" => "PDF 文档",
-        "application/zip" or "application/x-zip-compressed" or "application/gzip" => "压缩包文件",
-        "application/json" => "JSON 数据接口",
-        "text/plain" => "纯文本资源",
-        var ct when ct is not null && ct.StartsWith("image/", StringComparison.Ordinal) => "图片直链",
-        var ct when ct is not null && ct.StartsWith("video/", StringComparison.Ordinal) => "视频资源",
-        var ct when ct is not null && ct.StartsWith("audio/", StringComparison.Ordinal) => "音频资源",
-        _ => contentType ?? "非 HTML 二进制资源"
+        "application/pdf" => Loc.T(LKeys.UrlCard_TypePdf),
+        "application/zip" or "application/x-zip-compressed" or "application/gzip" => Loc.T(LKeys.UrlCard_TypeArchive),
+        "application/json" => Loc.T(LKeys.UrlCard_TypeJson),
+        "text/plain" => Loc.T(LKeys.UrlCard_TypePlainText),
+        var ct when ct is not null && ct.StartsWith("image/", StringComparison.Ordinal) => Loc.T(LKeys.UrlCard_TypeImage),
+        var ct when ct is not null && ct.StartsWith("video/", StringComparison.Ordinal) => Loc.T(LKeys.UrlCard_TypeVideo),
+        var ct when ct is not null && ct.StartsWith("audio/", StringComparison.Ordinal) => Loc.T(LKeys.UrlCard_TypeAudio),
+        _ => contentType ?? Loc.T(LKeys.UrlCard_TypeBinary)
     };
 }

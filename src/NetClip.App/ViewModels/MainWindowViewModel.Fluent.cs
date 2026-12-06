@@ -5,6 +5,7 @@ using CommunityToolkit.Mvvm.Input;
 using NetClip.App.Services;
 using NetClip.App.Services.Latex;
 using NetClip.Core.Abstractions;
+using NetClip.Core.Localization;
 using NetClip.Core.Models;
 using NetClip.Core.Services;
 
@@ -90,16 +91,16 @@ public sealed partial class MainWindowViewModel
     [ObservableProperty] private bool _isCaseSensitiveSearch;
     [ObservableProperty] private bool _isQuickPinnedToggle;
     [ObservableProperty] private int _selectedSortOrderIndex; // 0=RecentUsed, 1=CreatedNewest, 2=MostPasted
-    [ObservableProperty] private string _selectedQuickGroupLabel = "分组: 全部剪辑";
+    [ObservableProperty] private string _selectedQuickGroupLabel = Loc.T(LKeys.MainFluent_QuickGroupAll);
     [ObservableProperty] private long? _selectedQuickGroupId;
     [ObservableProperty] private bool _isQuickPreviewVisible = true;
     [ObservableProperty] private ClipboardEntryViewModel? _quickPreviewImageEntry;
 
-    public IReadOnlyList<string> SortOrderOptions { get; } =
+    public IReadOnlyList<string> SortOrderOptions =>
     [
-        "按最近使用",
-        "按捕获时间",
-        "按粘贴次数"
+        Loc.T(LKeys.MainFluent_SortRecent),
+        Loc.T(LKeys.MainFluent_SortCreated),
+        Loc.T(LKeys.MainFluent_SortMostPasted)
     ];
 
     public string CurrentSortLabel => SortOrderOptions[Math.Clamp(SelectedSortOrderIndex, 0, SortOrderOptions.Count - 1)];
@@ -107,8 +108,12 @@ public sealed partial class MainWindowViewModel
     // --- Workbench Checkbox Multi-Selection (02 / 09) ---
     [ObservableProperty] private bool _isAllChecked;
     [ObservableProperty] private int _checkedCount;
-    public string CheckedCountLabel => CheckedCount > 0 ? $"已选 {CheckedCount} 项" : "全选";
-    public string DeleteSelectedButtonLabel => CheckedCount > 0 ? $"删除选中 ({CheckedCount})" : "删除选中";
+    public string CheckedCountLabel => CheckedCount > 0
+        ? Loc.F(LKeys.MainFluent_CheckedCount, CheckedCount)
+        : Loc.T(LKeys.MainFluent_SelectAll);
+    public string DeleteSelectedButtonLabel => CheckedCount > 0
+        ? Loc.F(LKeys.MainFluent_DeleteCheckedCount, CheckedCount)
+        : Loc.T(LKeys.MainFluent_DeleteChecked);
     public bool HasCheckedItems => CheckedCount > 0;
 
     // --- Workbench Smart View Active States (02 / 09) ---
@@ -169,26 +174,30 @@ public sealed partial class MainWindowViewModel
         });
     }
 
-    public string WorkbenchSubtitlePill => $"本地库: {AllCount:N0} 条 · 局域网在线: {OnlineLanPeerCount} 台";
-    public string MonitoringToggleLabel => IsActivelyListening ? "监听中 (点击暂停)" : "已暂停 (点击恢复)";
+    public string WorkbenchSubtitlePill => Loc.F(LKeys.MainFluent_WorkbenchSubtitle, AllCount, OnlineLanPeerCount);
+    public string MonitoringToggleLabel => IsActivelyListening
+        ? Loc.T(LKeys.MainFluent_MonitoringActive)
+        : Loc.T(LKeys.MainFluent_MonitoringPaused);
     public string TrayStatusHeaderTitle => IsActivelyListening
-        ? "NetClip 正在监听"
-        : (IsTemporarilyPaused ? "NetClip 临时暂停中" : "NetClip 已暂停监听");
-    public string TrayStatusHeaderSubtitle => $"今日 {TodayCount:N0} 条 · 共 {AllCount:N0} 条";
-    public string TrayPauseButtonLabel => IsActivelyListening ? "暂停" : "恢复";
-    public string TrayLanMenuLabel => $"局域网同步节点 ({OnlineLanPeerCount} 在线)";
-    public string QuickPasteAllChipLabel => $"全部 ({AllCount:N0})";
-    public string QuickPastePinnedChipLabel => $"置顶常驻 ({PinnedCount:N0})";
-    public string QuickPasteMatchHint => $"匹配 {Entries.Count:N0} 条 · ↑↓ 移动 · Enter 粘贴";
+        ? Loc.T(LKeys.TrayPopover_HeaderListening)
+        : (IsTemporarilyPaused ? Loc.T(LKeys.TrayPopover_HeaderTempPaused) : Loc.T(LKeys.TrayPopover_HeaderPaused));
+    public string TrayStatusHeaderSubtitle => Loc.F(LKeys.TrayPopover_SubtitleCounts, TodayCount, AllCount);
+    public string TrayPauseButtonLabel => IsActivelyListening
+        ? Loc.T(LKeys.TrayPopover_PauseBtn)
+        : Loc.T(LKeys.TrayPopover_ResumeBtn);
+    public string TrayLanMenuLabel => Loc.F(LKeys.TrayPopover_LanMenuLabel, OnlineLanPeerCount);
+    public string QuickPasteAllChipLabel => Loc.F(LKeys.MainFluent_QuickAllChip, AllCount);
+    public string QuickPastePinnedChipLabel => Loc.F(LKeys.MainFluent_QuickPinnedChip, PinnedCount);
+    public string QuickPasteMatchHint => Loc.F(LKeys.MainFluent_QuickMatchHint, Entries.Count);
     public string QuickPasteFooterStatus => IsActivelyListening
-        ? "剪贴板监听中 · SQLite 本地存储"
-        : "剪贴板监听已暂停 · 点击恢复监听";
+        ? Loc.T(LKeys.MainFluent_QuickFooterListening)
+        : Loc.T(LKeys.MainFluent_QuickFooterPaused);
     public string QuickPasteTextPreviewTitle => SelectedEntry is not null
-        ? $"文本实时预览 · 第 {Math.Max(1, Entries.IndexOf(SelectedEntry) + 1)} 项 ({SelectedEntry.ShortFormatBadge})"
-        : "文本实时预览";
+        ? Loc.F(LKeys.MainFluent_QuickTextPreviewItem, Math.Max(1, Entries.IndexOf(SelectedEntry) + 1), SelectedEntry.ShortFormatBadge)
+        : Loc.T(LKeys.MainFluent_QuickTextPreview);
     public string QuickPasteImagePreviewTitle => QuickPreviewImageEntry is not null
-        ? $"图片快捷预览 · 第 {Math.Max(1, Entries.IndexOf(QuickPreviewImageEntry) + 1)} 项 (PNG)"
-        : "图片快捷预览";
+        ? Loc.F(LKeys.MainFluent_QuickImagePreviewItem, Math.Max(1, Entries.IndexOf(QuickPreviewImageEntry) + 1))
+        : Loc.T(LKeys.MainFluent_QuickImagePreview);
     public bool HasQuickPreviewImage => QuickPreviewImageEntry is not null;
 
     // --- Right Inspector Tabs & State (02 / 08 / 16) ---
@@ -248,7 +257,7 @@ public sealed partial class MainWindowViewModel
     private readonly SequentialPasteQueue _pasteQueue = new();
     public int PasteQueueRemainingCount => _pasteQueue.RemainingCount;
     public bool HasActivePasteQueue => _pasteQueue.IsActive;
-    public string PasteQueueButtonLabel => $"粘贴队列下一条 ({_pasteQueue.RemainingCount})";
+    public string PasteQueueButtonLabel => Loc.F(LKeys.MainFluent_PasteQueueNext, _pasteQueue.RemainingCount);
 
     public SemanticClipKind SelectedEntrySemanticKind => SelectedEntry?.Model.SemanticKind ?? SemanticClipKind.Text;
     public bool IsSelectedEntryOpenableUrl => SelectedEntry?.HasOpenableUrl == true;
@@ -272,12 +281,15 @@ public sealed partial class MainWindowViewModel
     [ObservableProperty] private string _pickedColorHex = "#146C2E";
     public Bitmap? EffectiveInspectorZoomBitmap => InspectorZoomBitmap ?? SelectedEntry?.FullImage;
     public string InspectorZoomLabel => $"{(int)Math.Round(InspectorImageZoom * 100)}%";
-    public string ImageCompressionStatusLabel => "PNG 无损存储";
+    public string ImageCompressionStatusLabel => Loc.T(LKeys.MainFluent_PngLossless);
 
     // --- HDROP File List Inspector State (08 / 16 + 17 Scenario B) ---
     public ObservableCollection<FileInspectItem> InspectedFiles { get; } = new();
-    [ObservableProperty] private string _fileValidityBadge = "0/0 路径有效";
-    [ObservableProperty] private string _fileTotalSizeLabel = "共 0 项 · 0 B";
+    private int? _lastFileValidCount;
+    private int? _lastFileTotalCount;
+    private long? _lastFileTotalSizeBytes;
+    [ObservableProperty] private string _fileValidityBadge = Loc.F(LKeys.MainFluent_FileValidity, 0, 0);
+    [ObservableProperty] private string _fileTotalSizeLabel = Loc.F(LKeys.MainFluent_FileTotalSize, 0, "0 B");
     [ObservableProperty] private string _filePathFormatMode = "win"; // win, unix, quoted
     [ObservableProperty] private string _formattedFilePathsPreview = string.Empty;
     [ObservableProperty] private bool _hasBrokenFilePaths;
@@ -302,11 +314,11 @@ public sealed partial class MainWindowViewModel
     {
         get
         {
-            var q = string.IsNullOrWhiteSpace(SearchText) ? "(无关键词)" : SearchText.Trim();
+            var q = string.IsNullOrWhiteSpace(SearchText) ? Loc.T(LKeys.MainFluent_NoKeyword) : SearchText.Trim();
             var scope = ActiveNavKey.StartsWith("group:", StringComparison.Ordinal)
-                ? (Groups.FirstOrDefault(g => $"group:{g.Id}" == ActiveNavKey)?.Name ?? "分组")
+                ? (Groups.FirstOrDefault(g => $"group:{g.Id}" == ActiveNavKey)?.Name ?? Loc.T(LKeys.MainFluent_GroupScopeFallback))
                 : ActiveNavKey;
-            return $"查询: {q} · 视图: {scope} · 0 条命中";
+            return Loc.F(LKeys.MainFluent_NoMatchDiag, q, scope);
         }
     }
 
@@ -321,6 +333,7 @@ public sealed partial class MainWindowViewModel
     [NotifyPropertyChangedFor(nameof(IsActiveLanErrorPortBind))]
     [NotifyPropertyChangedFor(nameof(LanErrorCardHeadline))]
     [NotifyPropertyChangedFor(nameof(LanErrorEndpointPrefix))]
+    [NotifyPropertyChangedFor(nameof(LanErrorStatusLine))]
     [NotifyPropertyChangedFor(nameof(LanErrorSecondaryActionLabel))]
     [NotifyPropertyChangedFor(nameof(LanErrorPrimaryActionLabel))]
     [NotifyPropertyChangedFor(nameof(LanErrorMessage))]
@@ -336,17 +349,24 @@ public sealed partial class MainWindowViewModel
         (string.Equals(ActiveLanSyncError.ErrorCode, "PORT_BIND_FAILED", StringComparison.OrdinalIgnoreCase) ||
          ActiveLanSyncError.PeerId == 0);
     public string LanErrorCardHeadline => IsActiveLanErrorPortBind
-        ? "本地监听端口绑定失败"
-        : "无法与对端节点建立加密通道";
-    public string LanErrorEndpointPrefix => IsActiveLanErrorPortBind ? "监听地址: " : "对端: ";
-    public string LanErrorSecondaryActionLabel => IsActiveLanErrorPortBind ? "调整监听端口" : "核对同步密钥";
-    public string LanErrorPrimaryActionLabel => IsActiveLanErrorPortBind ? "重试启动监听" : "立即重试连接";
+        ? Loc.T(LKeys.MainFluent_LanErrPortHeadline)
+        : Loc.T(LKeys.MainFluent_LanErrPeerHeadline);
+    public string LanErrorEndpointPrefix => IsActiveLanErrorPortBind
+        ? Loc.T(LKeys.MainFluent_LanErrListenPrefix)
+        : Loc.T(LKeys.MainFluent_LanErrPeerPrefix);
+    public string LanErrorStatusLine => Loc.F(LKeys.Workbench_LanErrorStatusLine, LanErrorEndpointPrefix, LanErrorEndpoint, LanErrorCode);
+    public string LanErrorSecondaryActionLabel => IsActiveLanErrorPortBind
+        ? Loc.T(LKeys.MainFluent_LanErrFixPortBtn)
+        : Loc.T(LKeys.MainFluent_LanErrCheckKeyBtn);
+    public string LanErrorPrimaryActionLabel => IsActiveLanErrorPortBind
+        ? Loc.T(LKeys.MainFluent_LanErrRetryListenBtn)
+        : Loc.T(LKeys.MainFluent_LanErrRetryPeerBtn);
     public string LanListenPortBadge => IsLanSyncActive
-        ? $"端口 {_historyService.CurrentSettings.LanSyncPort}"
-        : "未启用";
+        ? Loc.F(LKeys.TrayPopover_PortBadge, _historyService.CurrentSettings.LanSyncPort)
+        : Loc.T(LKeys.TrayPopover_NotEnabled);
     public bool HasAnyLanPeers => LanPeers.Count > 0;
     public bool IsLanSyncActive => _lanSyncService?.IsRunning == true;
-    public string LanSidebarBadgeText => IsLanSyncActive ? "AES-256" : "未启用";
+    public string LanSidebarBadgeText => IsLanSyncActive ? "AES-256" : Loc.T(LKeys.TrayPopover_NotEnabled);
 
     // --- Inline New Group Creator inside Workbench Sidebar (02) ---
     [ObservableProperty] private bool _isSidebarNewGroupOpen;
@@ -409,7 +429,7 @@ public sealed partial class MainWindowViewModel
     public string SelectedSourceApp => SelectedEntry?.SourceApp ?? string.Empty;
     public string SelectedExactTimestampDisplay => SelectedEntry?.ExactTimestampDisplay ?? string.Empty;
     public string SelectedSizeAndPasteCount => SelectedEntry?.SizeAndPasteCount ?? string.Empty;
-    public string SelectedGroupNameDisplay => SelectedEntry?.GroupName ?? "未分组";
+    public string SelectedGroupNameDisplay => SelectedEntry?.GroupName ?? Loc.T(LKeys.Editor_Ungrouped);
     public string SelectedSha256Summary => SelectedEntry?.Sha256Summary ?? string.Empty;
     public string SelectedTimeOnlyDisplay => SelectedEntry?.TimeOnlyDisplay ?? string.Empty;
 
@@ -492,7 +512,7 @@ public sealed partial class MainWindowViewModel
             if (_disposed) return;
             ActiveLanSyncError = err;
             OnPropertyChanged(nameof(HasLanSyncError));
-            ShowTransientStatus($"局域网同步异常 ({err.ErrorCode}): {err.PeerName}");
+            ShowTransientStatus(Loc.F(LKeys.MainFluent_LanErrorToast, err.ErrorCode, err.PeerName));
         });
     }
 
@@ -502,7 +522,7 @@ public sealed partial class MainWindowViewModel
         _uiPost(() =>
         {
             if (_disposed) return;
-            ShowTransientStatus($"收到来自 {entry.OriginDeviceName ?? "局域网节点"} 的加密剪辑");
+            ShowTransientStatus(Loc.F(LKeys.MainFluent_LanReceivedToast, entry.OriginDeviceName ?? Loc.T(LKeys.MainFluent_LanPeerFallback)));
         });
     }
 
@@ -629,26 +649,25 @@ public sealed partial class MainWindowViewModel
             InspectorRawSourceText = entry.FullText;
             InspectorHexText = ImageInspectionHelper.BuildHexDump(entry.FullText);
 
-            InspectorFormatsList.Add(new FormatListRow("CF_UNICODETEXT", "UTF-16 / UTF-8 纯文本内容", entry.SizeLabel));
-            foreach (var fmt in entry.Model.AvailableFormats)
-            {
-                InspectorFormatsList.Add(new FormatListRow(fmt, "富文本剪贴板原始载荷", "已缓存"));
-            }
+            RebuildInspectorFormatsList(entry);
         }
         else if (entry.IsImage)
         {
             // Defer full-resolution WriteableBitmap decode until the user actually activates/clicks eyedropper
             _eyedropperBitmapPath = entry.FullImagePath;
             QuickPreviewImageEntry = entry;
-            InspectorFormatsList.Add(new FormatListRow("PNG / CF_DIB", $"{entry.ImageDimensionsLabel ?? "位图"} · 32-bit RGBA", entry.SizeLabel));
+            RebuildInspectorFormatsList(entry);
             _ = TriggerInspectorOcrAsync(entry, bypassCache: false, debounceMs: InspectorOcrDebounceMs);
         }
         else if (entry.IsFiles)
         {
-            FileValidityBadge = "正在检测路径...";
-            FileTotalSizeLabel = $"共 {entry.FilePaths.Count} 项";
+            _lastFileValidCount = null;
+            _lastFileTotalCount = entry.FilePaths.Count;
+            _lastFileTotalSizeBytes = null;
+            FileValidityBadge = Loc.T(LKeys.MainFluent_CheckingPaths);
+            FileTotalSizeLabel = Loc.F(LKeys.MainFluent_FileCountOnly, entry.FilePaths.Count);
             FormattedFilePathsPreview = ImageInspectionHelper.FormatFilePaths(entry.FilePaths, FilePathFormatMode);
-            InspectorFormatsList.Add(new FormatListRow("CF_HDROP", $"{entry.FilePaths.Count} 个 Windows 文件路径引用", FileTotalSizeLabel));
+            RebuildInspectorFormatsList(entry);
             _fileInspectCts = new CancellationTokenSource();
             _ = InspectSelectedFilesAsync(entry, _fileInspectCts.Token);
         }
@@ -712,8 +731,11 @@ public sealed partial class MainWindowViewModel
                     else if (string.IsNullOrEmpty(FirstMissingFilePath)) FirstMissingFilePath = fi.FullPath;
                 }
 
-                FileValidityBadge = $"{validCount}/{inspected.Count} 路径有效";
-                FileTotalSizeLabel = $"共 {inspected.Count} 项 · {ImageInspectionHelper.FormatBytes(totalSize)}";
+                _lastFileValidCount = validCount;
+                _lastFileTotalCount = inspected.Count;
+                _lastFileTotalSizeBytes = totalSize;
+                FileValidityBadge = Loc.F(LKeys.MainFluent_FileValidity, validCount, inspected.Count);
+                FileTotalSizeLabel = Loc.F(LKeys.MainFluent_FileTotalSize, inspected.Count, ImageInspectionHelper.FormatBytes(totalSize));
                 HasBrokenFilePaths = inspected.Count > 0 && validCount < inspected.Count;
                 NotifyFluentInspectorChanged();
             });
@@ -774,12 +796,12 @@ public sealed partial class MainWindowViewModel
         if (group is null)
         {
             SelectedQuickGroupId = null;
-            SelectedQuickGroupLabel = "分组: 全部剪辑";
+            SelectedQuickGroupLabel = Loc.T(LKeys.MainFluent_QuickGroupAll);
         }
         else
         {
             SelectedQuickGroupId = group.Id;
-            SelectedQuickGroupLabel = $"分组: {group.Name}";
+            SelectedQuickGroupLabel = Loc.F(LKeys.MainFluent_QuickGroupNamed, group.Name);
         }
 
         _ = RefreshAsync();
@@ -828,13 +850,13 @@ public sealed partial class MainWindowViewModel
         var url = target?.DetectedUrl;
         if (string.IsNullOrWhiteSpace(url))
         {
-            ShowTransientStatus("当前剪辑不是有效的 HTTP/HTTPS 链接");
+            ShowTransientStatus(Loc.T(LKeys.MainFluent_InvalidHttpUrl));
             return;
         }
 
         if (ShellFileHelper.OpenExternalUrl(url, out var error))
         {
-            ShowTransientStatus("已在默认浏览器中打开链接");
+            ShowTransientStatus(Loc.T(LKeys.MainFluent_OpenedInBrowser));
         }
         else if (!string.IsNullOrWhiteSpace(error))
         {
@@ -847,7 +869,7 @@ public sealed partial class MainWindowViewModel
     {
         if (SelectedEntry is null) return;
         await _historyService.CopyTransientTextAsync(SelectedEntry.FullText);
-        ShowTransientStatus("已复制到系统剪贴板");
+        ShowTransientStatus(Loc.T(LKeys.MainFluent_CopiedToSysClip));
     }
 
     [RelayCommand]
@@ -863,7 +885,7 @@ public sealed partial class MainWindowViewModel
         catch { }
 
         await _historyService.CopyTransientTextAsync(minified);
-        ShowTransientStatus("已复制压缩后的文本/JSON");
+        ShowTransientStatus(Loc.T(LKeys.MainFluent_CopiedMinified));
     }
 
     [RelayCommand]
@@ -872,7 +894,7 @@ public sealed partial class MainWindowViewModel
         if (SelectedEntry is null || !SelectedEntry.IsText) return;
         var escaped = System.Text.Json.JsonSerializer.Serialize(SelectedEntry.FullText);
         await _historyService.CopyTransientTextAsync(escaped);
-        ShowTransientStatus("已复制转义后的字符串");
+        ShowTransientStatus(Loc.T(LKeys.MainFluent_CopiedEscaped));
     }
 
     [RelayCommand]
@@ -883,8 +905,8 @@ public sealed partial class MainWindowViewModel
         var expanded = TemplateExpander.Expand(SelectedEntry.FullText, currentClipboardText: latestClipboardText);
         await _historyService.CopyTransientTextAsync(expanded);
         ShowTransientStatus(TemplateExpander.HasPlaceholders(SelectedEntry.FullText)
-            ? "已展开模板变量（{{date}}/{{uuid}}/{{clipboard}} 等）并复制到剪贴板"
-            : "已复制内容（未检测到 {{...}} 模板占位符）");
+            ? Loc.T(LKeys.MainFluent_ExpandedTemplate)
+            : Loc.T(LKeys.MainFluent_NoTemplateFound));
     }
 
     [RelayCommand]
@@ -904,7 +926,7 @@ public sealed partial class MainWindowViewModel
             var other = Entries.FirstOrDefault(e => e.IsText && e.Id != SelectedEntry.Id);
             if (other is null)
             {
-                ShowTransientStatus("请至少保留两条文本剪辑（或勾选两条文本）以进行差异对比");
+                ShowTransientStatus(Loc.T(LKeys.MainFluent_DiffNeedTwoClips));
                 return;
             }
 
@@ -913,7 +935,7 @@ public sealed partial class MainWindowViewModel
         }
         else
         {
-            ShowTransientStatus("请选择或勾选两条文本剪辑进行差异对比");
+            ShowTransientStatus(Loc.T(LKeys.MainFluent_DiffSelectTwo));
             return;
         }
 
@@ -927,7 +949,7 @@ public sealed partial class MainWindowViewModel
         InspectorDiffSummary = diff.SummaryLabel;
         IsInspectorDiffActive = true;
         InspectorTab = "preview";
-        ShowTransientStatus($"差异对比完成：{diff.SummaryLabel}");
+        ShowTransientStatus(Loc.F(LKeys.MainFluent_DiffCompleted, diff.SummaryLabel));
     }
 
     [RelayCommand]
@@ -944,13 +966,13 @@ public sealed partial class MainWindowViewModel
         var targets = GetEffectiveBatchTargets();
         if (targets.Count == 0)
         {
-            ShowTransientStatus("请先勾选或选中要加入顺序粘贴队列的剪辑");
+            ShowTransientStatus(Loc.T(LKeys.MainFluent_QueueSelectFirst));
             return;
         }
 
         var added = _pasteQueue.EnqueueRange(targets.Select(t => new QueuedPasteItem(t.Id, t.WorkbenchDisplayTitle)));
         NotifyPasteQueueChanged();
-        ShowTransientStatus($"已将 {added} 条剪辑加入顺序粘贴队列（剩余 {_pasteQueue.RemainingCount} 条）");
+        ShowTransientStatus(Loc.F(LKeys.MainFluent_QueueAdded, added, _pasteQueue.RemainingCount));
     }
 
     [RelayCommand]
@@ -960,28 +982,28 @@ public sealed partial class MainWindowViewModel
         NotifyPasteQueueChanged();
         if (next is null)
         {
-            ShowTransientStatus("顺序粘贴队列已空");
+            ShowTransientStatus(Loc.T(LKeys.MainFluent_QueueEmpty));
             return;
         }
 
         var entry = await _historyService.GetByIdAsync(next.EntryId);
         if (entry is null)
         {
-            ShowTransientStatus("队列条目已不存在，请继续下一条");
+            ShowTransientStatus(Loc.T(LKeys.MainFluent_QueueEntryMissing));
             return;
         }
 
         var ok = await _historyService.CopyToClipboardAsync(entry, countAsPaste: true);
         if (!ok)
         {
-            ShowTransientStatus("队列条目写回剪贴板失败，请重试");
+            ShowTransientStatus(Loc.T(LKeys.MainFluent_QueueWriteFailed));
             return;
         }
 
         HideAndPasteRequested?.Invoke(this, new PasteActionRequestedEventArgs(AutoPasteOnSelect));
         ShowTransientStatus(_pasteQueue.RemainingCount > 0
-            ? $"已粘贴队列项「{next.Label}」（剩余 {_pasteQueue.RemainingCount} 条）"
-            : $"已粘贴队列最后一项「{next.Label}」");
+            ? Loc.F(LKeys.MainFluent_QueuePastedMore, next.Label, _pasteQueue.RemainingCount)
+            : Loc.F(LKeys.MainFluent_QueuePastedLast, next.Label));
     }
 
     [RelayCommand]
@@ -989,7 +1011,7 @@ public sealed partial class MainWindowViewModel
     {
         _pasteQueue.Clear();
         NotifyPasteQueueChanged();
-        ShowTransientStatus("已清空顺序粘贴队列");
+        ShowTransientStatus(Loc.T(LKeys.MainFluent_QueueCleared));
     }
 
     private void NotifyPasteQueueChanged()
@@ -1005,7 +1027,7 @@ public sealed partial class MainWindowViewModel
         IsEyedropperActive = !IsEyedropperActive;
         if (IsEyedropperActive)
         {
-            ShowTransientStatus("像素取色已开启：点击或悬停截图任意位置获取 HEX 色值");
+            ShowTransientStatus(Loc.T(LKeys.MainFluent_EyedropperActive));
         }
     }
 
@@ -1066,7 +1088,7 @@ public sealed partial class MainWindowViewModel
     private async Task CopyPickedColorHexAsync()
     {
         await _historyService.CopyTransientTextAsync(PickedColorHex);
-        ShowTransientStatus($"已复制取色结果 {PickedColorHex}");
+        ShowTransientStatus(Loc.F(LKeys.MainFluent_CopiedHexColor, PickedColorHex));
     }
 
     [RelayCommand]
@@ -1074,7 +1096,7 @@ public sealed partial class MainWindowViewModel
     {
         if (SelectedEntry is null || !SelectedEntry.IsImage) return;
         await _historyService.CopyToClipboardAsync(SelectedEntry.Model, countAsPaste: false);
-        ShowTransientStatus("已复制图片到系统剪贴板");
+        ShowTransientStatus(Loc.T(LKeys.MainFluent_CopiedImage));
     }
 
     [RelayCommand]
@@ -1086,7 +1108,7 @@ public sealed partial class MainWindowViewModel
         if (SelectedEntry is null || !SelectedEntry.IsFiles) return;
         var text = ImageInspectionHelper.FormatFilePaths(SelectedEntry.FilePaths, FilePathFormatMode);
         await _historyService.CopyTransientTextAsync(text);
-        ShowTransientStatus($"已复制 {SelectedEntry.FilePaths.Count} 条文件路径");
+        ShowTransientStatus(Loc.F(LKeys.MainFluent_CopiedFilePaths, SelectedEntry.FilePaths.Count));
     }
 
     [RelayCommand]
@@ -1100,7 +1122,7 @@ public sealed partial class MainWindowViewModel
             _ => path
         };
         await _historyService.CopyTransientTextAsync(formatted);
-        ShowTransientStatus("已复制文件路径");
+        ShowTransientStatus(Loc.T(LKeys.MainFluent_CopiedSinglePath));
     }
 
     [RelayCommand]
@@ -1135,7 +1157,7 @@ public sealed partial class MainWindowViewModel
             string.Equals(p, FirstMissingFilePath, StringComparison.OrdinalIgnoreCase) ? newFilePath : p).ToArray();
         await _historyService.UpdateEntryFilePathsAsync(SelectedEntry.Id, updatedPaths);
         await RefreshAsync(preferredSelectedId: SelectedEntry.Id);
-        ShowTransientStatus("已更新文件路径引用");
+        ShowTransientStatus(Loc.T(LKeys.MainFluent_RelocatedFile));
     }
 
     [RelayCommand]
@@ -1145,7 +1167,7 @@ public sealed partial class MainWindowViewModel
         QuickChipFilter = "all";
         IsQuickPinnedToggle = false;
         SelectedQuickGroupId = null;
-        SelectedQuickGroupLabel = "分组: 全部剪辑";
+        SelectedQuickGroupLabel = Loc.T(LKeys.MainFluent_QuickGroupAll);
         NotifyNavProperties();
         _ = RefreshAsync();
     }
@@ -1160,7 +1182,7 @@ public sealed partial class MainWindowViewModel
         ActiveNavKey = "all";
         QuickChipFilter = "all";
         SelectedQuickGroupId = null;
-        SelectedQuickGroupLabel = "分组: 全部剪辑";
+        SelectedQuickGroupLabel = Loc.T(LKeys.MainFluent_QuickGroupAll);
         NotifyNavProperties();
         _ = RefreshAsync();
     }
@@ -1173,12 +1195,14 @@ public sealed partial class MainWindowViewModel
             _historyService.ResumeTemporaryPause();
             IsTemporarilyPaused = false;
             IsCaptureEnabled = true;
-            ShowTransientStatus("已恢复剪贴板监听");
+            ShowTransientStatus(Loc.T(LKeys.MainFluent_MonitoringResumed));
         }
         else
         {
             IsCaptureEnabled = !IsCaptureEnabled;
-            ShowTransientStatus(IsCaptureEnabled ? "已开启剪贴板监听" : "已暂停剪贴板监听");
+            ShowTransientStatus(IsCaptureEnabled
+                ? Loc.T(LKeys.MainFluent_MonitoringEnabled)
+                : Loc.T(LKeys.TrayPopover_MonitoringPaused));
         }
 
         OnPropertyChanged(nameof(MonitoringToggleLabel));
@@ -1193,14 +1217,14 @@ public sealed partial class MainWindowViewModel
         var targets = GetEffectiveBatchTargets();
         if (targets.Count == 0)
         {
-            ShowTransientStatus("请先勾选或选中要合并粘贴的剪辑");
+            ShowTransientStatus(Loc.T(LKeys.MainFluent_MergeSelectFirst));
             return;
         }
 
         var merged = string.Join(Environment.NewLine, targets.Select(e => e.FullText));
         await _historyService.CopyTransientTextAsync(merged);
         HideAndPasteRequested?.Invoke(this, new PasteActionRequestedEventArgs(AutoPasteOnSelect));
-        ShowTransientStatus($"已合并 {targets.Count} 条剪辑并粘贴");
+        ShowTransientStatus(Loc.F(LKeys.MainFluent_MergedClips, targets.Count));
     }
 
     [RelayCommand]
@@ -1212,7 +1236,7 @@ public sealed partial class MainWindowViewModel
         var snapshots = await _historyService.BatchDeleteWithUndoAsync(ids);
         if (snapshots.Count > 0)
         {
-            ShowUndoBanner(snapshots, $"已删除 {snapshots.Count} 条记录");
+            ShowUndoBanner(snapshots, Loc.F(LKeys.MainFluent_DeletedCount, snapshots.Count));
         }
 
         await RefreshAsync();
@@ -1226,8 +1250,8 @@ public sealed partial class MainWindowViewModel
         await _historyService.BatchAssignGroupAsync(targets.Select(t => t.Id), group?.Id);
         await RefreshAsync(preferredSelectedId: SelectedEntry?.Id);
         ShowTransientStatus(group is null
-            ? $"已将 {targets.Count} 条移出分组"
-            : $"已将 {targets.Count} 条移入「{group.Name}」");
+            ? Loc.F(LKeys.MainFluent_MovedOutGroup, targets.Count)
+            : Loc.F(LKeys.MainFluent_MovedIntoGroup, targets.Count, group.Name));
     }
 
     [RelayCommand]
@@ -1243,7 +1267,7 @@ public sealed partial class MainWindowViewModel
     {
         var deleted = await _historyService.ClearUnpinnedAsync();
         await RefreshAsync();
-        ShowTransientStatus($"已清空 {deleted} 条非置顶历史");
+        ShowTransientStatus(Loc.F(LKeys.MainFluent_ClearedUnpinnedDirect, deleted));
     }
 
     [RelayCommand]
@@ -1258,11 +1282,11 @@ public sealed partial class MainWindowViewModel
     {
         var name = SidebarNewGroupName?.Trim();
         if (string.IsNullOrWhiteSpace(name)) return;
-        var created = await _historyService.CreateGroupAsync(name, "自定义分组");
+        var created = await _historyService.CreateGroupAsync(name, Loc.T(LKeys.Editor_CustomGroupDesc));
         SidebarNewGroupName = string.Empty;
         IsSidebarNewGroupOpen = false;
         await RefreshAsync();
-        ShowTransientStatus($"已创建分组「{created.Name}」");
+        ShowTransientStatus(Loc.F(LKeys.MainFluent_CreatedGroup, created.Name));
     }
 
     public bool IsHoverBubblePreviewEnabled => _historyService.CurrentSettings.HoverBubblePreviewEnabled;
@@ -1299,7 +1323,7 @@ public sealed partial class MainWindowViewModel
         RenamingGroupId = 0;
         RenamingGroupName = string.Empty;
         await RefreshAsync();
-        ShowTransientStatus($"已重命名分组为「{name}」");
+        ShowTransientStatus(Loc.F(LKeys.MainFluent_RenamedGroup, name));
     }
 
     [RelayCommand]
@@ -1316,7 +1340,7 @@ public sealed partial class MainWindowViewModel
             await RefreshAsync();
         }
 
-        ShowTransientStatus($"已删除分组「{group.Name}」");
+        ShowTransientStatus(Loc.F(LKeys.MainFluent_DeletedGroupQuoted, group.Name));
     }
 
     private async Task<ClipboardEntry?> QueryTrueLatestEntryAsync()
@@ -1340,15 +1364,17 @@ public sealed partial class MainWindowViewModel
     {
         if (peer is null || _lanSyncService is null)
         {
-            return (false, "局域网同步服务未就绪");
+            return (false, Loc.T(LKeys.TrayPopover_LanNotReady));
         }
 
         if (!peer.CanSendFromTray)
         {
             var reason = !peer.IsEnabled
-                ? "该节点已停用"
-                : (peer.Direction == LanSyncDirection.ReceiveOnly ? "该节点为仅接收模式" : "该节点当前离线");
-            var blockedMsg = $"无法发送至 {peer.DeviceName}：{reason}";
+                ? Loc.T(LKeys.TrayPopover_PeerDisabled)
+                : (peer.Direction == LanSyncDirection.ReceiveOnly
+                    ? Loc.T(LKeys.TrayPopover_PeerReceiveOnly)
+                    : Loc.T(LKeys.TrayPopover_PeerOffline));
+            var blockedMsg = Loc.F(LKeys.TrayPopover_CannotSendToPeer, peer.DeviceName, reason);
             ShowTransientStatus(blockedMsg);
             return (false, blockedMsg);
         }
@@ -1356,15 +1382,15 @@ public sealed partial class MainWindowViewModel
         var latest = await QueryTrueLatestEntryAsync();
         if (latest is null)
         {
-            const string emptyMsg = "暂无可发送的本地剪辑";
+            var emptyMsg = Loc.T(LKeys.TrayPopover_NoClipToSend);
             ShowTransientStatus(emptyMsg);
             return (false, emptyMsg);
         }
 
         var (ok, errCode, errMsg) = await _lanSyncService.SendClipToPeerAsync(peer, latest);
         var msg = ok
-            ? $"✓ 已将最新剪辑加密发送至 {peer.DeviceName}"
-            : $"发送失败 ({errCode}): {errMsg}";
+            ? Loc.F(LKeys.TrayPopover_SentToPeerOk, peer.DeviceName)
+            : Loc.F(LKeys.TrayPopover_SendFailed, errCode ?? string.Empty, errMsg ?? string.Empty);
         ShowTransientStatus(msg);
         return (ok, msg);
     }
@@ -1375,8 +1401,8 @@ public sealed partial class MainWindowViewModel
         if (peer is null || SelectedEntry is null || _lanSyncService is null) return;
         var (ok, errCode, errMsg) = await _lanSyncService.SendClipToPeerAsync(peer, SelectedEntry.Model);
         ShowTransientStatus(ok
-            ? $"已加密发送至 {peer.DeviceName}"
-            : $"发送失败 ({errCode}): {errMsg}");
+            ? Loc.F(LKeys.MainFluent_SentEntryPeer, peer.DeviceName)
+            : Loc.F(LKeys.TrayPopover_SendFailed, errCode ?? string.Empty, errMsg ?? string.Empty));
     }
 
     [RelayCommand]
@@ -1389,12 +1415,12 @@ public sealed partial class MainWindowViewModel
     {
         if (_lanSyncService is null)
         {
-            return (false, "局域网同步服务未就绪");
+            return (false, Loc.T(LKeys.TrayPopover_LanNotReady));
         }
 
         if (!IsLanSyncActive)
         {
-            const string disabledMsg = "局域网同步未启用，请先在设置中开启";
+            var disabledMsg = Loc.T(LKeys.TrayPopover_LanDisabledHint);
             ShowTransientStatus(disabledMsg);
             return (false, disabledMsg);
         }
@@ -1402,15 +1428,17 @@ public sealed partial class MainWindowViewModel
         var latest = await QueryTrueLatestEntryAsync();
         if (latest is null)
         {
-            const string emptyMsg = "暂无可广播的本地剪辑";
+            var emptyMsg = Loc.T(LKeys.TrayPopover_NoClipToBroadcast);
             ShowTransientStatus(emptyMsg);
             return (false, emptyMsg);
         }
 
         var (sent, failed) = await _lanSyncService.BroadcastClipAsync(latest);
         var msg = sent > 0
-            ? $"✓ 已广播至 {sent} 台局域网设备" + (failed > 0 ? $"（{failed} 台失败）" : "")
-            : "未发送到任何设备（请先配对并启用双向/发送节点）";
+            ? (failed > 0
+                ? Loc.F(LKeys.TrayPopover_BroadcastOkWithFailed, sent, failed)
+                : Loc.F(LKeys.TrayPopover_BroadcastOk, sent))
+            : Loc.T(LKeys.TrayPopover_BroadcastNone);
         ShowTransientStatus(msg);
         return (sent > 0, msg);
     }
@@ -1434,11 +1462,11 @@ public sealed partial class MainWindowViewModel
             if (_lanSyncService.IsRunning)
             {
                 ActiveLanSyncError = null;
-                ShowTransientStatus($"局域网监听已在端口 TCP :{_lanSyncService.ListenPort} 成功启动");
+                ShowTransientStatus(Loc.F(LKeys.MainFluent_LanListenStarted, _lanSyncService.ListenPort));
             }
             else
             {
-                ShowTransientStatus(_lanSyncService.LastError?.ErrorMessage ?? $"端口 {s.LanSyncPort} 仍无法绑定，请在设置中更换端口");
+                ShowTransientStatus(_lanSyncService.LastError?.ErrorMessage ?? Loc.F(LKeys.MainFluent_LanPortStillBlocked, s.LanSyncPort));
             }
 
             return;
@@ -1461,11 +1489,11 @@ public sealed partial class MainWindowViewModel
                 LastAttemptUtc = DateTimeOffset.UtcNow
             });
             ActiveLanSyncError = null;
-            ShowTransientStatus($"已恢复与 {peer.DeviceName} 的加密连接");
+            ShowTransientStatus(Loc.F(LKeys.MainFluent_LanReconnected, peer.DeviceName));
         }
         else
         {
-            ShowTransientStatus($"重连失败 ({res.ErrorCode}): {res.ErrorMessage}");
+            ShowTransientStatus(Loc.F(LKeys.MainFluent_LanReconnectFailed, res.ErrorCode ?? string.Empty, res.ErrorMessage ?? string.Empty));
         }
     }
 
@@ -1521,8 +1549,8 @@ public sealed partial class MainWindowViewModel
         if (nextList == QuickListFontSize && nextMono == QuickMonoFontSize)
         {
             ShowTransientStatus(delta > 0
-                ? $"已达最大字号 ({AppSettings.MaxListFontSize} px)"
-                : $"已达最小字号 ({AppSettings.MinListFontSize} px)");
+                ? Loc.F(LKeys.MainFluent_MaxFontReached, AppSettings.MaxListFontSize)
+                : Loc.F(LKeys.MainFluent_MinFontReached, AppSettings.MinListFontSize));
             return false;
         }
 
@@ -1531,7 +1559,7 @@ public sealed partial class MainWindowViewModel
             monoFontSize: nextMono,
             rowDensity: null,
             summaryMaxLines: null,
-            toastMessage: $"字号已调整：列表 {nextList} px · 代码 {nextMono} px");
+            toastMessage: Loc.F(LKeys.MainFluent_FontZoomChanged, nextList, nextMono));
         return true;
     }
 
@@ -1545,7 +1573,7 @@ public sealed partial class MainWindowViewModel
             monoFontSize: AppSettings.DefaultMonoFontSize,
             rowDensity: null,
             summaryMaxLines: null,
-            toastMessage: $"已重置默认字号（列表 {AppSettings.DefaultListFontSize} px · 代码 {AppSettings.DefaultMonoFontSize} px）");
+            toastMessage: Loc.F(LKeys.MainFluent_FontZoomReset, AppSettings.DefaultListFontSize, AppSettings.DefaultMonoFontSize));
     }
 
     [RelayCommand]
@@ -1554,7 +1582,7 @@ public sealed partial class MainWindowViewModel
         if (_disposed) return;
         var next = Math.Max(AppSettings.MinListFontSize, QuickListFontSize - 1);
         if (next == QuickListFontSize) return;
-        ApplyQuickTypographyChange(next, null, null, null, $"列表字号 {next} px");
+        ApplyQuickTypographyChange(next, null, null, null, Loc.F(LKeys.MainFluent_ListFontToast, next));
     }
 
     [RelayCommand]
@@ -1563,7 +1591,7 @@ public sealed partial class MainWindowViewModel
         if (_disposed) return;
         var next = Math.Min(AppSettings.MaxListFontSize, QuickListFontSize + 1);
         if (next == QuickListFontSize) return;
-        ApplyQuickTypographyChange(next, null, null, null, $"列表字号 {next} px");
+        ApplyQuickTypographyChange(next, null, null, null, Loc.F(LKeys.MainFluent_ListFontToast, next));
     }
 
     [RelayCommand]
@@ -1572,7 +1600,7 @@ public sealed partial class MainWindowViewModel
         if (_disposed) return;
         var next = Math.Max(AppSettings.MinMonoFontSize, QuickMonoFontSize - 1);
         if (next == QuickMonoFontSize) return;
-        ApplyQuickTypographyChange(null, next, null, null, $"代码与预览字号 {next} px");
+        ApplyQuickTypographyChange(null, next, null, null, Loc.F(LKeys.MainFluent_CodeFontToast, next));
     }
 
     [RelayCommand]
@@ -1581,7 +1609,7 @@ public sealed partial class MainWindowViewModel
         if (_disposed) return;
         var next = Math.Min(AppSettings.MaxMonoFontSize, QuickMonoFontSize + 1);
         if (next == QuickMonoFontSize) return;
-        ApplyQuickTypographyChange(null, next, null, null, $"代码与预览字号 {next} px");
+        ApplyQuickTypographyChange(null, next, null, null, Loc.F(LKeys.MainFluent_CodeFontToast, next));
     }
 
     [RelayCommand]
@@ -1596,11 +1624,11 @@ public sealed partial class MainWindowViewModel
         };
         var label = target switch
         {
-            ListRowDensity.Compact => "紧凑",
-            ListRowDensity.Comfortable => "宽松",
-            _ => "标准"
+            ListRowDensity.Compact => Loc.T(LKeys.Settings_Appearance_DensityCompact),
+            ListRowDensity.Comfortable => Loc.T(LKeys.Settings_Appearance_DensityComfortable),
+            _ => Loc.T(LKeys.Settings_Appearance_DensityStandard)
         };
-        ApplyQuickTypographyChange(null, null, target, null, $"列表行密度已切换为「{label}」");
+        ApplyQuickTypographyChange(null, null, target, null, Loc.F(LKeys.MainFluent_DensitySwitched, label));
     }
 
     [RelayCommand]
@@ -1611,7 +1639,7 @@ public sealed partial class MainWindowViewModel
             parsed,
             AppSettings.MinQuickPasteSummaryMaxLines,
             AppSettings.MaxQuickPasteSummaryMaxLines);
-        ApplyQuickTypographyChange(null, null, null, clamped, $"快捷弹窗摘要已切换为 {clamped} 行");
+        ApplyQuickTypographyChange(null, null, null, clamped, Loc.F(LKeys.MainFluent_SummaryLinesSwitched, clamped));
     }
 
     private void ApplyQuickTypographyChange(
@@ -1788,7 +1816,7 @@ public sealed partial class MainWindowViewModel
         var latest = await QueryTrueLatestEntryAsync();
         if (latest is null)
         {
-            ShowTransientStatus("剪贴板历史为空，暂无可操作记录");
+            ShowTransientStatus(Loc.T(LKeys.TrayPopover_HistoryEmpty));
             return false;
         }
 
@@ -1798,14 +1826,14 @@ public sealed partial class MainWindowViewModel
             forcePlainText: true);
         if (!ok)
         {
-            ShowTransientStatus("纯文本写入剪贴板失败（文件或图片可能已移除）");
+            ShowTransientStatus(Loc.T(LKeys.TrayPopover_PlainCopyFailed));
             return false;
         }
 
         var shouldAutoPaste = allowAutoPaste && _historyService.CurrentSettings.AutoPasteOnSelect;
         if (shouldAutoPaste)
         {
-            ShowTransientStatus("已以纯文本粘贴最近一条剪辑");
+            ShowTransientStatus(Loc.T(LKeys.MainFluent_PastedLatestPlain));
             HideAndPasteRequested?.Invoke(
                 this,
                 new PasteActionRequestedEventArgs(
@@ -1815,7 +1843,7 @@ public sealed partial class MainWindowViewModel
         }
         else
         {
-            ShowTransientStatus("已以纯文本复制最近一条剪辑到剪贴板");
+            ShowTransientStatus(Loc.T(LKeys.MainFluent_CopiedLatestPlain));
         }
 
         return true;
@@ -1846,6 +1874,87 @@ public sealed partial class MainWindowViewModel
         if (SelectedEntries.Count > 0) return SelectedEntries.ToList();
         if (SelectedEntry is not null) return [SelectedEntry];
         return new List<ClipboardEntryViewModel>();
+    }
+
+    private void RebuildInspectorFormatsList(ClipboardEntryViewModel? entry)
+    {
+        InspectorFormatsList.Clear();
+        if (entry is null) return;
+
+        if (entry.IsText)
+        {
+            InspectorFormatsList.Add(new FormatListRow("CF_UNICODETEXT", Loc.T(LKeys.MainFluent_FmtUnicodeDesc), entry.SizeLabel));
+            foreach (var fmt in entry.Model.AvailableFormats)
+            {
+                InspectorFormatsList.Add(new FormatListRow(fmt, Loc.T(LKeys.MainFluent_FmtRichDesc), Loc.T(LKeys.MainFluent_FmtCached)));
+            }
+        }
+        else if (entry.IsImage)
+        {
+            InspectorFormatsList.Add(new FormatListRow(
+                "PNG / CF_DIB",
+                $"{entry.ImageDimensionsLabel ?? Loc.T(LKeys.MainFluent_FmtBitmapFallback)} · 32-bit RGBA",
+                entry.SizeLabel));
+        }
+        else if (entry.IsFiles)
+        {
+            InspectorFormatsList.Add(new FormatListRow(
+                "CF_HDROP",
+                Loc.F(LKeys.MainFluent_FmtFilesDesc, entry.FilePaths.Count),
+                FileTotalSizeLabel));
+        }
+    }
+
+    private void RefreshFluentLocalization()
+    {
+        SelectedQuickGroupLabel = SelectedQuickGroupId is null
+            ? Loc.T(LKeys.MainFluent_QuickGroupAll)
+            : Loc.F(LKeys.MainFluent_QuickGroupNamed, Groups.FirstOrDefault(g => g.Id == SelectedQuickGroupId)?.Name ?? string.Empty);
+
+        if (_lastFileValidCount.HasValue && _lastFileTotalCount.HasValue && _lastFileTotalSizeBytes.HasValue)
+        {
+            FileValidityBadge = Loc.F(LKeys.MainFluent_FileValidity, _lastFileValidCount.Value, _lastFileTotalCount.Value);
+            FileTotalSizeLabel = Loc.F(LKeys.MainFluent_FileTotalSize, _lastFileTotalCount.Value, ImageInspectionHelper.FormatBytes(_lastFileTotalSizeBytes.Value));
+        }
+        else if (_lastFileTotalCount.HasValue)
+        {
+            FileValidityBadge = Loc.T(LKeys.MainFluent_CheckingPaths);
+            FileTotalSizeLabel = Loc.F(LKeys.MainFluent_FileCountOnly, _lastFileTotalCount.Value);
+        }
+        else
+        {
+            FileValidityBadge = Loc.F(LKeys.MainFluent_FileValidity, 0, 0);
+            FileTotalSizeLabel = Loc.F(LKeys.MainFluent_FileTotalSize, 0, "0 B");
+        }
+
+        RebuildInspectorFormatsList(SelectedEntry);
+
+        OnPropertyChanged(nameof(SortOrderOptions));
+        OnPropertyChanged(nameof(CurrentSortLabel));
+        OnPropertyChanged(nameof(CheckedCountLabel));
+        OnPropertyChanged(nameof(DeleteSelectedButtonLabel));
+        OnPropertyChanged(nameof(WorkbenchSubtitlePill));
+        OnPropertyChanged(nameof(MonitoringToggleLabel));
+        OnPropertyChanged(nameof(TrayStatusHeaderTitle));
+        OnPropertyChanged(nameof(TrayStatusHeaderSubtitle));
+        OnPropertyChanged(nameof(TrayPauseButtonLabel));
+        OnPropertyChanged(nameof(TrayLanMenuLabel));
+        OnPropertyChanged(nameof(QuickPasteAllChipLabel));
+        OnPropertyChanged(nameof(QuickPastePinnedChipLabel));
+        OnPropertyChanged(nameof(QuickPasteMatchHint));
+        OnPropertyChanged(nameof(QuickPasteFooterStatus));
+        OnPropertyChanged(nameof(QuickPasteTextPreviewTitle));
+        OnPropertyChanged(nameof(QuickPasteImagePreviewTitle));
+        OnPropertyChanged(nameof(PasteQueueButtonLabel));
+        OnPropertyChanged(nameof(ImageCompressionStatusLabel));
+        OnPropertyChanged(nameof(SearchNoMatchDiagnostic));
+        OnPropertyChanged(nameof(LanErrorCardHeadline));
+        OnPropertyChanged(nameof(LanErrorEndpointPrefix));
+        OnPropertyChanged(nameof(LanErrorStatusLine));
+        OnPropertyChanged(nameof(LanErrorSecondaryActionLabel));
+        OnPropertyChanged(nameof(LanErrorPrimaryActionLabel));
+        OnPropertyChanged(nameof(LanListenPortBadge));
+        OnPropertyChanged(nameof(LanSidebarBadgeText));
     }
 
     private void NotifyFluentAfterRefresh(ClipboardStats stats)

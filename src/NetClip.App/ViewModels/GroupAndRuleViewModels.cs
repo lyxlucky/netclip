@@ -1,4 +1,5 @@
 using CommunityToolkit.Mvvm.ComponentModel;
+using NetClip.Core.Localization;
 using NetClip.Core.Models;
 
 namespace NetClip.App.ViewModels;
@@ -9,11 +10,11 @@ public sealed partial class ClipGroupViewModel : ObservableObject
 
     public long Id => Model.Id;
     public string Name => Model.Name;
-    public string Description => string.IsNullOrWhiteSpace(Model.Description) ? "自定义剪贴板分组" : Model.Description;
+    public string Description => string.IsNullOrWhiteSpace(Model.Description) ? Loc.T(LKeys.GroupRule_DefaultDesc) : Model.Description;
     public string IconKey => Model.IconKey;
     public string AccentKind => Model.AccentKind;
     public int EntryCount => Model.EntryCount;
-    public string EntryCountLabel => $"{Model.EntryCount} 条记录";
+    public string EntryCountLabel => Loc.F(LKeys.GroupRule_EntryCount, Model.EntryCount);
     public string RuleSummaryLabel => Model.RuleSummaryLabel;
     public bool HasEnabledAutoRule => Model.HasEnabledAutoRule;
 
@@ -24,6 +25,13 @@ public sealed partial class ClipGroupViewModel : ObservableObject
     {
         Model = model;
         _isSelected = isSelected;
+    }
+
+    public void RefreshLocalization()
+    {
+        OnPropertyChanged(nameof(Description));
+        OnPropertyChanged(nameof(EntryCountLabel));
+        OnPropertyChanged(nameof(RuleSummaryLabel));
     }
 }
 
@@ -46,15 +54,17 @@ public sealed partial class AutoRuleViewModel : ObservableObject
     [ObservableProperty]
     private bool _isConfirmingDelete;
 
-    public string StatusBadgeText => Model.IsEnabled ? "已启用" : "已暂停";
+    public string StatusBadgeText => Model.IsEnabled
+        ? Loc.T(LKeys.Common_Enabled)
+        : Loc.T(LKeys.GroupRule_RulePaused);
 
     public string ConditionTypeBadge => Model.ConditionType switch
     {
         AutoRuleConditionType.Json => "JSON",
-        AutoRuleConditionType.Regex => "正则",
+        AutoRuleConditionType.Regex => Loc.T(LKeys.GroupRule_CondRegex),
         AutoRuleConditionType.UrlContains => "URL",
-        AutoRuleConditionType.SourceApp => "来源应用",
-        _ => "规则"
+        AutoRuleConditionType.SourceApp => Loc.T(LKeys.GroupRule_CondSourceApp),
+        _ => Loc.T(LKeys.GroupRule_CondRule)
     };
 
     public string ConditionDescription
@@ -63,18 +73,18 @@ public sealed partial class AutoRuleViewModel : ObservableObject
         {
             var appPart = string.IsNullOrWhiteSpace(Model.SourceAppFilter)
                 ? string.Empty
-                : $" 且来源为 {Model.SourceAppFilter}";
+                : Loc.F(LKeys.GroupRule_AndAppPart, Model.SourceAppFilter);
 
             var condText = Model.ConditionType switch
             {
-                AutoRuleConditionType.Json => $"内容为有效 JSON{appPart}",
-                AutoRuleConditionType.Regex => $"正则匹配 {Model.Pattern}{appPart}",
-                AutoRuleConditionType.UrlContains => $"URL 包含 {Model.Pattern}{appPart}",
-                AutoRuleConditionType.SourceApp => $"来源应用包含 {Model.Pattern}",
+                AutoRuleConditionType.Json => Loc.F(LKeys.GroupRule_DescJson, appPart),
+                AutoRuleConditionType.Regex => Loc.F(LKeys.GroupRule_DescRegex, Model.Pattern, appPart),
+                AutoRuleConditionType.UrlContains => Loc.F(LKeys.GroupRule_DescUrl, Model.Pattern, appPart),
+                AutoRuleConditionType.SourceApp => Loc.F(LKeys.GroupRule_DescSourceApp, Model.Pattern),
                 _ => Model.Pattern
             };
 
-            return $"条件：{condText} → {Model.TargetGroupName}";
+            return Loc.F(LKeys.GroupRule_ConditionFormat, condText, Model.TargetGroupName);
         }
     }
 
@@ -83,6 +93,13 @@ public sealed partial class AutoRuleViewModel : ObservableObject
         Model = model;
         CanMoveUp = canMoveUp;
         CanMoveDown = canMoveDown;
+    }
+
+    public void RefreshLocalization()
+    {
+        OnPropertyChanged(nameof(StatusBadgeText));
+        OnPropertyChanged(nameof(ConditionTypeBadge));
+        OnPropertyChanged(nameof(ConditionDescription));
     }
 }
 
@@ -107,22 +124,30 @@ public sealed class AppPasteRuleViewModel
     };
 }
 
-public sealed class CopyBufferViewModel
+public sealed partial class CopyBufferViewModel : ObservableObject
 {
     public CopyBufferItem Model { get; }
     public int Slot => Model.Slot;
     public bool IsEmpty => Model.IsEmpty;
     public bool HasContent => !Model.IsEmpty;
     public string SlotBadge => $"B{Model.Slot}";
-    public string DisplayText => Model.IsEmpty ? "（空缓冲区）" : Model.PreviewText;
-    public string CompactTrayText => Model.IsEmpty ? "空" : Model.PreviewText;
-    public string HotkeyTooltip => $"存入 Ctrl+Alt+{Model.Slot} · 粘贴 Ctrl+Shift+Alt+{Model.Slot}";
+    public string DisplayText => Model.IsEmpty ? Loc.T(LKeys.GroupRule_EmptyBuffer) : Model.PreviewText;
+    public string CompactTrayText => Model.IsEmpty ? Loc.T(LKeys.GroupRule_EmptyBufferShort) : Model.PreviewText;
+    public string HotkeyTooltip => Loc.F(LKeys.GroupRule_BufferHotkeyTip, Model.Slot);
     public string TrayTooltip => Model.IsEmpty
-        ? $"独立缓冲区 B{Model.Slot}（空）· {HotkeyTooltip}"
-        : $"点击立即粘贴 B{Model.Slot}：{Model.PreviewText}\n{HotkeyTooltip}";
+        ? Loc.F(LKeys.GroupRule_BufferTrayTipEmpty, Model.Slot, HotkeyTooltip)
+        : Loc.F(LKeys.GroupRule_BufferTrayTipFilled, Model.Slot, Model.PreviewText, HotkeyTooltip);
 
     public CopyBufferViewModel(CopyBufferItem model)
     {
         Model = model;
+    }
+
+    public void RefreshLocalization()
+    {
+        OnPropertyChanged(nameof(DisplayText));
+        OnPropertyChanged(nameof(CompactTrayText));
+        OnPropertyChanged(nameof(HotkeyTooltip));
+        OnPropertyChanged(nameof(TrayTooltip));
     }
 }

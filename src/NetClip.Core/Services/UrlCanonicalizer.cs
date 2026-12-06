@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.Security.Cryptography;
 using System.Text;
+using NetClip.Core.Localization;
 using NetClip.Core.Models;
 
 namespace NetClip.Core.Services;
@@ -357,7 +358,7 @@ public static class UrlCanonicalizer
                 var id = segments[1].EndsWith(".pdf", StringComparison.OrdinalIgnoreCase)
                     ? segments[1][..^4]
                     : segments[1];
-                return $"arXiv 论文 {id}";
+                return Loc.F(LKeys.Core_Url_ArxivPaper, id);
             }
 
             return "arXiv";
@@ -366,21 +367,21 @@ public static class UrlCanonicalizer
         if (host is "nuget.org" or "www.nuget.org")
         {
             return segments.Length >= 2 && segments[0].Equals("packages", StringComparison.OrdinalIgnoreCase)
-                ? $"NuGet 包 · {segments[1]}"
+                ? Loc.F(LKeys.Core_Url_NuGetPackage, segments[1])
                 : "NuGet";
         }
 
         if (host is "npmjs.com" or "www.npmjs.com")
         {
             return segments.Length >= 2 && segments[0].Equals("package", StringComparison.OrdinalIgnoreCase)
-                ? $"npm 包 · {string.Join('/', segments.Skip(1))}"
+                ? Loc.F(LKeys.Core_Url_NpmPackage, string.Join('/', segments.Skip(1)))
                 : "npm";
         }
 
         if (host is "bilibili.com" or "www.bilibili.com" or "b23.tv")
         {
             return segments.Length >= 2 && segments[0].Equals("video", StringComparison.OrdinalIgnoreCase)
-                ? $"视频链接 · {segments[1]}"
+                ? Loc.F(LKeys.Core_Url_VideoLink, segments[1])
                 : "Bilibili";
         }
 
@@ -388,7 +389,7 @@ public static class UrlCanonicalizer
         {
             var isWatch = segments.Length >= 1 && segments[0].Equals("watch", StringComparison.OrdinalIgnoreCase) &&
                           queryParams.Any(q => q.Key.Equals("v", StringComparison.OrdinalIgnoreCase));
-            return isWatch || host == "youtu.be" ? "视频链接 · YouTube" : "YouTube";
+            return isWatch || host == "youtu.be" ? Loc.T(LKeys.Core_Url_YouTubeVideo) : "YouTube";
         }
 
         if (host is "stackoverflow.com" or "www.stackoverflow.com")
