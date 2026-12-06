@@ -6,6 +6,7 @@ using NetClip.App.ViewModels;
 using NetClip.Core.Localization;
 using NetClip.Core.Models;
 using NetClip.Core.Services;
+using NetClip.TestKit.Harness;
 using NetClip.TestKit.Traits;
 using Xunit;
 
@@ -152,6 +153,61 @@ public sealed class LocalizationServiceTests
         SpecialPasteTransformer.GetDisplayName(SpecialPasteTransform.UpperCase).Should().Be("UPPER CASE (全部大写)");
         ClipboardConverters.FormatRelativeTime(now.AddSeconds(-10), now).Should().Be("刚刚");
     }
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData("")]
+    [InlineData("   ")]
+    [InlineData("自动")]
+    [InlineData("自动 (微软雅黑 UI)")]
+    [InlineData("Auto")]
+    [InlineData("Auto (Microsoft YaHei UI)")]
+    public void AutoCjkFallbackSentinels_ResolveIdenticallyAcrossLanguages(string? sentinel)
+    {
+        AppSettingsSanitizer.IsAutoCjkFallbackSelection(sentinel).Should().BeTrue();
+        var sanitized = AppSettingsSanitizer.Sanitize(new AppSettings { CjkFallbackFontFamily = sentinel ?? string.Empty });
+        sanitized.CjkFallbackFontFamily.Should().BeEmpty();
+
+        var resolved = ThemeAppearanceService.ResolveCjkPreviewFontFamily(sentinel);
+        resolved.Name.Should().Contain("Microsoft YaHei UI");
+        resolved.Name.Should().NotContain("Auto");
+        resolved.Name.Should().NotContain("自动");
+
+        var catalog = new FontCatalogService();
+        var snapshot = new FontCatalogSnapshot(
+            [new FontFamilyDescriptor("Microsoft YaHei UI", IsMonospace: false, SupportsCjk: true)],
+            isScanned: true);
+        catalog.IsFontInstalled(sentinel, snapshot, FontCategory.CjkFallback).Should().BeTrue();
+        var choices = catalog.BuildChoices(FontCategory.CjkFallback, snapshot, sentinel);
+        choices.Should().NotContain(c => c.SourceKind == FontSourceKind.Missing);
+        choices.Should().Contain(c => c.SourceKind == FontSourceKind.Auto && c.Value == string.Empty);
+    }
+
+    [Theory]
+    [InlineData(null, BlurIntensityTier.High)]
+    [InlineData("", BlurIntensityTier.High)]
+    [InlineData("Mica", BlurIntensityTier.High)]
+    [InlineData("高 (24px)", BlurIntensityTier.High)]
+    [InlineData("High (24px)", BlurIntensityTier.High)]
+    [InlineData("High", BlurIntensityTier.High)]
+    [InlineData("中 (16px)", BlurIntensityTier.Medium)]
+    [InlineData("Medium (16px)", BlurIntensityTier.Medium)]
+    [InlineData("Medium", BlurIntensityTier.Medium)]
+    [InlineData("低 (8px)", BlurIntensityTier.Low)]
+    [InlineData("Low (8px)", BlurIntensityTier.Low)]
+    [InlineData("Low", BlurIntensityTier.Low)]
+    public void GlassAppearanceHelper_ResolveTier_HandlesBilingualAndLegacyValues(string? value, BlurIntensityTier expected)
+    {
+        GlassAppearanceHelper.ResolveTier(value).Should().Be(expected);
+        var levels = GlassAppearanceHelper.ResolveTransparencyLevels(value);
+        var expectedTopLevel = expected switch
+        {
+            BlurIntensityTier.Low => Avalonia.Controls.WindowTransparencyLevel.Transparent,
+            BlurIntensityTier.Medium => Avalonia.Controls.WindowTransparencyLevel.Blur,
+            _ => Avalonia.Controls.WindowTransparencyLevel.AcrylicBlur
+        };
+        levels[0].Should().Be(expectedTopLevel);
+    }
 }
 
 [Trait(TestCategories.Key, TestCategories.Unit)]
@@ -181,6 +237,41 @@ public sealed class LocalizationGlobalSwitchTests
         finally
         {
             Loc.LanguageChanged -= Handler;
+            Loc.ApplyLanguage(previous);
+        }
+    }
+
+    [Fact]
+    public async Task MainWindowViewModel_BlurIntensity_PreservesTierAcrossLanguageHotSwitchWithoutPersisting()
+    {
+        var previous = Loc.ConfiguredLanguage;
+        await using var fixture = await NetClipWorkspaceFixture.CreateAsync("BlurTierI18n");
+        await fixture.HistoryService.UpdateSettingsAsync(
+            fixture.HistoryService.CurrentSettings with { BlurIntensity = "中 (16px)" });
+
+        var settingsChangedCount = 0;
+        void OnSettingsChanged(object? sender, AppSettings _) => Interlocked.Increment(ref settingsChangedCount);
+        fixture.HistoryService.SettingsChanged += OnSettingsChanged;
+
+        try
+        {
+            Loc.ApplyLanguage(AppLanguage.EnUs);
+            using var vm = fixture.CreateMainWindowViewModel();
+
+            vm.SelectedBlurIntensity.Should().Be("Medium (16px)");
+            settingsChangedCount.Should().Be(0);
+
+            Loc.ApplyLanguage(AppLanguage.ZhCn);
+            vm.SelectedBlurIntensity.Should().Be("中 (16px)");
+            settingsChangedCount.Should().Be(0);
+
+            Loc.ApplyLanguage(AppLanguage.EnUs);
+            vm.SelectedBlurIntensity.Should().Be("Medium (16px)");
+            settingsChangedCount.Should().Be(0);
+        }
+        finally
+        {
+            fixture.HistoryService.SettingsChanged -= OnSettingsChanged;
             Loc.ApplyLanguage(previous);
         }
     }

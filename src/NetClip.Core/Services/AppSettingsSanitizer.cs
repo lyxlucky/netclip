@@ -1,3 +1,4 @@
+using System.Diagnostics.CodeAnalysis;
 using System.Text.RegularExpressions;
 using NetClip.Core.Models;
 
@@ -203,23 +204,28 @@ public static partial class AppSettingsSanitizer
         };
     }
 
-    private static string NormalizeCjkFallbackFontFamily(string? raw)
+    public static bool IsAutoCjkFallbackSelection([NotNullWhen(false)] string? raw)
     {
         if (string.IsNullOrWhiteSpace(raw))
         {
-            return string.Empty;
+            return true;
         }
 
         var trimmed = raw.Trim();
-        if (string.Equals(trimmed, AppSettings.DefaultCjkFallbackDisplay, StringComparison.OrdinalIgnoreCase) ||
-            string.Equals(trimmed, "自动", StringComparison.OrdinalIgnoreCase) ||
-            string.Equals(trimmed, "Auto", StringComparison.OrdinalIgnoreCase) ||
-            string.Equals(trimmed, "Auto (Microsoft YaHei UI)", StringComparison.OrdinalIgnoreCase))
+        return string.Equals(trimmed, AppSettings.DefaultCjkFallbackDisplay, StringComparison.OrdinalIgnoreCase) ||
+               string.Equals(trimmed, "自动", StringComparison.OrdinalIgnoreCase) ||
+               string.Equals(trimmed, "Auto", StringComparison.OrdinalIgnoreCase) ||
+               string.Equals(trimmed, "Auto (Microsoft YaHei UI)", StringComparison.OrdinalIgnoreCase);
+    }
+
+    private static string NormalizeCjkFallbackFontFamily(string? raw)
+    {
+        if (IsAutoCjkFallbackSelection(raw))
         {
             return string.Empty;
         }
 
-        return trimmed;
+        return raw.Trim();
     }
 
     private static string NormalizeAccentHex(string? hex, string fallback)

@@ -4,6 +4,7 @@ using Avalonia.Markup.Xaml.Styling;
 using Avalonia.Media;
 using Avalonia.Styling;
 using NetClip.Core.Models;
+using NetClip.Core.Services;
 using NetClip.Platform.Windows;
 
 namespace NetClip.App.Services;
@@ -531,9 +532,7 @@ public static class ThemeAppearanceService
     {
         var chain = new List<string>(3);
         var trimmed = cjkFallback?.Trim();
-        if (string.IsNullOrWhiteSpace(trimmed) ||
-            string.Equals(trimmed, AppSettings.DefaultCjkFallbackDisplay, StringComparison.OrdinalIgnoreCase) ||
-            string.Equals(trimmed, "自动", StringComparison.OrdinalIgnoreCase))
+        if (AppSettingsSanitizer.IsAutoCjkFallbackSelection(trimmed))
         {
             chain.Add("Microsoft YaHei UI");
             return chain;

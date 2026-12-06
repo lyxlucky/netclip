@@ -1,6 +1,7 @@
 using Avalonia.Media;
 using NetClip.Core.Localization;
 using NetClip.Core.Models;
+using NetClip.Core.Services;
 using SkiaSharp;
 
 namespace NetClip.App.Services;
@@ -534,11 +535,7 @@ public sealed class FontCatalogService
     {
         if (category == FontCategory.CjkFallback)
         {
-            if (string.IsNullOrWhiteSpace(selection) ||
-                string.Equals(selection.Trim(), AppSettings.DefaultCjkFallbackDisplay, StringComparison.OrdinalIgnoreCase) ||
-                string.Equals(selection.Trim(), "自动", StringComparison.OrdinalIgnoreCase) ||
-                string.Equals(selection.Trim(), "Auto", StringComparison.OrdinalIgnoreCase) ||
-                string.Equals(selection.Trim(), "Auto (Microsoft YaHei UI)", StringComparison.OrdinalIgnoreCase))
+            if (AppSettingsSanitizer.IsAutoCjkFallbackSelection(selection))
             {
                 return string.Empty;
             }

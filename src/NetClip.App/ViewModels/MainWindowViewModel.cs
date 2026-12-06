@@ -468,9 +468,20 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
                     : Loc.T(LKeys.MainVm_RtfSourceTab);
             }
 
+            var activeBlurTier = GlassAppearanceHelper.ResolveTier(SelectedBlurIntensity);
             OnPropertyChanged(nameof(TimeRangeFilterOptions));
             OnPropertyChanged(nameof(ThemeOptions));
             OnPropertyChanged(nameof(BlurOptions));
+            var wasLoading = _isLoadingSettings;
+            _isLoadingSettings = true;
+            try
+            {
+                SelectedBlurIntensity = BlurOptions[(int)activeBlurTier];
+            }
+            finally
+            {
+                _isLoadingSettings = wasLoading;
+            }
             OnPropertyChanged(nameof(WindowPositionModeOptions));
             OnPropertyChanged(nameof(CustomDatabasePathPreview));
             OnPropertyChanged(nameof(PrivacyFormatsStatusText));
@@ -2668,7 +2679,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
             HotkeyUseWin = s.HotkeyModifiers.HasFlag(HotkeyModifiers.Win);
             HotkeySelectedKey = AvailableHotkeyKeys.FirstOrDefault(k => string.Equals(k, s.HotkeyKey, StringComparison.OrdinalIgnoreCase)) ?? "V";
             SelectedThemeIndex = (int)s.ThemeMode;
-            SelectedBlurIntensity = BlurOptions.Contains(s.BlurIntensity) ? s.BlurIntensity : BlurOptions[0];
+            SelectedBlurIntensity = BlurOptions[(int)GlassAppearanceHelper.ResolveTier(s.BlurIntensity)];
             WindowOpacityPercent = Math.Clamp(s.WindowOpacityPercent, 65, 100);
 
             IgnoredApps.Clear();
