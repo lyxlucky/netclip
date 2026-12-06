@@ -117,6 +117,7 @@ public partial class SettingsWindow : Window
         }
         catch (Exception ex)
         {
+            AppLoggerHub.CreateLogger<SettingsWindow>().ViewActionFailed(ex, nameof(SettingsWindow), "ExportBackupNcbak");
             vm.StatusBannerText = $"导出备份失败：{ex.Message}";
         }
     }
@@ -140,6 +141,7 @@ public partial class SettingsWindow : Window
         }
         catch (Exception ex)
         {
+            AppLoggerHub.CreateLogger<SettingsWindow>().ViewActionFailed(ex, nameof(SettingsWindow), "RestoreBackup");
             vm.StatusBannerText = $"恢复备份失败：{ex.Message}";
         }
     }
@@ -164,6 +166,7 @@ public partial class SettingsWindow : Window
         }
         catch (Exception ex)
         {
+            AppLoggerHub.CreateLogger<SettingsWindow>().ViewActionFailed(ex, nameof(SettingsWindow), "ExportConfigJson");
             vm.StatusBannerText = $"导出配置失败：{ex.Message}";
         }
     }
@@ -187,6 +190,7 @@ public partial class SettingsWindow : Window
         }
         catch (Exception ex)
         {
+            AppLoggerHub.CreateLogger<SettingsWindow>().ViewActionFailed(ex, nameof(SettingsWindow), "ImportConfigJson");
             vm.StatusBannerText = $"导入配置失败：{ex.Message}";
         }
     }
@@ -209,6 +213,7 @@ public partial class SettingsWindow : Window
         }
         catch (Exception ex)
         {
+            AppLoggerHub.CreateLogger<SettingsWindow>().ViewActionFailed(ex, nameof(SettingsWindow), "MigrateDatabasePath");
             vm.StatusBannerText = $"迁移数据库路径失败：{ex.Message}";
         }
     }

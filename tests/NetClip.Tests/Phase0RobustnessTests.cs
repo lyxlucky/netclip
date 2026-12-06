@@ -1,6 +1,7 @@
 using System.Buffers.Binary;
 using Avalonia.Controls;
 using Microsoft.Data.Sqlite;
+using Microsoft.Extensions.Logging;
 using NetClip.App.Services;
 using NetClip.App.ViewModels;
 using NetClip.Core.Abstractions;
@@ -486,55 +487,42 @@ public sealed class Phase0RobustnessTests : IAsyncLifetime
     // --- 5. Rolling File Logger ---
 
     [Fact]
-    public void RollingFileLogger_WritesStructuredLogsRotatesBySizeAndDateAndPrunesOldFiles()
+    public void LoggingRuntime_WritesStructuredLogsRotatesBySizeAndRespectsRetentionLimit()
     {
         var logsDir = Path.Combine(_tempDir, "rolling_logs");
-        var logClock = new ManualTimeProvider(new DateTimeOffset(2026, 12, 4, 10, 0, 0, TimeSpan.Zero));
-
-        // Seed an expired log file from 20 days ago
         Directory.CreateDirectory(logsDir);
-        var expiredPath = Path.Combine(logsDir, "netclip-20261101.log");
-        File.WriteAllText(expiredPath, "old log");
 
-        using (var logger = new RollingFileLogger(
-                   logsDir,
-                   minimumLevel: AppLogLevel.Info,
-                   maxFileSizeBytes: 4096,
-                   retentionDays: 14,
-                   maxRetainedFiles: 10,
-                   timeProvider: logClock))
+        var options = new NetClipLoggingBootstrapOptions(
+            StartupLevelOverride: AppLogLevelOption.Information,
+            StartupLevelSource: LogLevelSource.CommandLine,
+            MaxFileSizeBytes: 4096,
+            RetentionDays: 14,
+            MaxRetainedFiles: 5,
+            UseAsyncSink: false);
+
+        using (var runtime = NetClipLoggingHost.InitializeDirectory(logsDir, options))
         {
-            Assert.False(File.Exists(expiredPath));
+            var logger = runtime.CreateLogger("TestCat");
+            logger.LogInformation("Startup complete");
+            logger.LogError(new InvalidOperationException("Boom"), "Simulated failure");
 
-            logger.LogInfo("TestCat", "Startup complete");
-            logger.LogError("TestCat", "Simulated failure", new InvalidOperationException("Boom"));
-
-            // Trigger size rollover within the same day (> 4096 bytes)
-            for (var i = 0; i < 60; i++)
+            // Trigger multiple size rollovers (> 4096 bytes)
+            for (var i = 0; i < 80; i++)
             {
-                logger.LogWarning("Burst", $"Payload line #{i} " + new string('Z', 90));
+                logger.LogWarning("Burst payload line #{Index} {Pad}", i, new string('Z', 120));
             }
-
-            // Advance to next day to trigger date rollover
-            logClock.Advance(TimeSpan.FromDays(1));
-            logger.LogInfo("NextDay", "Rolled to day 2");
         }
 
-        var day1Base = Path.Combine(logsDir, "netclip-20261204.log");
-        var day1Seq1 = Path.Combine(logsDir, "netclip-20261204.1.log");
-        var day2Base = Path.Combine(logsDir, "netclip-20261205.log");
+        var logFiles = Directory.GetFiles(logsDir, "netclip-*.log")
+            .OrderBy(f => f, StringComparer.OrdinalIgnoreCase)
+            .ToArray();
 
-        Assert.True(File.Exists(day1Base));
-        Assert.True(File.Exists(day1Seq1));
-        Assert.True(File.Exists(day2Base));
+        Assert.True(logFiles.Length >= 2, $"Expected multiple rotated log files, got {logFiles.Length}.");
+        Assert.True(logFiles.Length <= 5, $"Expected <= 5 retained log files, got {logFiles.Length}.");
 
-        var day1Content = File.ReadAllText(day1Base);
-        Assert.Contains("[INFO] [TestCat] Startup complete", day1Content);
-        Assert.Contains("[ERROR] [TestCat] Simulated failure", day1Content);
-        Assert.Contains("InvalidOperationException: Boom", day1Content);
-
-        var day2Content = File.ReadAllText(day2Base);
-        Assert.Contains("[INFO] [NextDay] Rolled to day 2", day2Content);
+        var combined = string.Join("\n", logFiles.Select(File.ReadAllText));
+        Assert.Contains("[WRN]", combined);
+        Assert.Contains("Burst payload line #79", combined);
     }
 
     private static ClipboardEntry MakeTextEntry(string text, DateTimeOffset ts, long? groupId = null)

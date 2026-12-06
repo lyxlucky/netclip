@@ -1,5 +1,7 @@
 using System.Collections.Concurrent;
+using System.Diagnostics;
 using Avalonia.Media.Imaging;
+using NetClip.Core.Logging;
 
 namespace NetClip.App.Services;
 
@@ -84,11 +86,26 @@ public sealed class AsyncBitmapCache
 
                 try
                 {
+                    var sw = Stopwatch.GetTimestamp();
                     using var fs = new FileStream(fullPath, FileMode.Open, FileAccess.Read, FileShare.ReadWrite);
-                    return decodeWidth > 0 ? Bitmap.DecodeToWidth(fs, decodeWidth) : new Bitmap(fs);
+                    var bmp = decodeWidth > 0 ? Bitmap.DecodeToWidth(fs, decodeWidth) : new Bitmap(fs);
+                    var elapsedMs = Stopwatch.GetElapsedTime(sw).TotalMilliseconds;
+                    if (elapsedMs > AppLogEvents.SlowBitmapDecodeThresholdMs)
+                    {
+                        AppLoggerHub.CreateLogger<AsyncBitmapCache>().BitmapDecodeSlow(
+                            LogCorrelation.FileNameOnly(fullPath),
+                            decodeWidth,
+                            elapsedMs);
+                    }
+
+                    return bmp;
                 }
-                catch
+                catch (Exception ex)
                 {
+                    AppLoggerHub.CreateLogger<AsyncBitmapCache>().BitmapDecodeFailed(
+                        ex,
+                        LogCorrelation.FileNameOnly(fullPath),
+                        decodeWidth);
                     return null;
                 }
             }).ConfigureAwait(false);

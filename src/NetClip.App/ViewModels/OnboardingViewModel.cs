@@ -68,6 +68,7 @@ public sealed partial class OnboardingViewModel : ObservableObject
         }
         catch (Exception ex)
         {
+            AppLoggerHub.CreateLogger<OnboardingViewModel>().ViewModelOperationFailed(ex, nameof(OnboardingViewModel), "ImportDittoDatabase");
             ImportStatusText = $"导入失败：{ex.Message}";
         }
     }

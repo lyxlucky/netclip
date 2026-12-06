@@ -703,8 +703,9 @@ public sealed partial class SettingsViewModel : ObservableObject
                 }
             }
         }
-        catch
+        catch (Exception ex)
         {
+            AppLoggerHub.CreateLogger<SettingsViewModel>().ViewModelOperationFailed(ex, nameof(SettingsViewModel), "RefreshAvailableLanHosts");
         }
 
         if (!string.IsNullOrWhiteSpace(current) && !AvailableLanHosts.Contains(current))

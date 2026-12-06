@@ -1,6 +1,9 @@
+using System.Diagnostics;
 using System.Net.Http.Headers;
 using System.Reflection;
 using System.Text.Json;
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Abstractions;
 using NetClip.Core.Abstractions;
 
 namespace NetClip.Infrastructure.Updates;
@@ -15,21 +18,25 @@ public sealed class GitHubUpdateCheckService : IUpdateCheckService
 
     private readonly string _endpointUrl;
     private readonly HttpClient _httpClient;
+    private readonly ILogger<GitHubUpdateCheckService> _logger;
 
     public string CurrentVersion { get; }
 
     public GitHubUpdateCheckService(
         string? currentVersion = null,
         string? endpointUrl = null,
-        HttpClient? httpClient = null)
+        HttpClient? httpClient = null,
+        ILogger<GitHubUpdateCheckService>? logger = null)
     {
         CurrentVersion = NormalizeVersion(currentVersion ?? ResolveAssemblyVersion());
         _endpointUrl = string.IsNullOrWhiteSpace(endpointUrl) ? DefaultLatestReleaseEndpoint : endpointUrl;
         _httpClient = httpClient ?? CreateDefaultClient();
+        _logger = logger ?? NullLogger<GitHubUpdateCheckService>.Instance;
     }
 
     public async Task<UpdateCheckResult> CheckForUpdatesAsync(CancellationToken ct = default)
     {
+        var sw = Stopwatch.GetTimestamp();
         try
         {
             using var timeoutCts = CancellationTokenSource.CreateLinkedTokenSource(ct);
@@ -40,8 +47,15 @@ public sealed class GitHubUpdateCheckService : IUpdateCheckService
             request.Headers.UserAgent.Add(new ProductInfoHeaderValue("NetClip", CurrentVersion));
 
             using var response = await _httpClient.SendAsync(request, timeoutCts.Token).ConfigureAwait(false);
+            var elapsedMs = Stopwatch.GetElapsedTime(sw).TotalMilliseconds;
             if (!response.IsSuccessStatusCode)
             {
+                _logger.LogWarning(
+                    new EventId(8002, "UpdateCheckHttpError"),
+                    "Update check returned HTTP {StatusCode} (CurrentVersion={CurrentVersion}, ElapsedMs={ElapsedMs:F1}).",
+                    (int)response.StatusCode,
+                    CurrentVersion,
+                    elapsedMs);
                 return new UpdateCheckResult(
                     Succeeded: false,
                     HasUpdate: false,
@@ -53,10 +67,35 @@ public sealed class GitHubUpdateCheckService : IUpdateCheckService
             }
 
             var json = await response.Content.ReadAsStringAsync(timeoutCts.Token).ConfigureAwait(false);
-            return ParseLatestReleaseJson(json, CurrentVersion);
+            var parsed = ParseLatestReleaseJson(json, CurrentVersion);
+            if (parsed.Succeeded)
+            {
+                _logger.LogInformation(
+                    new EventId(8001, "UpdateCheckCompleted"),
+                    "Update check completed (CurrentVersion={CurrentVersion}, LatestVersion={LatestVersion}, HasUpdate={HasUpdate}, ElapsedMs={ElapsedMs:F1}).",
+                    parsed.CurrentVersion,
+                    parsed.LatestVersion,
+                    parsed.HasUpdate,
+                    Stopwatch.GetElapsedTime(sw).TotalMilliseconds);
+            }
+            else
+            {
+                _logger.LogWarning(
+                    new EventId(8005, "UpdateCheckParseFailed"),
+                    "Update check response metadata was invalid (CurrentVersion={CurrentVersion}, ElapsedMs={ElapsedMs:F1}).",
+                    CurrentVersion,
+                    Stopwatch.GetElapsedTime(sw).TotalMilliseconds);
+            }
+
+            return parsed;
         }
         catch (OperationCanceledException) when (!ct.IsCancellationRequested)
         {
+            _logger.LogWarning(
+                new EventId(8003, "UpdateCheckTimeout"),
+                "Update check timed out after {ElapsedMs:F1}ms (CurrentVersion={CurrentVersion}).",
+                Stopwatch.GetElapsedTime(sw).TotalMilliseconds,
+                CurrentVersion);
             return new UpdateCheckResult(
                 Succeeded: false,
                 HasUpdate: false,
@@ -68,6 +107,12 @@ public sealed class GitHubUpdateCheckService : IUpdateCheckService
         }
         catch (Exception ex)
         {
+            _logger.LogWarning(
+                new EventId(8004, "UpdateCheckNetworkError"),
+                ex,
+                "Update check failed due to network error after {ElapsedMs:F1}ms (CurrentVersion={CurrentVersion}).",
+                Stopwatch.GetElapsedTime(sw).TotalMilliseconds,
+                CurrentVersion);
             return new UpdateCheckResult(
                 Succeeded: false,
                 HasUpdate: false,

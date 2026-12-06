@@ -70,6 +70,7 @@ public static class ShellFileHelper
         }
         catch (Exception ex)
         {
+            AppLoggerHub.CreateLogger(nameof(ShellFileHelper)).ShellOperationFailed(ex, "RevealInExplorer", ex.Message);
             errorMessage = $"无法打开资源管理器：{ex.Message}";
             return false;
         }
@@ -92,6 +93,7 @@ public static class ShellFileHelper
         }
         catch (Exception ex)
         {
+            AppLoggerHub.CreateLogger(nameof(ShellFileHelper)).ShellOperationFailed(ex, "OpenDirectory", ex.Message);
             errorMessage = $"无法打开目录：{ex.Message}";
             return false;
         }
@@ -121,6 +123,7 @@ public static class ShellFileHelper
         }
         catch (Exception ex)
         {
+            AppLoggerHub.CreateLogger(nameof(ShellFileHelper)).ShellOperationFailed(ex, "OpenExternalUrl", ex.Message);
             errorMessage = $"无法打开链接：{ex.Message}";
             return false;
         }

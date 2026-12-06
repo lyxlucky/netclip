@@ -1,6 +1,7 @@
 using Avalonia.Media.Imaging;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
+using NetClip.App.Services;
 using NetClip.Core.Abstractions;
 
 namespace NetClip.App.ViewModels;
@@ -60,8 +61,9 @@ public sealed partial class LightboxViewModel : ObservableObject, IDisposable
                 PreviewBitmap = new Bitmap(fs);
                 _ownsPreviewBitmap = true;
             }
-            catch
+            catch (Exception ex)
             {
+                AppLoggerHub.CreateLogger<LightboxViewModel>().ViewModelOperationFailed(ex, nameof(LightboxViewModel), "DecodeLightboxPreview");
                 PreviewBitmap = entry.FullImage;
             }
         }

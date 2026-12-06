@@ -60,6 +60,7 @@ public sealed partial class AboutViewModel : ObservableObject
         }
         catch (Exception ex)
         {
+            AppLoggerHub.CreateLogger<AboutViewModel>().ViewModelOperationFailed(ex, nameof(AboutViewModel), "CheckForUpdates");
             UpdateStatusText = $"检查更新失败：{ex.Message}";
             LatestReleaseUrl = null;
         }

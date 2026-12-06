@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Controls.ApplicationLifetimes;
@@ -25,12 +26,10 @@ namespace NetClip.App;
 
 public partial class App : Application
 {
-    private const string LogCategory = nameof(App);
-
     private ServiceProvider? _serviceProvider;
     private NetClipLoggingRuntime? _ownedLoggingRuntime;
     private ILoggingControlService? _loggingControl;
-    private IAppLogger? _logger;
+    private ILogger<App>? _logger;
     private IClipboardHistoryService? _historyService;
     private IClipboardGateway? _clipboardGateway;
     private IClipboardMonitor? _clipboardMonitor;
@@ -66,7 +65,6 @@ public partial class App : Application
 
     public static SingleInstanceGuard? InstanceGuard { get; set; }
     public static NetClipLoggingRuntime? LoggingRuntime { get; set; }
-    public static IAppLogger? StartupLogger { get; set; }
     public static ResolvedStoragePaths? ResolvedStoragePaths { get; set; }
     public static bool StartMinimizedRequested { get; set; }
 
@@ -108,15 +106,6 @@ public partial class App : Application
             builder.AddSerilog(activeLoggingRuntime.RootSerilogLogger, dispose: false);
         });
 
-        if (StartupLogger is not null)
-        {
-            services.AddSingleton<IAppLogger>(StartupLogger);
-        }
-        else
-        {
-            services.AddSingleton<IAppLogger>(_ => activeLoggingRuntime.CreateLegacyAppLogger());
-        }
-
         services.AddSingleton(_storagePaths);
         services.AddSingleton(sp => new SqliteConnectionFactory(
             _storagePaths.DatabasePath,
@@ -129,7 +118,8 @@ public partial class App : Application
             _storagePaths.ImagesDirectory,
             sp.GetRequiredService<ILogger<LocalImageStorageService>>()));
         services.AddSingleton<IDataTransferService, DataTransferService>();
-        services.AddSingleton<IUpdateCheckService>(_ => new GitHubUpdateCheckService());
+        services.AddSingleton<IUpdateCheckService>(sp => new GitHubUpdateCheckService(
+            logger: sp.GetRequiredService<ILogger<GitHubUpdateCheckService>>()));
 
         if (OperatingSystem.IsWindows())
         {
@@ -183,9 +173,10 @@ public partial class App : Application
             storagePaths: _storagePaths));
 
         _serviceProvider = services.BuildServiceProvider();
+        AppLoggerHub.Configure(_serviceProvider.GetRequiredService<ILoggerFactory>());
 
         _loggingControl = _serviceProvider.GetRequiredService<ILoggingControlService>();
-        _logger = _serviceProvider.GetRequiredService<IAppLogger>();
+        _logger = _serviceProvider.GetRequiredService<ILogger<App>>();
         _historyService = _serviceProvider.GetRequiredService<IClipboardHistoryService>();
         _clipboardGateway = _serviceProvider.GetRequiredService<IClipboardGateway>();
         _clipboardMonitor = _serviceProvider.GetRequiredService<IClipboardMonitor>();
@@ -375,8 +366,9 @@ public partial class App : Application
             var png = dst.ToArray();
             return png.Length > 0 ? (png, bitmap.PixelSize.Width, bitmap.PixelSize.Height) : null;
         }
-        catch
+        catch (Exception ex)
         {
+            AppLoggerHub.CreateLogger<App>().BmpToPngConversionFailed(ex, bmpBytes.Length);
             return null;
         }
     }
@@ -558,9 +550,12 @@ public partial class App : Application
             return;
         }
 
+        var bootstrapSw = Stopwatch.GetTimestamp();
         try
         {
+            var historySw = Stopwatch.GetTimestamp();
             await _historyService.InitializeAsync();
+            var historyInitMs = Stopwatch.GetElapsedTime(historySw).TotalMilliseconds;
             var settings = _historyService.CurrentSettings;
             _loggingControl?.ApplySettings(
                 settings.LogLevel,
@@ -580,8 +575,10 @@ public partial class App : Application
                 _lanSyncService.PeersChanged += OnLanPeersChangedForTrayMenu;
             }
 
+            double lanStartMs = 0;
             if (settings.LanSyncEnabled && _lanSyncService is not null)
             {
+                var lanSw = Stopwatch.GetTimestamp();
                 // Persist auto-generated shared key before starting listener so UI & daemon never diverge
                 if (string.IsNullOrWhiteSpace(settings.LanSyncSharedKey) ||
                     settings.LanSyncSharedKey.Trim().Length < LanCryptoHelper.MinSharedKeyLength)
@@ -591,14 +588,14 @@ public partial class App : Application
                 }
 
                 await _lanSyncService.StartAsync(settings.LanSyncPort, settings.LanSyncSharedKey, settings.LanDeviceName);
+                lanStartMs = Stopwatch.GetElapsedTime(lanSw).TotalMilliseconds;
             }
 
             // Attach clipboard monitor & global hotkeys BEFORE showing Onboarding so capture and hotkeys work immediately
-            var appMelLogger = _serviceProvider?.GetService<ILogger<App>>();
             _clipboardMonitor.ClipboardChanged += async (_, _) =>
             {
-                using var captureScope = appMelLogger is not null
-                    ? LogCorrelation.BeginCaptureScope(appMelLogger, out _)
+                using var captureScope = _logger is not null
+                    ? LogCorrelation.BeginCaptureScope(_logger, out _)
                     : null;
                 try
                 {
@@ -610,13 +607,15 @@ public partial class App : Application
                 }
                 catch (Exception ex)
                 {
-                    _logger?.LogError(LogCategory, "Clipboard capture failed.", ex);
+                    _logger?.ClipboardCaptureHandlerFailed(ex);
                 }
             };
 
             _hotkeyService.NamedHotkeyPressed += OnNamedHotkeyPressed;
+            var hotkeySw = Stopwatch.GetTimestamp();
             await SyncAllGlobalHotkeysAsync();
             await SyncPerClipHotkeysAsync();
+            var hotkeySyncMs = Stopwatch.GetElapsedTime(hotkeySw).TotalMilliseconds;
 
             _clipboardMonitor.Start();
             _ = RunStartupOrphanImageCleanupAsync(_shutdownCts.Token);
@@ -649,7 +648,7 @@ public partial class App : Application
                 }
                 else if (StartMinimizedRequested || settings.StartMinimizedToTray)
                 {
-                    _logger?.LogInfo(LogCategory, "Starting minimized to system tray.");
+                    _logger?.StartingMinimizedToTray();
                 }
                 else
                 {
@@ -657,11 +656,18 @@ public partial class App : Application
                 }
             });
 
-            _logger?.LogInfo(LogCategory, $"Bootstrap complete. DB='{_storagePaths?.DatabasePath}'.");
+            _logger?.BootstrapCompleted(
+                Stopwatch.GetElapsedTime(bootstrapSw).TotalMilliseconds,
+                historyInitMs,
+                lanStartMs,
+                hotkeySyncMs,
+                StartMinimizedRequested || settings.StartMinimizedToTray,
+                !settings.HasCompletedOnboarding,
+                LogCorrelation.FileNameOnly(_storagePaths?.DatabasePath));
         }
         catch (Exception ex)
         {
-            _logger?.LogFatal(LogCategory, "Application bootstrap failed.", ex);
+            _logger?.BootstrapFailed(ex);
         }
     }
 
@@ -680,7 +686,7 @@ public partial class App : Application
             }
             catch (Exception ex)
             {
-                _logger?.LogWarning(LogCategory, $"Auto-writing received LAN clip #{entry.Id} to system clipboard failed: {ex.Message}");
+                _logger?.LanAutoClipboardWriteFailed(entry.Id, ex.Message);
             }
         });
     }
@@ -693,9 +699,12 @@ public partial class App : Application
             await Task.Delay(TimeSpan.FromSeconds(4), ct).ConfigureAwait(false);
             await _historyService.CleanupOrphanImagesAsync(ct).ConfigureAwait(false);
         }
-        catch
+        catch (OperationCanceledException)
         {
-            // Ignore cancellation/cleanup errors
+        }
+        catch (Exception ex)
+        {
+            _logger?.StartupOrphanCleanupError(ex.Message);
         }
     }
 
@@ -709,6 +718,7 @@ public partial class App : Application
         }
 
         var procName = _foregroundWindowService.GetProcessNameForWindow(prevHwnd);
+        _logger?.HotkeyActionDispatched(e.ActionId, procName ?? "(none)");
 
         if (string.Equals(e.ActionId, HotkeyActionIds.QuickPaste, StringComparison.Ordinal))
         {
@@ -774,7 +784,7 @@ public partial class App : Application
 
     private void OnUiThreadUnhandledException(object? sender, DispatcherUnhandledExceptionEventArgs e)
     {
-        _logger?.LogError("UIThread", "Unhandled Avalonia UI thread exception.", e.Exception);
+        _logger?.UiThreadUnhandledException(e.Exception);
         _mainViewModel?.NotifyStatus($"操作异常：{e.Exception.Message}");
         e.Handled = true;
     }
@@ -791,7 +801,7 @@ public partial class App : Application
         }
         catch (Exception ex)
         {
-            _logger?.LogError(LogCategory, $"{context} failed.", ex);
+            _logger?.UiActionFailed(ex, context);
             Dispatcher.UIThread.Post(() => _mainViewModel?.NotifyStatus($"{context}失败：{ex.Message}"));
         }
     }
@@ -812,7 +822,7 @@ public partial class App : Application
         }
         catch (Exception ex)
         {
-            _logger?.LogWarning(LogCategory, "Global plain-text paste failed.", ex);
+            _logger?.GlobalPlainTextPasteFailed(ex);
         }
     }
 
@@ -829,7 +839,7 @@ public partial class App : Application
         }
         catch (Exception ex)
         {
-            _logger?.LogWarning(LogCategory, $"Direct clip hotkey paste failed for #{clipId}.", ex);
+            _logger?.DirectClipHotkeyPasteFailed(ex, clipId);
         }
     }
 
@@ -1157,7 +1167,7 @@ public partial class App : Application
 
     private void OnShutdownRequested(object? sender, ShutdownRequestedEventArgs e)
     {
-        _logger?.LogInfo(LogCategory, "Shutdown requested; releasing services and native hooks.");
+        _logger?.ShutdownRequested();
         _shutdownCts.Cancel();
         _shutdownCts.Dispose();
         Dispatcher.UIThread.UnhandledException -= OnUiThreadUnhandledException;
@@ -1174,7 +1184,14 @@ public partial class App : Application
             _lanSyncService.PeersChanged -= OnLanPeersChangedForTrayMenu;
         }
 
-        try { _lanSyncService?.StopAsync().GetAwaiter().GetResult(); } catch { }
+        try
+        {
+            _lanSyncService?.StopAsync().GetAwaiter().GetResult();
+        }
+        catch (Exception ex)
+        {
+            _logger?.ShutdownLanStopFailed(ex);
+        }
         _trayIcon?.Dispose();
 
         _trayPopoverWindow?.AllowFinalClose();

@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using Avalonia;
+using Avalonia.Logging;
 using Microsoft.Extensions.Logging;
 using NetClip.App.Services;
 using NetClip.Infrastructure.Data;
@@ -17,8 +18,10 @@ internal static class Program
         var loggingOptions = NetClipLoggingHost.ParseBootstrapOptions(args);
         using var loggingRuntime = NetClipLoggingHost.Initialize(storagePaths, loggingOptions);
 
+        AppLoggerHub.Configure(loggingRuntime.LoggerFactory);
+        Logger.Sink = new AvaloniaLoggingBridge(loggingRuntime.LoggerFactory);
+
         App.LoggingRuntime = loggingRuntime;
-        App.StartupLogger = loggingRuntime.CreateLegacyAppLogger();
         App.ResolvedStoragePaths = storagePaths;
         App.StartMinimizedRequested = args.Any(a =>
             string.Equals(a, "--minimized", StringComparison.OrdinalIgnoreCase) ||
@@ -52,7 +55,7 @@ internal static class Program
             e.SetObserved();
         };
 
-        using var instanceGuard = new SingleInstanceGuard();
+        using var instanceGuard = new SingleInstanceGuard(loggingRuntime.CreateLogger<SingleInstanceGuard>());
         if (!instanceGuard.IsPrimaryInstance)
         {
             programLogger.LogInformation(
@@ -103,6 +106,5 @@ internal static class Program
     public static AppBuilder BuildAvaloniaApp()
         => AppBuilder.Configure<App>()
             .UsePlatformDetect()
-            .WithInterFont()
-            .LogToTrace();
+            .WithInterFont();
 }

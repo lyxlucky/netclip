@@ -5,6 +5,7 @@ using Avalonia;
 using Avalonia.Controls;
 using Microsoft.Data.Sqlite;
 using NetClip.App.Services;
+using Microsoft.Extensions.Logging;
 using NetClip.Core.Abstractions;
 using NetClip.Core.Models;
 using NetClip.Core.Services;
@@ -133,25 +134,25 @@ public sealed class P2PerformanceAndWin11Tests : IAsyncLifetime
     }
 
     [Fact]
-    public void RollingFileLogger_PrunesNumericallyAndOnIntraDayRotation()
+    public void LoggingRuntime_EnforcesMaxRetainedFilesOnIntraDayRotation()
     {
         var logsDir = Path.Combine(_tempDir, "logs");
         Directory.CreateDirectory(logsDir);
 
-        // Pre-seed sequence .1..12 for today so lexicographical sort would have deleted .10/.11/.12 before .2!
-        var today = DateOnly.FromDateTime(DateTime.Now).ToString("yyyyMMdd");
-        for (var seq = 1; seq <= 12; seq++)
-        {
-            var path = Path.Combine(logsDir, $"netclip-{today}.{seq}.log");
-            File.WriteAllText(path, new string('X', 5000));
-        }
+        var options = new NetClipLoggingBootstrapOptions(
+            StartupLevelOverride: AppLogLevelOption.Information,
+            StartupLevelSource: LogLevelSource.CommandLine,
+            MaxFileSizeBytes: 4096,
+            RetentionDays: 7,
+            MaxRetainedFiles: 4,
+            UseAsyncSink: false);
 
-        // Minimum maxFileSizeBytes (4096) triggers intra-day rotation; maxRetainedFiles=4 keeps newest 4
-        using (var logger = new RollingFileLogger(logsDir, maxFileSizeBytes: 4096, retentionDays: 7, maxRetainedFiles: 4))
+        using (var runtime = NetClipLoggingHost.InitializeDirectory(logsDir, options))
         {
-            for (var i = 0; i < 6; i++)
+            var logger = runtime.CreateLogger("BurstTest");
+            for (var i = 0; i < 12; i++)
             {
-                logger.Log(AppLogLevel.Info, "Test", new string('L', 2500));
+                logger.LogInformation("Chunk #{Index} {Data}", i, new string('L', 2500));
             }
         }
 
@@ -159,10 +160,8 @@ public sealed class P2PerformanceAndWin11Tests : IAsyncLifetime
             .Select(Path.GetFileName)
             .ToArray();
 
+        Assert.True(remaining.Length >= 2, $"Expected rotated log files, got {remaining.Length}");
         Assert.True(remaining.Length <= 4, $"Expected <= 4 retained files, got {remaining.Length}: {string.Join(", ", remaining)}");
-        // Verify numeric sort preserved high sequence numbers (.12 / .11) and deleted low ones (.1 / .2)
-        Assert.DoesNotContain($"netclip-{today}.1.log", remaining);
-        Assert.DoesNotContain($"netclip-{today}.2.log", remaining);
     }
 
     [Fact]

@@ -1,6 +1,7 @@
 using System.Collections.ObjectModel;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
+using NetClip.App.Services;
 using NetClip.Core.Abstractions;
 using NetClip.Core.Models;
 using NetClip.Core.Services;
@@ -150,6 +151,7 @@ public sealed partial class ClipEditorViewModel : ObservableObject
         }
         catch (Exception ex)
         {
+            AppLoggerHub.CreateLogger<ClipEditorViewModel>().ViewModelOperationFailed(ex, nameof(ClipEditorViewModel), "SaveClip");
             StatusNote = ex.Message;
         }
     }

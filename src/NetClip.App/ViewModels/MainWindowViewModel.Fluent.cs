@@ -542,9 +542,9 @@ public sealed partial class MainWindowViewModel
         catch (OperationCanceledException)
         {
         }
-        catch
+        catch (Exception ex)
         {
-            // Ignore transient UNC/network file inspection timeouts
+            AppLoggerHub.CreateLogger<MainWindowViewModel>().ViewModelOperationFailed(ex, nameof(MainWindowViewModel), "InspectFilePaths");
         }
     }
 
@@ -575,9 +575,9 @@ public sealed partial class MainWindowViewModel
                 }
             });
         }
-        catch
+        catch (Exception ex)
         {
-            // Ignore transient decode failure
+            AppLoggerHub.CreateLogger<MainWindowViewModel>().ViewModelOperationFailed(ex, nameof(MainWindowViewModel), "RunInspectorOcr");
         }
     }
 
@@ -946,6 +946,7 @@ public sealed partial class MainWindowViewModel
         }
         catch (Exception ex)
         {
+            AppLoggerHub.CreateLogger<MainWindowViewModel>().ViewModelOperationFailed(ex, nameof(MainWindowViewModel), "CopyOcrText");
             _uiPost(() => ShowTransientStatus($"OCR 识别失败：{ex.Message}"));
         }
     }

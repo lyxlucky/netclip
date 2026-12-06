@@ -1,4 +1,8 @@
+using System.Net;
+using System.Text;
+using Avalonia.Logging;
 using Microsoft.Extensions.Logging;
+using NetClip.App.Services;
 using NetClip.Core.Abstractions;
 using NetClip.Core.Logging;
 using NetClip.Core.Models;
@@ -7,6 +11,7 @@ using NetClip.Infrastructure.Data;
 using NetClip.Infrastructure.Logging;
 using NetClip.Infrastructure.Storage;
 using NetClip.Infrastructure.Sync;
+using NetClip.Infrastructure.Updates;
 using NetClip.Tests.TestHelpers;
 using Xunit;
 
@@ -177,16 +182,12 @@ public sealed class LoggingAndDiagnosticsTests : IDisposable
             {
                 logger.LogInformation("Scoped capture event #{EntryId}", 101);
             }
-
-            var legacy = runtime.CreateLegacyAppLogger();
-            legacy.LogInfo("LegacyCat", "Bridged legacy message");
         }
 
         var logFiles = Directory.GetFiles(logsDir, "netclip-*.log");
         Assert.NotEmpty(logFiles);
         var content = string.Join("\n", logFiles.Select(File.ReadAllText));
         Assert.Contains($"[{capturedId}] Scoped capture event #101", content);
-        Assert.Contains("[LegacyCat] Bridged legacy message", content);
     }
 
     [Fact]
@@ -373,6 +374,56 @@ public sealed class LoggingAndDiagnosticsTests : IDisposable
             Assert.DoesNotContain("WRONG_SECRET_KEY_FOR_AUDIT_TEST_999", r.Message);
             Assert.DoesNotContain(clipSecret, r.Message);
         });
+    }
+
+    [Fact]
+    public async Task Phase4_AvaloniaLoggingBridgeAndUpdateChecker_EmitExpectedEvents()
+    {
+        var logsDir = Path.Combine(_tempDir, "phase4_bridge");
+        var options = new NetClipLoggingBootstrapOptions(
+            StartupLevelOverride: AppLogLevelOption.Information,
+            StartupLevelSource: LogLevelSource.CommandLine,
+            UseAsyncSink: false);
+
+        using (var runtime = NetClipLoggingHost.InitializeDirectory(logsDir, options))
+        {
+            var bridge = new AvaloniaLoggingBridge(runtime.LoggerFactory);
+            Assert.True(bridge.IsEnabled(LogEventLevel.Warning, "Binding"));
+            Assert.True(bridge.IsEnabled(LogEventLevel.Error, "Layout"));
+            Assert.False(bridge.IsEnabled(LogEventLevel.Information, "Visual"));
+
+            bridge.Log(LogEventLevel.Warning, "Binding", this, "Simulated binding fallback");
+            bridge.Log(LogEventLevel.Information, "Visual", this, "NOISY_VISUAL_INFO_FILTERED");
+        }
+
+        var text = string.Join("\n", Directory.GetFiles(logsDir, "netclip-*.log").Select(File.ReadAllText));
+        Assert.Contains("Avalonia.Binding", text);
+        Assert.Contains("Simulated binding fallback", text);
+        Assert.DoesNotContain("NOISY_VISUAL_INFO_FILTERED", text);
+
+        // Verify GitHubUpdateCheckService emits EventId 8001 on success
+        var provider = new InMemoryLoggerProvider();
+        using var http = new HttpClient(new StubHttpHandler("""{"tag_name":"v1.2.0","html_url":"https://example.com/r","body":"notes"}"""));
+        var updater = new GitHubUpdateCheckService("1.0.0", "https://example.com/latest", http, provider.CreateLogger<GitHubUpdateCheckService>());
+        var updateRes = await updater.CheckForUpdatesAsync();
+        Assert.True(updateRes.Succeeded);
+        Assert.True(updateRes.HasUpdate);
+        Assert.Contains(provider.Records, r => r.EventId.Id == 8001);
+    }
+
+    private sealed class StubHttpHandler : HttpMessageHandler
+    {
+        private readonly string _json;
+        public StubHttpHandler(string json) => _json = json;
+
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+        {
+            var resp = new HttpResponseMessage(HttpStatusCode.OK)
+            {
+                Content = new StringContent(_json, Encoding.UTF8, "application/json")
+            };
+            return Task.FromResult(resp);
+        }
     }
 
     private sealed class StubGateway : IClipboardGateway

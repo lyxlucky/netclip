@@ -305,6 +305,7 @@ public partial class WorkbenchView : UserControl
         }
         catch (Exception ex)
         {
+            AppLoggerHub.CreateLogger<WorkbenchView>().ViewActionFailed(ex, nameof(WorkbenchView), "StartEntryDrag");
             if (DataContext is MainWindowViewModel vm)
             {
                 vm.NotifyStatus($"拖拽操作失败：{ex.Message}");
@@ -367,6 +368,7 @@ public partial class WorkbenchView : UserControl
                 }
                 catch (Exception ex)
                 {
+                    AppLoggerHub.CreateLogger<WorkbenchView>().ViewActionFailed(ex, nameof(WorkbenchView), "GroupDrop");
                     vm.NotifyStatus($"移入分组失败：{ex.Message}");
                 }
             }

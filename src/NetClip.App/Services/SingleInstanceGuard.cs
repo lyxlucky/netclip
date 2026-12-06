@@ -1,3 +1,6 @@
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Abstractions;
+
 namespace NetClip.App.Services;
 
 public sealed class SingleInstanceGuard : IDisposable
@@ -7,14 +10,16 @@ public sealed class SingleInstanceGuard : IDisposable
 
     private readonly Mutex _mutex;
     private readonly EventWaitHandle _activateEvent;
+    private readonly ILogger<SingleInstanceGuard> _logger;
     private readonly CancellationTokenSource _cts = new();
     private Thread? _listenerThread;
 
     public bool IsPrimaryInstance { get; }
     public event EventHandler? ActivationRequested;
 
-    public SingleInstanceGuard()
+    public SingleInstanceGuard(ILogger<SingleInstanceGuard>? logger = null)
     {
+        _logger = logger ?? NullLogger<SingleInstanceGuard>.Instance;
         _mutex = new Mutex(initiallyOwned: true, MutexName, out var createdNew);
         IsPrimaryInstance = createdNew;
         _activateEvent = new EventWaitHandle(false, EventResetMode.AutoReset, EventName);
@@ -36,8 +41,9 @@ public sealed class SingleInstanceGuard : IDisposable
         {
             _activateEvent.Set();
         }
-        catch
+        catch (Exception ex)
         {
+            _logger.SingleInstanceSignalFailed(ex);
         }
     }
 
@@ -49,6 +55,7 @@ public sealed class SingleInstanceGuard : IDisposable
             var signaled = WaitHandle.WaitAny(handles);
             if (signaled == 0)
             {
+                _logger.SingleInstanceActivationReceived();
                 ActivationRequested?.Invoke(this, EventArgs.Empty);
             }
             else

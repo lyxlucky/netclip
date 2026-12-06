@@ -258,6 +258,7 @@ public partial class MainWindow : Window
         }
         catch (Exception ex)
         {
+            AppLoggerHub.CreateLogger<MainWindow>().ViewActionFailed(ex, nameof(MainWindow), "SaveImageAs");
             if (DataContext is MainWindowViewModel vm)
             {
                 vm.NotifyStatus($"保存图片失败：{ex.Message}");
@@ -290,6 +291,7 @@ public partial class MainWindow : Window
         }
         catch (Exception ex)
         {
+            AppLoggerHub.CreateLogger<MainWindow>().ViewActionFailed(ex, nameof(MainWindow), "ExportSelected");
             if (DataContext is MainWindowViewModel vm)
             {
                 vm.NotifyStatus($"导出选中剪辑失败：{ex.Message}");
@@ -314,6 +316,7 @@ public partial class MainWindow : Window
         }
         catch (Exception ex)
         {
+            AppLoggerHub.CreateLogger<MainWindow>().ViewActionFailed(ex, nameof(MainWindow), "RelocateBrokenFile");
             if (DataContext is MainWindowViewModel vm)
             {
                 vm.NotifyStatus($"重新定位文件失败：{ex.Message}");

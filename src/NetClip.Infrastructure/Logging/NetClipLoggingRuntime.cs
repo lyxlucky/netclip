@@ -181,8 +181,6 @@ public sealed class NetClipLoggingRuntime : ILoggingControlService, IDisposable
     public Microsoft.Extensions.Logging.ILogger CreateLogger(string categoryName)
         => _loggerFactory.CreateLogger(categoryName);
 
-    public IAppLogger CreateLegacyAppLogger() => new SerilogAppLoggerAdapter(_serilogLogger, LogsDirectory);
-
     public void SetMinimumLevel(AppLogLevelOption level, bool autoRevertAfter30Min = false)
     {
         AppLogLevelOption oldLevel;
