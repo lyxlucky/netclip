@@ -168,6 +168,12 @@ public static class SyntaxTokenizer
             return;
         }
 
+        if (kind == SemanticClipKind.Latex)
+        {
+            TokenizeLatexLine(content, tokens);
+            return;
+        }
+
         // Plain text: highlight embedded http(s):// URLs cleanly
         TokenizePlainWithUrls(content, tokens);
     }
@@ -338,6 +344,115 @@ public static class SyntaxTokenizer
                 var word = line[start..i].ToString();
                 var tk = Keywords.Contains(word) ? SyntaxTokenKind.Keyword : SyntaxTokenKind.Plain;
                 AppendToken(tokens, tk, word);
+                continue;
+            }
+
+            AppendToken(tokens, SyntaxTokenKind.Plain, ch.ToString());
+            i++;
+        }
+    }
+
+    private static void TokenizeLatexLine(ReadOnlySpan<char> line, List<SyntaxToken> tokens)
+    {
+        var i = 0;
+        while (i < line.Length && tokens.Count < MaxTokens - 1)
+        {
+            var ch = line[i];
+
+            // Unescaped % starts a TeX comment until end of line
+            if (ch == '%')
+            {
+                AppendToken(tokens, SyntaxTokenKind.Comment, line[i..].ToString());
+                return;
+            }
+
+            // Block/inline dollar delimiters ($ or $$)
+            if (ch == '$')
+            {
+                if (i + 1 < line.Length && line[i + 1] == '$')
+                {
+                    AppendToken(tokens, SyntaxTokenKind.Flag, "$$");
+                    i += 2;
+                }
+                else
+                {
+                    AppendToken(tokens, SyntaxTokenKind.Flag, "$");
+                    i++;
+                }
+
+                continue;
+            }
+
+            // Alignment tab '&'
+            if (ch == '&')
+            {
+                AppendToken(tokens, SyntaxTokenKind.Flag, "&");
+                i++;
+                continue;
+            }
+
+            // Backslash macros and delimiters
+            if (ch == '\\')
+            {
+                if (i + 1 < line.Length)
+                {
+                    var next = line[i + 1];
+                    // Delimiters \[ \] \( \) and TeX line break \\
+                    if (next is '[' or ']' or '(' or ')' or '\\')
+                    {
+                        AppendToken(tokens, SyntaxTokenKind.Flag, line.Slice(i, 2).ToString());
+                        i += 2;
+                        continue;
+                    }
+
+                    // Named TeX macro command (\frac, \sum, \begin, \alpha, \begin*)
+                    if (char.IsAsciiLetter(next))
+                    {
+                        var start = i;
+                        i += 2;
+                        while (i < line.Length && char.IsAsciiLetter(line[i]))
+                        {
+                            i++;
+                        }
+
+                        if (i < line.Length && line[i] == '*')
+                        {
+                            i++;
+                        }
+
+                        AppendToken(tokens, SyntaxTokenKind.Keyword, line[start..i].ToString());
+                        continue;
+                    }
+
+                    // Escaped single-character symbol (\%, \$, \{, \}, \_, \,, \;, \!, etc.)
+                    AppendToken(tokens, SyntaxTokenKind.Keyword, line.Slice(i, 2).ToString());
+                    i += 2;
+                    continue;
+                }
+
+                AppendToken(tokens, SyntaxTokenKind.Keyword, "\\");
+                i++;
+                continue;
+            }
+
+            // Braces, brackets, subscript/superscript operators
+            if (ch is '{' or '}' or '[' or ']' or '_' or '^')
+            {
+                AppendToken(tokens, SyntaxTokenKind.JsonKey, ch.ToString());
+                i++;
+                continue;
+            }
+
+            // Numeric literals
+            if (char.IsAsciiDigit(ch))
+            {
+                var start = i;
+                while (i < line.Length && (char.IsAsciiDigit(line[i]) || line[i] == '.'))
+                {
+                    i++;
+                }
+
+                AppendToken(tokens, SyntaxTokenKind.Number, line[start..i].ToString());
                 continue;
             }
 

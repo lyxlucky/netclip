@@ -239,7 +239,7 @@ public sealed class ClipboardHistoryService : IClipboardHistoryService, IDisposa
                 imagePath = await _imageStorage.SavePngAsync(hash, payload.ImagePngBytes!, ct).ConfigureAwait(false);
             }
 
-            var semanticKind = SemanticClassifier.Classify(payload.ContentType, textContent);
+            var semanticKind = SemanticClassifier.Classify(payload.ContentType, textContent, CurrentSettings.AutoDetectBareLatex);
             var rules = await _repository.GetAutoRulesAsync(ct).ConfigureAwait(false);
             var matchedGroupId = SemanticClassifier.MatchAutoRule(rules, payload, semanticKind);
 
@@ -457,7 +457,7 @@ public sealed class ClipboardHistoryService : IClipboardHistoryService, IDisposa
             };
             var newHash = ContentHashHelper.ComputeTextHash(newContent);
             var newPreview = ContentHashHelper.BuildPreviewText(payload);
-            var newKind = SemanticClassifier.Classify(ClipboardContentType.Text, newContent);
+            var newKind = SemanticClassifier.Classify(ClipboardContentType.Text, newContent, CurrentSettings.AutoDetectBareLatex);
             updated = await _repository.UpdateTextEntryAsync(
                 id,
                 newContent,
@@ -524,7 +524,7 @@ public sealed class ClipboardHistoryService : IClipboardHistoryService, IDisposa
         var entry = new ClipboardEntry
         {
             ContentType = ClipboardContentType.Text,
-            SemanticKind = SemanticClassifier.Classify(ClipboardContentType.Text, textContent),
+            SemanticKind = SemanticClassifier.Classify(ClipboardContentType.Text, textContent, CurrentSettings.AutoDetectBareLatex),
             ContentHash = ContentHashHelper.ComputeTextHash(textContent),
             TextContent = textContent,
             PreviewText = ContentHashHelper.BuildPreviewText(payload),
@@ -605,7 +605,7 @@ public sealed class ClipboardHistoryService : IClipboardHistoryService, IDisposa
                     newTextContent,
                     ContentHashHelper.BuildPreviewText(payload),
                     ContentHashHelper.ComputeTextHash(newTextContent),
-                    SemanticClassifier.Classify(ClipboardContentType.Text, newTextContent),
+                    SemanticClassifier.Classify(ClipboardContentType.Text, newTextContent, CurrentSettings.AutoDetectBareLatex),
                     newSize,
                     _timeProvider.GetUtcNow(),
                     ct).ConfigureAwait(false);
@@ -708,7 +708,7 @@ public sealed class ClipboardHistoryService : IClipboardHistoryService, IDisposa
             imagePath = await _imageStorage.SavePngAsync(hash, payload.ImagePngBytes, ct).ConfigureAwait(false);
         }
 
-        var semanticKind = SemanticClassifier.Classify(payload.ContentType, textContent);
+        var semanticKind = SemanticClassifier.Classify(payload.ContentType, textContent, CurrentSettings.AutoDetectBareLatex);
         var rules = await _repository.GetAutoRulesAsync(ct).ConfigureAwait(false);
         var matchedGroupId = SemanticClassifier.MatchAutoRule(rules, payload, semanticKind);
 

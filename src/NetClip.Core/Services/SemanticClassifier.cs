@@ -14,7 +14,10 @@ public static partial class SemanticClassifier
         RegexOptions.IgnoreCase | RegexOptions.CultureInvariant | RegexOptions.NonBacktracking | RegexOptions.Compiled,
         TimeSpan.FromMilliseconds(100));
 
-    public static SemanticClipKind Classify(ClipboardContentType contentType, string? textContent)
+    public static SemanticClipKind Classify(
+        ClipboardContentType contentType,
+        string? textContent,
+        bool autoDetectBareLatex = true)
     {
         if (contentType == ClipboardContentType.Image) return SemanticClipKind.Image;
         if (contentType == ClipboardContentType.Files) return SemanticClipKind.Files;
@@ -42,6 +45,11 @@ public static partial class SemanticClassifier
         if (CliRegex().IsMatch(sample))
         {
             return SemanticClipKind.Cli;
+        }
+
+        if (LatexFormulaDetector.IsStandaloneFormula(sample, autoDetectBareLatex))
+        {
+            return SemanticClipKind.Latex;
         }
 
         if (LooksLikeCode(sample))

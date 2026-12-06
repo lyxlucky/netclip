@@ -25,7 +25,10 @@ public enum SpecialPasteTransform
     FormatJsonOrSql = 16,
     RemoveEmptyLines = 17,
     Base64Toggle = 18,
-    ExpandTemplate = 19
+    ExpandTemplate = 19,
+    WrapLatexInline = 20,
+    WrapLatexDisplay = 21,
+    StripLatexDelimiters = 22
 }
 
 /// <summary>
@@ -68,6 +71,9 @@ public static partial class SpecialPasteTransformer
         SpecialPasteTransform.RemoveEmptyLines => "去除空行",
         SpecialPasteTransform.Base64Toggle => "Base64 编解码",
         SpecialPasteTransform.ExpandTemplate => "展开模板变量 ({{date}}/{{uuid}})",
+        SpecialPasteTransform.WrapLatexInline => "包裹为行内公式 ($...$)",
+        SpecialPasteTransform.WrapLatexDisplay => "包裹为块级公式 ($$...$$)",
+        SpecialPasteTransform.StripLatexDelimiters => "剥离 LaTeX 定界符",
         _ => transform.ToString()
     };
 
@@ -109,6 +115,9 @@ public static partial class SpecialPasteTransformer
             SpecialPasteTransform.RemoveEmptyLines => RemoveEmptyLines(text),
             SpecialPasteTransform.Base64Toggle => ToggleBase64(text),
             SpecialPasteTransform.ExpandTemplate => TemplateExpander.Expand(text, timeProvider: timeProvider, guidFactory: guidFactory),
+            SpecialPasteTransform.WrapLatexInline => LatexNormalizer.WrapInline(text),
+            SpecialPasteTransform.WrapLatexDisplay => LatexNormalizer.WrapDisplay(text),
+            SpecialPasteTransform.StripLatexDelimiters => LatexNormalizer.StripDelimiters(text),
             _ => text
         };
     }

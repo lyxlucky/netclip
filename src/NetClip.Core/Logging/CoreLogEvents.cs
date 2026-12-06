@@ -103,4 +103,17 @@ internal static partial class CoreLogEvents
     [LoggerMessage(EventId = 3032, Level = LogLevel.Warning,
         Message = "Auto-paste failed to restore focus or send shortcut (TargetProcess={TargetProcess}, Shortcut={Shortcut}, ElapsedMs={ElapsedMs:F1}).")]
     public static partial void AutoPasteFailed(this ILogger logger, string targetProcess, string shortcut, double elapsedMs);
+
+    // --- 3040-3049: LaTeX Detection & URL Policy Evaluation ---
+    [LoggerMessage(EventId = 3040, Level = LogLevel.Debug,
+        Message = "LaTeX formula detected (MatchKind={MatchKind}, FormulaCount={FormulaCount}, Confidence={ConfidenceScore}, CharLength={CharLength}, Truncated={Truncated}).")]
+    public static partial void LatexFormulaDetected(this ILogger logger, string matchKind, int formulaCount, int confidenceScore, int charLength, bool truncated);
+
+    [LoggerMessage(EventId = 3041, Level = LogLevel.Warning,
+        Message = "LaTeX detection safety guard triggered (Reason={Reason}, CharLength={CharLength}).")]
+    public static partial void LatexDetectionGuardTriggered(this ILogger logger, string reason, int charLength);
+
+    [LoggerMessage(EventId = 3045, Level = LogLevel.Debug,
+        Message = "URL preview policy evaluated (UrlHost={UrlHost}, UrlHash8={UrlHash8}, Allowed={Allowed}, BlockedReason={BlockedReason}).")]
+    public static partial void UrlPreviewPolicyEvaluated(this ILogger logger, string urlHost, string urlHash8, bool allowed, string blockedReason);
 }
