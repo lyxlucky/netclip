@@ -1,0 +1,22 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <RootNamespace>NetClip.Tests.Ui</RootNamespace>
+    <AvaloniaUseCompiledBindingsByDefault>true</AvaloniaUseCompiledBindingsByDefault>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Avalonia" />
+    <PackageReference Include="Avalonia.Fonts.Inter" />
+    <PackageReference Include="Avalonia.Headless.XUnit" />
+    <PackageReference Include="Avalonia.Skia" />
+    <PackageReference Include="Avalonia.Themes.Fluent" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\NetClip.Core\NetClip.Core.csproj" />
+    <ProjectReference Include="..\..\src\NetClip.Infrastructure\NetClip.Infrastructure.csproj" />
+    <ProjectReference Include="..\..\src\NetClip.Platform.Windows\NetClip.Platform.Windows.csproj" />
+    <ProjectReference Include="..\..\src\NetClip.App\NetClip.App.csproj" />
+    <ProjectReference Include="..\NetClip.TestKit\NetClip.TestKit.csproj" />
+  </ItemGroup>
+</Project>

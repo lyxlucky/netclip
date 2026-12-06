@@ -33,9 +33,9 @@ public sealed class ClipboardHistoryServiceTests : IAsyncLifetime
             _clock);
     }
 
-    public async Task InitializeAsync() => await _service.InitializeAsync();
+    public async ValueTask InitializeAsync() => await _service.InitializeAsync();
 
-    public Task DisposeAsync()
+    public ValueTask DisposeAsync()
     {
         SqliteConnection.ClearAllPools();
         try
@@ -46,7 +46,7 @@ public sealed class ClipboardHistoryServiceTests : IAsyncLifetime
         {
         }
 
-        return Task.CompletedTask;
+        return ValueTask.CompletedTask;
     }
 
     [Fact]

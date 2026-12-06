@@ -23,12 +23,12 @@ public sealed class SqliteClipboardRepositoryTests : IAsyncLifetime
         _settingsRepo = new SqliteSettingsRepository(_factory);
     }
 
-    public async Task InitializeAsync()
+    public async ValueTask InitializeAsync()
     {
         await _repo.InitializeAsync();
     }
 
-    public Task DisposeAsync()
+    public ValueTask DisposeAsync()
     {
         SqliteConnection.ClearAllPools();
         try
@@ -42,7 +42,7 @@ public sealed class SqliteClipboardRepositoryTests : IAsyncLifetime
         {
         }
 
-        return Task.CompletedTask;
+        return ValueTask.CompletedTask;
     }
 
     [Fact]

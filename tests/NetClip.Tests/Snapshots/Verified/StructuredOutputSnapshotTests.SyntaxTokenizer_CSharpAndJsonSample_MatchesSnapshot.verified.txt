@@ -1,0 +1,22 @@
+﻿[
+  Keyword:public,
+  Plain: ,
+  Keyword:async,
+  Plain: ,
+  Keyword:Task,
+  Plain:<,
+  Keyword:int,
+  Plain:> CountAsync(,
+  Keyword:string,
+  Plain: filter)\n{\n    ,
+  Comment:// count active entries,
+  Plain:\n    ,
+  Keyword:return,
+  Plain: filter == ,
+  String:"all",
+  Plain: ? ,
+  Number:42,
+  Plain: : ,
+  Number:0,
+  Plain:;\n}
+]

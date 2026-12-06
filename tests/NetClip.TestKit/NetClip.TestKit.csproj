@@ -1,0 +1,23 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <IsTestProject>false</IsTestProject>
+    <IsPackable>false</IsPackable>
+    <RootNamespace>NetClip.TestKit</RootNamespace>
+    <AssemblyName>NetClip.TestKit</AssemblyName>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Bogus" />
+    <PackageReference Include="Microsoft.Extensions.TimeProvider.Testing" />
+    <PackageReference Include="NSubstitute" />
+    <PackageReference Include="SkiaSharp" />
+    <PackageReference Include="xunit.v3.extensibility.core" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\NetClip.Core\NetClip.Core.csproj" />
+    <ProjectReference Include="..\..\src\NetClip.Infrastructure\NetClip.Infrastructure.csproj" />
+    <ProjectReference Include="..\..\src\NetClip.Platform.Windows\NetClip.Platform.Windows.csproj" />
+    <ProjectReference Include="..\..\src\NetClip.App\NetClip.App.csproj" />
+  </ItemGroup>
+</Project>

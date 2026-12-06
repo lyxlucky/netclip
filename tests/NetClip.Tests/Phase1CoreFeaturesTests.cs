@@ -37,9 +37,9 @@ public sealed class Phase1CoreFeaturesTests : IAsyncLifetime
         _service = new ClipboardHistoryService(_repo, _settingsRepo, _imageStorage, _gateway, _foreground, _clock);
     }
 
-    public async Task InitializeAsync() => await _service.InitializeAsync();
+    public async ValueTask InitializeAsync() => await _service.InitializeAsync();
 
-    public Task DisposeAsync()
+    public ValueTask DisposeAsync()
     {
         _service.Dispose();
         SqliteConnection.ClearAllPools();
@@ -51,7 +51,7 @@ public sealed class Phase1CoreFeaturesTests : IAsyncLifetime
         {
         }
 
-        return Task.CompletedTask;
+        return ValueTask.CompletedTask;
     }
 
     // --- 1. Multi-Format Rich Text (Schema v4: CF_HTML / CF_RTF / CF_UNICODETEXT) ---

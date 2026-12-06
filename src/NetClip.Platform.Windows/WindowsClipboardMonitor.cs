@@ -11,11 +11,12 @@ public sealed class WindowsClipboardMonitor : IClipboardMonitor
 {
     private const int DebounceMilliseconds = 90;
 
-    private readonly WindowsMessageWindow _messageWindow;
+    private readonly WindowsMessageWindow? _messageWindow;
     private readonly Func<uint, bool>? _isSelfWrittenSequence;
+    private readonly Func<uint> _getClipboardSequenceNumber;
     private readonly ILogger<WindowsClipboardMonitor> _logger;
     private readonly object _gate = new();
-    private readonly Timer _debounceTimer;
+    private readonly ITimer _debounceTimer;
     private uint _lastObservedSequenceNumber;
     private bool _hasObservedSequence;
     private bool _isStarted;
@@ -27,12 +28,30 @@ public sealed class WindowsClipboardMonitor : IClipboardMonitor
         WindowsMessageWindow messageWindow,
         Func<uint, bool>? isSelfWrittenSequence = null,
         ILogger<WindowsClipboardMonitor>? logger = null)
+        : this(messageWindow, isSelfWrittenSequence, Win32Api.GetClipboardSequenceNumber, TimeProvider.System, logger)
+    {
+    }
+
+    internal WindowsClipboardMonitor(
+        WindowsMessageWindow? messageWindow,
+        Func<uint, bool>? isSelfWrittenSequence,
+        Func<uint> getClipboardSequenceNumber,
+        TimeProvider timeProvider,
+        ILogger<WindowsClipboardMonitor>? logger = null)
     {
         _messageWindow = messageWindow;
         _isSelfWrittenSequence = isSelfWrittenSequence;
+        _getClipboardSequenceNumber = getClipboardSequenceNumber ?? throw new ArgumentNullException(nameof(getClipboardSequenceNumber));
         _logger = logger ?? NullLogger<WindowsClipboardMonitor>.Instance;
-        _debounceTimer = new Timer(OnDebounceElapsed, null, Timeout.Infinite, Timeout.Infinite);
-        _messageWindow.ClipboardUpdated += OnRawClipboardUpdated;
+        _debounceTimer = (timeProvider ?? TimeProvider.System).CreateTimer(
+            OnDebounceElapsed,
+            null,
+            Timeout.InfiniteTimeSpan,
+            Timeout.InfiniteTimeSpan);
+        if (_messageWindow is not null)
+        {
+            _messageWindow.ClipboardUpdated += OnRawClipboardUpdated;
+        }
     }
 
     public void Start()
@@ -43,6 +62,21 @@ public sealed class WindowsClipboardMonitor : IClipboardMonitor
             {
                 return;
             }
+        }
+
+        if (_messageWindow is null)
+        {
+            lock (_gate)
+            {
+                if (_disposed || _isStarted)
+                {
+                    return;
+                }
+
+                _isStarted = true;
+            }
+
+            return;
         }
 
         var (added, hwnd, win32Error) = _messageWindow.Invoke(h =>
@@ -88,24 +122,29 @@ public sealed class WindowsClipboardMonitor : IClipboardMonitor
             _isStarted = false;
             if (!_disposed)
             {
-                _debounceTimer.Change(Timeout.Infinite, Timeout.Infinite);
+                _debounceTimer.Change(Timeout.InfiniteTimeSpan, Timeout.InfiniteTimeSpan);
             }
         }
 
-        try
+        if (_messageWindow is not null)
         {
-            _messageWindow.Invoke(hwnd => Win32Api.RemoveClipboardFormatListener(hwnd));
-        }
-        catch (ObjectDisposedException)
-        {
+            try
+            {
+                _messageWindow.Invoke(hwnd => Win32Api.RemoveClipboardFormatListener(hwnd));
+            }
+            catch (ObjectDisposedException)
+            {
+            }
         }
 
         _logger.ClipboardMonitorStopped();
     }
 
+    internal void TriggerRawClipboardUpdateForTest() => OnRawClipboardUpdated(null, EventArgs.Empty);
+
     private void OnRawClipboardUpdated(object? sender, EventArgs e)
     {
-        var seq = Win32Api.GetClipboardSequenceNumber();
+        var seq = _getClipboardSequenceNumber();
         if (_isSelfWrittenSequence is not null && _isSelfWrittenSequence(seq))
         {
             lock (_gate)
@@ -133,7 +172,7 @@ public sealed class WindowsClipboardMonitor : IClipboardMonitor
 
             _lastObservedSequenceNumber = seq;
             _hasObservedSequence = true;
-            _debounceTimer.Change(DebounceMilliseconds, Timeout.Infinite);
+            _debounceTimer.Change(TimeSpan.FromMilliseconds(DebounceMilliseconds), Timeout.InfiniteTimeSpan);
         }
     }
 
@@ -162,7 +201,11 @@ public sealed class WindowsClipboardMonitor : IClipboardMonitor
             _disposed = true;
         }
 
-        _messageWindow.ClipboardUpdated -= OnRawClipboardUpdated;
+        if (_messageWindow is not null)
+        {
+            _messageWindow.ClipboardUpdated -= OnRawClipboardUpdated;
+        }
+
         Stop();
 
         lock (_gate)

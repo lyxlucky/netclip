@@ -1,0 +1,17 @@
+﻿{
+  AddedLines: 2,
+  RemovedLines: 2,
+  UnchangedLines: 2,
+  SummaryLabel: +2 行新增 · -2 行删除 · 2 行相同,
+  WasTruncated: false,
+  UnifiedDiffText:
+--- Clip#1
++++ Clip#2
+@@ -1,4 +1,4 @@
+  line-1
+- old-line-2
++ new-line-2
+  line-3
+- removed-line-4
++ added-line-5
+}

@@ -1,0 +1,5 @@
+﻿{
+  Entry: ClipboardEntry { Id: 42, ContentType: "Text", SemanticKind: "Text", Hash8: "01234567", ByteSize: 31, SourceApp: "Code.exe", IsPinned: True, IsFromLan: False, FileCount: 0, HasImage: False },
+  Peer: LanPeer { Id: 7, DeviceName: "WORKSTATION", DeviceId: "peer-device-001", Host: "192.168.1.20", Port: 23443, KeyFingerprint: "1122-3344", Direction: "Bidirectional", IsEnabled: True, IsOnline: True },
+  Settings: AppSettings { MaxHistoryItems: 5000, MaxClipSizeMB: 50, AutoExpireDays: 30, CaptureEnabled: True, LanSyncEnabled: True, LanSyncPort: 23443, HasLanSharedKey: True, IgnoredAppCount: 2, LogLevel: "Information", ThemeMode: "Light" }
+}

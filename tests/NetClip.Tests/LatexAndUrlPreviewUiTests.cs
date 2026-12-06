@@ -16,6 +16,7 @@ using NetClip.Infrastructure.Storage;
 using NetClip.Infrastructure.Sync;
 using NetClip.Infrastructure.UrlPreview;
 using NetClip.Tests.TestHelpers;
+using NetClip.TestKit.Harness;
 using Xunit;
 
 namespace NetClip.Tests;
@@ -443,7 +444,10 @@ public sealed class LatexAndUrlPreviewUiTests : IDisposable
         vm.SelectedEntry = vm1;
         await Task.Delay(30);
         vm.SelectedEntry = vm2;
-        await Task.Delay(350);
+        await AsyncWaitHelper.EnsureUntilAsync(
+            () => vm.InspectorUrlPreview.IsSucceeded,
+            "URL preview for second.example.com did not reach Succeeded state within timeout.",
+            TimeSpan.FromSeconds(5));
 
         Assert.DoesNotContain(fetchedUrls, u => u.Contains("first.example.com", StringComparison.Ordinal));
         Assert.Contains(fetchedUrls, u => u.Contains("second.example.com", StringComparison.Ordinal));

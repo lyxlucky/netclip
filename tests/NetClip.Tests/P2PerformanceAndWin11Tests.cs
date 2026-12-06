@@ -33,12 +33,12 @@ public sealed class P2PerformanceAndWin11Tests : IAsyncLifetime
         _imageStorage = new LocalImageStorageService(Path.Combine(_tempDir, "images"));
     }
 
-    public async Task InitializeAsync()
+    public async ValueTask InitializeAsync()
     {
         await _repo.InitializeAsync();
     }
 
-    public Task DisposeAsync()
+    public ValueTask DisposeAsync()
     {
         SqliteConnection.ClearAllPools();
         try
@@ -53,7 +53,7 @@ public sealed class P2PerformanceAndWin11Tests : IAsyncLifetime
             // Ignore transient test cleanup errors
         }
 
-        return Task.CompletedTask;
+        return ValueTask.CompletedTask;
     }
 
     [Fact]

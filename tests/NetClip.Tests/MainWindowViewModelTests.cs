@@ -31,7 +31,7 @@ public sealed class MainWindowViewModelTests : IAsyncLifetime
             new StubForegroundService());
     }
 
-    public async Task InitializeAsync()
+    public async ValueTask InitializeAsync()
     {
         await _historyService.InitializeAsync();
         _vm = new MainWindowViewModel(
@@ -41,7 +41,7 @@ public sealed class MainWindowViewModelTests : IAsyncLifetime
             searchDebounceMs: 0);
     }
 
-    public Task DisposeAsync()
+    public ValueTask DisposeAsync()
     {
         _vm.Dispose();
         SqliteConnection.ClearAllPools();
@@ -53,7 +53,7 @@ public sealed class MainWindowViewModelTests : IAsyncLifetime
         {
         }
 
-        return Task.CompletedTask;
+        return ValueTask.CompletedTask;
     }
 
     [Fact]

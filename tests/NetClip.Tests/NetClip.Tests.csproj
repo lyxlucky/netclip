@@ -1,17 +1,12 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
-    <IsPackable>false</IsPackable>
-    <IsTestProject>true</IsTestProject>
     <RootNamespace>NetClip.Tests</RootNamespace>
   </PropertyGroup>
 
   <ItemGroup>
-    <PackageReference Include="Microsoft.NET.Test.Sdk" Version="17.14.1" />
-    <PackageReference Include="xunit" Version="2.9.3" />
-    <PackageReference Include="xunit.runner.visualstudio" Version="3.1.4">
-      <IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
-      <PrivateAssets>all</PrivateAssets>
-    </PackageReference>
+    <PackageReference Include="CsCheck" />
+    <PackageReference Include="Microsoft.Extensions.TimeProvider.Testing" />
+    <PackageReference Include="Verify.XunitV3" />
   </ItemGroup>
 
   <ItemGroup>
@@ -19,5 +14,6 @@
     <ProjectReference Include="..\..\src\NetClip.Infrastructure\NetClip.Infrastructure.csproj" />
     <ProjectReference Include="..\..\src\NetClip.Platform.Windows\NetClip.Platform.Windows.csproj" />
     <ProjectReference Include="..\..\src\NetClip.App\NetClip.App.csproj" />
+    <ProjectReference Include="..\NetClip.TestKit\NetClip.TestKit.csproj" />
   </ItemGroup>
 </Project>

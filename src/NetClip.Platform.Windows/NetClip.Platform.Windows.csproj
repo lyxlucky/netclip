@@ -5,6 +5,12 @@
   </PropertyGroup>
 
   <ItemGroup>
+    <InternalsVisibleTo Include="NetClip.Tests" />
+    <InternalsVisibleTo Include="NetClip.TestKit" />
+    <InternalsVisibleTo Include="NetClip.Tests.Architecture" />
+  </ItemGroup>
+
+  <ItemGroup>
     <ProjectReference Include="..\NetClip.Core\NetClip.Core.csproj" />
   </ItemGroup>
 </Project>

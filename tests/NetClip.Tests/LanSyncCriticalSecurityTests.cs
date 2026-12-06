@@ -44,14 +44,14 @@ public sealed class LanSyncCriticalSecurityTests : IAsyncLifetime
         _historyService = new ClipboardHistoryService(_repo, _settingsRepo, _imageStorage, _gateway, _foreground);
     }
 
-    public async Task InitializeAsync() => await _historyService.InitializeAsync();
+    public async ValueTask InitializeAsync() => await _historyService.InitializeAsync();
 
-    public Task DisposeAsync()
+    public ValueTask DisposeAsync()
     {
         _historyService.Dispose();
         SqliteConnection.ClearAllPools();
         try { if (Directory.Exists(_tempDir)) Directory.Delete(_tempDir, recursive: true); } catch { }
-        return Task.CompletedTask;
+        return ValueTask.CompletedTask;
     }
 
     [Fact]

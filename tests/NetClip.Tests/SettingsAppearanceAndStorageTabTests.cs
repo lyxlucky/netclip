@@ -41,14 +41,14 @@ public sealed class SettingsAppearanceAndStorageTabTests : IAsyncLifetime
             false, _tempDir, dbPath, Path.Combine(_tempDir, "images"), Path.Combine(_tempDir, "logs"), null);
     }
 
-    public async Task InitializeAsync() => await _historyService.InitializeAsync();
+    public async ValueTask InitializeAsync() => await _historyService.InitializeAsync();
 
-    public Task DisposeAsync()
+    public ValueTask DisposeAsync()
     {
         _historyService.Dispose();
         SqliteConnection.ClearAllPools();
         try { if (Directory.Exists(_tempDir)) Directory.Delete(_tempDir, recursive: true); } catch { }
-        return Task.CompletedTask;
+        return ValueTask.CompletedTask;
     }
 
     [Fact]

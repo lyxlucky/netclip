@@ -33,9 +33,9 @@ public sealed class Sprint1ReliabilityTests : IAsyncLifetime
         _service = new ClipboardHistoryService(_repo, _settingsRepo, _imageStorage, _gateway, _foreground, _clock);
     }
 
-    public async Task InitializeAsync() => await _service.InitializeAsync();
+    public async ValueTask InitializeAsync() => await _service.InitializeAsync();
 
-    public Task DisposeAsync()
+    public ValueTask DisposeAsync()
     {
         _service.Dispose();
         SqliteConnection.ClearAllPools();
@@ -47,7 +47,7 @@ public sealed class Sprint1ReliabilityTests : IAsyncLifetime
         {
         }
 
-        return Task.CompletedTask;
+        return ValueTask.CompletedTask;
     }
 
     // --- 1. Unified PasteExecutionCoordinator (Terminal rules, Delay, PasteCount, UIPI, CopyBuffers) ---

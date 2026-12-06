@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<RunSettings>
+  <DataCollectionRunSettings>
+    <DataCollectors>
+      <DataCollector friendlyName="XPlat code coverage">
+        <Configuration>
+          <Format>cobertura</Format>
+          <Include>[NetClip]*,[NetClip.Core]*,[NetClip.Infrastructure]*,[NetClip.Platform.Windows]*</Include>
+          <Exclude>[NetClip.Tests*]*,[NetClip.TestKit]*,[NetClip.Benchmarks]*,[NetClip.Platform.Windows]NetClip.Platform.Windows.Native.*</Exclude>
+          <ExcludeByFile>**/obj/**,**/*.g.cs,**/*.axaml,**/Program.cs</ExcludeByFile>
+          <ExcludeByAttribute>GeneratedCodeAttribute,CompilerGeneratedAttribute,ExcludeFromCodeCoverageAttribute</ExcludeByAttribute>
+          <SkipAutoProps>true</SkipAutoProps>
+          <SingleHit>false</SingleHit>
+          <UseSourceLink>false</UseSourceLink>
+        </Configuration>
+      </DataCollector>
+    </DataCollectors>
+  </DataCollectionRunSettings>
+</RunSettings>

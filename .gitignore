@@ -28,10 +28,12 @@ out/
 
 # Test results & coverage
 TestResults/
-coverage/
+/coverage/
 *.trx
 *.coverage
 *.coveragexml
+*.received.*
+BenchmarkDotNet.Artifacts/
 
 # NuGet & packages
 *.nupkg

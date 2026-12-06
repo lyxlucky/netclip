@@ -49,9 +49,9 @@ public sealed class Phase0RobustnessTests : IAsyncLifetime
             _logProvider.CreateLogger<ClipboardHistoryService>());
     }
 
-    public async Task InitializeAsync() => await _service.InitializeAsync();
+    public async ValueTask InitializeAsync() => await _service.InitializeAsync();
 
-    public Task DisposeAsync()
+    public ValueTask DisposeAsync()
     {
         _service.Dispose();
         SqliteConnection.ClearAllPools();
@@ -63,7 +63,7 @@ public sealed class Phase0RobustnessTests : IAsyncLifetime
         {
         }
 
-        return Task.CompletedTask;
+        return ValueTask.CompletedTask;
     }
 
     // --- 1. Privacy Clipboard Format Interception ---
