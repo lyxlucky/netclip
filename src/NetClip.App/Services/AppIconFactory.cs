@@ -4,23 +4,36 @@ using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Media.Imaging;
 using Avalonia.Platform;
+using Avalonia.Styling;
 
 namespace NetClip.App.Services;
 
 public static class AppIconFactory
 {
-    private static readonly Uri LogoIcoUri = new("avares://NetClip/Assets/netclip-logo.ico");
-    private static readonly Uri LogoPngUri = new("avares://NetClip/Assets/netclip-logo.png");
-    private static readonly ConcurrentDictionary<TrayIconVisualState, WindowIcon> CachedTrayIcons = new();
+    private static readonly Uri LogoLightIcoUri = new("avares://NetClip/Assets/netclip-logo.ico");
+    private static readonly Uri LogoLightPngUri = new("avares://NetClip/Assets/netclip-logo.png");
+    private static readonly Uri LogoDarkIcoUri = new("avares://NetClip/Assets/netclip-logo-dark.ico");
+    private static readonly Uri LogoDarkPngUri = new("avares://NetClip/Assets/netclip-logo-dark.png");
 
-    public static WindowIcon CreateWindowIcon()
+    private static readonly ConcurrentDictionary<bool, Bitmap?> CachedLogoBitmaps = new();
+    private static readonly ConcurrentDictionary<(TrayIconVisualState State, bool IsDark), WindowIcon> CachedTrayIcons = new();
+
+    public static bool IsCurrentThemeDark() =>
+        Application.Current?.ActualThemeVariant == ThemeVariant.Dark;
+
+    public static WindowIcon CreateWindowIcon() => CreateWindowIcon(IsCurrentThemeDark());
+
+    public static WindowIcon CreateWindowIcon(bool isDark)
     {
+        var icoUri = isDark ? LogoDarkIcoUri : LogoLightIcoUri;
+        var pngUri = isDark ? LogoDarkPngUri : LogoLightPngUri;
+
         // Prefer multi-frame .ico on Windows for razor-sharp 16x16 / 20x20 / 24x24 taskbar & titlebar rendering
         if (OperatingSystem.IsWindows())
         {
             try
             {
-                using var icoStream = AssetLoader.Open(LogoIcoUri);
+                using var icoStream = AssetLoader.Open(icoUri);
                 return new WindowIcon(icoStream);
             }
             catch
@@ -31,25 +44,40 @@ public static class AppIconFactory
 
         try
         {
-            using var stream = AssetLoader.Open(LogoPngUri);
+            using var stream = AssetLoader.Open(pngUri);
             return new WindowIcon(stream);
         }
         catch
         {
+            if (isDark)
+            {
+                return CreateWindowIcon(isDark: false);
+            }
+
             return CreateFallbackBlankIcon();
         }
     }
 
-    public static WindowIcon CreateTrayIcon(TrayIconVisualState state)
+    public static WindowIcon CreateTrayIcon(TrayIconVisualState state) =>
+        CreateTrayIcon(state, IsCurrentThemeDark());
+
+    public static WindowIcon CreateTrayIcon(TrayIconVisualState state, bool isDark)
     {
-        return CachedTrayIcons.GetOrAdd(state, BuildTrayIconForState);
+        return CachedTrayIcons.GetOrAdd((state, isDark), BuildTrayIconForState);
     }
 
-    public static Bitmap? LoadLogoBitmap()
+    public static Bitmap? GetCachedLogoBitmap(bool isDark)
+    {
+        return CachedLogoBitmaps.GetOrAdd(isDark, static dark => LoadLogoBitmap(dark) ?? (dark ? LoadLogoBitmap(false) : null));
+    }
+
+    public static Bitmap? LoadLogoBitmap() => LoadLogoBitmap(IsCurrentThemeDark());
+
+    public static Bitmap? LoadLogoBitmap(bool isDark)
     {
         try
         {
-            using var stream = AssetLoader.Open(LogoPngUri);
+            using var stream = AssetLoader.Open(isDark ? LogoDarkPngUri : LogoLightPngUri);
             return new Bitmap(stream);
         }
         catch
@@ -58,19 +86,20 @@ public static class AppIconFactory
         }
     }
 
-    private static WindowIcon BuildTrayIconForState(TrayIconVisualState state)
+    private static WindowIcon BuildTrayIconForState((TrayIconVisualState State, bool IsDark) key)
     {
+        var (state, isDark) = key;
         if (state == TrayIconVisualState.Listening)
         {
-            return CreateWindowIcon();
+            return CreateWindowIcon(isDark);
         }
 
         try
         {
-            using var logo = LoadLogoBitmap();
+            using var logo = LoadLogoBitmap(isDark) ?? LoadLogoBitmap(isDark: false);
             if (logo is null)
             {
-                return CreateWindowIcon();
+                return CreateWindowIcon(isDark);
             }
 
             var srcWidth = logo.PixelSize.Width;
@@ -108,7 +137,7 @@ public static class AppIconFactory
         }
         catch
         {
-            return CreateWindowIcon();
+            return CreateWindowIcon(isDark);
         }
     }
 

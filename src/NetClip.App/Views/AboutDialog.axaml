@@ -1,6 +1,7 @@
 <Window xmlns="https://github.com/avaloniaui"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:vm="using:NetClip.App.ViewModels"
+        xmlns:ctrl="using:NetClip.App.Controls"
         x:Class="NetClip.App.Views.AboutDialog"
         x:DataType="vm:AboutViewModel"
         Title="关于 NetClip"
@@ -45,10 +46,7 @@
       <StackPanel Grid.Row="1" Margin="20,18" Spacing="14">
         <!-- Brand Card -->
         <Grid ColumnDefinitions="Auto,*" ColumnSpacing="14">
-          <Image Grid.Column="0" Width="48" Height="48"
-                 Source="avares://NetClip/Assets/netclip-logo.png"
-                 RenderOptions.BitmapInterpolationMode="HighQuality"
-                 Stretch="Uniform" />
+          <ctrl:BrandLogo Grid.Column="0" Width="48" Height="48" />
 
           <StackPanel Grid.Column="1" Spacing="3" VerticalAlignment="Center">
             <WrapPanel Orientation="Horizontal" VerticalAlignment="Center">

@@ -36,10 +36,7 @@
               PointerPressed="OnTitleBarPointerPressed">
         <Grid ColumnDefinitions="*,Auto">
           <StackPanel Grid.Column="0" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
-            <Image Width="24" Height="24"
-                   Source="avares://NetClip/Assets/netclip-logo.png"
-                   RenderOptions.BitmapInterpolationMode="HighQuality"
-                   Stretch="Uniform" />
+            <ctrl:BrandLogo Width="24" Height="24" />
             <TextBlock Text="NetClip 快捷粘贴" Classes="HeadlineSm" VerticalAlignment="Center" />
             <Border Background="{DynamicResource SurfaceContainerHighestBrush}"
                     CornerRadius="4" Padding="6,2" VerticalAlignment="Center">

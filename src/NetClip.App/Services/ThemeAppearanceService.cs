@@ -142,13 +142,16 @@ public static class ThemeAppearanceService
         // 5. Apply surface backdrop alpha (keeping Window.Opacity = 1.0 so text & icons stay razor-sharp!)
         ApplySurfaceOpacity(app.Resources, settings);
 
-        // 6. Apply Window Material to every tracked window
+        // 6. Apply Window Material & theme-matching icon to every tracked window
+        var isDark = app.ActualThemeVariant == ThemeVariant.Dark;
+        var themedWindowIcon = AppIconFactory.CreateWindowIcon(isDark);
         TrackedWindows.RemoveAll(entry => !entry.WindowRef.TryGetTarget(out _));
         foreach (var entry in TrackedWindows)
         {
             if (entry.WindowRef.TryGetTarget(out var win))
             {
                 ApplyWindowMaterial(win, settings, entry.AllowBackdropMaterial);
+                win.Icon = themedWindowIcon;
             }
         }
     }

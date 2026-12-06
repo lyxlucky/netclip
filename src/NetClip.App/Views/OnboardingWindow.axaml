@@ -1,6 +1,7 @@
 ﻿<Window xmlns="https://github.com/avaloniaui"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:vm="using:NetClip.App.ViewModels"
+        xmlns:ctrl="using:NetClip.App.Controls"
         x:Class="NetClip.App.Views.OnboardingWindow"
         x:DataType="vm:OnboardingViewModel"
         Title="欢迎使用 NetClip"
@@ -27,10 +28,7 @@
               Padding="24,16"
               PointerPressed="OnHeaderPointerPressed">
         <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="12">
-          <Image Grid.Column="0" Width="48" Height="48"
-                 Source="avares://NetClip/Assets/netclip-logo.png"
-                 RenderOptions.BitmapInterpolationMode="HighQuality"
-                 Stretch="Uniform" />
+          <ctrl:BrandLogo Grid.Column="0" Width="48" Height="48" />
 
           <StackPanel Grid.Column="1" Spacing="2" VerticalAlignment="Center">
             <TextBlock Text="欢迎使用 NetClip" Classes="HeadlineMd" />

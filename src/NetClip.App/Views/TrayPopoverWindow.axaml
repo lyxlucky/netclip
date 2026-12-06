@@ -2,6 +2,7 @@
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:vm="using:NetClip.App.ViewModels"
         xmlns:models="using:NetClip.Core.Models"
+        xmlns:ctrl="using:NetClip.App.Controls"
         x:Class="NetClip.App.Views.TrayPopoverWindow"
         x:DataType="vm:TrayPopoverViewModel"
         Title="NetClip 托盘菜单"
@@ -136,10 +137,7 @@
                 BorderThickness="0,0,0,1"
                 Padding="12,10">
           <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="8">
-            <Image Grid.Column="0" Width="32" Height="32"
-                   Source="avares://NetClip/Assets/netclip-logo.png"
-                   RenderOptions.BitmapInterpolationMode="HighQuality"
-                   Stretch="Uniform" />
+            <ctrl:BrandLogo Grid.Column="0" Width="32" Height="32" />
 
             <StackPanel Grid.Column="1" Spacing="2" VerticalAlignment="Center">
               <Grid ColumnDefinitions="Auto,*" ColumnSpacing="6">

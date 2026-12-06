@@ -1,6 +1,10 @@
 <div align="center">
 
-<img src="src/NetClip.App/Assets/netclip-logo.svg" alt="NetClip Logo" width="112" />
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="src/NetClip.App/Assets/netclip-logo-dark.svg" />
+  <source media="(prefers-color-scheme: light)" srcset="src/NetClip.App/Assets/netclip-logo.svg" />
+  <img src="src/NetClip.App/Assets/netclip-logo.svg" alt="NetClip Logo" width="112" />
+</picture>
 
 # NetClip
 

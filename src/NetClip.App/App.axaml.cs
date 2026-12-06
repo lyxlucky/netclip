@@ -60,6 +60,7 @@ public partial class App : Application
     private MainWindowViewModel? _quickPasteViewModel;
     private TrayPopoverViewModel? _trayPopoverViewModel;
     private TrayIconVisualState? _lastAppliedTrayIconState;
+    private bool? _lastAppliedTrayIconDark;
     private TrayIcon? _trayIcon;
     private NativeMenuItem? _openQuickMenuItem;
     private NativeMenuItem? _openWorkbenchMenuItem;
@@ -228,6 +229,7 @@ public partial class App : Application
             uiPost: action => Dispatcher.UIThread.Post(action));
 
         _appIcon = AppIconFactory.CreateWindowIcon();
+        ActualThemeVariantChanged += OnApplicationThemeVariantChanged;
         ThemeAppearanceService.NativeRoundedShadowHook = hwnd => _foregroundWindowService?.TryEnableRoundedGlassWindow(hwnd);
         WireTrayViewModelEvents(desktop, _trayPopoverViewModel);
 
@@ -1490,6 +1492,19 @@ public partial class App : Application
         }
     }
 
+    private void OnApplicationThemeVariantChanged(object? sender, EventArgs e)
+    {
+        var isDark = AppIconFactory.IsCurrentThemeDark();
+        _appIcon = AppIconFactory.CreateWindowIcon(isDark);
+
+        if (_mainWindow is not null) _mainWindow.Icon = _appIcon;
+        if (_quickPasteWindow is not null) _quickPasteWindow.Icon = _appIcon;
+        if (_trayPopoverWindow is not null) _trayPopoverWindow.Icon = _appIcon;
+        if (_settingsWindow is not null) _settingsWindow.Icon = _appIcon;
+
+        SyncTrayIconAppearance();
+    }
+
     private void SyncTrayIconAppearance()
     {
         if (_trayIcon is null || _trayPopoverViewModel is null)
@@ -1498,10 +1513,12 @@ public partial class App : Application
         }
 
         var nextState = _trayPopoverViewModel.CurrentIconVisualState;
-        if (_lastAppliedTrayIconState != nextState)
+        var isDark = AppIconFactory.IsCurrentThemeDark();
+        if (_lastAppliedTrayIconState != nextState || _lastAppliedTrayIconDark != isDark)
         {
             _lastAppliedTrayIconState = nextState;
-            _trayIcon.Icon = AppIconFactory.CreateTrayIcon(nextState);
+            _lastAppliedTrayIconDark = isDark;
+            _trayIcon.Icon = AppIconFactory.CreateTrayIcon(nextState, isDark);
         }
 
         _trayIcon.ToolTipText = _trayPopoverViewModel.BuildTrayToolTip();
