@@ -106,24 +106,35 @@ public static class HotkeyParser
             return string.Empty;
         }
 
+        var normalizedKey = NormalizeKeyName(key);
+        if (string.IsNullOrEmpty(normalizedKey))
+        {
+            return string.Empty;
+        }
+
         var parts = new List<string>(5);
         if (modifiers.HasFlag(HotkeyModifiers.Control)) parts.Add("Ctrl");
         if (modifiers.HasFlag(HotkeyModifiers.Alt)) parts.Add("Alt");
         if (modifiers.HasFlag(HotkeyModifiers.Shift)) parts.Add("Shift");
         if (modifiers.HasFlag(HotkeyModifiers.Win)) parts.Add("Win");
-        parts.Add(NormalizeKeyName(key));
+        parts.Add(normalizedKey);
         return string.Join("+", parts);
     }
 
-    private static string NormalizeKeyName(string token)
+    public static string NormalizeKeyName(string? token)
     {
+        if (string.IsNullOrWhiteSpace(token))
+        {
+            return string.Empty;
+        }
+
         var upper = token.Trim().ToUpperInvariant();
         if (upper.Length == 1 && ((upper[0] >= 'A' && upper[0] <= 'Z') || (upper[0] >= '0' && upper[0] <= '9')))
         {
             return upper;
         }
 
-        if (upper.StartsWith('F') && int.TryParse(upper[1..], out var fn) && fn is >= 1 and <= 12)
+        if (upper.StartsWith('F') && int.TryParse(upper[1..], out var fn) && fn is >= 1 and <= 24)
         {
             return upper;
         }
@@ -132,11 +143,121 @@ public static class HotkeyParser
         {
             "SPACE" => "Space",
             "ENTER" or "RETURN" => "Enter",
+            "TAB" => "Tab",
             "INSERT" or "INS" => "Insert",
+            "DELETE" or "DEL" => "Delete",
             "HOME" => "Home",
             "END" => "End",
+            "PAGEUP" or "PRIOR" or "PGUP" => "PageUp",
+            "PAGEDOWN" or "NEXT" or "PGDN" => "PageDown",
+            "LEFT" => "Left",
+            "UP" => "Up",
+            "RIGHT" => "Right",
+            "DOWN" => "Down",
             "`" or "~" or "OEM3" or "OEMTILDE" or "TILDE" => "~",
+            "-" or "OEMMINUS" or "MINUS" => "-",
+            "=" or "OEMPLUS" or "EQUALS" => "=",
+            "[" or "OEMOPENBRACKETS" or "OEM4" => "[",
+            "]" or "OEMCLOSEBRACKETS" or "OEM6" => "]",
+            "\\" or "OEMPIPE" or "OEM5" or "BACKSLASH" => "\\",
+            ";" or "OEMSEMICOLON" or "OEM1" or "SEMICOLON" => ";",
+            "'" or "OEMQUOTES" or "OEM7" or "QUOTE" => "'",
+            "," or "OEMCOMMA" or "COMMA" => ",",
+            "." or "OEMPERIOD" or "PERIOD" => ".",
+            "/" or "OEMQUESTION" or "OEM2" or "SLASH" => "/",
             _ => string.Empty
+        };
+    }
+
+    public const string QuickPasteRangeCtrl = "Ctrl + 1 .. 9";
+    public const string QuickPasteRangeAlt = "Alt + 1 .. 9";
+    public const string QuickPasteRangeCtrlAlt = "Ctrl + Alt + 1 .. 9";
+    public const string QuickPasteRangeDisabled = "Disabled";
+
+    public static string NormalizeQuickPasteRange(string? raw)
+    {
+        if (string.IsNullOrWhiteSpace(raw))
+        {
+            return QuickPasteRangeCtrl;
+        }
+
+        var trimmed = raw.Trim();
+        if (trimmed.Equals(QuickPasteRangeDisabled, StringComparison.OrdinalIgnoreCase) ||
+            trimmed.Equals("None", StringComparison.OrdinalIgnoreCase) ||
+            trimmed.Equals("Off", StringComparison.OrdinalIgnoreCase) ||
+            trimmed.Contains("禁用", StringComparison.Ordinal))
+        {
+            return QuickPasteRangeDisabled;
+        }
+
+        var hasCtrl = trimmed.Contains("Ctrl", StringComparison.OrdinalIgnoreCase) ||
+                      trimmed.Contains("Control", StringComparison.OrdinalIgnoreCase);
+        var hasAlt = trimmed.Contains("Alt", StringComparison.OrdinalIgnoreCase);
+
+        if (hasCtrl && hasAlt)
+        {
+            return QuickPasteRangeCtrlAlt;
+        }
+
+        if (hasAlt)
+        {
+            return QuickPasteRangeAlt;
+        }
+
+        return QuickPasteRangeCtrl;
+    }
+
+    public static bool TryGetQuickPasteRangeModifiers(string? raw, out HotkeyModifiers modifiers)
+    {
+        var normalized = NormalizeQuickPasteRange(raw);
+        switch (normalized)
+        {
+            case QuickPasteRangeCtrl:
+                modifiers = HotkeyModifiers.Control;
+                return true;
+            case QuickPasteRangeAlt:
+                modifiers = HotkeyModifiers.Alt;
+                return true;
+            case QuickPasteRangeCtrlAlt:
+                modifiers = HotkeyModifiers.Control | HotkeyModifiers.Alt;
+                return true;
+            default:
+                modifiers = HotkeyModifiers.None;
+                return false;
+        }
+    }
+
+    public static string FormatQuickIndexLabel(string? range, int quickIndex, bool singleDigitEnabled)
+    {
+        if (quickIndex is < 1 or > 9)
+        {
+            return string.Empty;
+        }
+
+        return NormalizeQuickPasteRange(range) switch
+        {
+            QuickPasteRangeCtrl => $"Ctrl+{quickIndex}",
+            QuickPasteRangeAlt => $"Alt+{quickIndex}",
+            QuickPasteRangeCtrlAlt => $"Ctrl+Alt+{quickIndex}",
+            QuickPasteRangeDisabled => singleDigitEnabled ? $"{quickIndex}" : string.Empty,
+            _ => $"Ctrl+{quickIndex}"
+        };
+    }
+
+    public static string FormatCompactQuickIndexLabel(string? range, int quickIndex, bool singleDigitEnabled)
+    {
+        if (quickIndex is < 1 or > 9)
+        {
+            return string.Empty;
+        }
+
+        return NormalizeQuickPasteRange(range) switch
+        {
+            QuickPasteRangeCtrl => $"^{quickIndex}",
+            QuickPasteRangeAlt => $"Alt+{quickIndex}",
+            QuickPasteRangeCtrlAlt => $"^!{quickIndex}",
+            QuickPasteRangeDisabled => singleDigitEnabled ? $"#{quickIndex}" : string.Empty,
+            _ => $"^{quickIndex}"
         };
     }
 }

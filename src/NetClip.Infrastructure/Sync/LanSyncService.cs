@@ -262,6 +262,10 @@ public sealed class LanSyncService : ILanSyncService
         try
         {
             await StopCoreAsync().ConfigureAwait(false);
+            if (string.Equals(LastError?.ErrorCode, "PORT_BIND_FAILED", StringComparison.OrdinalIgnoreCase))
+            {
+                LastError = null;
+            }
         }
         finally
         {

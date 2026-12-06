@@ -728,6 +728,9 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
             var now = _timeProvider.GetUtcNow();
             var keepId = preferredSelectedId ?? (ScreenMode == AppScreenMode.DetailEdit ? SelectedEntry?.Id : null);
 
+            var quickRange = CurrentSettingsSnapshot.InWindowQuickPasteRange;
+            var singleDigit = CurrentSettingsSnapshot.SingleDigitQuickPaste;
+
             foreach (var old in Entries) old.Dispose();
             Entries.Clear();
             for (var i = 0; i < items.Count; i++)
@@ -736,7 +739,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
                 var imgPath = !string.IsNullOrWhiteSpace(entry.ImagePath)
                     ? _imageStorage.GetFullPath(entry.ImagePath)
                     : null;
-                Entries.Add(new ClipboardEntryViewModel(entry, imgPath, i + 1, now));
+                Entries.Add(new ClipboardEntryViewModel(entry, imgPath, i + 1, now, quickRange, singleDigit));
             }
 
             HasMoreEntries = hasMore;
@@ -750,7 +753,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
                 var imgPath = !string.IsNullOrWhiteSpace(entry.ImagePath)
                     ? _imageStorage.GetFullPath(entry.ImagePath)
                     : null;
-                RecentTop4Entries.Add(new ClipboardEntryViewModel(entry, imgPath, i + 1, now));
+                RecentTop4Entries.Add(new ClipboardEntryViewModel(entry, imgPath, i + 1, now, quickRange, singleDigit));
             }
 
             Groups.Clear();
@@ -881,7 +884,13 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
                     var imgPath = !string.IsNullOrWhiteSpace(entry.ImagePath)
                         ? _imageStorage.GetFullPath(entry.ImagePath)
                         : null;
-                    Entries.Add(new ClipboardEntryViewModel(entry, imgPath, Entries.Count + 1, now));
+                    Entries.Add(new ClipboardEntryViewModel(
+                        entry,
+                        imgPath,
+                        Entries.Count + 1,
+                        now,
+                        CurrentSettingsSnapshot.InWindowQuickPasteRange,
+                        CurrentSettingsSnapshot.SingleDigitQuickPaste));
                 }
 
                 HasMoreEntries = hasMore;
@@ -2538,6 +2547,16 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
             foreach (var app in s.IgnoredApps)
             {
                 IgnoredApps.Add(app);
+            }
+
+            foreach (var entryVm in Entries)
+            {
+                entryVm.UpdateQuickIndexFormat(s.InWindowQuickPasteRange, s.SingleDigitQuickPaste);
+            }
+
+            foreach (var entryVm in RecentTop4Entries)
+            {
+                entryVm.UpdateQuickIndexFormat(s.InWindowQuickPasteRange, s.SingleDigitQuickPaste);
             }
         }
         finally

@@ -1,4 +1,6 @@
 using Avalonia.Input;
+using NetClip.Core.Models;
+using NetClip.Core.Services;
 
 namespace NetClip.App.Services;
 
@@ -8,6 +10,22 @@ namespace NetClip.App.Services;
 /// </summary>
 public static class InWindowShortcutMatcher
 {
+    private static readonly (Key Key, KeyModifiers Modifiers, string ActionName)[] ReservedShortcuts =
+    [
+        (Key.F, KeyModifiers.Control, "聚焦搜索框"),
+        (Key.OemComma, KeyModifiers.Control, "打开全局设置"),
+        (Key.E, KeyModifiers.Control, "编辑剪辑内容"),
+        (Key.Z, KeyModifiers.Control, "撤销删除"),
+        (Key.R, KeyModifiers.Alt, "切换正则搜索"),
+        (Key.C, KeyModifiers.Alt, "切换区分大小写"),
+        (Key.T, KeyModifiers.Alt, "锁定快捷弹窗常驻"),
+        (Key.Space, KeyModifiers.Control, "锁定快捷弹窗常驻"),
+        (Key.F3, KeyModifiers.None, "切换快速预览 / 大图灯箱"),
+        (Key.Enter, KeyModifiers.None, "粘贴当前选中项"),
+        (Key.Escape, KeyModifiers.None, "关闭弹窗或退出当前状态"),
+        (Key.Delete, KeyModifiers.None, "删除选中条目")
+    ];
+
     public static bool Matches(KeyEventArgs e, string? configuredGesture, Key defaultKey, KeyModifiers defaultModifiers)
     {
         if (TryParse(configuredGesture, out var key, out var modifiers))
@@ -16,6 +34,79 @@ public static class InWindowShortcutMatcher
         }
 
         return e.Key == defaultKey && NormalizeModifiers(e.KeyModifiers) == defaultModifiers;
+    }
+
+    public static bool MatchesQuickPasteDigit(
+        Key key,
+        KeyModifiers modifiers,
+        string? configuredRange,
+        bool singleDigitEnabled,
+        bool isSearchFocused,
+        out int digit)
+    {
+        digit = MapDigitKey(key);
+        if (digit is < 1 or > 9)
+        {
+            return false;
+        }
+
+        var normalizedMods = NormalizeModifiers(modifiers);
+        if (HotkeyParser.TryGetQuickPasteRangeModifiers(configuredRange, out var rangeMods))
+        {
+            var requiredKeyMods = ToAvaloniaModifiers(rangeMods);
+            if (normalizedMods == requiredKeyMods)
+            {
+                return true;
+            }
+        }
+
+        return !isSearchFocused &&
+               normalizedMods == KeyModifiers.None &&
+               singleDigitEnabled;
+    }
+
+    public static bool TryGetReservedShortcutConflict(
+        string? gesture,
+        string? quickPasteRange,
+        out string reservedActionName)
+    {
+        reservedActionName = string.Empty;
+        if (!TryParse(gesture, out var key, out var mods))
+        {
+            return false;
+        }
+
+        var normalizedMods = NormalizeModifiers(mods);
+        foreach (var (reservedKey, reservedMods, actionName) in ReservedShortcuts)
+        {
+            if (key == reservedKey && normalizedMods == reservedMods)
+            {
+                reservedActionName = actionName;
+                return true;
+            }
+        }
+
+        var digit = MapDigitKey(key);
+        if (digit is >= 1 and <= 9 &&
+            HotkeyParser.TryGetQuickPasteRangeModifiers(quickPasteRange, out var rangeMods) &&
+            normalizedMods == ToAvaloniaModifiers(rangeMods))
+        {
+            reservedActionName = $"快速粘贴列表第 1–9 项（{HotkeyParser.NormalizeQuickPasteRange(quickPasteRange)}）";
+            return true;
+        }
+
+        return false;
+    }
+
+    public static bool AreSameGesture(string? gestureA, string? gestureB)
+    {
+        if (!TryParse(gestureA, out var keyA, out var modsA) ||
+            !TryParse(gestureB, out var keyB, out var modsB))
+        {
+            return false;
+        }
+
+        return keyA == keyB && NormalizeModifiers(modsA) == NormalizeModifiers(modsB);
     }
 
     public static bool TryParse(string? gesture, out Key key, out KeyModifiers modifiers)
@@ -45,32 +136,90 @@ public static class InWindowShortcutMatcher
             }
         }
 
-        var keyToken = parts[^1].Trim().ToUpperInvariant();
-        key = keyToken switch
+        var rawKeyToken = parts[^1].Trim();
+        if (rawKeyToken.Equals("ESC", StringComparison.OrdinalIgnoreCase) ||
+            rawKeyToken.Equals("ESCAPE", StringComparison.OrdinalIgnoreCase))
         {
-            "SPACE" => Key.Space,
-            "ENTER" or "RETURN" => Key.Enter,
-            "TAB" => Key.Tab,
-            "ESC" or "ESCAPE" => Key.Escape,
-            "DELETE" or "DEL" => Key.Delete,
-            "INSERT" or "INS" => Key.Insert,
-            "HOME" => Key.Home,
-            "END" => Key.End,
-            "~" or "`" or "OEM3" or "OEMTILDE" => Key.OemTilde,
-            _ => TryParseSingleOrNamedKey(keyToken)
-        };
+            key = Key.Escape;
+            return true;
+        }
 
+        var canonical = HotkeyParser.NormalizeKeyName(rawKeyToken);
+        if (string.IsNullOrEmpty(canonical))
+        {
+            return false;
+        }
+
+        key = MapCanonicalKeyToAvaloniaKey(canonical);
         return key != Key.None;
     }
 
-    private static Key TryParseSingleOrNamedKey(string token)
+    private static Key MapCanonicalKeyToAvaloniaKey(string canonical)
     {
-        if (token.Length == 1 && token[0] is >= '0' and <= '9')
+        if (canonical.Length == 1)
         {
-            return Key.D0 + (token[0] - '0');
+            var ch = canonical[0];
+            if (ch is >= 'A' and <= 'Z') return Key.A + (ch - 'A');
+            if (ch is >= '0' and <= '9') return Key.D0 + (ch - '0');
         }
 
-        return Enum.TryParse<Key>(token, ignoreCase: true, out var parsed) ? parsed : Key.None;
+        if (canonical.StartsWith('F') && int.TryParse(canonical[1..], out var fn) && fn is >= 1 and <= 24)
+        {
+            return Key.F1 + (fn - 1);
+        }
+
+        return canonical switch
+        {
+            "Space" => Key.Space,
+            "Enter" => Key.Enter,
+            "Tab" => Key.Tab,
+            "Insert" => Key.Insert,
+            "Delete" => Key.Delete,
+            "Home" => Key.Home,
+            "End" => Key.End,
+            "PageUp" => Key.PageUp,
+            "PageDown" => Key.PageDown,
+            "Left" => Key.Left,
+            "Up" => Key.Up,
+            "Right" => Key.Right,
+            "Down" => Key.Down,
+            "~" => Key.OemTilde,
+            "-" => Key.OemMinus,
+            "=" => Key.OemPlus,
+            "[" => Key.OemOpenBrackets,
+            "]" => Key.OemCloseBrackets,
+            "\\" => Key.OemPipe,
+            ";" => Key.OemSemicolon,
+            "'" => Key.OemQuotes,
+            "," => Key.OemComma,
+            "." => Key.OemPeriod,
+            "/" => Key.OemQuestion,
+            _ => Key.None
+        };
+    }
+
+    public static int MapDigitKey(Key key) => key switch
+    {
+        Key.D1 or Key.NumPad1 => 1,
+        Key.D2 or Key.NumPad2 => 2,
+        Key.D3 or Key.NumPad3 => 3,
+        Key.D4 or Key.NumPad4 => 4,
+        Key.D5 or Key.NumPad5 => 5,
+        Key.D6 or Key.NumPad6 => 6,
+        Key.D7 or Key.NumPad7 => 7,
+        Key.D8 or Key.NumPad8 => 8,
+        Key.D9 or Key.NumPad9 => 9,
+        _ => 0
+    };
+
+    private static KeyModifiers ToAvaloniaModifiers(HotkeyModifiers mods)
+    {
+        var result = KeyModifiers.None;
+        if (mods.HasFlag(HotkeyModifiers.Control)) result |= KeyModifiers.Control;
+        if (mods.HasFlag(HotkeyModifiers.Alt)) result |= KeyModifiers.Alt;
+        if (mods.HasFlag(HotkeyModifiers.Shift)) result |= KeyModifiers.Shift;
+        if (mods.HasFlag(HotkeyModifiers.Win)) result |= KeyModifiers.Meta;
+        return result;
     }
 
     private static KeyModifiers NormalizeModifiers(KeyModifiers mods)

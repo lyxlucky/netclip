@@ -31,8 +31,8 @@ public sealed partial class ClipboardEntryViewModel : ObservableObject, IDisposa
     [NotifyPropertyChangedFor(nameof(IsPrimaryFormatBadge))]
     private bool _isSelectedInList;
 
-    public bool IsSelectedWithQuickIndex => IsSelectedInList && HasQuickIndex;
-    public bool IsUnselectedWithQuickIndex => !IsSelectedInList && HasQuickIndex;
+    public bool IsSelectedWithQuickIndex => IsSelectedInList && HasQuickIndexBadge;
+    public bool IsUnselectedWithQuickIndex => !IsSelectedInList && HasQuickIndexBadge;
 
     public ClipboardEntry Model { get; }
 
@@ -214,13 +214,36 @@ public sealed partial class ClipboardEntryViewModel : ObservableObject, IDisposa
     public string? GroupName => Model.GroupName;
     public bool HasGroup => !string.IsNullOrWhiteSpace(Model.GroupName);
 
+    private string _quickPasteRange = HotkeyParser.QuickPasteRangeCtrl;
+    private bool _singleDigitQuickPaste = true;
+
     public int QuickIndex { get; }
     public bool HasQuickIndex => QuickIndex is >= 1 and <= 9;
-    public string QuickIndexLabel => HasQuickIndex ? $"Ctrl+{QuickIndex}" : string.Empty;
-    public string CompactShortcutLabel => HasQuickIndex ? $"^{QuickIndex}" : string.Empty;
-    public string ShortcutWithPinStatus => HasQuickIndex
-        ? (IsPinned ? $"^{QuickIndex} (已固定)" : $"^{QuickIndex}")
+    public bool HasQuickIndexBadge => HasQuickIndex && !string.IsNullOrEmpty(QuickIndexLabel);
+    public string QuickIndexLabel => HotkeyParser.FormatQuickIndexLabel(_quickPasteRange, QuickIndex, _singleDigitQuickPaste);
+    public string CompactShortcutLabel => HotkeyParser.FormatCompactQuickIndexLabel(_quickPasteRange, QuickIndex, _singleDigitQuickPaste);
+    public string ShortcutWithPinStatus => HasQuickIndexBadge
+        ? (IsPinned ? $"{CompactShortcutLabel} (已固定)" : CompactShortcutLabel)
         : (IsPinned ? "已固定" : "—");
+
+    public void UpdateQuickIndexFormat(string? quickPasteRange, bool singleDigitQuickPaste)
+    {
+        var normalized = HotkeyParser.NormalizeQuickPasteRange(quickPasteRange);
+        if (string.Equals(_quickPasteRange, normalized, StringComparison.Ordinal) &&
+            _singleDigitQuickPaste == singleDigitQuickPaste)
+        {
+            return;
+        }
+
+        _quickPasteRange = normalized;
+        _singleDigitQuickPaste = singleDigitQuickPaste;
+        OnPropertyChanged(nameof(QuickIndexLabel));
+        OnPropertyChanged(nameof(CompactShortcutLabel));
+        OnPropertyChanged(nameof(ShortcutWithPinStatus));
+        OnPropertyChanged(nameof(HasQuickIndexBadge));
+        OnPropertyChanged(nameof(IsSelectedWithQuickIndex));
+        OnPropertyChanged(nameof(IsUnselectedWithQuickIndex));
+    }
 
     public string SourceAndKindLine => IsImage && ImageDimensionsLabel is not null
         ? $"{SourceApp} · {ImageDimensionsLabel}"
@@ -276,11 +299,19 @@ public sealed partial class ClipboardEntryViewModel : ObservableObject, IDisposa
         }
     }
 
-    public ClipboardEntryViewModel(ClipboardEntry model, string? fullImagePath, int quickIndex, DateTimeOffset nowUtc)
+    public ClipboardEntryViewModel(
+        ClipboardEntry model,
+        string? fullImagePath,
+        int quickIndex,
+        DateTimeOffset nowUtc,
+        string? quickPasteRange = null,
+        bool singleDigitQuickPaste = true)
     {
         Model = model;
         _fullImagePath = fullImagePath;
         QuickIndex = quickIndex;
+        _quickPasteRange = HotkeyParser.NormalizeQuickPasteRange(quickPasteRange);
+        _singleDigitQuickPaste = singleDigitQuickPaste;
         RelativeTime = ClipboardConverters.FormatRelativeTime(model.LastUsedAtUtc, nowUtc);
 
         var fullText = model.TextContent ?? model.PreviewText;

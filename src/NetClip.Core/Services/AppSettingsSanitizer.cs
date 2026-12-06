@@ -29,19 +29,11 @@ public static partial class AppSettingsSanitizer
             HotkeyPreset = preset,
             HotkeyKey = settings.HotkeyModifiers == HotkeyModifiers.None
                 ? string.Empty
-                : (string.IsNullOrWhiteSpace(settings.HotkeyKey) ? "~" : settings.HotkeyKey.Trim().ToUpperInvariant()),
-            WorkbenchHotkeyKey = string.IsNullOrWhiteSpace(settings.WorkbenchHotkeyKey)
-                ? string.Empty
-                : settings.WorkbenchHotkeyKey.Trim().ToUpperInvariant(),
-            PlainTextPasteHotkeyKey = string.IsNullOrWhiteSpace(settings.PlainTextPasteHotkeyKey)
-                ? string.Empty
-                : settings.PlainTextPasteHotkeyKey.Trim().ToUpperInvariant(),
-            PauseCaptureHotkeyKey = string.IsNullOrWhiteSpace(settings.PauseCaptureHotkeyKey)
-                ? string.Empty
-                : settings.PauseCaptureHotkeyKey.Trim().ToUpperInvariant(),
-            InWindowQuickPasteRange = string.IsNullOrWhiteSpace(settings.InWindowQuickPasteRange)
-                ? defaults.InWindowQuickPasteRange
-                : settings.InWindowQuickPasteRange.Trim(),
+                : (string.IsNullOrWhiteSpace(settings.HotkeyKey) ? "~" : HotkeyParser.NormalizeKeyName(settings.HotkeyKey)),
+            WorkbenchHotkeyKey = HotkeyParser.NormalizeKeyName(settings.WorkbenchHotkeyKey),
+            PlainTextPasteHotkeyKey = HotkeyParser.NormalizeKeyName(settings.PlainTextPasteHotkeyKey),
+            PauseCaptureHotkeyKey = HotkeyParser.NormalizeKeyName(settings.PauseCaptureHotkeyKey),
+            InWindowQuickPasteRange = HotkeyParser.NormalizeQuickPasteRange(settings.InWindowQuickPasteRange),
             InWindowPlainPasteShortcut = string.IsNullOrWhiteSpace(settings.InWindowPlainPasteShortcut)
                 ? defaults.InWindowPlainPasteShortcut
                 : settings.InWindowPlainPasteShortcut.Trim(),

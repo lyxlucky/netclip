@@ -202,7 +202,7 @@
             <DataTemplate x:DataType="vm:ClipboardEntryViewModel">
               <Grid ColumnDefinitions="4,*">
                 <Border Grid.Column="0" Classes="ActiveLeftIndicator" />
-                <Grid Grid.Column="1" ColumnDefinitions="54,Auto,*,Auto"
+                <Grid Grid.Column="1" ColumnDefinitions="Auto,Auto,*,Auto"
                       ColumnSpacing="10"
                       Margin="{DynamicResource DynamicListRowPadding}"
                       Background="Transparent"
@@ -211,8 +211,8 @@
                       ToolTip.ShowDelay="250"
                       ContextRequested="OnRowContextRequested">
 
-                  <!-- Ctrl+1..9 Keycap in fixed 54px track so row 10+ stays perfectly aligned -->
-                  <Panel Grid.Column="0" VerticalAlignment="Center" HorizontalAlignment="Left">
+                  <!-- Quick-paste 1..9 Keycap in min-54px track so row 10+ stays aligned and Ctrl+Alt+1 never clips -->
+                  <Panel Grid.Column="0" MinWidth="54" VerticalAlignment="Center" HorizontalAlignment="Left">
                     <Border IsVisible="{Binding IsUnselectedWithQuickIndex}"
                             Classes="Keycap">
                       <TextBlock Text="{Binding QuickIndexLabel}" Classes="MonoSm"

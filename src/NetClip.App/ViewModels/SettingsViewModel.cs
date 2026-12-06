@@ -1,4 +1,6 @@
 using System.Collections.ObjectModel;
+using System.Net;
+using System.Net.Sockets;
 using System.Text.Json;
 using System.Text.RegularExpressions;
 using CommunityToolkit.Mvvm.ComponentModel;
@@ -47,11 +49,12 @@ public sealed partial class SettingsViewModel : ObservableObject
     private readonly ILoggingControlService _loggingControl;
     private readonly IUrlPreviewService _urlPreviewService;
     private readonly ResolvedStoragePaths _storagePaths;
-    private readonly int _activeHotkeyConflictCount;
-    private readonly bool _primaryHotkeyConflict;
-    private readonly bool _workbenchHotkeyConflict;
-    private readonly bool _plainTextHotkeyConflict;
-    private readonly bool _pauseCaptureHotkeyConflict;
+    private readonly Func<Task<GlobalHotkeySyncSnapshot>>? _syncGlobalHotkeysAsync;
+    private int _activeHotkeyConflictCount;
+    private bool _primaryHotkeyConflict;
+    private bool _workbenchHotkeyConflict;
+    private bool _plainTextHotkeyConflict;
+    private bool _pauseCaptureHotkeyConflict;
 
     public event EventHandler? RequestClose;
     public event EventHandler? RequestOpenLanPairing;
@@ -380,7 +383,74 @@ public sealed partial class SettingsViewModel : ObservableObject
     [ObservableProperty] private string _workbenchHotkey = "Ctrl+Alt+V";
     [ObservableProperty] private string _plainTextHotkey = "Ctrl+Shift+V";
     [ObservableProperty] private string _pauseCaptureHotkey = "Ctrl+Shift+P";
-    [ObservableProperty] private string _inWindowQuickRange = "Ctrl + 1 .. 9";
+    [ObservableProperty] private string _inWindowQuickRange = HotkeyParser.QuickPasteRangeCtrl;
+    [ObservableProperty] private int _selectedInWindowQuickRangeIndex;
+    private bool _isSyncingQuickRange;
+
+    public IReadOnlyList<string> QuickPasteRangeOptions { get; } =
+    [
+        "Ctrl + 1 .. 9",
+        "Alt + 1 .. 9",
+        "Ctrl + Alt + 1 .. 9",
+        "禁用组合键（仅单按数字键）"
+    ];
+
+    partial void OnInWindowQuickRangeChanged(string value)
+    {
+        if (_isSyncingQuickRange) return;
+        _isSyncingQuickRange = true;
+        try
+        {
+            var normalized = HotkeyParser.NormalizeQuickPasteRange(value);
+            if (!string.Equals(value, normalized, StringComparison.Ordinal))
+            {
+                InWindowQuickRange = normalized;
+            }
+
+            SelectedInWindowQuickRangeIndex = QuickPasteRangeToIndex(normalized);
+        }
+        finally
+        {
+            _isSyncingQuickRange = false;
+        }
+    }
+
+    partial void OnSelectedInWindowQuickRangeIndexChanged(int value)
+    {
+        if (_isSyncingQuickRange) return;
+        _isSyncingQuickRange = true;
+        try
+        {
+            InWindowQuickRange = IndexToQuickPasteRange(value);
+        }
+        finally
+        {
+            _isSyncingQuickRange = false;
+        }
+
+        if (!_suppressDirtyTracking)
+        {
+            SelectedHotkeyPresetIndex = 2;
+            HotkeyPreset = "Custom";
+            UpdateHotkeySummary();
+        }
+    }
+
+    private static int QuickPasteRangeToIndex(string? range) => HotkeyParser.NormalizeQuickPasteRange(range) switch
+    {
+        HotkeyParser.QuickPasteRangeAlt => 1,
+        HotkeyParser.QuickPasteRangeCtrlAlt => 2,
+        HotkeyParser.QuickPasteRangeDisabled => 3,
+        _ => 0
+    };
+
+    private static string IndexToQuickPasteRange(int index) => index switch
+    {
+        1 => HotkeyParser.QuickPasteRangeAlt,
+        2 => HotkeyParser.QuickPasteRangeCtrlAlt,
+        3 => HotkeyParser.QuickPasteRangeDisabled,
+        _ => HotkeyParser.QuickPasteRangeCtrl
+    };
     [ObservableProperty] private string _inWindowPlainPaste = "Shift+Enter";
     [ObservableProperty] private string _inWindowLightbox = "Space";
     [ObservableProperty] private string _inWindowMergePaste = "Ctrl+M";
@@ -496,12 +566,25 @@ public sealed partial class SettingsViewModel : ObservableObject
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(LanPeersSummaryText))]
+    [NotifyPropertyChangedFor(nameof(IsLanSharedKeyInvalid))]
+    [NotifyPropertyChangedFor(nameof(LanSharedKeyValidationError))]
     private bool _lanSyncEnabled;
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(LanPeersSummaryText))]
     private int _lanSyncPort = AppSettings.DefaultLanSyncPort;
     [ObservableProperty] private string _lanDeviceName = Environment.MachineName;
-    [ObservableProperty] private string _lanSharedKey = string.Empty;
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(LanSharedKeyLength))]
+    [NotifyPropertyChangedFor(nameof(LanSharedKeyLengthBadge))]
+    [NotifyPropertyChangedFor(nameof(IsLanSharedKeyInvalid))]
+    [NotifyPropertyChangedFor(nameof(LanSharedKeyValidationError))]
+    private string _lanSharedKey = string.Empty;
+    public int LanSharedKeyLength => (LanSharedKey ?? string.Empty).Trim().Length;
+    public string LanSharedKeyLengthBadge => $"{LanSharedKeyLength} / ≥{LanCryptoHelper.MinSharedKeyLength}";
+    public bool IsLanSharedKeyInvalid => LanSyncEnabled && LanSharedKeyLength < LanCryptoHelper.MinSharedKeyLength;
+    public string LanSharedKeyValidationError => IsLanSharedKeyInvalid
+        ? $"共享密钥至少需要 {LanCryptoHelper.MinSharedKeyLength} 位非空白字符（当前 {LanSharedKeyLength} 位），请补全或点击「重新生成」。"
+        : string.Empty;
     [ObservableProperty] private string _lanKeyFingerprint = "UNSET";
     [ObservableProperty] private bool _lanAutoBroadcastEnabled = true;
     [ObservableProperty] private bool _lanAutoWriteReceivedToClipboard;
@@ -524,12 +607,27 @@ public sealed partial class SettingsViewModel : ObservableObject
     [NotifyPropertyChangedFor(nameof(ActiveLanErrorMessage))]
     [NotifyPropertyChangedFor(nameof(ActiveLanErrorEndpoint))]
     [NotifyPropertyChangedFor(nameof(ActiveLanErrorCode))]
+    [NotifyPropertyChangedFor(nameof(IsActiveLanErrorPortBind))]
+    [NotifyPropertyChangedFor(nameof(LanErrorCardHeadline))]
+    [NotifyPropertyChangedFor(nameof(LanErrorEndpointPrefix))]
+    [NotifyPropertyChangedFor(nameof(LanErrorSecondaryActionLabel))]
+    [NotifyPropertyChangedFor(nameof(LanErrorPrimaryActionLabel))]
     private LanSyncErrorState? _activeLanError;
     public bool HasActiveLanError => ActiveLanError is not null;
     public bool IsLanHealthyBadgeVisible => IsLanListenerRunning && !HasActiveLanError;
     public string ActiveLanErrorMessage => ActiveLanError?.ErrorMessage ?? string.Empty;
     public string ActiveLanErrorEndpoint => ActiveLanError?.Endpoint ?? string.Empty;
     public string ActiveLanErrorCode => ActiveLanError?.ErrorCode ?? string.Empty;
+    public bool IsActiveLanErrorPortBind =>
+        ActiveLanError is not null &&
+        (string.Equals(ActiveLanError.ErrorCode, "PORT_BIND_FAILED", StringComparison.OrdinalIgnoreCase) ||
+         ActiveLanError.PeerId == 0);
+    public string LanErrorCardHeadline => IsActiveLanErrorPortBind
+        ? "本地监听端口绑定失败"
+        : "无法与对端节点建立加密通道";
+    public string LanErrorEndpointPrefix => IsActiveLanErrorPortBind ? "监听地址: " : "对端: ";
+    public string LanErrorSecondaryActionLabel => IsActiveLanErrorPortBind ? "切换至随机可用端口" : "核对同步密钥";
+    public string LanErrorPrimaryActionLabel => IsActiveLanErrorPortBind ? "重试启动监听" : "立即重试连接";
     public ObservableCollection<LanPeer> LanPeers { get; } = new();
     public ObservableCollection<string> AvailableLanHosts { get; } = new();
     public ObservableCollection<LanSyncTransferLogEntry> RecentLanTransferLogs { get; } = new();
@@ -730,7 +828,8 @@ public sealed partial class SettingsViewModel : ObservableObject
         bool workbenchHotkeyConflict = false,
         bool plainTextHotkeyConflict = false,
         bool pauseCaptureHotkeyConflict = false,
-        IUrlPreviewService? urlPreviewService = null)
+        IUrlPreviewService? urlPreviewService = null,
+        Func<Task<GlobalHotkeySyncSnapshot>>? syncGlobalHotkeysAsync = null)
     {
         _historyService = historyService;
         _lanSyncService = lanSyncService;
@@ -738,6 +837,7 @@ public sealed partial class SettingsViewModel : ObservableObject
         _startupService = startupService;
         _storagePaths = storagePaths;
         _hotkeyService = hotkeyService;
+        _syncGlobalHotkeysAsync = syncGlobalHotkeysAsync;
         _primaryHotkeyConflict = primaryHotkeyConflict;
         _workbenchHotkeyConflict = workbenchHotkeyConflict;
         _plainTextHotkeyConflict = plainTextHotkeyConflict;
@@ -896,13 +996,7 @@ public sealed partial class SettingsViewModel : ObservableObject
         }
 
         RefreshAvailableLanHosts();
-        IsLanListenerRunning = _lanSyncService.IsRunning;
-        var effectiveHost = ResolveEffectivePairingHost();
-        LanListenerStatusText = _lanSyncService.IsRunning
-            ? $"监听运行中 · {effectiveHost}:{_lanSyncService.ListenPort} (v3 ECDHE-PSK)"
-            : (_lanSyncService.LastError?.ErrorCode == "PORT_BIND_FAILED"
-                ? $"端口绑定失败 (:{_lanSyncService.ListenPort})"
-                : "未启动监听");
+        SyncLanRuntimeStatus();
 
         RecentLanTransferLogs.Clear();
         foreach (var log in _lanSyncService.GetRecentTransferLogs().Take(15))
@@ -911,12 +1005,46 @@ public sealed partial class SettingsViewModel : ObservableObject
         }
 
         OnPropertyChanged(nameof(HasRecentLanTransferLogs));
-        ActiveLanError = _lanSyncService.LastError;
-        OnPropertyChanged(nameof(HasActiveLanError));
-        OnPropertyChanged(nameof(LanPeersSummaryText));
         RefreshLogStorageSummary();
         RefreshStartupState();
         await RefreshAutoRulesAsync();
+    }
+
+    public void UpdateHotkeyConflictState(
+        bool primaryConflict,
+        bool workbenchConflict,
+        bool plainTextConflict,
+        bool pauseCaptureConflict,
+        int? explicitConflictCount = null)
+    {
+        _primaryHotkeyConflict = primaryConflict;
+        _workbenchHotkeyConflict = workbenchConflict;
+        _plainTextHotkeyConflict = plainTextConflict;
+        _pauseCaptureHotkeyConflict = pauseCaptureConflict;
+        var computed = (primaryConflict ? 1 : 0) +
+                       (workbenchConflict ? 1 : 0) +
+                       (plainTextConflict ? 1 : 0) +
+                       (pauseCaptureConflict ? 1 : 0);
+        _activeHotkeyConflictCount = explicitConflictCount.HasValue
+            ? Math.Max(Math.Max(0, explicitConflictCount.Value), computed)
+            : computed;
+        NotifyHotkeyStringsChanged();
+        UpdateHotkeySummary();
+    }
+
+    public void SyncLanRuntimeStatus()
+    {
+        IsLanListenerRunning = _lanSyncService.IsRunning;
+        var effectiveHost = ResolveEffectivePairingHost();
+        LanListenerStatusText = _lanSyncService.IsRunning
+            ? $"监听运行中 · {effectiveHost}:{_lanSyncService.ListenPort} (v3 ECDHE-PSK)"
+            : (_lanSyncService.LastError?.ErrorCode == "PORT_BIND_FAILED"
+                ? $"端口绑定失败 (:{_lanSyncService.ListenPort})"
+                : "未启动监听");
+        ActiveLanError = _lanSyncService.LastError;
+        OnPropertyChanged(nameof(HasActiveLanError));
+        OnPropertyChanged(nameof(IsLanHealthyBadgeVisible));
+        OnPropertyChanged(nameof(LanPeersSummaryText));
     }
 
     public async Task RefreshAutoRulesAsync()
@@ -1286,17 +1414,78 @@ public sealed partial class SettingsViewModel : ObservableObject
             return;
         }
 
-        switch (RecordingActionKey)
+        var actionKey = RecordingActionKey;
+        if (string.IsNullOrWhiteSpace(gesture))
         {
-            case "quick_paste": QuickPasteHotkey = gesture; break;
-            case "workbench": WorkbenchHotkey = gesture; break;
-            case "plain_text": PlainTextHotkey = gesture; break;
-            case "pause_capture": PauseCaptureHotkey = gesture; break;
-            case "in_quick": InWindowQuickRange = FormatSpaced(gesture); break;
-            case "in_plain": InWindowPlainPaste = FormatSpaced(gesture); break;
-            case "in_lightbox": InWindowLightbox = FormatSpaced(gesture); break;
-            case "in_merge": InWindowMergePaste = FormatSpaced(gesture); break;
-            case "in_pin": InWindowPin = FormatSpaced(gesture); break;
+            RecordingActionKey = null;
+            return;
+        }
+
+        if (actionKey is "quick_paste" or "workbench" or "plain_text" or "pause_capture")
+        {
+            if (!HotkeyParser.TryParseGesture(gesture, out var newMods, out var newKey))
+            {
+                SetStatus("无法识别该组合键，请重新录制或按 Esc 取消。", SettingsStatusSeverity.Warning);
+                return;
+            }
+
+            var canonicalGesture = HotkeyParser.FormatGesture(newMods, newKey);
+            var duplicateGlobal = FindDuplicateGlobalHotkeyLabel(actionKey, newMods, newKey);
+            if (duplicateGlobal is not null)
+            {
+                RecordingActionKey = null;
+                SetStatus(
+                    $"热键 {FormatSpaced(canonicalGesture)} 已被「{duplicateGlobal}」使用，请更换其他组合键或先清除原绑定。",
+                    SettingsStatusSeverity.Warning);
+                return;
+            }
+
+            switch (actionKey)
+            {
+                case "quick_paste": QuickPasteHotkey = canonicalGesture; break;
+                case "workbench": WorkbenchHotkey = canonicalGesture; break;
+                case "plain_text": PlainTextHotkey = canonicalGesture; break;
+                case "pause_capture": PauseCaptureHotkey = canonicalGesture; break;
+            }
+        }
+        else if (actionKey == "in_quick")
+        {
+            InWindowQuickRange = HotkeyParser.NormalizeQuickPasteRange(gesture);
+        }
+        else
+        {
+            if (!InWindowShortcutMatcher.TryParse(gesture, out _, out _))
+            {
+                SetStatus("无法识别该窗口内快捷键，请重新录制或按 Esc 取消。", SettingsStatusSeverity.Warning);
+                return;
+            }
+
+            if (InWindowShortcutMatcher.TryGetReservedShortcutConflict(gesture, InWindowQuickRange, out var reservedName))
+            {
+                RecordingActionKey = null;
+                SetStatus(
+                    $"快捷键 {FormatSpaced(gesture)} 为窗口内置保留快捷键（{reservedName}），不可覆盖，请更换其他组合键。",
+                    SettingsStatusSeverity.Warning);
+                return;
+            }
+
+            var duplicateInWindow = FindDuplicateInWindowShortcutLabel(actionKey, gesture);
+            if (duplicateInWindow is not null)
+            {
+                RecordingActionKey = null;
+                SetStatus(
+                    $"窗口内快捷键 {FormatSpaced(gesture)} 已被「{duplicateInWindow}」使用，请更换其他按键。",
+                    SettingsStatusSeverity.Warning);
+                return;
+            }
+
+            switch (actionKey)
+            {
+                case "in_plain": InWindowPlainPaste = FormatSpaced(gesture); break;
+                case "in_lightbox": InWindowLightbox = FormatSpaced(gesture); break;
+                case "in_merge": InWindowMergePaste = FormatSpaced(gesture); break;
+                case "in_pin": InWindowPin = FormatSpaced(gesture); break;
+            }
         }
 
         RecordingActionKey = null;
@@ -1304,6 +1493,104 @@ public sealed partial class SettingsViewModel : ObservableObject
         HotkeyPreset = "Custom";
         NotifyHotkeyStringsChanged();
         UpdateHotkeySummary();
+    }
+
+    private string? FindDuplicateGlobalHotkeyLabel(string excludeActionKey, HotkeyModifiers targetMods, string targetKey)
+    {
+        var entries = new (string Key, string Label, string Gesture)[]
+        {
+            ("quick_paste", "呼出快捷粘贴弹窗", QuickPasteHotkey),
+            ("workbench", "打开完整管理主窗口", WorkbenchHotkey),
+            ("plain_text", "纯文本粘贴最近剪辑", PlainTextHotkey),
+            ("pause_capture", "全局暂停 / 恢复监听", PauseCaptureHotkey)
+        };
+
+        foreach (var entry in entries)
+        {
+            if (string.Equals(entry.Key, excludeActionKey, StringComparison.Ordinal)) continue;
+            if (HotkeyParser.TryParseGesture(entry.Gesture, out var mods, out var key) &&
+                mods == targetMods &&
+                string.Equals(key, targetKey, StringComparison.OrdinalIgnoreCase))
+            {
+                return entry.Label;
+            }
+        }
+
+        return null;
+    }
+
+    private string? FindDuplicateInWindowShortcutLabel(string excludeActionKey, string targetGesture)
+    {
+        var entries = new (string Key, string Label, string Gesture)[]
+        {
+            ("in_plain", "纯文本粘贴当前选中项", InWindowPlainPaste),
+            ("in_lightbox", "图片大图预览 / OCR", InWindowLightbox),
+            ("in_merge", "合并粘贴多选条目", InWindowMergePaste),
+            ("in_pin", "置顶 / 取消置顶", InWindowPin)
+        };
+
+        foreach (var entry in entries)
+        {
+            if (string.Equals(entry.Key, excludeActionKey, StringComparison.Ordinal)) continue;
+            if (InWindowShortcutMatcher.AreSameGesture(entry.Gesture, targetGesture))
+            {
+                return entry.Label;
+            }
+        }
+
+        return null;
+    }
+
+    private bool TryValidateDuplicateHotkeys(AppSettings draft, out string errorMessage)
+    {
+        var globals = new (string Label, HotkeyModifiers Mods, string Key)[]
+        {
+            ("呼出快捷粘贴弹窗", draft.HotkeyModifiers, draft.HotkeyKey),
+            ("打开完整管理主窗口", draft.WorkbenchHotkeyModifiers, draft.WorkbenchHotkeyKey),
+            ("纯文本粘贴最近剪辑", draft.PlainTextPasteHotkeyModifiers, draft.PlainTextPasteHotkeyKey),
+            ("全局暂停 / 恢复监听", draft.PauseCaptureHotkeyModifiers, draft.PauseCaptureHotkeyKey)
+        };
+
+        for (var i = 0; i < globals.Length; i++)
+        {
+            if (globals[i].Mods == HotkeyModifiers.None || string.IsNullOrWhiteSpace(globals[i].Key)) continue;
+            for (var j = i + 1; j < globals.Length; j++)
+            {
+                if (globals[j].Mods == HotkeyModifiers.None || string.IsNullOrWhiteSpace(globals[j].Key)) continue;
+                if (globals[i].Mods == globals[j].Mods &&
+                    string.Equals(globals[i].Key, globals[j].Key, StringComparison.OrdinalIgnoreCase))
+                {
+                    var display = FormatSpaced(HotkeyParser.FormatGesture(globals[i].Mods, globals[i].Key));
+                    errorMessage = $"全局热键冲突：「{globals[i].Label}」与「{globals[j].Label}」绑定了相同热键 {display}，请修改后再保存。";
+                    return false;
+                }
+            }
+        }
+
+        var inWindows = new (string Label, string Gesture)[]
+        {
+            ("纯文本粘贴当前选中项", draft.InWindowPlainPasteShortcut),
+            ("图片大图预览 / OCR", draft.InWindowLightboxShortcut),
+            ("合并粘贴多选条目", draft.InWindowMergePasteShortcut),
+            ("置顶 / 取消置顶", draft.InWindowPinShortcut)
+        };
+
+        for (var i = 0; i < inWindows.Length; i++)
+        {
+            if (string.IsNullOrWhiteSpace(inWindows[i].Gesture)) continue;
+            for (var j = i + 1; j < inWindows.Length; j++)
+            {
+                if (string.IsNullOrWhiteSpace(inWindows[j].Gesture)) continue;
+                if (InWindowShortcutMatcher.AreSameGesture(inWindows[i].Gesture, inWindows[j].Gesture))
+                {
+                    errorMessage = $"窗口内快捷键冲突：「{inWindows[i].Label}」与「{inWindows[j].Label}」使用了相同按键 {FormatSpaced(inWindows[i].Gesture)}，请修改后再保存。";
+                    return false;
+                }
+            }
+        }
+
+        errorMessage = string.Empty;
+        return true;
     }
 
     private void UpdateHotkeySummary()
@@ -1738,6 +2025,14 @@ public sealed partial class SettingsViewModel : ObservableObject
     [RelayCommand]
     private void EditActiveErrorLanPeer()
     {
+        if (IsActiveLanErrorPortBind)
+        {
+            var nextPort = FindAvailableLanPort(LanSyncPort);
+            LanSyncPort = nextPort;
+            SetStatus($"已切换至可用端口 TCP :{nextPort}，点击「重试启动监听」或「应用」生效。", SettingsStatusSeverity.Info);
+            return;
+        }
+
         if (ActiveLanError is not null)
         {
             var peer = LanPeers.FirstOrDefault(p =>
@@ -1751,6 +2046,30 @@ public sealed partial class SettingsViewModel : ObservableObject
         }
 
         RequestOpenLanPairing?.Invoke(this, EventArgs.Empty);
+    }
+
+    private static int FindAvailableLanPort(int currentPort)
+    {
+        for (var attempt = 0; attempt < 20; attempt++)
+        {
+            try
+            {
+                using var probe = new TcpListener(IPAddress.Loopback, 0);
+                probe.Start();
+                var candidate = ((IPEndPoint)probe.LocalEndpoint).Port;
+                probe.Stop();
+                if (candidate is >= 1024 and <= 65534 && candidate != currentPort)
+                {
+                    return candidate;
+                }
+            }
+            catch
+            {
+                break;
+            }
+        }
+
+        return currentPort is >= 1024 and < 65530 ? currentPort + 2 : AppSettings.DefaultLanSyncPort + 10;
     }
 
     [RelayCommand]
@@ -1829,6 +2148,42 @@ public sealed partial class SettingsViewModel : ObservableObject
     private async Task RetryLanPeerConnectionAsync()
     {
         if (ActiveLanError is null) return;
+
+        if (IsActiveLanErrorPortBind)
+        {
+            var trimmedKey = (LanSharedKey ?? string.Empty).Trim();
+            if (trimmedKey.Length < LanCryptoHelper.MinSharedKeyLength)
+            {
+                SetStatus(
+                    $"无法启动监听：共享密钥至少需要 {LanCryptoHelper.MinSharedKeyLength} 位字符，请先补全或重新生成密钥。",
+                    SettingsStatusSeverity.Error);
+                return;
+            }
+
+            var targetPort = Math.Clamp(LanSyncPort, 1024, 65534);
+            var deviceName = string.IsNullOrWhiteSpace(LanDeviceName) ? Environment.MachineName : LanDeviceName.Trim();
+            await _lanSyncService.StartAsync(targetPort, trimmedKey, deviceName);
+            SyncLanRuntimeStatus();
+
+            if (_lanSyncService.IsRunning)
+            {
+                var updated = BuildSettingsDraft();
+                await _historyService.UpdateSettingsAsync(updated);
+                _draftBaseSettings = _historyService.CurrentSettings;
+                _savedSnapshot = BuildSettingsDraft();
+                HasUnsavedChanges = false;
+                SettingsApplied?.Invoke(this, updated);
+                SetStatus($"局域网监听已在端口 TCP :{_lanSyncService.ListenPort} 成功启动。", SettingsStatusSeverity.Success);
+            }
+            else
+            {
+                var errMsg = _lanSyncService.LastError?.ErrorMessage ?? $"端口 {targetPort} 仍无法绑定，请更换端口后重试。";
+                SetStatus(errMsg, SettingsStatusSeverity.Error);
+            }
+
+            return;
+        }
+
         var peer = LanPeers.FirstOrDefault(p => p.Id == ActiveLanError.PeerId);
         if (peer is null) return;
 
@@ -1843,11 +2198,11 @@ public sealed partial class SettingsViewModel : ObservableObject
                 LastErrorMessage = null,
                 LastAttemptUtc = DateTimeOffset.UtcNow
             });
-            StatusBannerText = $"与 {peer.DeviceName} 重新握手成功（{res.LatencyMs} ms）。";
+            SetStatus($"与 {peer.DeviceName} 重新握手成功（{res.LatencyMs} ms）。", SettingsStatusSeverity.Success);
         }
         else
         {
-            StatusBannerText = res.ErrorMessage ?? "重试连接失败。";
+            SetStatus(res.ErrorMessage ?? "重试连接失败。", SettingsStatusSeverity.Error);
         }
 
         await RefreshDynamicMetricsAsync();
@@ -2208,6 +2563,39 @@ public sealed partial class SettingsViewModel : ObservableObject
         {
             var updated = BuildSettingsDraft();
 
+            // [TAB4-P0-1] Block invalid LAN shared key (< 12 chars) before persisting or starting daemon
+            if (updated.LanSyncEnabled && updated.LanSyncSharedKey.Trim().Length < LanCryptoHelper.MinSharedKeyLength)
+            {
+                ActiveTab = "lan";
+                SetStatus(
+                    $"无法保存：启用局域网同步时，共享密钥至少需要 {LanCryptoHelper.MinSharedKeyLength} 位非空白字符（当前 {updated.LanSyncSharedKey.Trim().Length} 位），请补全或点击「重新生成」。",
+                    SettingsStatusSeverity.Error);
+                return;
+            }
+
+            // [TAB2-P0-3] Block duplicate intra-app hotkeys before persisting
+            if (!TryValidateDuplicateHotkeys(updated, out var duplicateHotkeyError))
+            {
+                ActiveTab = "hotkeys";
+                SetStatus(duplicateHotkeyError, SettingsStatusSeverity.Error);
+                return;
+            }
+
+            var prevSnapshot = _savedSnapshot;
+            var prevPrimaryConflict = _primaryHotkeyConflict;
+            var prevWorkbenchConflict = _workbenchHotkeyConflict;
+            var prevPlainTextConflict = _plainTextHotkeyConflict;
+            var prevPauseConflict = _pauseCaptureHotkeyConflict;
+
+            var primaryHotkeyChanged = updated.HotkeyModifiers != prevSnapshot.HotkeyModifiers ||
+                                       !string.Equals(updated.HotkeyKey, prevSnapshot.HotkeyKey, StringComparison.OrdinalIgnoreCase);
+            var workbenchHotkeyChanged = updated.WorkbenchHotkeyModifiers != prevSnapshot.WorkbenchHotkeyModifiers ||
+                                         !string.Equals(updated.WorkbenchHotkeyKey, prevSnapshot.WorkbenchHotkeyKey, StringComparison.OrdinalIgnoreCase);
+            var plainTextHotkeyChanged = updated.PlainTextPasteHotkeyModifiers != prevSnapshot.PlainTextPasteHotkeyModifiers ||
+                                         !string.Equals(updated.PlainTextPasteHotkeyKey, prevSnapshot.PlainTextPasteHotkeyKey, StringComparison.OrdinalIgnoreCase);
+            var pauseHotkeyChanged = updated.PauseCaptureHotkeyModifiers != prevSnapshot.PauseCaptureHotkeyModifiers ||
+                                     !string.Equals(updated.PauseCaptureHotkeyKey, prevSnapshot.PauseCaptureHotkeyKey, StringComparison.OrdinalIgnoreCase);
+
             var needsStartupUpdate = IsStartupToggleEnabled &&
                 (updated.LaunchAtStartup != _savedSnapshot.LaunchAtStartup ||
                  (updated.LaunchAtStartup && StartupState != StartupRegistrationState.Enabled));
@@ -2237,14 +2625,33 @@ public sealed partial class SettingsViewModel : ObservableObject
             _savedSnapshot = BuildSettingsDraft();
             HasUnsavedChanges = false;
 
+            // [TAB2-P0-3] Dynamically sync global hotkeys & refresh conflict indicators immediately
+            GlobalHotkeySyncSnapshot? hotkeySync = null;
+            if (_syncGlobalHotkeysAsync is not null)
+            {
+                hotkeySync = await _syncGlobalHotkeysAsync();
+            }
+            else if (_hotkeyService is not null && _hotkeyService is not NoOpGlobalHotkeyService)
+            {
+                hotkeySync = SyncGlobalHotkeysDirectly(updated);
+            }
+
+            if (hotkeySync is not null)
+            {
+                UpdateHotkeyConflictState(
+                    hotkeySync.PrimaryConflict,
+                    hotkeySync.WorkbenchConflict,
+                    hotkeySync.PlainTextConflict,
+                    hotkeySync.PauseCaptureConflict);
+            }
+
             if (updated.LanSyncEnabled)
             {
                 await _lanSyncService.StartAsync(updated.LanSyncPort, updated.LanSyncSharedKey, updated.LanDeviceName);
+                SyncLanRuntimeStatus();
                 if (!_lanSyncService.IsRunning)
                 {
                     var bindMsg = _lanSyncService.LastError?.ErrorMessage ?? $"无法监听 TCP 端口 {updated.LanSyncPort}";
-                    ActiveLanError = _lanSyncService.LastError;
-                    OnPropertyChanged(nameof(HasActiveLanError));
                     SetStatus(bindMsg, SettingsStatusSeverity.Error);
                     StatusFeedback?.Invoke(this, $"设置已保存，但局域网监听启动失败：{bindMsg}");
                     SettingsApplied?.Invoke(this, updated);
@@ -2254,9 +2661,33 @@ public sealed partial class SettingsViewModel : ObservableObject
             else
             {
                 await _lanSyncService.StopAsync();
+                SyncLanRuntimeStatus();
             }
 
             SettingsApplied?.Invoke(this, updated);
+
+            if (hotkeySync is not null)
+            {
+                var newlyConflictedLabels = new List<string>();
+                if (hotkeySync.PrimaryConflict && (primaryHotkeyChanged || !prevPrimaryConflict))
+                    newlyConflictedLabels.Add($"呼出快捷粘贴 ({QuickPasteHotkeySpaced})");
+                if (hotkeySync.WorkbenchConflict && (workbenchHotkeyChanged || !prevWorkbenchConflict))
+                    newlyConflictedLabels.Add($"打开主窗口 ({WorkbenchHotkeySpaced})");
+                if (hotkeySync.PlainTextConflict && (plainTextHotkeyChanged || !prevPlainTextConflict))
+                    newlyConflictedLabels.Add($"纯文本粘贴 ({PlainTextHotkeySpaced})");
+                if (hotkeySync.PauseCaptureConflict && (pauseHotkeyChanged || !prevPauseConflict))
+                    newlyConflictedLabels.Add($"暂停监听 ({PauseCaptureHotkeySpaced})");
+
+                if (newlyConflictedLabels.Count > 0)
+                {
+                    ActiveTab = "hotkeys";
+                    var conflictMsg = $"设置已保存，但以下全局热键被其他应用占用：{string.Join("、", newlyConflictedLabels)}，请更换组合键。";
+                    SetStatus(conflictMsg, SettingsStatusSeverity.Warning);
+                    StatusFeedback?.Invoke(this, conflictMsg);
+                    return;
+                }
+            }
+
             var okMsg = closeAfterSave ? "设置已保存并立即应用" : "设置已应用并生效";
             SetStatus(okMsg, SettingsStatusSeverity.Success);
             StatusFeedback?.Invoke(this, okMsg);
@@ -2313,6 +2744,32 @@ public sealed partial class SettingsViewModel : ObservableObject
         IsConfirmingDiscardChanges = false;
         RevertLivePreviewIfUnsaved();
         RequestClose?.Invoke(this, EventArgs.Empty);
+    }
+
+    private GlobalHotkeySyncSnapshot SyncGlobalHotkeysDirectly(AppSettings s)
+    {
+        if (_hotkeyService is null)
+        {
+            return new GlobalHotkeySyncSnapshot(false, false, false, false);
+        }
+
+        bool SyncOne(string actionId, HotkeyModifiers mods, string key)
+        {
+            if (mods == HotkeyModifiers.None || string.IsNullOrWhiteSpace(key))
+            {
+                _hotkeyService.UnregisterNamed(actionId);
+                return false;
+            }
+
+            var res = _hotkeyService.RegisterNamed(actionId, mods, key);
+            return !res.Success;
+        }
+
+        return new GlobalHotkeySyncSnapshot(
+            SyncOne(HotkeyActionIds.QuickPaste, s.HotkeyModifiers, s.HotkeyKey),
+            SyncOne(HotkeyActionIds.Workbench, s.WorkbenchHotkeyModifiers, s.WorkbenchHotkeyKey),
+            SyncOne(HotkeyActionIds.PlainTextPaste, s.PlainTextPasteHotkeyModifiers, s.PlainTextPasteHotkeyKey),
+            SyncOne(HotkeyActionIds.PauseCapture, s.PauseCaptureHotkeyModifiers, s.PauseCaptureHotkeyKey));
     }
 
     private static (HotkeyModifiers Modifiers, string Key) ParseOrClear(string gesture)

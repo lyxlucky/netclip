@@ -443,7 +443,8 @@ public partial class App : Application
             _mainViewModel?.WorkbenchHotkeyHasConflict ?? false,
             _mainViewModel?.PlainTextHotkeyHasConflict ?? false,
             _mainViewModel?.PauseCaptureHotkeyHasConflict ?? false,
-            _urlPreviewService);
+            _urlPreviewService,
+            syncGlobalHotkeysAsync: () => SyncAllGlobalHotkeysAsync());
         vm.SelectTabCommand.Execute(tabKey);
         vm.RequestOpenLanPairing += (_, _) => _ = RunUiTaskSafelyAsync(async () =>
         {
@@ -897,9 +898,12 @@ public partial class App : Application
         }
     }
 
-    private async Task SyncAllGlobalHotkeysAsync()
+    private async Task<GlobalHotkeySyncSnapshot> SyncAllGlobalHotkeysAsync()
     {
-        if (_hotkeyService is null || _historyService is null || _shutdownCts.IsCancellationRequested) return;
+        if (_hotkeyService is null || _historyService is null || _shutdownCts.IsCancellationRequested)
+        {
+            return new GlobalHotkeySyncSnapshot(false, false, false, false);
+        }
 
         var acquired = false;
         try
@@ -908,16 +912,34 @@ public partial class App : Application
             acquired = true;
             var s = _historyService.CurrentSettings;
 
-            RegisterOrUnregister(HotkeyActionIds.QuickPaste, s.HotkeyModifiers, s.HotkeyKey);
-            RegisterOrUnregister(HotkeyActionIds.Workbench, s.WorkbenchHotkeyModifiers, s.WorkbenchHotkeyKey);
-            RegisterOrUnregister(HotkeyActionIds.PlainTextPaste, s.PlainTextPasteHotkeyModifiers, s.PlainTextPasteHotkeyKey);
-            RegisterOrUnregister(HotkeyActionIds.PauseCapture, s.PauseCaptureHotkeyModifiers, s.PauseCaptureHotkeyKey);
+            var primaryConflict = RegisterOrUnregister(HotkeyActionIds.QuickPaste, s.HotkeyModifiers, s.HotkeyKey);
+            var workbenchConflict = RegisterOrUnregister(HotkeyActionIds.Workbench, s.WorkbenchHotkeyModifiers, s.WorkbenchHotkeyKey);
+            var plainTextConflict = RegisterOrUnregister(HotkeyActionIds.PlainTextPaste, s.PlainTextPasteHotkeyModifiers, s.PlainTextPasteHotkeyKey);
+            var pauseConflict = RegisterOrUnregister(HotkeyActionIds.PauseCapture, s.PauseCaptureHotkeyModifiers, s.PauseCaptureHotkeyKey);
+
+            var snapshot = new GlobalHotkeySyncSnapshot(primaryConflict, workbenchConflict, plainTextConflict, pauseConflict);
+            Dispatcher.UIThread.Post(() =>
+            {
+                SyncHotkeyConflictsToTray();
+                if (_settingsWindow?.DataContext is SettingsViewModel settingsVm)
+                {
+                    settingsVm.UpdateHotkeyConflictState(
+                        snapshot.PrimaryConflict,
+                        snapshot.WorkbenchConflict,
+                        snapshot.PlainTextConflict,
+                        snapshot.PauseCaptureConflict);
+                }
+            });
+
+            return snapshot;
         }
         catch (OperationCanceledException)
         {
+            return new GlobalHotkeySyncSnapshot(false, false, false, false);
         }
         catch (ObjectDisposedException)
         {
+            return new GlobalHotkeySyncSnapshot(false, false, false, false);
         }
         finally
         {
@@ -928,18 +950,20 @@ public partial class App : Application
         }
     }
 
-    private void RegisterOrUnregister(string actionId, HotkeyModifiers modifiers, string key)
+    private bool RegisterOrUnregister(string actionId, HotkeyModifiers modifiers, string key)
     {
-        if (_hotkeyService is null) return;
+        if (_hotkeyService is null) return false;
 
         if (modifiers != HotkeyModifiers.None && !string.IsNullOrWhiteSpace(key))
         {
             var res = _hotkeyService.RegisterNamed(actionId, modifiers, key);
+            var isConflict = !res.Success && _hotkeyService is not NoOpGlobalHotkeyService;
             Dispatcher.UIThread.Post(() =>
             {
                 _mainViewModel?.ReportHotkeyRegistrationStatus(actionId, res);
                 SyncHotkeyConflictsToTray();
             });
+            return isConflict;
         }
         else
         {
@@ -949,6 +973,7 @@ public partial class App : Application
                 _mainViewModel?.ReportHotkeyDisabled(actionId);
                 SyncHotkeyConflictsToTray();
             });
+            return false;
         }
     }
 

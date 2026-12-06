@@ -247,7 +247,12 @@ public sealed record AppSettings
         if (modifiers.HasFlag(HotkeyModifiers.Alt)) parts.Add("Alt");
         if (modifiers.HasFlag(HotkeyModifiers.Shift)) parts.Add("Shift");
         if (modifiers.HasFlag(HotkeyModifiers.Win)) parts.Add("Win");
-        var norm = key.Trim() is "`" or "~" ? "~" : key.Trim().ToUpperInvariant();
+        var norm = Services.HotkeyParser.NormalizeKeyName(key);
+        if (string.IsNullOrEmpty(norm))
+        {
+            return "未绑定";
+        }
+
         parts.Add(norm);
         return string.Join(spaced ? " + " : "+", parts);
     }

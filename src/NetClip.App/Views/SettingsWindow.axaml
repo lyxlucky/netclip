@@ -812,25 +812,16 @@
                 <StackPanel Spacing="10">
                   <TextBlock Text="窗口内操作与导航快捷键" Classes="HeadlineSm" Margin="0,0,0,2" />
 
-                  <Border Classes="HotkeyRow" Classes.recording="{Binding IsRecordingInQuick}">
-                    <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="8">
+                  <Border Classes="HotkeyRow">
+                    <Grid ColumnDefinitions="*,Auto" ColumnSpacing="10">
                       <StackPanel Spacing="2" VerticalAlignment="Center">
                         <TextBlock Text="快速粘贴列表第 1–9 项" Classes="TitleMd" />
-                        <TextBlock Text="正在等待按键输入… 请按下组合键（Esc 取消）" Classes="BodySm"
-                                   Foreground="{DynamicResource OnPrimaryContainerBrush}" IsVisible="{Binding IsRecordingInQuick}" />
+                        <TextBlock Text="选择快捷粘贴弹窗内配合数字键 1–9 使用的修饰键组合（实时同步序号标签）" Classes="BodySm" TextWrapping="Wrap" />
                       </StackPanel>
-                      <Border Grid.Column="1" Classes="Keycap" VerticalAlignment="Center" IsVisible="{Binding !IsRecordingInQuick}">
-                        <TextBlock Text="{Binding InWindowQuickRange}" Classes="MonoSm" />
-                      </Border>
-                      <Border Grid.Column="1" CornerRadius="4" Padding="10,4" VerticalAlignment="Center"
-                              Background="{DynamicResource SurfaceContainerLowestBrush}" BorderBrush="{DynamicResource PrimaryBrush}" BorderThickness="1"
-                              IsVisible="{Binding IsRecordingInQuick}">
-                        <TextBlock Classes="MonoSm" Foreground="{DynamicResource PrimaryBrush}"><Run Text="请按键... (原: " /><Run Text="{Binding RecordingPreviousGesture}" /><Run Text=")" /></TextBlock>
-                      </Border>
-                      <Button Grid.Column="2" Classes="BtnLinkSecondary" Content="录制" IsVisible="{Binding !IsRecordingInQuick}"
-                              Command="{Binding StartRecordingHotkeyCommand}" CommandParameter="in_quick" />
-                      <Button Grid.Column="2" Classes="BtnPrimary" Content="取消" Padding="10,4" IsVisible="{Binding IsRecordingInQuick}"
-                              Command="{Binding CancelRecordingHotkeyCommand}" />
+                      <ComboBox Grid.Column="1" Classes="FluentCombo" MinWidth="200" VerticalAlignment="Center"
+                                AutomationProperties.Name="快速粘贴第 1 至 9 项修饰键"
+                                ItemsSource="{Binding QuickPasteRangeOptions}"
+                                SelectedIndex="{Binding SelectedInWindowQuickRangeIndex}" />
                     </Grid>
                   </Border>
 
@@ -1209,12 +1200,19 @@
                   </Grid>
 
                   <StackPanel Spacing="4">
-                    <Grid ColumnDefinitions="*,Auto">
+                    <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
                       <TextBlock Text="本机 AES-256-GCM 共享配对密钥（256-bit / PBKDF2-600k）" Classes="LabelMd" />
-                      <TextBlock Grid.Column="1" Classes="MonoSm" Foreground="{DynamicResource SuccessTextBrush}">
-                        <Run Text="HMAC 指纹: " />
-                        <Run Text="{Binding LanKeyFingerprint}" />
-                      </TextBlock>
+                      <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="10" VerticalAlignment="Center">
+                        <TextBlock Classes="MonoSm"
+                                   Foreground="{DynamicResource OnSurfaceVariantBrush}">
+                          <Run Text="长度: " />
+                          <Run Text="{Binding LanSharedKeyLengthBadge}" />
+                        </TextBlock>
+                        <TextBlock Classes="MonoSm" Foreground="{DynamicResource SuccessTextBrush}">
+                          <Run Text="HMAC 指纹: " />
+                          <Run Text="{Binding LanKeyFingerprint}" />
+                        </TextBlock>
+                      </StackPanel>
                     </Grid>
                     <Grid ColumnDefinitions="*,Auto,Auto,Auto,Auto" ColumnSpacing="8">
                       <TextBox Grid.Column="0" Classes="FluentInput" FontFamily="{DynamicResource MonoFontFamily}"
@@ -1231,6 +1229,11 @@
                               ToolTip.Tip="复制管理员 PowerShell 防火墙入站放行命令"
                               Command="{Binding CopyFirewallRuleCommandCommand}" />
                     </Grid>
+                    <TextBlock Text="{Binding LanSharedKeyValidationError}"
+                               IsVisible="{Binding IsLanSharedKeyInvalid}"
+                               Classes="BodySm"
+                               Foreground="{DynamicResource ErrorBrush}"
+                               TextWrapping="Wrap" />
                   </StackPanel>
                 </StackPanel>
               </Border>
@@ -1302,11 +1305,11 @@
                     </Grid>
                   </Border>
                   <StackPanel Grid.Row="1" Margin="16,14" Spacing="8">
-                    <TextBlock Text="无法与对端节点建立加密通道" Classes="TitleMd" />
+                    <TextBlock Text="{Binding LanErrorCardHeadline}" Classes="TitleMd" />
                     <TextBlock Text="{Binding ActiveLanErrorMessage}" Classes="BodySm" TextWrapping="Wrap" />
                     <Border Background="{DynamicResource SurfaceContainerLowBrush}" CornerRadius="6" Padding="10,6">
                       <TextBlock Classes="MonoSm" Foreground="{DynamicResource ErrorBrush}">
-                        <Run Text="对端: " />
+                        <Run Text="{Binding LanErrorEndpointPrefix}" />
                         <Run Text="{Binding ActiveLanErrorEndpoint}" />
                         <Run Text=" · 状态: " />
                         <Run Text="{Binding ActiveLanErrorCode}" />
@@ -1317,8 +1320,8 @@
                           BorderBrush="{DynamicResource OutlineVariantBrush}" BorderThickness="0,1,0,0"
                           Padding="14,8" CornerRadius="0,0,7,7">
                     <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Spacing="8">
-                      <Button Classes="BtnSecondary" Content="核对同步密钥" Command="{Binding EditActiveErrorLanPeerCommand}" />
-                      <Button Classes="BtnPrimary" Content="立即重试连接" Command="{Binding RetryLanPeerConnectionCommand}" />
+                      <Button Classes="BtnSecondary" Content="{Binding LanErrorSecondaryActionLabel}" Command="{Binding EditActiveErrorLanPeerCommand}" />
+                      <Button Classes="BtnPrimary" Content="{Binding LanErrorPrimaryActionLabel}" Command="{Binding RetryLanPeerConnectionCommand}" />
                     </StackPanel>
                   </Border>
                 </Grid>

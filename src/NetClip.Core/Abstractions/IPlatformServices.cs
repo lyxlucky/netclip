@@ -74,6 +74,21 @@ public sealed class NullClipboardPrivacyInspector : IClipboardPrivacyInspector
 
 public sealed record HotkeyRegistrationResult(bool Success, string? ErrorMessage = null);
 
+public sealed record GlobalHotkeySyncSnapshot(
+    bool PrimaryConflict,
+    bool WorkbenchConflict,
+    bool PlainTextConflict,
+    bool PauseCaptureConflict)
+{
+    public int ConflictCount =>
+        (PrimaryConflict ? 1 : 0) +
+        (WorkbenchConflict ? 1 : 0) +
+        (PlainTextConflict ? 1 : 0) +
+        (PauseCaptureConflict ? 1 : 0);
+
+    public bool HasAnyConflict => ConflictCount > 0;
+}
+
 public sealed class HotkeyPressedEventArgs : EventArgs
 {
     public string ActionId { get; }

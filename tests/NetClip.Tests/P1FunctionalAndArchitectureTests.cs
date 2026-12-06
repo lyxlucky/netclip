@@ -257,9 +257,8 @@ public sealed class P1FunctionalAndArchitectureTests : IAsyncLifetime
         settingsVm.ApplyCustomAccentColorCommand.Execute(null);
         Assert.Contains("无效", settingsVm.StatusBannerText);
 
-        settingsVm.StartRecordingHotkeyCommand.Execute("in_quick");
-        settingsVm.CommitRecordedHotkey("Alt+1");
-        Assert.Equal("Alt + 1", settingsVm.InWindowQuickRange);
+        settingsVm.SelectedInWindowQuickRangeIndex = 1; // Alt + 1 .. 9
+        Assert.Equal("Alt + 1 .. 9", settingsVm.InWindowQuickRange);
 
         // 4. InWindowShortcutMatcher parses configured gestures accurately
         Assert.True(InWindowShortcutMatcher.TryParse("Shift + Enter", out var k1, out var m1));

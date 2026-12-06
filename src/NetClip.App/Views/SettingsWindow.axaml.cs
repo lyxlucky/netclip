@@ -144,9 +144,15 @@ public partial class SettingsWindow : Window
                 return;
             }
 
+            if (HotkeyRecorderBox.IsModifierOnlyKey(e.Key))
+            {
+                e.Handled = true;
+                return;
+            }
+
             if (HotkeyRecorderBox.TryBuildGestureFromKey(e.Key, e.KeyModifiers, vm.IsRecordingInWindow, out var mods, out _, out var formatted))
             {
-                if (mods.HasFlag(NetClip.Core.Models.HotkeyModifiers.Win) && !vm.AllowWinKeyModifier)
+                if (mods.HasFlag(NetClip.Core.Models.HotkeyModifiers.Win) && !vm.IsRecordingInWindow && !vm.AllowWinKeyModifier)
                 {
                     vm.SetStatus("请在下方开启「允许将 Windows 徽标键 (Win) 作为全局热键修饰符」后再录制 Win 组合键。", SettingsStatusSeverity.Warning);
                     e.Handled = true;
@@ -155,8 +161,15 @@ public partial class SettingsWindow : Window
 
                 vm.CommitRecordedHotkey(formatted);
                 e.Handled = true;
+                return;
             }
 
+            vm.SetStatus(
+                !vm.IsRecordingInWindow && e.KeyModifiers == KeyModifiers.None
+                    ? "全局热键必须包含 Ctrl / Alt / Shift 等修饰键，请重新按键或按 Esc 取消。"
+                    : "暂不支持该按键作为快捷键，请更换其他组合键或按 Esc 取消。",
+                SettingsStatusSeverity.Warning);
+            e.Handled = true;
             return;
         }
 
