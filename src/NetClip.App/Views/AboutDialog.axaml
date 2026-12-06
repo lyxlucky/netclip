@@ -45,10 +45,10 @@
       <StackPanel Grid.Row="1" Margin="20,18" Spacing="14">
         <!-- Brand Card -->
         <Grid ColumnDefinitions="Auto,*" ColumnSpacing="14">
-          <Border Grid.Column="0" Width="48" Height="48" CornerRadius="8" ClipToBounds="True"
-                  BorderBrush="{DynamicResource OutlineVariantBrush}" BorderThickness="1">
-            <Image Source="avares://NetClip/Assets/netclip-logo.png" Stretch="UniformToFill" />
-          </Border>
+          <Image Grid.Column="0" Width="48" Height="48"
+                 Source="avares://NetClip/Assets/netclip-logo.png"
+                 RenderOptions.BitmapInterpolationMode="HighQuality"
+                 Stretch="Uniform" />
 
           <StackPanel Grid.Column="1" Spacing="3" VerticalAlignment="Center">
             <WrapPanel Orientation="Horizontal" VerticalAlignment="Center">

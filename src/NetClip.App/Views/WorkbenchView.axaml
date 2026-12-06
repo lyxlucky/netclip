@@ -22,10 +22,10 @@
       <Grid ColumnDefinitions="*,Auto">
         <StackPanel Grid.Column="0" Orientation="Horizontal" Spacing="12" VerticalAlignment="Center">
           <StackPanel Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
-            <Border Width="24" Height="24" CornerRadius="4" ClipToBounds="True"
-                    BorderBrush="{DynamicResource OutlineVariantBrush}" BorderThickness="1">
-              <Image Source="avares://NetClip/Assets/netclip-logo.png" Stretch="UniformToFill" />
-            </Border>
+            <Image Width="24" Height="24"
+                   Source="avares://NetClip/Assets/netclip-logo.png"
+                   RenderOptions.BitmapInterpolationMode="HighQuality"
+                   Stretch="Uniform" />
             <TextBlock Text="NetClip 工作台" Classes="HeadlineSm" VerticalAlignment="Center" />
           </StackPanel>
 

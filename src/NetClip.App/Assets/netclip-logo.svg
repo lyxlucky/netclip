@@ -1,0 +1,131 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512" fill="none">
+  <title>NetClip Logo</title>
+  <defs>
+    <!-- Cool-neutral Fluent app icon squircle surface -->
+    <linearGradient id="tileBg" gradientUnits="userSpaceOnUse" x1="12" y1="12" x2="500" y2="500">
+      <stop offset="0%" stop-color="#FFFFFF" />
+      <stop offset="55%" stop-color="#F6F8FB" />
+      <stop offset="100%" stop-color="#E7EEF4" />
+    </linearGradient>
+
+    <linearGradient id="tileInnerHighlight" gradientUnits="userSpaceOnUse" x1="256" y1="16" x2="256" y2="496">
+      <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0.95" />
+      <stop offset="42%" stop-color="#FFFFFF" stop-opacity="0.18" />
+      <stop offset="100%" stop-color="#FFFFFF" stop-opacity="0" />
+    </linearGradient>
+
+    <!-- Primary Crimson gradients (#900708 brand palette) -->
+    <linearGradient id="crimsonFrame" gradientUnits="userSpaceOnUse" x1="96" y1="104" x2="416" y2="330">
+      <stop offset="0%" stop-color="#B61527" />
+      <stop offset="52%" stop-color="#900708" />
+      <stop offset="100%" stop-color="#76040A" />
+    </linearGradient>
+
+    <linearGradient id="claspLight" gradientUnits="userSpaceOnUse" x1="172" y1="54" x2="268" y2="150">
+      <stop offset="0%" stop-color="#D82D44" />
+      <stop offset="100%" stop-color="#B01327" />
+    </linearGradient>
+
+    <linearGradient id="claspMain" gradientUnits="userSpaceOnUse" x1="172" y1="54" x2="340" y2="150">
+      <stop offset="0%" stop-color="#9E0913" />
+      <stop offset="100%" stop-color="#80050B" />
+    </linearGradient>
+
+    <linearGradient id="claspDark" gradientUnits="userSpaceOnUse" x1="220" y1="90" x2="340" y2="150">
+      <stop offset="0%" stop-color="#6F030B" />
+      <stop offset="100%" stop-color="#5B0208" />
+    </linearGradient>
+
+    <linearGradient id="crimsonCircuit" gradientUnits="userSpaceOnUse" x1="220" y1="188" x2="354" y2="396">
+      <stop offset="0%" stop-color="#AA101E" />
+      <stop offset="55%" stop-color="#900708" />
+      <stop offset="100%" stop-color="#7A050B" />
+    </linearGradient>
+
+    <!-- Secondary Steel Slate Blue gradients (#33628B brand palette) -->
+    <linearGradient id="slateFrameLight" gradientUnits="userSpaceOnUse" x1="96" y1="260" x2="310" y2="456">
+      <stop offset="0%" stop-color="#45739C" />
+      <stop offset="100%" stop-color="#33628B" />
+    </linearGradient>
+
+    <linearGradient id="slateFrameDark" gradientUnits="userSpaceOnUse" x1="220" y1="260" x2="416" y2="456">
+      <stop offset="0%" stop-color="#2D577C" />
+      <stop offset="100%" stop-color="#214361" />
+    </linearGradient>
+
+    <linearGradient id="slateCircuit" gradientUnits="userSpaceOnUse" x1="158" y1="188" x2="292" y2="396">
+      <stop offset="0%" stop-color="#45739C" />
+      <stop offset="55%" stop-color="#33628B" />
+      <stop offset="100%" stop-color="#295276" />
+    </linearGradient>
+
+    <!-- Clip paths for crisp geometric facets -->
+    <clipPath id="claspClip">
+      <path d="M 172,88 L 214,88 L 230,54 L 282,54 L 298,88 L 340,88 L 340,150 L 172,150 Z" />
+    </clipPath>
+
+    <clipPath id="blueFrameClip">
+      <path d="M 96,342.7 L 168.3,270.3 L 179.7,281.7 L 120,341.3 L 120,426 A 6,6 0 0 0 126,432 L 386,432 A 6,6 0 0 0 392,426 L 392,285 L 416,261 L 416,428 A 28,28 0 0 1 388,456 L 124,456 A 28,28 0 0 1 96,428 Z" />
+    </clipPath>
+
+    <!-- Subtle Fluent emblem elevation shadow -->
+    <filter id="emblemShadow" x="-10%" y="-10%" width="120%" height="125%">
+      <feDropShadow dx="0" dy="5" stdDeviation="5" flood-color="#172534" flood-opacity="0.13" />
+    </filter>
+  </defs>
+
+  <!-- 1. App Icon Squircle Tile (Transparent Exterior) -->
+  <rect x="12" y="12" width="488" height="488" rx="108" fill="url(#tileBg)" />
+  <rect x="16" y="16" width="480" height="480" rx="104" fill="none" stroke="url(#tileInnerHighlight)" stroke-width="2.5" />
+  <rect x="13.5" y="13.5" width="485" height="485" rx="106.5" fill="none" stroke="#C8D2DC" stroke-width="3" />
+
+  <!-- 2. NetClip Emblem (Clipboard + Interlocking Network Circuit-Link) -->
+  <g filter="url(#emblemShadow)">
+    <!-- 2a. Outer Clipboard Frame: Upper-Left Crimson Rail -->
+    <path d="M 158,104 L 124,104 A 28,28 0 0 0 96,132 L 96,323 L 120,299 L 120,134 A 6,6 0 0 1 126,128 L 158,128 Z"
+          fill="url(#crimsonFrame)" />
+
+    <!-- 2b. Outer Clipboard Frame: Upper-Right Crimson Rail + 45deg Branch to R_mid -->
+    <path d="M 354,104 L 388,104 A 28,28 0 0 1 416,132 L 416,241.3 L 343.7,313.7 L 332.3,302.3 L 392,242.7 L 392,134 A 6,6 0 0 0 386,128 L 354,128 Z"
+          fill="url(#crimsonFrame)" />
+
+    <!-- 2c. Outer Clipboard Frame: Lower Steel Blue Frame + 45deg Branch to B_mid + Clean 45deg Bottom Sheen -->
+    <g clip-path="url(#blueFrameClip)">
+      <rect x="92" y="256" width="328" height="204" fill="url(#slateFrameLight)" />
+      <polygon points="214,460 420,254 420,460" fill="url(#slateFrameDark)" />
+    </g>
+
+    <!-- 2d. Interior Circuit-Link: Steel Blue Half (Left) -->
+    <g stroke="url(#slateCircuit)" stroke-width="16" stroke-linecap="butt" stroke-linejoin="miter" fill="none">
+      <path d="M 174,204 L 174,276" />
+      <path d="M 174,204 L 222,204 L 289,271" />
+      <path d="M 174,380 L 174,338 L 237.1,274.9 A 14,14 0 0 1 256.9,274.9 L 271,289" />
+      <path d="M 174,380 L 214,380 L 240,354" />
+    </g>
+    <g fill="url(#slateCircuit)">
+      <circle cx="174" cy="204" r="16" />
+      <circle cx="174" cy="276" r="16" />
+      <circle cx="174" cy="380" r="16" />
+    </g>
+
+    <!-- 2e. Interior Circuit-Link: Crimson Half (Right, exact 180deg C2 rotational twin around 256,292) -->
+    <g stroke="url(#crimsonCircuit)" stroke-width="16" stroke-linecap="butt" stroke-linejoin="miter" fill="none">
+      <path d="M 338,380 L 338,308" />
+      <path d="M 338,380 L 290,380 L 223,313" />
+      <path d="M 338,204 L 338,246 L 274.9,309.1 A 14,14 0 0 1 255.1,309.1 L 241,295" />
+      <path d="M 338,204 L 298,204 L 272,230" />
+    </g>
+    <g fill="url(#crimsonCircuit)">
+      <circle cx="338" cy="380" r="16" />
+      <circle cx="338" cy="308" r="16" />
+      <circle cx="338" cy="204" r="16" />
+    </g>
+
+    <!-- 2f. Top Clipboard Clasp (3-Facet Origami Crimson) -->
+    <g clip-path="url(#claspClip)">
+      <rect x="170" y="52" width="172" height="100" fill="url(#claspMain)" />
+      <polygon points="172,150 172,54 268,54" fill="url(#claspLight)" />
+      <polygon points="172,150 184,138 290,138 340,88 340,150" fill="url(#claspDark)" />
+    </g>
+  </g>
+</svg>
