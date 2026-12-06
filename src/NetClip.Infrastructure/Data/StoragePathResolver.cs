@@ -1,5 +1,10 @@
+using System.Diagnostics;
 using System.Text.Json;
 using Microsoft.Data.Sqlite;
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Abstractions;
+using NetClip.Core.Logging;
+using NetClip.Infrastructure.Logging;
 
 namespace NetClip.Infrastructure.Data;
 
@@ -32,8 +37,10 @@ public static class StoragePathResolver
 
     public static ResolvedStoragePaths Resolve(
         string? appBaseDirectory = null,
-        string? defaultDataDirectory = null)
+        string? defaultDataDirectory = null,
+        ILogger? logger = null)
     {
+        var log = logger ?? NullLogger.Instance;
         var baseDir = string.IsNullOrWhiteSpace(appBaseDirectory) ? AppContext.BaseDirectory : appBaseDirectory;
         var stdDir = string.IsNullOrWhiteSpace(defaultDataDirectory)
             ? SqliteConnectionFactory.GetDefaultDataDirectory()
@@ -54,7 +61,7 @@ public static class StoragePathResolver
         }
 
         // 2. Custom DB path (with environment variable expansion + safe error fallback)
-        var rawCustom = ReadConfiguredCustomDatabasePath(stdDir);
+        var rawCustom = ReadConfiguredCustomDatabasePath(stdDir, log);
         if (!string.IsNullOrWhiteSpace(rawCustom))
         {
             try
@@ -73,9 +80,9 @@ public static class StoragePathResolver
                     LogsDirectory: Path.Combine(stdDir, "logs"),
                     ConfiguredCustomDatabasePath: rawCustom);
             }
-            catch
+            catch (Exception ex)
             {
-                // Corrupt or illegal path in storage.json; fall back safely to standard local app data
+                log.StoragePointerInvalidFallback(ex);
             }
         }
 
@@ -101,7 +108,7 @@ public static class StoragePathResolver
         return Path.GetFullPath(expanded);
     }
 
-    public static string? ReadConfiguredCustomDatabasePath(string? defaultDataDirectory = null)
+    public static string? ReadConfiguredCustomDatabasePath(string? defaultDataDirectory = null, ILogger? logger = null)
     {
         var stdDir = string.IsNullOrWhiteSpace(defaultDataDirectory)
             ? SqliteConnectionFactory.GetDefaultDataDirectory()
@@ -118,8 +125,9 @@ public static class StoragePathResolver
             var cfg = JsonSerializer.Deserialize<StoragePointerConfig>(json);
             return string.IsNullOrWhiteSpace(cfg?.CustomDatabasePath) ? null : cfg.CustomDatabasePath.Trim();
         }
-        catch
+        catch (Exception ex)
         {
+            (logger ?? NullLogger.Instance).StoragePointerInvalidFallback(ex);
             return null;
         }
     }
@@ -167,8 +175,13 @@ public static class StoragePathResolver
         ResolvedStoragePaths currentPaths,
         string targetFolder,
         string? defaultDataDirectory = null,
-        CancellationToken ct = default)
+        CancellationToken ct = default,
+        ILogger? logger = null)
     {
+        var log = logger ?? NullLogger.Instance;
+        using var scope = LogCorrelation.BeginTransferScope(log, out _);
+        var sw = Stopwatch.GetTimestamp();
+
         if (currentPaths.IsPortableMode)
         {
             return new StorageMigrationResult(
@@ -192,9 +205,12 @@ public static class StoragePathResolver
             return new StorageMigrationResult(false, targetDbPath, 0, "目标路径与当前数据库路径相同，无需迁移。");
         }
 
+        log.StorageMigrationStarted(targetDbPath);
         Directory.CreateDirectory(expandedTargetDir);
         var targetImagesDir = Path.Combine(expandedTargetDir, "images");
         Directory.CreateDirectory(targetImagesDir);
+
+        long backupBytes = 0;
 
         // 1. Copy SQLite database safely via SQLite Online Backup API (handles live WAL cleanly)
         if (File.Exists(currentDbFull))
@@ -232,10 +248,12 @@ public static class StoragePathResolver
                     throw new IOException("数据库备份校验失败：目标文件为空。");
                 }
 
+                backupBytes = info.Length;
                 File.Move(tempDbPath, targetDbPath, overwrite: true);
             }
-            catch
+            catch (Exception ex)
             {
+                log.StorageMigrationFailed(ex, targetDbPath);
                 try { if (File.Exists(tempDbPath)) File.Delete(tempDbPath); } catch { }
                 throw;
             }
@@ -262,6 +280,7 @@ public static class StoragePathResolver
 
         // 3. Persist pointer atomically only after backup + images succeed
         SaveCustomDatabasePath(targetDbPath, defaultDataDirectory);
+        log.StorageMigrationCompleted(targetDbPath, backupBytes, copiedImages, Stopwatch.GetElapsedTime(sw).TotalMilliseconds);
 
         return new StorageMigrationResult(
             true,

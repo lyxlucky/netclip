@@ -1,11 +1,16 @@
+using System.Diagnostics;
 using System.IO.Compression;
 using System.Text;
 using System.Text.Encodings.Web;
 using System.Text.Json;
 using Microsoft.Data.Sqlite;
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Abstractions;
 using NetClip.Core.Abstractions;
+using NetClip.Core.Logging;
 using NetClip.Core.Models;
 using NetClip.Core.Services;
+using NetClip.Infrastructure.Logging;
 
 namespace NetClip.Infrastructure.Data;
 
@@ -28,58 +33,79 @@ public sealed class DataTransferService : IDataTransferService
 
     private readonly IClipboardRepository _repository;
     private readonly IImageStorageService _imageStorage;
-    private readonly IAppLogger _logger;
+    private readonly ILogger<DataTransferService> _logger;
 
     public DataTransferService(
         IClipboardRepository repository,
         IImageStorageService imageStorage,
-        IAppLogger? logger = null)
+        ILogger<DataTransferService>? logger = null)
     {
         _repository = repository;
         _imageStorage = imageStorage;
-        _logger = logger ?? NullAppLogger.Instance;
+        _logger = logger ?? NullLogger<DataTransferService>.Instance;
     }
 
     public async Task<int> ExportJsonAsync(string filePath, CancellationToken ct = default)
     {
-        var manifest = await BuildManifestAsync(ct).ConfigureAwait(false);
-        var dir = Path.GetDirectoryName(filePath);
-        if (!string.IsNullOrWhiteSpace(dir))
+        using var scope = LogCorrelation.BeginTransferScope(_logger, out _);
+        var sw = Stopwatch.GetTimestamp();
+        try
         {
-            Directory.CreateDirectory(dir);
-        }
+            var manifest = await BuildManifestAsync(ct).ConfigureAwait(false);
+            var dir = Path.GetDirectoryName(filePath);
+            if (!string.IsNullOrWhiteSpace(dir))
+            {
+                Directory.CreateDirectory(dir);
+            }
 
-        var json = JsonSerializer.Serialize(manifest, JsonOptions);
-        await File.WriteAllTextAsync(filePath, json, Encoding.UTF8, ct).ConfigureAwait(false);
-        _logger.LogInfo(nameof(DataTransferService), $"Exported {manifest.Entries.Count} entries to JSON '{filePath}'.");
-        return manifest.Entries.Count;
+            var json = JsonSerializer.Serialize(manifest, JsonOptions);
+            await File.WriteAllTextAsync(filePath, json, Encoding.UTF8, ct).ConfigureAwait(false);
+            _logger.DataExportCompleted(manifest.Entries.Count, 0, "JSON", LogCorrelation.FileNameOnly(filePath), Stopwatch.GetElapsedTime(sw).TotalMilliseconds);
+            return manifest.Entries.Count;
+        }
+        catch (Exception ex)
+        {
+            _logger.DataExportFailed(ex, "JSON", LogCorrelation.FileNameOnly(filePath));
+            throw;
+        }
     }
 
     public async Task<int> ExportSelectedJsonAsync(IReadOnlyList<long> entryIds, string filePath, CancellationToken ct = default)
     {
-        var groups = await _repository.GetGroupsAsync(ct).ConfigureAwait(false);
-        var idSet = new HashSet<long>(entryIds);
-        var entries = new List<ExportEntryDto>();
-        foreach (var id in idSet)
+        using var scope = LogCorrelation.BeginTransferScope(_logger, out _);
+        var sw = Stopwatch.GetTimestamp();
+        try
         {
-            var entry = await _repository.GetByIdAsync(id, ct).ConfigureAwait(false);
-            if (entry is null) continue;
-            var formats = await _repository.GetFormatsAsync(entry.Id, ct).ConfigureAwait(false);
-            entries.Add(ToExportEntryDto(entry, formats));
+            var groups = await _repository.GetGroupsAsync(ct).ConfigureAwait(false);
+            var idSet = new HashSet<long>(entryIds);
+            var entries = new List<ExportEntryDto>();
+            foreach (var id in idSet)
+            {
+                var entry = await _repository.GetByIdAsync(id, ct).ConfigureAwait(false);
+                if (entry is null) continue;
+                var formats = await _repository.GetFormatsAsync(entry.Id, ct).ConfigureAwait(false);
+                entries.Add(ToExportEntryDto(entry, formats));
+            }
+
+            var selectedManifest = new ExportManifest
+            {
+                FormatVersion = 2,
+                ExportedAtUtc = DateTimeOffset.UtcNow,
+                Groups = groups.Select(g => new ExportGroupDto(g.Name, g.Description, g.IconKey, g.AccentKind)).ToArray(),
+                Entries = entries
+            };
+
+            var dir = Path.GetDirectoryName(filePath);
+            if (!string.IsNullOrWhiteSpace(dir)) Directory.CreateDirectory(dir);
+            await WriteTextAtomicallyAsync(filePath, JsonSerializer.Serialize(selectedManifest, JsonOptions), ct).ConfigureAwait(false);
+            _logger.DataExportCompleted(entries.Count, 0, "SelectedJSON", LogCorrelation.FileNameOnly(filePath), Stopwatch.GetElapsedTime(sw).TotalMilliseconds);
+            return entries.Count;
         }
-
-        var selectedManifest = new ExportManifest
+        catch (Exception ex)
         {
-            FormatVersion = 2,
-            ExportedAtUtc = DateTimeOffset.UtcNow,
-            Groups = groups.Select(g => new ExportGroupDto(g.Name, g.Description, g.IconKey, g.AccentKind)).ToArray(),
-            Entries = entries
-        };
-
-        var dir = Path.GetDirectoryName(filePath);
-        if (!string.IsNullOrWhiteSpace(dir)) Directory.CreateDirectory(dir);
-        await WriteTextAtomicallyAsync(filePath, JsonSerializer.Serialize(selectedManifest, JsonOptions), ct).ConfigureAwait(false);
-        return entries.Count;
+            _logger.DataExportFailed(ex, "SelectedJSON", LogCorrelation.FileNameOnly(filePath));
+            throw;
+        }
     }
 
     public async Task ExportSettingsJsonAsync(AppSettings settings, string filePath, CancellationToken ct = default)
@@ -90,6 +116,7 @@ public sealed class DataTransferService : IDataTransferService
         var sanitized = settings with { LanSyncSharedKey = string.Empty };
         var json = JsonSerializer.Serialize(sanitized, JsonOptions);
         await WriteTextAtomicallyAsync(filePath, json, ct).ConfigureAwait(false);
+        _logger.SettingsTransferCompleted("export", LogCorrelation.FileNameOnly(filePath));
     }
 
     public async Task<AppSettings?> ImportSettingsJsonAsync(string filePath, CancellationToken ct = default)
@@ -98,6 +125,7 @@ public sealed class DataTransferService : IDataTransferService
         var fileInfo = new FileInfo(filePath);
         if (fileInfo.Length > MaxManifestBytes)
         {
+            _logger.DataImportOversizedRejected(MaxManifestBytes, "settings_json_exceeds_limit");
             throw new InvalidDataException("配置文件体积超出允许上限。");
         }
 
@@ -105,6 +133,7 @@ public sealed class DataTransferService : IDataTransferService
         var loaded = JsonSerializer.Deserialize<AppSettings>(json, JsonOptions);
         if (loaded is null) return null;
 
+        _logger.SettingsTransferCompleted("import", LogCorrelation.FileNameOnly(filePath));
         return loaded with
         {
             IgnoredApps = loaded.IgnoredApps ?? new AppSettings().IgnoredApps,
@@ -114,6 +143,8 @@ public sealed class DataTransferService : IDataTransferService
 
     public async Task<int> ExportZipAsync(string zipFilePath, CancellationToken ct = default)
     {
+        using var scope = LogCorrelation.BeginTransferScope(_logger, out _);
+        var sw = Stopwatch.GetTimestamp();
         var manifest = await BuildManifestAsync(ct).ConfigureAwait(false);
         var dir = Path.GetDirectoryName(zipFilePath);
         if (!string.IsNullOrWhiteSpace(dir))
@@ -159,11 +190,12 @@ public sealed class DataTransferService : IDataTransferService
             }
 
             File.Move(tempZipPath, zipFilePath, overwrite: true);
-            _logger.LogInfo(nameof(DataTransferService), $"Exported {manifest.Entries.Count} entries and {addedImages.Count} images to ZIP '{zipFilePath}'.");
+            _logger.DataExportCompleted(manifest.Entries.Count, addedImages.Count, "ZIP", LogCorrelation.FileNameOnly(zipFilePath), Stopwatch.GetElapsedTime(sw).TotalMilliseconds);
             return manifest.Entries.Count;
         }
-        catch
+        catch (Exception ex)
         {
+            _logger.DataExportFailed(ex, "ZIP", LogCorrelation.FileNameOnly(zipFilePath));
             try { if (File.Exists(tempZipPath)) File.Delete(tempZipPath); } catch { }
             throw;
         }
@@ -171,6 +203,8 @@ public sealed class DataTransferService : IDataTransferService
 
     public async Task<DataImportResult> ImportAsync(string filePath, CancellationToken ct = default)
     {
+        using var scope = LogCorrelation.BeginTransferScope(_logger, out _);
+        var sw = Stopwatch.GetTimestamp();
         if (!File.Exists(filePath))
         {
             throw new FileNotFoundException("找不到导入文件。", filePath);
@@ -179,17 +213,23 @@ public sealed class DataTransferService : IDataTransferService
         if (filePath.EndsWith(".zip", StringComparison.OrdinalIgnoreCase) ||
             filePath.EndsWith(".ncbak", StringComparison.OrdinalIgnoreCase))
         {
-            return await ImportZipAsync(filePath, ct).ConfigureAwait(false);
+            var zipRes = await ImportZipAsync(filePath, ct).ConfigureAwait(false);
+            _logger.DataImportCompleted("ZIP", zipRes.ImportedEntries, zipRes.SkippedDuplicates, zipRes.ImportedGroups, zipRes.ImportedImages, Stopwatch.GetElapsedTime(sw).TotalMilliseconds);
+            return zipRes;
         }
 
         var json = await File.ReadAllTextAsync(filePath, Encoding.UTF8, ct).ConfigureAwait(false);
         var manifest = JsonSerializer.Deserialize<ExportManifest>(json, JsonOptions)
                        ?? throw new InvalidDataException("无法解析 NetClip JSON 导出文件。");
-        return await ApplyManifestAsync(manifest, imageResolver: null, ct).ConfigureAwait(false);
+        var jsonRes = await ApplyManifestAsync(manifest, imageResolver: null, ct).ConfigureAwait(false);
+        _logger.DataImportCompleted("JSON", jsonRes.ImportedEntries, jsonRes.SkippedDuplicates, jsonRes.ImportedGroups, jsonRes.ImportedImages, Stopwatch.GetElapsedTime(sw).TotalMilliseconds);
+        return jsonRes;
     }
 
     public async Task<DataImportResult> ImportDittoDatabaseAsync(string dittoDbPath, CancellationToken ct = default)
     {
+        using var scope = LogCorrelation.BeginTransferScope(_logger, out _);
+        var sw = Stopwatch.GetTimestamp();
         if (!File.Exists(dittoDbPath))
         {
             throw new FileNotFoundException("找不到 Ditto 数据库文件。", dittoDbPath);
@@ -345,9 +385,7 @@ public sealed class DataTransferService : IDataTransferService
             importedEntries++;
         }
 
-        _logger.LogInfo(
-            nameof(DataTransferService),
-            $"Ditto migration finished from '{dittoDbPath}': imported {importedEntries} entries, {importedGroups} groups, skipped {skippedDuplicates} duplicates.");
+        _logger.DataImportCompleted("DittoDB", importedEntries, skippedDuplicates, importedGroups, 0, Stopwatch.GetElapsedTime(sw).TotalMilliseconds);
 
         return new DataImportResult(importedEntries, skippedDuplicates, importedGroups, ImportedImages: 0);
     }
@@ -486,7 +524,7 @@ public sealed class DataTransferService : IDataTransferService
                 }
                 else if (imgBytes is not null)
                 {
-                    _logger.LogWarning(nameof(DataTransferService), $"Skipped non-PNG image entry '{savedImagePath}' during import.");
+                    _logger.DataImportSkippedInvalidImage(savedImagePath);
                     savedImagePath = null;
                 }
             }
@@ -718,7 +756,7 @@ public sealed class DataTransferService : IDataTransferService
         }
     }
 
-    private static async Task<byte[]> ReadStreamBoundedAsync(Stream stream, long maxBytes, string errorMessage, CancellationToken ct)
+    private async Task<byte[]> ReadStreamBoundedAsync(Stream stream, long maxBytes, string errorMessage, CancellationToken ct)
     {
         using var ms = new MemoryStream();
         var buffer = new byte[81920];
@@ -730,6 +768,7 @@ public sealed class DataTransferService : IDataTransferService
             total += read;
             if (total > maxBytes)
             {
+                _logger.DataImportOversizedRejected(maxBytes, "zip_manifest_exceeds_limit");
                 throw new InvalidDataException(errorMessage);
             }
 
@@ -739,7 +778,7 @@ public sealed class DataTransferService : IDataTransferService
         return ms.ToArray();
     }
 
-    private static byte[] ReadStreamBoundedSync(Stream stream, long maxBytes, string errorMessage)
+    private byte[] ReadStreamBoundedSync(Stream stream, long maxBytes, string errorMessage)
     {
         using var ms = new MemoryStream();
         var buffer = new byte[81920];
@@ -751,6 +790,7 @@ public sealed class DataTransferService : IDataTransferService
             total += read;
             if (total > maxBytes)
             {
+                _logger.DataImportOversizedRejected(maxBytes, "zip_image_exceeds_limit");
                 throw new InvalidDataException(errorMessage);
             }
 

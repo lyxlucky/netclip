@@ -1,4 +1,8 @@
+using System.Diagnostics;
 using Microsoft.Data.Sqlite;
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Abstractions;
+using NetClip.Infrastructure.Logging;
 
 namespace NetClip.Infrastructure.Data;
 
@@ -7,62 +11,87 @@ public static class SchemaMigrator
     public const int FtsMaxIndexedChars = 65536;
     public const int LatestSchemaVersion = 8;
 
-    public static async Task MigrateAsync(SqliteConnection connection, CancellationToken ct = default)
+    public static async Task MigrateAsync(
+        SqliteConnection connection,
+        CancellationToken ct = default,
+        ILogger? logger = null)
     {
+        var log = logger ?? NullLogger.Instance;
         var currentVersion = await GetUserVersionAsync(connection, ct).ConfigureAwait(false);
         if (currentVersion >= LatestSchemaVersion)
         {
             return;
         }
 
+        var totalSw = Stopwatch.GetTimestamp();
+        log.SchemaMigrationStarted(currentVersion, LatestSchemaVersion);
+
         await using var tx = (SqliteTransaction)await connection.BeginTransactionAsync(ct).ConfigureAwait(false);
         try
         {
             if (currentVersion < 1)
             {
+                var stepSw = Stopwatch.GetTimestamp();
                 await ApplyVersion1Async(connection, tx, ct).ConfigureAwait(false);
+                log.SchemaMigrationStepApplied(1, Stopwatch.GetElapsedTime(stepSw).TotalMilliseconds);
             }
 
             if (currentVersion < 2)
             {
+                var stepSw = Stopwatch.GetTimestamp();
                 await ApplyVersion2Async(connection, tx, ct).ConfigureAwait(false);
+                log.SchemaMigrationStepApplied(2, Stopwatch.GetElapsedTime(stepSw).TotalMilliseconds);
             }
 
             if (currentVersion < 3)
             {
+                var stepSw = Stopwatch.GetTimestamp();
                 await ApplyVersion3Async(connection, tx, ct).ConfigureAwait(false);
+                log.SchemaMigrationStepApplied(3, Stopwatch.GetElapsedTime(stepSw).TotalMilliseconds);
             }
 
             if (currentVersion < 4)
             {
+                var stepSw = Stopwatch.GetTimestamp();
                 await ApplyVersion4Async(connection, tx, ct).ConfigureAwait(false);
+                log.SchemaMigrationStepApplied(4, Stopwatch.GetElapsedTime(stepSw).TotalMilliseconds);
             }
 
             if (currentVersion < 5)
             {
+                var stepSw = Stopwatch.GetTimestamp();
                 await ApplyVersion5Async(connection, tx, ct).ConfigureAwait(false);
+                log.SchemaMigrationStepApplied(5, Stopwatch.GetElapsedTime(stepSw).TotalMilliseconds);
             }
 
             if (currentVersion < 6)
             {
+                var stepSw = Stopwatch.GetTimestamp();
                 await ApplyVersion6Async(connection, tx, ct).ConfigureAwait(false);
+                log.SchemaMigrationStepApplied(6, Stopwatch.GetElapsedTime(stepSw).TotalMilliseconds);
             }
 
             if (currentVersion < 7)
             {
+                var stepSw = Stopwatch.GetTimestamp();
                 await ApplyVersion7Async(connection, tx, ct).ConfigureAwait(false);
+                log.SchemaMigrationStepApplied(7, Stopwatch.GetElapsedTime(stepSw).TotalMilliseconds);
             }
 
             if (currentVersion < 8)
             {
+                var stepSw = Stopwatch.GetTimestamp();
                 await ApplyVersion8Async(connection, tx, ct).ConfigureAwait(false);
+                log.SchemaMigrationStepApplied(8, Stopwatch.GetElapsedTime(stepSw).TotalMilliseconds);
             }
 
             await SetUserVersionAsync(connection, tx, LatestSchemaVersion, ct).ConfigureAwait(false);
             await tx.CommitAsync(ct).ConfigureAwait(false);
+            log.SchemaMigrationCompleted(currentVersion, LatestSchemaVersion, Stopwatch.GetElapsedTime(totalSw).TotalMilliseconds);
         }
-        catch
+        catch (Exception ex)
         {
+            log.SchemaMigrationFailed(ex, currentVersion, LatestSchemaVersion);
             await tx.RollbackAsync(CancellationToken.None).ConfigureAwait(false);
             throw;
         }

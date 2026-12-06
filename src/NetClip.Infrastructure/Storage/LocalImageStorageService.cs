@@ -1,15 +1,22 @@
+using System.Diagnostics;
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Abstractions;
 using NetClip.Core.Abstractions;
 using NetClip.Core.Models;
+using NetClip.Infrastructure.Logging;
 
 namespace NetClip.Infrastructure.Storage;
 
 public sealed class LocalImageStorageService : IImageStorageService
 {
+    private readonly ILogger<LocalImageStorageService> _logger;
+
     public string ImagesDirectory { get; }
 
-    public LocalImageStorageService(string imagesDirectory)
+    public LocalImageStorageService(string imagesDirectory, ILogger<LocalImageStorageService>? logger = null)
     {
         ImagesDirectory = imagesDirectory;
+        _logger = logger ?? NullLogger<LocalImageStorageService>.Instance;
         Directory.CreateDirectory(ImagesDirectory);
     }
 
@@ -17,6 +24,7 @@ public sealed class LocalImageStorageService : IImageStorageService
     {
         if (!IsSafeContentHash(contentHash))
         {
+            _logger.ImageStoragePathRejected("invalid_content_hash");
             throw new ArgumentException("Invalid image content hash.", nameof(contentHash));
         }
 
@@ -30,14 +38,17 @@ public sealed class LocalImageStorageService : IImageStorageService
         var fullPath = ResolveSafePath(fileName);
         if (!File.Exists(fullPath))
         {
+            var sw = Stopwatch.GetTimestamp();
             var tempPath = $"{fullPath}.{Guid.NewGuid():N}.tmp";
             try
             {
                 await File.WriteAllBytesAsync(tempPath, pngBytes, ct).ConfigureAwait(false);
                 File.Move(tempPath, fullPath, overwrite: true);
+                _logger.ImageSaved(fileName, pngBytes.Length, Stopwatch.GetElapsedTime(sw).TotalMilliseconds);
             }
-            catch
+            catch (Exception ex)
             {
+                _logger.ImageSaveFailed(ex, fileName, pngBytes.Length);
                 try { if (File.Exists(tempPath)) File.Delete(tempPath); } catch { }
                 throw;
             }
@@ -57,6 +68,7 @@ public sealed class LocalImageStorageService : IImageStorageService
         var fullPath = Path.GetFullPath(Path.Combine(fullDir, fileName));
         if (!fullPath.StartsWith(fullDir, StringComparison.OrdinalIgnoreCase))
         {
+            _logger.ImageStoragePathRejected("path_traversal_escape");
             throw new UnauthorizedAccessException("Image path escapes images directory.");
         }
 
@@ -116,9 +128,9 @@ public sealed class LocalImageStorageService : IImageStorageService
                 File.Delete(fullPath);
             }
         }
-        catch (IOException)
+        catch (IOException ex)
         {
-            // Ignore transient file locks (e.g., thumbnail stream still finishing decode)
+            _logger.ImageDeleteSkippedLocked(Path.GetFileName(relativeImagePath), ex.Message);
         }
     }
 
@@ -133,7 +145,9 @@ public sealed class LocalImageStorageService : IImageStorageService
                 return new OrphanImageCleanupResult(0, 0);
             }
 
+            var sw = Stopwatch.GetTimestamp();
             var deletedCount = 0;
+            var skippedLocked = 0;
             long reclaimedBytes = 0;
 
             foreach (var filePath in Directory.EnumerateFiles(ImagesDirectory, "*.png", SearchOption.TopDirectoryOnly))
@@ -154,9 +168,11 @@ public sealed class LocalImageStorageService : IImageStorageService
                 }
                 catch (IOException)
                 {
+                    skippedLocked++;
                 }
                 catch (UnauthorizedAccessException)
                 {
+                    skippedLocked++;
                 }
             }
 
@@ -178,10 +194,17 @@ public sealed class LocalImageStorageService : IImageStorageService
                 }
                 catch (IOException)
                 {
+                    skippedLocked++;
                 }
                 catch (UnauthorizedAccessException)
                 {
+                    skippedLocked++;
                 }
+            }
+
+            if (deletedCount > 0 || skippedLocked > 0)
+            {
+                _logger.OrphanImageCleanupCompleted(deletedCount, reclaimedBytes, skippedLocked, Stopwatch.GetElapsedTime(sw).TotalMilliseconds);
             }
 
             return new OrphanImageCleanupResult(deletedCount, reclaimedBytes);

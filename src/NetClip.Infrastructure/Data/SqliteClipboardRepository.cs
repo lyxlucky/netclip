@@ -1,11 +1,15 @@
+using System.Diagnostics;
 using System.Globalization;
 using System.Text;
 using System.Text.Json;
 using System.Text.RegularExpressions;
 using Microsoft.Data.Sqlite;
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Abstractions;
 using NetClip.Core.Abstractions;
 using NetClip.Core.Models;
 using NetClip.Core.Services;
+using NetClip.Infrastructure.Logging;
 
 namespace NetClip.Infrastructure.Data;
 
@@ -24,16 +28,20 @@ public sealed class SqliteClipboardRepository : IClipboardRepository
         """;
 
     private readonly SqliteConnectionFactory _connectionFactory;
+    private readonly ILogger<SqliteClipboardRepository> _logger;
 
-    public SqliteClipboardRepository(SqliteConnectionFactory connectionFactory)
+    public SqliteClipboardRepository(
+        SqliteConnectionFactory connectionFactory,
+        ILogger<SqliteClipboardRepository>? logger = null)
     {
         _connectionFactory = connectionFactory;
+        _logger = logger ?? NullLogger<SqliteClipboardRepository>.Instance;
     }
 
     public async Task InitializeAsync(CancellationToken ct = default)
     {
         await using var conn = await _connectionFactory.CreateOpenConnectionAsync(ct).ConfigureAwait(false);
-        await SchemaMigrator.MigrateAsync(conn, ct).ConfigureAwait(false);
+        await SchemaMigrator.MigrateAsync(conn, ct, _logger).ConfigureAwait(false);
     }
 
     public Task<ClipboardEntry> UpsertAsync(ClipboardEntry entry, CancellationToken ct = default)
@@ -41,6 +49,7 @@ public sealed class SqliteClipboardRepository : IClipboardRepository
 
     public async Task<ClipboardEntry> UpsertAsync(ClipboardEntry entry, bool promoteOnDuplicate, CancellationToken ct = default)
     {
+        var sw = Stopwatch.GetTimestamp();
         await using var conn = await _connectionFactory.CreateOpenConnectionAsync(ct).ConfigureAwait(false);
 
         var filePathsJson = entry.FilePaths.Count > 0
@@ -110,12 +119,19 @@ public sealed class SqliteClipboardRepository : IClipboardRepository
             id = returnedId;
         }
 
-        return (await GetByIdInternalAsync(conn, null, id, ct).ConfigureAwait(false))
-               ?? throw new InvalidOperationException("Upserted clipboard entry could not be loaded.");
+        var saved = (await GetByIdInternalAsync(conn, null, id, ct).ConfigureAwait(false))
+                    ?? throw new InvalidOperationException("Upserted clipboard entry could not be loaded.");
+        _logger.ClipboardEntryUpserted(
+            saved.Id,
+            saved.ContentType.ToString(),
+            promoteOnDuplicate,
+            Stopwatch.GetElapsedTime(sw).TotalMilliseconds);
+        return saved;
     }
 
     public async Task<IReadOnlyList<ClipboardEntry>> QueryAsync(ClipboardQuery query, CancellationToken ct = default)
     {
+        var sw = Stopwatch.GetTimestamp();
         await using var conn = await _connectionFactory.CreateOpenConnectionAsync(ct).ConfigureAwait(false);
         await using var cmd = conn.CreateCommand();
 
@@ -297,6 +313,17 @@ public sealed class SqliteClipboardRepository : IClipboardRepository
             results.Add(ReadEntry(sqlReader));
         }
 
+        var elapsedMs = Stopwatch.GetElapsedTime(sw).TotalMilliseconds;
+        var modeName = useFts ? "FTS5" : (useRegex ? "Regex" : (useCaseSensitiveFilter ? "CaseSensitive" : (hasSearch ? "Like" : "Browse")));
+        if (elapsedMs > InfrastructureLogEvents.SlowQueryThresholdMs)
+        {
+            _logger.ClipboardQuerySlow(modeName, hasSearch, limit, offset, results.Count, elapsedMs);
+        }
+        else
+        {
+            _logger.ClipboardQueryCompleted(modeName, hasSearch, limit, offset, results.Count, elapsedMs);
+        }
+
         return results;
     }
 
@@ -309,7 +336,7 @@ public sealed class SqliteClipboardRepository : IClipboardRepository
                (!string.IsNullOrEmpty(entry.OriginDeviceName) && entry.OriginDeviceName.Contains(search, StringComparison.Ordinal));
     }
 
-    private static Regex? TryCompileSearchRegex(string pattern, bool caseSensitive)
+    private Regex? TryCompileSearchRegex(string pattern, bool caseSensitive)
     {
         var baseOptions = RegexOptions.CultureInvariant | (caseSensitive ? RegexOptions.None : RegexOptions.IgnoreCase);
         try
@@ -322,18 +349,20 @@ public sealed class SqliteClipboardRepository : IClipboardRepository
             {
                 return new Regex(pattern, baseOptions, TimeSpan.FromMilliseconds(250));
             }
-            catch (ArgumentException)
+            catch (ArgumentException ex)
             {
+                _logger.ClipboardRegexSearchFallback(caseSensitive, pattern.Length, ex.Message);
                 return null;
             }
         }
-        catch (ArgumentException)
+        catch (ArgumentException ex)
         {
+            _logger.ClipboardRegexSearchFallback(caseSensitive, pattern.Length, ex.Message);
             return null;
         }
     }
 
-    private static bool MatchesRegex(Regex regex, ClipboardEntry entry)
+    private bool MatchesRegex(Regex regex, ClipboardEntry entry)
     {
         try
         {
@@ -366,6 +395,7 @@ public sealed class SqliteClipboardRepository : IClipboardRepository
         }
         catch (RegexMatchTimeoutException)
         {
+            _logger.ClipboardRegexSearchTimeout(entry.Id);
             return false;
         }
     }
@@ -497,8 +527,9 @@ public sealed class SqliteClipboardRepository : IClipboardRepository
 
             await tx.CommitAsync(ct).ConfigureAwait(false);
         }
-        catch
+        catch (Exception ex)
         {
+            _logger.SqliteTransactionRolledBack(ex, "SetHotkeyGesture", id);
             await tx.RollbackAsync(CancellationToken.None).ConfigureAwait(false);
             throw;
         }
@@ -1003,6 +1034,7 @@ public sealed class SqliteClipboardRepository : IClipboardRepository
 
     public async Task<(int DeletedCount, IReadOnlyList<string> RemovedImagePaths)> ClearUnpinnedAsync(CancellationToken ct = default)
     {
+        var sw = Stopwatch.GetTimestamp();
         await using var conn = await _connectionFactory.CreateOpenConnectionAsync(ct).ConfigureAwait(false);
         await using var tx = (SqliteTransaction)await conn.BeginTransactionAsync(ct).ConfigureAwait(false);
         try
@@ -1035,10 +1067,12 @@ public sealed class SqliteClipboardRepository : IClipboardRepository
             }
 
             await tx.CommitAsync(ct).ConfigureAwait(false);
+            _logger.SqliteCleanupCompleted("ClearUnpinned", deletedCount, imagePaths.Count, Stopwatch.GetElapsedTime(sw).TotalMilliseconds);
             return (deletedCount, imagePaths);
         }
-        catch
+        catch (Exception ex)
         {
+            _logger.SqliteTransactionRolledBack(ex, "ClearUnpinned", 0);
             await tx.RollbackAsync(CancellationToken.None).ConfigureAwait(false);
             throw;
         }
@@ -1046,6 +1080,7 @@ public sealed class SqliteClipboardRepository : IClipboardRepository
 
     public async Task<(int DeletedCount, IReadOnlyList<string> RemovedImagePaths)> PruneExpiredAsync(DateTimeOffset olderThanUtc, CancellationToken ct = default)
     {
+        var sw = Stopwatch.GetTimestamp();
         await using var conn = await _connectionFactory.CreateOpenConnectionAsync(ct).ConfigureAwait(false);
         await using var tx = (SqliteTransaction)await conn.BeginTransactionAsync(ct).ConfigureAwait(false);
         try
@@ -1081,10 +1116,16 @@ public sealed class SqliteClipboardRepository : IClipboardRepository
             }
 
             await tx.CommitAsync(ct).ConfigureAwait(false);
+            if (deletedCount > 0)
+            {
+                _logger.SqliteCleanupCompleted("PruneExpired", deletedCount, imagePaths.Count, Stopwatch.GetElapsedTime(sw).TotalMilliseconds);
+            }
+
             return (deletedCount, imagePaths);
         }
-        catch
+        catch (Exception ex)
         {
+            _logger.SqliteTransactionRolledBack(ex, "PruneExpired", 0);
             await tx.RollbackAsync(CancellationToken.None).ConfigureAwait(false);
             throw;
         }
@@ -1092,11 +1133,13 @@ public sealed class SqliteClipboardRepository : IClipboardRepository
 
     public async Task<IReadOnlyList<string>> PruneOverflowAsync(int maxUnpinnedItems, CancellationToken ct = default)
     {
+        var sw = Stopwatch.GetTimestamp();
         await using var conn = await _connectionFactory.CreateOpenConnectionAsync(ct).ConfigureAwait(false);
         await using var tx = (SqliteTransaction)await conn.BeginTransactionAsync(ct).ConfigureAwait(false);
         try
         {
             var imagePaths = new List<string>();
+            var deletedCount = 0;
 
             await using (var deleteCmd = conn.CreateCommand())
             {
@@ -1117,6 +1160,7 @@ public sealed class SqliteClipboardRepository : IClipboardRepository
                 await using var reader = await deleteCmd.ExecuteReaderAsync(ct).ConfigureAwait(false);
                 while (await reader.ReadAsync(ct).ConfigureAwait(false))
                 {
+                    deletedCount++;
                     if (!reader.IsDBNull(0))
                     {
                         imagePaths.Add(reader.GetString(0));
@@ -1125,10 +1169,16 @@ public sealed class SqliteClipboardRepository : IClipboardRepository
             }
 
             await tx.CommitAsync(ct).ConfigureAwait(false);
+            if (deletedCount > 0)
+            {
+                _logger.SqliteCleanupCompleted("PruneOverflow", deletedCount, imagePaths.Count, Stopwatch.GetElapsedTime(sw).TotalMilliseconds);
+            }
+
             return imagePaths;
         }
-        catch
+        catch (Exception ex)
         {
+            _logger.SqliteTransactionRolledBack(ex, "PruneOverflow", 0);
             await tx.RollbackAsync(CancellationToken.None).ConfigureAwait(false);
             throw;
         }
@@ -1234,6 +1284,7 @@ public sealed class SqliteClipboardRepository : IClipboardRepository
 
     public async Task<DatabaseMaintenanceResult> VacuumAsync(CancellationToken ct = default)
     {
+        var sw = Stopwatch.GetTimestamp();
         var before = await GetDatabaseSizeBytesAsync(ct).ConfigureAwait(false);
         // Drain pooled idle connections so wal_checkpoint(TRUNCATE) and VACUUM can reclaim WAL cleanly
         SqliteConnection.ClearAllPools();
@@ -1250,6 +1301,7 @@ public sealed class SqliteClipboardRepository : IClipboardRepository
 
         SqliteConnection.ClearAllPools();
         var after = await GetDatabaseSizeBytesAsync(ct).ConfigureAwait(false);
+        _logger.SqliteVacuumCompleted(before, after, Math.Max(0, before - after), Stopwatch.GetElapsedTime(sw).TotalMilliseconds);
         return new DatabaseMaintenanceResult(before, after);
     }
 
@@ -1292,8 +1344,9 @@ public sealed class SqliteClipboardRepository : IClipboardRepository
 
             await tx.CommitAsync(ct).ConfigureAwait(false);
         }
-        catch
+        catch (Exception ex)
         {
+            _logger.SqliteTransactionRolledBack(ex, "SaveFormats", entryId);
             await tx.RollbackAsync(CancellationToken.None).ConfigureAwait(false);
             throw;
         }

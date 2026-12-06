@@ -1,7 +1,10 @@
 using System.Globalization;
 using Microsoft.Data.Sqlite;
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Abstractions;
 using NetClip.Core.Abstractions;
 using NetClip.Core.Models;
+using NetClip.Infrastructure.Logging;
 
 namespace NetClip.Infrastructure.Data;
 
@@ -9,19 +12,22 @@ public sealed class SqliteLanPeerRepository : ILanPeerRepository
 {
     private readonly SqliteConnectionFactory _connectionFactory;
     private readonly ISecretProtector _secretProtector;
+    private readonly ILogger<SqliteLanPeerRepository> _logger;
 
     public SqliteLanPeerRepository(
         SqliteConnectionFactory connectionFactory,
-        ISecretProtector? secretProtector = null)
+        ISecretProtector? secretProtector = null,
+        ILogger<SqliteLanPeerRepository>? logger = null)
     {
         _connectionFactory = connectionFactory;
         _secretProtector = secretProtector ?? NullSecretProtector.Instance;
+        _logger = logger ?? NullLogger<SqliteLanPeerRepository>.Instance;
     }
 
     public async Task<IReadOnlyList<LanPeer>> GetAllAsync(CancellationToken ct = default)
     {
         await using var conn = await _connectionFactory.CreateOpenConnectionAsync(ct).ConfigureAwait(false);
-        await SchemaMigrator.MigrateAsync(conn, ct).ConfigureAwait(false);
+        await SchemaMigrator.MigrateAsync(conn, ct, _logger).ConfigureAwait(false);
 
         await using var cmd = conn.CreateCommand();
         cmd.CommandText = """
@@ -76,6 +82,7 @@ public sealed class SqliteLanPeerRepository : ILanPeerRepository
             var rows = await updateCmd.ExecuteNonQueryAsync(ct).ConfigureAwait(false);
             if (rows > 0)
             {
+                _logger.LanPeerUpserted(peer.Id, peer.DeviceName, host, peer.Port, peer.Direction.ToString(), peer.IsEnabled);
                 return peer;
             }
         }
@@ -111,6 +118,7 @@ public sealed class SqliteLanPeerRepository : ILanPeerRepository
         cmd.Parameters.AddWithValue("@created_at_utc", peer.CreatedAtUtc.ToString("O", CultureInfo.InvariantCulture));
 
         var id = (long)(await cmd.ExecuteScalarAsync(ct).ConfigureAwait(false) ?? 0L);
+        _logger.LanPeerUpserted(id, peer.DeviceName, host, peer.Port, peer.Direction.ToString(), peer.IsEnabled);
         return peer with { Id = id };
     }
 
@@ -178,6 +186,7 @@ public sealed class SqliteLanPeerRepository : ILanPeerRepository
         cmd.CommandText = "DELETE FROM sync_peers WHERE id = @id;";
         cmd.Parameters.AddWithValue("@id", peerId);
         await cmd.ExecuteNonQueryAsync(ct).ConfigureAwait(false);
+        _logger.LanPeerDeleted(peerId);
     }
 
     private static void BindPeerParameters(SqliteCommand cmd, LanPeer peer, string host, string protectedKey)

@@ -117,11 +117,16 @@ public partial class App : Application
         }
 
         services.AddSingleton(_storagePaths);
-        services.AddSingleton(new SqliteConnectionFactory(_storagePaths.DatabasePath));
+        services.AddSingleton(sp => new SqliteConnectionFactory(
+            _storagePaths.DatabasePath,
+            pooling: true,
+            logger: sp.GetRequiredService<ILogger<SqliteConnectionFactory>>()));
         services.AddSingleton<IClipboardRepository, SqliteClipboardRepository>();
         services.AddSingleton<ISettingsRepository, SqliteSettingsRepository>();
         services.AddSingleton<ILanPeerRepository, SqliteLanPeerRepository>();
-        services.AddSingleton<IImageStorageService>(_ => new LocalImageStorageService(_storagePaths.ImagesDirectory));
+        services.AddSingleton<IImageStorageService>(sp => new LocalImageStorageService(
+            _storagePaths.ImagesDirectory,
+            sp.GetRequiredService<ILogger<LocalImageStorageService>>()));
         services.AddSingleton<IDataTransferService, DataTransferService>();
         services.AddSingleton<IUpdateCheckService>(_ => new GitHubUpdateCheckService());
 

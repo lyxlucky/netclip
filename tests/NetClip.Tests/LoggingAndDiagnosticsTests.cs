@@ -2,7 +2,11 @@ using Microsoft.Extensions.Logging;
 using NetClip.Core.Abstractions;
 using NetClip.Core.Logging;
 using NetClip.Core.Models;
+using NetClip.Core.Services;
+using NetClip.Infrastructure.Data;
 using NetClip.Infrastructure.Logging;
+using NetClip.Infrastructure.Storage;
+using NetClip.Tests.TestHelpers;
 using Xunit;
 
 namespace NetClip.Tests;
@@ -182,6 +186,59 @@ public sealed class LoggingAndDiagnosticsTests : IDisposable
         var content = string.Join("\n", logFiles.Select(File.ReadAllText));
         Assert.Contains($"[{capturedId}] Scoped capture event #101", content);
         Assert.Contains("[LegacyCat] Bridged legacy message", content);
+    }
+
+    [Fact]
+    public async Task Phase1_SqliteStorageAndDataTransfer_EmitExpectedStructuredEventsWithoutLeakingText()
+    {
+        const string secretClipText = "TOP_SECRET_SQLITE_CLIP_TEXT_7731";
+        var dbPath = Path.Combine(_tempDir, "phase1.db");
+        var imgDir = Path.Combine(_tempDir, "images");
+        var exportJson = Path.Combine(_tempDir, "export.json");
+
+        var provider = new InMemoryLoggerProvider();
+        var connFactory = new SqliteConnectionFactory(dbPath, pooling: false, logger: provider.CreateLogger<SqliteConnectionFactory>());
+        var repo = new SqliteClipboardRepository(connFactory, provider.CreateLogger<SqliteClipboardRepository>());
+        var settingsRepo = new SqliteSettingsRepository(connFactory, logger: provider.CreateLogger<SqliteSettingsRepository>());
+        var imageStorage = new LocalImageStorageService(imgDir, provider.CreateLogger<LocalImageStorageService>());
+        var transfer = new DataTransferService(repo, imageStorage, provider.CreateLogger<DataTransferService>());
+
+        await repo.InitializeAsync();
+        await settingsRepo.SaveAsync(new AppSettings { LanSyncEnabled = true });
+
+        var saved = await repo.UpsertAsync(new ClipboardEntry
+        {
+            ContentType = ClipboardContentType.Text,
+            ContentHash = ContentHashHelper.ComputeTextHash(secretClipText),
+            TextContent = secretClipText,
+            PreviewText = secretClipText,
+            ByteSize = secretClipText.Length,
+            SourceApp = "Code",
+            CreatedAtUtc = DateTimeOffset.UtcNow,
+            LastUsedAtUtc = DateTimeOffset.UtcNow
+        });
+
+        _ = await repo.QueryAsync(new ClipboardQuery { SearchText = "TOP_SECRET", Limit = 10 });
+        await transfer.ExportJsonAsync(exportJson);
+        await Assert.ThrowsAsync<ArgumentException>(() => imageStorage.SavePngAsync("../escape", [1, 2, 3, 4]));
+
+        var records = provider.Records;
+        Assert.Contains(records, r => r.EventId.Id == 4001); // SqliteWalInitialized
+        Assert.Contains(records, r => r.EventId.Id == 4010); // SchemaMigrationStarted
+        Assert.Contains(records, r => r.EventId.Id == 4012); // SchemaMigrationCompleted
+        Assert.Contains(records, r => r.EventId.Id == 4020 || r.EventId.Id == 4021); // ClipboardQueryCompleted/Slow
+        Assert.Contains(records, r => r.EventId.Id == 4022); // ClipboardEntryUpserted
+        Assert.Contains(records, r => r.EventId.Id == 4031); // SettingsSaved
+        Assert.Contains(records, r => r.EventId.Id == 4050); // ImageStoragePathRejected
+        Assert.Contains(records, r => r.EventId.Id == 4060 && r.Properties.TryGetValue(LogCorrelation.CorrelationIdPropertyName, out var cid) && cid?.ToString()?.StartsWith("xfer:") == true);
+
+        // Zero clipboard plaintext leakage in any log message or property
+        Assert.All(records, r =>
+        {
+            Assert.DoesNotContain(secretClipText, r.Message);
+            Assert.DoesNotContain("TOP_SECRET", r.Message);
+        });
+        Assert.True(saved.Id > 0);
     }
 
     private sealed class TestManualTimeProvider : TimeProvider

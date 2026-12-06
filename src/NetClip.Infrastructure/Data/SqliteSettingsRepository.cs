@@ -1,7 +1,11 @@
+using System.Diagnostics;
 using System.Text.Json;
 using Microsoft.Data.Sqlite;
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Abstractions;
 using NetClip.Core.Abstractions;
 using NetClip.Core.Models;
+using NetClip.Infrastructure.Logging;
 
 namespace NetClip.Infrastructure.Data;
 
@@ -10,19 +14,22 @@ public sealed class SqliteSettingsRepository : ISettingsRepository
     private const string SettingsKey = "app_settings_v1";
     private readonly SqliteConnectionFactory _connectionFactory;
     private readonly ISecretProtector _secretProtector;
+    private readonly ILogger<SqliteSettingsRepository> _logger;
 
     public SqliteSettingsRepository(
         SqliteConnectionFactory connectionFactory,
-        ISecretProtector? secretProtector = null)
+        ISecretProtector? secretProtector = null,
+        ILogger<SqliteSettingsRepository>? logger = null)
     {
         _connectionFactory = connectionFactory;
         _secretProtector = secretProtector ?? NullSecretProtector.Instance;
+        _logger = logger ?? NullLogger<SqliteSettingsRepository>.Instance;
     }
 
     public async Task<AppSettings> LoadAsync(CancellationToken ct = default)
     {
         await using var conn = await _connectionFactory.CreateOpenConnectionAsync(ct).ConfigureAwait(false);
-        await SchemaMigrator.MigrateAsync(conn, ct).ConfigureAwait(false);
+        await SchemaMigrator.MigrateAsync(conn, ct, _logger).ConfigureAwait(false);
 
         await using var cmd = conn.CreateCommand();
         cmd.CommandText = "SELECT value FROM app_settings WHERE key = @key;";
@@ -52,16 +59,18 @@ public sealed class SqliteSettingsRepository : ISettingsRepository
 
             return loaded;
         }
-        catch (JsonException)
+        catch (JsonException ex)
         {
+            _logger.SettingsJsonCorruptedFallback(ex);
             return new AppSettings();
         }
     }
 
     public async Task SaveAsync(AppSettings settings, CancellationToken ct = default)
     {
+        var sw = Stopwatch.GetTimestamp();
         await using var conn = await _connectionFactory.CreateOpenConnectionAsync(ct).ConfigureAwait(false);
-        await SchemaMigrator.MigrateAsync(conn, ct).ConfigureAwait(false);
+        await SchemaMigrator.MigrateAsync(conn, ct, _logger).ConfigureAwait(false);
 
         var toPersist = string.IsNullOrEmpty(settings.LanSyncSharedKey)
             ? settings
@@ -76,5 +85,10 @@ public sealed class SqliteSettingsRepository : ISettingsRepository
         cmd.Parameters.AddWithValue("@key", SettingsKey);
         cmd.Parameters.AddWithValue("@value", json);
         await cmd.ExecuteNonQueryAsync(ct).ConfigureAwait(false);
+        _logger.SettingsSaved(
+            settings.LogLevel.ToString(),
+            settings.LanSyncEnabled,
+            settings.CaptureEnabled,
+            Stopwatch.GetElapsedTime(sw).TotalMilliseconds);
     }
 }
