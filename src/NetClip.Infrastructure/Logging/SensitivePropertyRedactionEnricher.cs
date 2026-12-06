@@ -13,7 +13,7 @@ public sealed partial class SensitivePropertyRedactionEnricher : ILogEventEnrich
     public const string RedactedPlaceholder = "[REDACTED]";
 
     [GeneratedRegex(
-        @"(password|passwd|secret|sharedkey|privatekey|apikey|accesstoken|refreshtoken|token|textcontent|previewtext|ocrtext|rawpayload|htmlcontent|rtfcontent|filepaths|clipboardtext|clipboardcontent|rawurl|fullurl|canonicalurl|finalurl|querystring|latexcontent|formulasource|latexexpression|pagetitle|pagedescription)",
+        @"(password|passwd|secret|secretid|secretkey|accesskey|sharedkey|privatekey|apikey|accesstoken|refreshtoken|token|textcontent|previewtext|ocrtext|rawpayload|htmlcontent|rtfcontent|filepaths|clipboardtext|clipboardcontent|rawurl|fullurl|canonicalurl|finalurl|querystring|latexcontent|formulasource|latexexpression|pagetitle|pagedescription)",
         RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
     private static partial Regex SensitivePropertyNameRegex();
 

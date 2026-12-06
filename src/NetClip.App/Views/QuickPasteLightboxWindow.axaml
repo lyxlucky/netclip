@@ -108,19 +108,48 @@
         <Border Grid.Column="1" Background="{DynamicResource DialogSurfaceBrush}" Padding="16">
           <Grid RowDefinitions="*,Auto" RowSpacing="12">
             <Grid Grid.Row="0" RowDefinitions="Auto,*,Auto,Auto" RowSpacing="10">
-              <Grid Grid.Row="0" ColumnDefinitions="*,Auto">
-                <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
-                  <PathIcon Data="{StaticResource IconDocumentScanner}" Width="15" Height="15"
-                            Foreground="{DynamicResource SecondaryBrush}" />
-                  <TextBlock Text="Windows OCR 文本提取" Classes="TitleMd" />
-                </StackPanel>
-                <Border Grid.Column="1" Background="{DynamicResource SubtleButtonBrush}"
-                        BorderBrush="{DynamicResource OutlineVariantBrush}" BorderThickness="1"
-                        CornerRadius="4" Padding="6,2">
-                  <TextBlock Text="{Binding OcrStatusBadge}" Classes="MonoSm"
-                             Foreground="{DynamicResource SuccessTextBrush}" />
-                </Border>
-              </Grid>
+              <StackPanel Grid.Row="0" Spacing="6">
+                <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+                  <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+                    <PathIcon Data="{StaticResource IconDocumentScanner}" Width="15" Height="15"
+                              Foreground="{DynamicResource SecondaryBrush}" />
+                    <TextBlock Text="OCR 文本提取" Classes="TitleMd" />
+                  </StackPanel>
+                  <Border Grid.Column="1" Background="{DynamicResource SubtleButtonBrush}"
+                          BorderBrush="{DynamicResource OutlineVariantBrush}" BorderThickness="1"
+                          CornerRadius="4" Padding="6,2">
+                    <Panel>
+                      <TextBlock Text="{Binding OcrStatusBadge}" Classes="MonoSm"
+                                 Foreground="{DynamicResource SuccessTextBrush}"
+                                 IsVisible="{Binding !IsOcrError}" />
+                      <TextBlock Text="{Binding OcrStatusBadge}" Classes="MonoSm"
+                                 Foreground="{DynamicResource ErrorBrush}"
+                                 IsVisible="{Binding IsOcrError}" />
+                    </Panel>
+                  </Border>
+                </Grid>
+
+                <Grid ColumnDefinitions="*,Auto" ColumnSpacing="6">
+                  <Border Grid.Column="0" HorizontalAlignment="Left" CornerRadius="4" Padding="6,2"
+                          Background="{DynamicResource SecondaryContainerBrush}">
+                    <TextBlock Text="{Binding OcrProviderBadge}" Classes="MonoSm"
+                               Foreground="{DynamicResource OnSecondaryContainerBrush}" />
+                  </Border>
+                  <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="4" VerticalAlignment="Center">
+                    <Button Classes="BtnSubtle" Content="重新识别" Padding="8,2" FontSize="11"
+                            IsEnabled="{Binding IsNotOcrBusy}"
+                            AutomationProperties.Name="重新识别图片文字"
+                            ToolTip.Tip="绕过缓存使用当前引擎重新识别"
+                            Command="{Binding ReRunOcrCommand}" />
+                    <Button Classes="BtnIcon" Width="24" Height="24" Padding="0"
+                            AutomationProperties.Name="配置 OCR 引擎"
+                            ToolTip.Tip="前往设置中心切换或配置 OCR 引擎"
+                            Command="{Binding OpenOcrSettingsCommand}">
+                      <PathIcon Data="{StaticResource IconSettings}" Width="12" Height="12" />
+                    </Button>
+                  </StackPanel>
+                </Grid>
+              </StackPanel>
 
               <Border Grid.Row="1" CornerRadius="8" Padding="12"
                       Background="{DynamicResource InputSurfaceBrush}"
@@ -133,6 +162,7 @@
               </Border>
 
               <Button Grid.Row="2" Classes="BtnSubtle" HorizontalAlignment="Stretch"
+                      IsEnabled="{Binding HasOcrText}"
                       Command="{Binding CopyOcrTextCommand}">
                 <StackPanel Orientation="Horizontal" Spacing="6" HorizontalAlignment="Center">
                   <PathIcon Data="{StaticResource IconContentCopy}" Width="14" Height="14" />

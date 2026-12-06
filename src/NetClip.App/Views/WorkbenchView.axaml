@@ -1251,12 +1251,43 @@
                       Background="{DynamicResource MetaCardBrush}"
                       BorderBrush="{DynamicResource OutlineVariantBrush}" BorderThickness="1">
                 <StackPanel Spacing="6">
-                  <Grid ColumnDefinitions="*,Auto">
-                    <TextBlock Text="Windows 离线 OCR 识别文本" Classes="LabelSm" VerticalAlignment="Center" />
-                    <Button Grid.Column="1" Classes="BtnTertiary" Padding="6,2"
-                            Command="{Binding CopyInspectorOcrTextCommand}">
-                      <TextBlock Text="复制识别文本" Classes="LabelSm" Foreground="{DynamicResource PrimaryBrush}" />
-                    </Button>
+                  <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+                    <StackPanel Grid.Column="0" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+                      <TextBlock Text="OCR 识别文本" Classes="LabelSm" VerticalAlignment="Center" />
+                      <Border CornerRadius="4" Padding="6,1" VerticalAlignment="Center"
+                              Background="{DynamicResource SecondaryContainerBrush}">
+                        <TextBlock Text="{Binding InspectorOcrProviderBadge}" Classes="MonoSm"
+                                   Foreground="{DynamicResource OnSecondaryContainerBrush}" />
+                      </Border>
+                      <TextBlock Text="{Binding InspectorOcrStatusBadge}" Classes="MonoSm"
+                                 VerticalAlignment="Center"
+                                 Foreground="{DynamicResource OnSurfaceVariantBrush}"
+                                 IsVisible="{Binding !IsInspectorOcrError}" />
+                      <TextBlock Text="{Binding InspectorOcrStatusBadge}" Classes="MonoSm"
+                                 VerticalAlignment="Center"
+                                 Foreground="{DynamicResource ErrorBrush}"
+                                 IsVisible="{Binding IsInspectorOcrError}" />
+                    </StackPanel>
+                    <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="4" VerticalAlignment="Center">
+                      <Button Classes="BtnSubtle" Padding="8,2" FontSize="11"
+                              Content="重新识别"
+                              IsEnabled="{Binding IsNotInspectorOcrBusy}"
+                              AutomationProperties.Name="重新识别当前图片文字"
+                              ToolTip.Tip="绕过缓存使用当前引擎重新识别"
+                              Command="{Binding ReRunInspectorOcrCommand}" />
+                      <Button Classes="BtnIcon" Width="24" Height="24" Padding="0"
+                              AutomationProperties.Name="配置 OCR 引擎"
+                              ToolTip.Tip="前往设置中心切换或配置 OCR 引擎"
+                              Command="{Binding RequestOpenSettingsWindowCommand}"
+                              CommandParameter="ocr:card_ocr_provider">
+                        <PathIcon Data="{StaticResource IconSettings}" Width="12" Height="12" />
+                      </Button>
+                      <Button Classes="BtnTertiary" Padding="6,2"
+                              IsEnabled="{Binding HasInspectorOcrText}"
+                              Command="{Binding CopyInspectorOcrTextCommand}">
+                        <TextBlock Text="复制识别文本" Classes="LabelSm" Foreground="{DynamicResource PrimaryBrush}" />
+                      </Button>
+                    </StackPanel>
                   </Grid>
                   <Border Background="{DynamicResource InputSurfaceBrush}"
                           CornerRadius="4" Padding="8,6" MaxHeight="120">

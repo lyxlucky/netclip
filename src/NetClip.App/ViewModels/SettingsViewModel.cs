@@ -29,9 +29,9 @@ public sealed record SettingsSearchEntry(
     string AnchorKey = "");
 
 /// <summary>
-/// Modular coordinator ViewModel for SettingsWindow covering all 6 left-navigation tabs.
+/// Modular coordinator ViewModel for SettingsWindow covering all 7 left-navigation tabs.
 /// Tab-specific state and commands live in partial modules under ViewModels/Settings/:
-/// General, Hotkeys, Privacy, LanSync, Appearance, and Storage.
+/// General, Hotkeys, Privacy, LanSync, Appearance, Storage, and Ocr.
 /// </summary>
 public sealed partial class SettingsViewModel : ObservableObject, IDisposable
 {
@@ -42,7 +42,8 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable
         "privacy",
         "lan",
         "appearance",
-        "storage"
+        "storage",
+        "ocr"
     ];
 
     private readonly IClipboardHistoryService _historyService;
@@ -52,6 +53,7 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable
     private readonly IGlobalHotkeyService? _hotkeyService;
     private readonly ILoggingControlService _loggingControl;
     private readonly IUrlPreviewService _urlPreviewService;
+    private readonly IOcrManagerService? _ocrManagerService;
     private readonly ResolvedStoragePaths _storagePaths;
     private readonly Func<Task<GlobalHotkeySyncSnapshot>>? _syncGlobalHotkeysAsync;
     private readonly FontCatalogService _fontCatalogService;
@@ -76,7 +78,7 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable
     public event EventHandler<AppSettings>? SettingsApplied;
     public event EventHandler<string>? StatusFeedback;
 
-    // Navigation (6 tabs matching Screen 03/05/06/20)
+    // Navigation (7 tabs matching Screen 03/05/06/20 + OCR)
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(IsTabGeneral))]
     [NotifyPropertyChangedFor(nameof(IsTabHotkeys))]
@@ -84,6 +86,7 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable
     [NotifyPropertyChangedFor(nameof(IsTabLanSync))]
     [NotifyPropertyChangedFor(nameof(IsTabAppearance))]
     [NotifyPropertyChangedFor(nameof(IsTabStorage))]
+    [NotifyPropertyChangedFor(nameof(IsTabOcr))]
     [NotifyPropertyChangedFor(nameof(WindowHeaderTitle))]
     private string _activeTab = "general";
 
@@ -93,6 +96,7 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable
     public bool IsTabLanSync => ActiveTab == "lan";
     public bool IsTabAppearance => ActiveTab == "appearance";
     public bool IsTabStorage => ActiveTab == "storage";
+    public bool IsTabOcr => ActiveTab == "ocr";
 
     public string WindowHeaderTitle => ActiveTab switch
     {
@@ -102,6 +106,7 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable
         "lan" => "全局设置 · 局域网同步与加密",
         "appearance" => "全局设置 · 外观与快捷弹窗",
         "storage" => "全局设置 · 存储配额与清理",
+        "ocr" => "全局设置 · OCR 与文字识别",
         _ => "全局设置与规则中心"
     };
 
@@ -132,7 +137,10 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable
         new("历史上限与自动过期", "最大条目数、过期天数、单条剪辑大小配额", "storage", "存储配额与清理", "存储 上限 过期 大小 配额 quota expire max size", "card_storage_quotas"),
         new("URL 预览缓存配额与清理", "预览缓存有效期、空间上限 MB 与一键清空缓存", "storage", "存储配额与清理", "url 预览 缓存 清理 配额 ttl mb cache clear", "card_storage_quotas"),
         new("数据库压缩、迁移与备份", "VACUUM、.ncbak 备份恢复、清空非置顶", "storage", "存储配额与清理", "数据库 压缩 迁移 备份 清理 vacuum backup ncbak sqlite", "card_storage_maintenance"),
-        new("诊断与运行日志", "日志级别、保留天数、结构化 .clef 日志、脱敏诊断包导出", "storage", "存储配额与清理", "日志 诊断 排障 保留天数 log debug trace diagnostics retention", "card_storage_logging")
+        new("诊断与运行日志", "日志级别、保留天数、结构化 .clef 日志、脱敏诊断包导出", "storage", "存储配额与清理", "日志 诊断 排障 保留天数 log debug trace diagnostics retention", "card_storage_logging"),
+        new("OCR 识别引擎选择", "Windows 离线 OCR、百度智能云、腾讯云、阿里云切换", "ocr", "OCR 与文字识别", "ocr 文字识别 引擎 百度 腾讯 阿里 windows cloud baidu tencent aliyun", "card_ocr_provider"),
+        new("云端 OCR 凭证与连接测试", "API Key / Secret Key / SecretId / AccessKey、精度版本、语言与连接测试", "ocr", "OCR 与文字识别", "ocr 密钥 凭证 api key secret id access key 百度 腾讯云 阿里云 精度 语言 地域 测试连接", "card_ocr_credentials"),
+        new("OCR 超时、上传压缩与结果缓存", "单次云端请求超时、上传最长边压缩上限与会话级 OCR 缓存清理", "ocr", "OCR 与文字识别", "ocr 超时 压缩 缩放 缓存 timeout compress cache clear", "card_ocr_policy")
     ];
 
     public ObservableCollection<SettingsSearchEntry> SettingsSearchResults { get; } = new();
@@ -279,7 +287,8 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable
         bool pauseCaptureHotkeyConflict = false,
         IUrlPreviewService? urlPreviewService = null,
         Func<Task<GlobalHotkeySyncSnapshot>>? syncGlobalHotkeysAsync = null,
-        IFontCatalogProvider? fontCatalogProvider = null)
+        IFontCatalogProvider? fontCatalogProvider = null,
+        IOcrManagerService? ocrManagerService = null)
     {
         _historyService = historyService;
         _lanSyncService = lanSyncService;
@@ -288,6 +297,7 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable
         _storagePaths = storagePaths;
         _hotkeyService = hotkeyService;
         _syncGlobalHotkeysAsync = syncGlobalHotkeysAsync;
+        _ocrManagerService = ocrManagerService;
         _fontCatalogService = fontCatalogProvider is not null
             ? new FontCatalogService(fontCatalogProvider)
             : FontCatalogService.Default;
@@ -333,6 +343,9 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable
     {
         if (_disposed) return;
         _disposed = true;
+        _ocrTestCts?.Cancel();
+        _ocrTestCts?.Dispose();
+        _ocrTestCts = null;
         _loggingControl.LoggingStateChanged -= OnLoggingControlStateChanged;
     }
 
@@ -404,7 +417,24 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable
         nameof(UrlPreviewBlockPrivateNetworks),
         nameof(UrlPreviewLoadImages),
         nameof(UrlPreviewCacheTtlDays),
-        nameof(UrlPreviewMaxCacheMB)
+        nameof(UrlPreviewMaxCacheMB),
+        nameof(OcrProvider),
+        nameof(OcrRequestTimeoutSeconds),
+        nameof(SelectedOcrMaxDimensionIndex),
+        nameof(BaiduOcrApiKey),
+        nameof(BaiduOcrSecretKey),
+        nameof(SelectedBaiduEndpointModeIndex),
+        nameof(SelectedBaiduLanguageIndex),
+        nameof(BaiduOcrDetectDirection),
+        nameof(TencentOcrSecretId),
+        nameof(TencentOcrSecretKey),
+        nameof(SelectedTencentEndpointModeIndex),
+        nameof(SelectedTencentRegionIndex),
+        nameof(SelectedTencentLanguageIndex),
+        nameof(AliyunOcrAccessKeyId),
+        nameof(AliyunOcrAccessKeySecret),
+        nameof(SelectedAliyunEndpointModeIndex),
+        nameof(SelectedAliyunEndpointIndex)
     };
 
     protected override void OnPropertyChanged(System.ComponentModel.PropertyChangedEventArgs e)
@@ -459,6 +489,7 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable
         RefreshLogStorageSummary();
         RefreshLoggingRuntimeBadges();
         RefreshStartupState();
+        RefreshOcrMetrics();
         await RefreshFontCatalogAsync(forceRefresh: false);
         await RefreshRecentSourceAppsAsync();
         await RefreshAutoRulesAsync();
@@ -638,6 +669,7 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable
             EnableStructuredJsonLog = sanitized.EnableStructuredJsonLog;
             RefreshLogStorageSummary();
             RefreshLoggingRuntimeBadges();
+            LoadOcrSettings(sanitized);
 
             UpdateHotkeySummary();
         }
@@ -780,11 +812,17 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable
         {
             LanSyncSharedKey = cur.LanSyncSharedKey,
             LanDeviceId = cur.LanDeviceId,
-            HasCompletedOnboarding = cur.HasCompletedOnboarding
+            HasCompletedOnboarding = cur.HasCompletedOnboarding,
+            BaiduOcrApiKey = cur.BaiduOcrApiKey,
+            BaiduOcrSecretKey = cur.BaiduOcrSecretKey,
+            TencentOcrSecretId = cur.TencentOcrSecretId,
+            TencentOcrSecretKey = cur.TencentOcrSecretKey,
+            AliyunOcrAccessKeyId = cur.AliyunOcrAccessKeyId,
+            AliyunOcrAccessKeySecret = cur.AliyunOcrAccessKeySecret
         };
         LoadFromSettings(reset, updateSavedSnapshot: false);
         PreviewAppearanceLive();
-        SetStatus("已恢复全部默认配置到草稿（保留本机密钥与历史数据），点击「应用」或「保存并关闭」生效。", SettingsStatusSeverity.Success);
+        SetStatus("已恢复全部默认配置到草稿（保留本机密钥、已填 OCR 凭证与历史数据），点击「应用」或「保存并关闭」生效。", SettingsStatusSeverity.Success);
     }
 
     // --- Config JSON Export / Import ---
@@ -822,6 +860,24 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable
             LanSyncSharedKey = string.IsNullOrWhiteSpace(loaded.LanSyncSharedKey) && !string.IsNullOrWhiteSpace(LanSharedKey)
                 ? LanSharedKey
                 : loaded.LanSyncSharedKey,
+            BaiduOcrApiKey = string.IsNullOrWhiteSpace(loaded.BaiduOcrApiKey) && !string.IsNullOrWhiteSpace(BaiduOcrApiKey)
+                ? BaiduOcrApiKey
+                : loaded.BaiduOcrApiKey,
+            BaiduOcrSecretKey = string.IsNullOrWhiteSpace(loaded.BaiduOcrSecretKey) && !string.IsNullOrWhiteSpace(BaiduOcrSecretKey)
+                ? BaiduOcrSecretKey
+                : loaded.BaiduOcrSecretKey,
+            TencentOcrSecretId = string.IsNullOrWhiteSpace(loaded.TencentOcrSecretId) && !string.IsNullOrWhiteSpace(TencentOcrSecretId)
+                ? TencentOcrSecretId
+                : loaded.TencentOcrSecretId,
+            TencentOcrSecretKey = string.IsNullOrWhiteSpace(loaded.TencentOcrSecretKey) && !string.IsNullOrWhiteSpace(TencentOcrSecretKey)
+                ? TencentOcrSecretKey
+                : loaded.TencentOcrSecretKey,
+            AliyunOcrAccessKeyId = string.IsNullOrWhiteSpace(loaded.AliyunOcrAccessKeyId) && !string.IsNullOrWhiteSpace(AliyunOcrAccessKeyId)
+                ? AliyunOcrAccessKeyId
+                : loaded.AliyunOcrAccessKeyId,
+            AliyunOcrAccessKeySecret = string.IsNullOrWhiteSpace(loaded.AliyunOcrAccessKeySecret) && !string.IsNullOrWhiteSpace(AliyunOcrAccessKeySecret)
+                ? AliyunOcrAccessKeySecret
+                : loaded.AliyunOcrAccessKeySecret,
             LanDeviceId = string.IsNullOrWhiteSpace(loaded.LanDeviceId) ? cur.LanDeviceId : loaded.LanDeviceId,
             LanPreferredBindHost = string.IsNullOrWhiteSpace(loaded.LanPreferredBindHost) ? cur.LanPreferredBindHost : loaded.LanPreferredBindHost,
             SavedQuickPasteX = loaded.SavedQuickPasteX ?? cur.SavedQuickPasteX,
@@ -937,6 +993,7 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable
             UrlPreviewIgnoredDomains = UrlPreviewIgnoredDomains.ToArray()
         };
 
+        draft = ApplyOcrFieldsToDraft(draft);
         return AppSettingsSanitizer.Sanitize(draft);
     }
 
@@ -986,6 +1043,14 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable
             {
                 ActiveTab = "storage";
                 SetStatus($"无法保存自定义数据库路径：{DatabasePathValidationError}", SettingsStatusSeverity.Error);
+                return;
+            }
+
+            if (updated.OcrProvider != OcrProviderKind.WindowsOffline &&
+                !OcrProviderMetadata.HasCompleteCredentials(updated, updated.OcrProvider))
+            {
+                ActiveTab = "ocr";
+                SetStatus($"无法保存：{OcrCredentialsValidationError}", SettingsStatusSeverity.Error);
                 return;
             }
 

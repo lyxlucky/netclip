@@ -94,7 +94,41 @@ public static partial class AppSettingsSanitizer
                 : defaults.UrlPreviewFetchMode,
             UrlPreviewCacheTtlDays = Math.Clamp(settings.UrlPreviewCacheTtlDays, 1, 90),
             UrlPreviewMaxCacheMB = Math.Clamp(settings.UrlPreviewMaxCacheMB, 10, 500),
-            UrlPreviewIgnoredDomains = SanitizeIgnoredPreviewDomains(settings.UrlPreviewIgnoredDomains)
+            UrlPreviewIgnoredDomains = SanitizeIgnoredPreviewDomains(settings.UrlPreviewIgnoredDomains),
+            OcrProvider = Enum.IsDefined(settings.OcrProvider) ? settings.OcrProvider : defaults.OcrProvider,
+            OcrRequestTimeoutSeconds = Math.Clamp(
+                settings.OcrRequestTimeoutSeconds,
+                AppSettings.MinOcrRequestTimeoutSeconds,
+                AppSettings.MaxOcrRequestTimeoutSeconds),
+            OcrMaxImageDimension = NormalizeOcrMaxImageDimension(settings.OcrMaxImageDimension),
+            BaiduOcrApiKey = settings.BaiduOcrApiKey?.Trim() ?? string.Empty,
+            BaiduOcrSecretKey = settings.BaiduOcrSecretKey?.Trim() ?? string.Empty,
+            BaiduOcrEndpointMode = Enum.IsDefined(settings.BaiduOcrEndpointMode)
+                ? settings.BaiduOcrEndpointMode
+                : defaults.BaiduOcrEndpointMode,
+            BaiduOcrLanguageType = NormalizeAllowedOption(
+                settings.BaiduOcrLanguageType,
+                OcrProviderMetadata.AllowedBaiduLanguages,
+                OcrProviderMetadata.DefaultBaiduLanguage),
+            TencentOcrSecretId = settings.TencentOcrSecretId?.Trim() ?? string.Empty,
+            TencentOcrSecretKey = settings.TencentOcrSecretKey?.Trim() ?? string.Empty,
+            TencentOcrEndpointMode = Enum.IsDefined(settings.TencentOcrEndpointMode)
+                ? settings.TencentOcrEndpointMode
+                : defaults.TencentOcrEndpointMode,
+            TencentOcrRegion = NormalizeAllowedOption(
+                settings.TencentOcrRegion,
+                OcrProviderMetadata.AllowedTencentRegions,
+                OcrProviderMetadata.DefaultTencentRegion),
+            TencentOcrLanguageType = NormalizeAllowedOption(
+                settings.TencentOcrLanguageType,
+                OcrProviderMetadata.AllowedTencentLanguages,
+                OcrProviderMetadata.DefaultTencentLanguage),
+            AliyunOcrAccessKeyId = settings.AliyunOcrAccessKeyId?.Trim() ?? string.Empty,
+            AliyunOcrAccessKeySecret = settings.AliyunOcrAccessKeySecret?.Trim() ?? string.Empty,
+            AliyunOcrEndpointMode = Enum.IsDefined(settings.AliyunOcrEndpointMode)
+                ? settings.AliyunOcrEndpointMode
+                : defaults.AliyunOcrEndpointMode,
+            AliyunOcrEndpoint = NormalizeAliyunEndpoint(settings.AliyunOcrEndpoint)
         };
     }
 
@@ -151,6 +185,12 @@ public static partial class AppSettingsSanitizer
             LanSyncSharedKey = string.Empty,
             LanDeviceId = string.Empty,
             LanPreferredBindHost = string.Empty,
+            BaiduOcrApiKey = string.Empty,
+            BaiduOcrSecretKey = string.Empty,
+            TencentOcrSecretId = string.Empty,
+            TencentOcrSecretKey = string.Empty,
+            AliyunOcrAccessKeyId = string.Empty,
+            AliyunOcrAccessKeySecret = string.Empty,
             SavedQuickPasteX = null,
             SavedQuickPasteY = null,
             SavedQuickPasteWidth = null,
@@ -272,6 +312,81 @@ public static partial class AppSettingsSanitizer
             .Cast<string>()
             .Distinct(StringComparer.OrdinalIgnoreCase)
             .ToArray();
+    }
+
+    private static int NormalizeOcrMaxImageDimension(int value)
+    {
+        if (OcrProviderMetadata.AllowedMaxImageDimensions.Contains(value))
+        {
+            return value;
+        }
+
+        if (value <= 0)
+        {
+            return 0;
+        }
+
+        return OcrProviderMetadata.AllowedMaxImageDimensions
+            .Where(v => v > 0)
+            .OrderBy(v => Math.Abs(v - value))
+            .First();
+    }
+
+    private static string NormalizeAllowedOption(string? raw, IReadOnlyList<string> allowed, string fallback)
+    {
+        if (string.IsNullOrWhiteSpace(raw))
+        {
+            return fallback;
+        }
+
+        var trimmed = raw.Trim();
+        foreach (var opt in allowed)
+        {
+            if (string.Equals(opt, trimmed, StringComparison.OrdinalIgnoreCase))
+            {
+                return opt;
+            }
+        }
+
+        return fallback;
+    }
+
+    private static string NormalizeAliyunEndpoint(string? raw)
+    {
+        if (string.IsNullOrWhiteSpace(raw))
+        {
+            return OcrProviderMetadata.DefaultAliyunEndpoint;
+        }
+
+        var candidate = raw.Trim().ToLowerInvariant();
+        if (candidate.StartsWith("https://", StringComparison.Ordinal))
+        {
+            candidate = candidate["https://".Length..];
+        }
+        else if (candidate.StartsWith("http://", StringComparison.Ordinal))
+        {
+            candidate = candidate["http://".Length..];
+        }
+
+        candidate = candidate.TrimEnd('/');
+        foreach (var allowed in OcrProviderMetadata.AllowedAliyunEndpoints)
+        {
+            if (string.Equals(allowed, candidate, StringComparison.OrdinalIgnoreCase))
+            {
+                return allowed;
+            }
+        }
+
+        // Allow valid regional Aliyun OCR hosts only (prevents arbitrary SSRF host injection)
+        if (candidate.StartsWith("ocr-api.", StringComparison.Ordinal) &&
+            candidate.EndsWith(".aliyuncs.com", StringComparison.Ordinal) &&
+            candidate.Length <= 128 &&
+            NormalizeIgnoredPreviewDomain(candidate) is not null)
+        {
+            return candidate;
+        }
+
+        return OcrProviderMetadata.DefaultAliyunEndpoint;
     }
 
     [GeneratedRegex(@"^#([0-9A-F]{6}|[0-9A-F]{8})$", RegexOptions.CultureInvariant)]

@@ -616,6 +616,8 @@
                           Command="{Binding RequestOpenLightboxCommand}"
                           CommandParameter="{Binding SelectedEntry}" />
                   <Button Classes="ChipPrimaryActive active" Content="一键 OCR 复制" Padding="10,4" FontSize="11"
+                          IsEnabled="{Binding IsNotQuickOcrBusy}"
+                          ToolTip.Tip="{Binding QuickOcrButtonTooltip}"
                           Command="{Binding QuickCopyOcrFromSelectedImageCommand}" />
                 </StackPanel>
               </Grid>

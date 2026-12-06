@@ -39,7 +39,16 @@ public sealed class PrivacyAndSecurityRulesTests
         [
             new ClipboardEntry { TextContent = "SENSITIVE_CLIP", PreviewText = "SENSITIVE_PREVIEW" },
             new ClipboardPayload { TextContent = "SENSITIVE_PAYLOAD" },
-            new AppSettings { LanSyncSharedKey = "SENSITIVE_KEY_123456" },
+            new AppSettings
+            {
+                LanSyncSharedKey = "SENSITIVE_KEY_123456",
+                BaiduOcrApiKey = "SENSITIVE_BAIDU_AK",
+                BaiduOcrSecretKey = "SENSITIVE_BAIDU_SK",
+                TencentOcrSecretId = "SENSITIVE_TENCENT_ID",
+                TencentOcrSecretKey = "SENSITIVE_TENCENT_SK",
+                AliyunOcrAccessKeyId = "SENSITIVE_ALIYUN_AK",
+                AliyunOcrAccessKeySecret = "SENSITIVE_ALIYUN_SK"
+            },
             new LanPeer { SharedKey = "SENSITIVE_PEER_KEY_123456" }
         ];
 

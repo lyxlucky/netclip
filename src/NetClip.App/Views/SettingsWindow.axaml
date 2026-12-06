@@ -214,6 +214,23 @@
                     <TextBlock Text="存储配额与清理" Classes="LabelLg" />
                   </StackPanel>
                 </Button>
+
+                <Button Classes="NavItem" Classes.active="{Binding IsTabOcr}"
+                        AutomationProperties.Name="OCR 与文字识别 (Ctrl+7)"
+                        Command="{Binding SelectTabCommand}" CommandParameter="ocr">
+                  <Grid ColumnDefinitions="*,Auto">
+                    <StackPanel Orientation="Horizontal" Spacing="10">
+                      <PathIcon Data="{StaticResource IconDocumentScanner}" Width="16" Height="16" />
+                      <TextBlock Text="OCR 与文字识别" Classes="LabelLg" />
+                    </StackPanel>
+                    <Ellipse Grid.Column="1" Width="7" Height="7" Fill="{DynamicResource WarningBrush}" VerticalAlignment="Center"
+                             AutomationProperties.Name="云端 OCR 凭证尚未完整配置"
+                             IsVisible="{Binding HasOcrConfigWarning}" ToolTip.Tip="所选云端 OCR 引擎缺少必填密钥" />
+                    <Ellipse Grid.Column="1" Width="7" Height="7" Fill="{DynamicResource SuccessBrush}" VerticalAlignment="Center"
+                             AutomationProperties.Name="云端 OCR 已配置就绪"
+                             IsVisible="{Binding IsCloudOcrReadyBadgeVisible}" ToolTip.Tip="{Binding ActiveOcrProviderSummaryBadge}" />
+                  </Grid>
+                </Button>
               </StackPanel>
             </ScrollViewer>
 

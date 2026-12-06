@@ -15,10 +15,12 @@ public sealed partial class LightboxViewModel : ObservableObject, IDisposable
     private readonly IOcrService _ocrService;
     private readonly IClipboardHistoryService _historyService;
     private readonly bool _ownsPreviewBitmap;
+    private CancellationTokenSource? _ocrCts;
 
     public event EventHandler? RequestClose;
     public event EventHandler<ClipboardEntryViewModel>? RequestPasteImage;
     public event EventHandler<ClipboardEntryViewModel>? RequestSaveAsPng;
+    public event EventHandler? RequestOpenOcrSettings;
 
     public ClipboardEntryViewModel Entry { get; }
 
@@ -35,10 +37,17 @@ public sealed partial class LightboxViewModel : ObservableObject, IDisposable
     [ObservableProperty] private Bitmap? _previewBitmap;
     [ObservableProperty] private double _zoomScale = 1.0;
     [ObservableProperty] private bool _isFitToWindow = true;
-    [ObservableProperty] private string _ocrStatusBadge = "可插拔 OCR 就绪";
+    [ObservableProperty] private string _ocrProviderBadge = "Windows 离线 OCR";
+    [ObservableProperty] private string _ocrStatusBadge = "OCR 就绪";
     [ObservableProperty] private string _ocrExtractedText = string.Empty;
     [ObservableProperty] private bool _hasOcrText;
+    [ObservableProperty] private bool _isOcrError;
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(IsNotOcrBusy))]
+    private bool _isOcrBusy;
     [ObservableProperty] private string _statusMessage = string.Empty;
+
+    public bool IsNotOcrBusy => !IsOcrBusy;
 
     public string ZoomPercentLabel => $"{(int)Math.Round(ZoomScale * 100)}%";
     public double ScaledImageWidth => PreviewBitmap is null ? 0 : PreviewBitmap.PixelSize.Width * ZoomScale;
@@ -52,6 +61,7 @@ public sealed partial class LightboxViewModel : ObservableObject, IDisposable
         Entry = entry;
         _ocrService = ocrService;
         _historyService = historyService;
+        OcrProviderBadge = ResolveProviderBadge();
 
         if (!string.IsNullOrWhiteSpace(entry.FullImagePath) && File.Exists(entry.FullImagePath))
         {
@@ -73,28 +83,98 @@ public sealed partial class LightboxViewModel : ObservableObject, IDisposable
         }
     }
 
-    public async Task RunOcrAsync()
+    public Task RunOcrAsync() => RunOcrCoreAsync(bypassCache: false);
+
+    [RelayCommand]
+    private Task ReRunOcrAsync() => RunOcrCoreAsync(bypassCache: true);
+
+    [RelayCommand]
+    private void OpenOcrSettings() => RequestOpenOcrSettings?.Invoke(this, EventArgs.Empty);
+
+    private string ResolveProviderBadge()
     {
+        if (_ocrService is IOcrManagerService mgr)
+        {
+            return mgr.ActiveProviderShortName;
+        }
+
+        return string.IsNullOrWhiteSpace(_ocrService.ProviderName) ? "OCR 引擎" : _ocrService.ProviderName;
+    }
+
+    private async Task RunOcrCoreAsync(bool bypassCache)
+    {
+        OcrProviderBadge = ResolveProviderBadge();
         if (string.IsNullOrWhiteSpace(Entry.FullImagePath) || !File.Exists(Entry.FullImagePath))
         {
             OcrStatusBadge = "无位图文件";
             OcrExtractedText = "未找到本地 PNG 缓存文件。";
+            HasOcrText = false;
+            IsOcrError = true;
             return;
         }
 
-        var bytes = await File.ReadAllBytesAsync(Entry.FullImagePath);
-        var result = await _ocrService.RecognizeAsync(bytes);
-        if (result.IsConfigured && result.Succeeded)
+        _ocrCts?.Cancel();
+        _ocrCts?.Dispose();
+        var cts = new CancellationTokenSource();
+        _ocrCts = cts;
+
+        IsOcrBusy = true;
+        IsOcrError = false;
+        HasOcrText = false;
+        OcrStatusBadge = "识别中...";
+        OcrExtractedText = $"正在调用 {OcrProviderBadge} 识别文字...";
+
+        try
         {
-            OcrStatusBadge = $"已识别 {result.LineCount} 行";
-            OcrExtractedText = result.ExtractedText;
-            HasOcrText = !string.IsNullOrWhiteSpace(result.ExtractedText);
+            var bytes = await File.ReadAllBytesAsync(Entry.FullImagePath, cts.Token);
+            var result = _ocrService is IOcrManagerService mgr
+                ? await mgr.RecognizeAsync(bytes, imageCacheKey: Entry.Model.ContentHash, bypassCache: bypassCache, cts.Token)
+                : await _ocrService.RecognizeAsync(bytes, cts.Token);
+
+            if (cts.IsCancellationRequested)
+            {
+                return;
+            }
+
+            OcrProviderBadge = ResolveProviderBadge();
+            if (result.IsConfigured && result.Succeeded)
+            {
+                var hasText = !string.IsNullOrWhiteSpace(result.ExtractedText);
+                OcrStatusBadge = hasText
+                    ? (result.FromCache ? $"已识别 {result.LineCount} 行 · 缓存" : $"已识别 {result.LineCount} 行")
+                    : "未检测到文字";
+                OcrExtractedText = hasText
+                    ? result.ExtractedText
+                    : (result.NoticeMessage ?? "未在图片中检测到可识别文字。");
+                HasOcrText = hasText;
+                IsOcrError = false;
+            }
+            else
+            {
+                OcrStatusBadge = !result.IsConfigured
+                    ? "未配置凭证"
+                    : (string.IsNullOrWhiteSpace(result.ErrorCode) ? "识别失败" : $"失败 · {result.ErrorCode}");
+                OcrExtractedText = result.NoticeMessage ?? "OCR 识别失败，请检查引擎配置与网络状态。";
+                HasOcrText = false;
+                IsOcrError = true;
+            }
         }
-        else
+        catch (OperationCanceledException)
         {
-            OcrStatusBadge = "未检测到 OCR 引擎";
-            OcrExtractedText = result.NoticeMessage ?? "当前系统未启用离线 OCR 引擎（可在 Windows 语言设置中安装对应语言包）。";
+        }
+        catch (Exception ex)
+        {
+            OcrStatusBadge = "识别异常";
+            OcrExtractedText = $"OCR 识别异常：{ex.Message}";
             HasOcrText = false;
+            IsOcrError = true;
+        }
+        finally
+        {
+            if (ReferenceEquals(_ocrCts, cts))
+            {
+                IsOcrBusy = false;
+            }
         }
     }
 
@@ -168,6 +248,10 @@ public sealed partial class LightboxViewModel : ObservableObject, IDisposable
 
     public void Dispose()
     {
+        _ocrCts?.Cancel();
+        _ocrCts?.Dispose();
+        _ocrCts = null;
+
         if (_ownsPreviewBitmap)
         {
             PreviewBitmap?.Dispose();

@@ -59,7 +59,7 @@ public sealed class SettingsWindowTests
             window.Show();
             Dispatcher.UIThread.RunJobs();
 
-            // Visit all 6 tabs twice so every cached tab is attached, detached, and re-attached
+            // Visit all 7 tabs twice so every cached tab is attached, detached, and re-attached
             for (var round = 0; round < 2; round++)
             {
                 foreach (var tabKey in SettingsViewModel.OrderedTabKeys)
@@ -68,6 +68,15 @@ public sealed class SettingsWindowTests
                     Dispatcher.UIThread.RunJobs();
                     window.CaptureRenderedFrame().Should().NotBeNull();
                 }
+            }
+
+            // Exercise all 4 progressive-disclosure OCR provider panels in Tab 7
+            settingsVm.SelectTabCommand.Execute("ocr");
+            foreach (var providerKey in new[] { "windows", "baidu", "tencent", "aliyun", "windows" })
+            {
+                settingsVm.SelectOcrProviderCommand.Execute(providerKey);
+                Dispatcher.UIThread.RunJobs();
+                window.CaptureRenderedFrame().Should().NotBeNull();
             }
 
             // Also mutate RecentSourceApps while privacy tab is detached (general tab active)

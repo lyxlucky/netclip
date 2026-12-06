@@ -452,11 +452,13 @@ public sealed class SettingsGeneralTabTests : IAsyncLifetime
         Assert.Null(vm.RecordingActionKey);
         Assert.Equal(SettingsStatusSeverity.Success, vm.StatusSeverity);
 
-        // Keyboard tab navigation helpers
+        // Keyboard tab navigation helpers (7 tabs: general .. storage -> ocr -> general)
         vm.SelectTabByIndex(4);
         Assert.Equal("appearance", vm.ActiveTab);
         vm.SelectRelativeTab(+1);
         Assert.Equal("storage", vm.ActiveTab);
+        vm.SelectRelativeTab(+1);
+        Assert.Equal("ocr", vm.ActiveTab);
         vm.SelectRelativeTab(+1);
         Assert.Equal("general", vm.ActiveTab);
     }
@@ -483,7 +485,8 @@ public sealed class SettingsGeneralTabTests : IAsyncLifetime
             ["privacy"] = "全局设置 · 监听过滤与隐私",
             ["lan"] = "全局设置 · 局域网同步与加密",
             ["appearance"] = "全局设置 · 外观与快捷弹窗",
-            ["storage"] = "全局设置 · 存储配额与清理"
+            ["storage"] = "全局设置 · 存储配额与清理",
+            ["ocr"] = "全局设置 · OCR 与文字识别"
         };
 
         foreach (var (tabKey, expectedTitle) in expectedTitles)

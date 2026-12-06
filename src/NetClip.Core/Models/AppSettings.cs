@@ -69,6 +69,10 @@ public sealed record AppSettings
     public const int MinQuickPasteSummaryMaxLines = 1;
     public const int MaxQuickPasteSummaryMaxLines = 3;
     public const int DefaultQuickPasteSummaryMaxLines = 1;
+    public const int MinOcrRequestTimeoutSeconds = 3;
+    public const int MaxOcrRequestTimeoutSeconds = 60;
+    public const int DefaultOcrRequestTimeoutSeconds = 15;
+    public const int DefaultOcrMaxImageDimension = 2048;
 
     // Storage & Quotas (Screen 06)
     public int MaxHistoryItems { get; init; } = 5000;
@@ -177,6 +181,28 @@ public sealed record AppSettings
     public int UrlPreviewCacheTtlDays { get; init; } = 7;
     public int UrlPreviewMaxCacheMB { get; init; } = 50;
     public IReadOnlyList<string> UrlPreviewIgnoredDomains { get; init; } = DefaultIgnoredPreviewDomains;
+
+    // OCR & Third-Party Cloud Engines (Tab 7)
+    public OcrProviderKind OcrProvider { get; init; } = OcrProviderKind.WindowsOffline;
+    public int OcrRequestTimeoutSeconds { get; init; } = DefaultOcrRequestTimeoutSeconds;
+    public int OcrMaxImageDimension { get; init; } = DefaultOcrMaxImageDimension;
+
+    public string BaiduOcrApiKey { get; init; } = string.Empty;
+    public string BaiduOcrSecretKey { get; init; } = string.Empty;
+    public BaiduOcrEndpointMode BaiduOcrEndpointMode { get; init; } = BaiduOcrEndpointMode.AccurateBasic;
+    public string BaiduOcrLanguageType { get; init; } = OcrProviderMetadata.DefaultBaiduLanguage;
+    public bool BaiduOcrDetectDirection { get; init; } = true;
+
+    public string TencentOcrSecretId { get; init; } = string.Empty;
+    public string TencentOcrSecretKey { get; init; } = string.Empty;
+    public TencentOcrEndpointMode TencentOcrEndpointMode { get; init; } = TencentOcrEndpointMode.GeneralAccurate;
+    public string TencentOcrRegion { get; init; } = OcrProviderMetadata.DefaultTencentRegion;
+    public string TencentOcrLanguageType { get; init; } = OcrProviderMetadata.DefaultTencentLanguage;
+
+    public string AliyunOcrAccessKeyId { get; init; } = string.Empty;
+    public string AliyunOcrAccessKeySecret { get; init; } = string.Empty;
+    public AliyunOcrEndpointMode AliyunOcrEndpointMode { get; init; } = AliyunOcrEndpointMode.RecognizeAllText;
+    public string AliyunOcrEndpoint { get; init; } = OcrProviderMetadata.DefaultAliyunEndpoint;
 
     public long MaxClipSizeBytes => (long)Math.Clamp(MaxClipSizeMB, MinMaxClipSizeMB, MaxAllowedClipSizeMB) * 1024L * 1024L;
 

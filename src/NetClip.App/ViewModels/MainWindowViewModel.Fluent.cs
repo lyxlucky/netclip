@@ -18,7 +18,6 @@ namespace NetClip.App.ViewModels;
 public sealed partial class MainWindowViewModel
 {
     private ILanSyncService? _lanSyncService;
-    private IOcrService _ocrService = PluggablePlaceholderOcrService.Instance;
     private IUpdateCheckService? _updateCheckService;
     private WriteableBitmap? _eyedropperBitmap;
 
@@ -264,15 +263,12 @@ public sealed partial class MainWindowViewModel
         };
 
     // --- PNG Image Inspector State (08 / 16) ---
-    [ObservableProperty] private bool _isImageOcrPanelActive = true;
     [ObservableProperty] private bool _isEyedropperActive;
     [ObservableProperty] private double _inspectorImageZoom = 1.0;
     [ObservableProperty] private bool _isInspectorImageFit = true;
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(EffectiveInspectorZoomBitmap))]
     private Bitmap? _inspectorZoomBitmap;
-    [ObservableProperty] private string _inspectorOcrText = "正在等待离线 OCR 识别结果...";
-    [ObservableProperty] private bool _hasInspectorOcrText;
     [ObservableProperty] private string _pickedColorHex = "#146C2E";
     public Bitmap? EffectiveInspectorZoomBitmap => InspectorZoomBitmap ?? SelectedEntry?.FullImage;
     public string InspectorZoomLabel => $"{(int)Math.Round(InspectorImageZoom * 100)}%";
@@ -594,6 +590,7 @@ public sealed partial class MainWindowViewModel
         _fileInspectCts?.Cancel();
         _fileInspectCts?.Dispose();
         _fileInspectCts = null;
+        CancelPendingInspectorOcr();
 
         _eyedropperBitmap?.Dispose();
         _eyedropperBitmap = null;
@@ -644,7 +641,7 @@ public sealed partial class MainWindowViewModel
             _eyedropperBitmapPath = entry.FullImagePath;
             QuickPreviewImageEntry = entry;
             InspectorFormatsList.Add(new FormatListRow("PNG / CF_DIB", $"{entry.ImageDimensionsLabel ?? "位图"} · 32-bit RGBA", entry.SizeLabel));
-            _ = RunInspectorOcrAsync(entry);
+            _ = TriggerInspectorOcrAsync(entry, bypassCache: false, debounceMs: InspectorOcrDebounceMs);
         }
         else if (entry.IsFiles)
         {
@@ -684,6 +681,7 @@ public sealed partial class MainWindowViewModel
         OnPropertyChanged(nameof(IsSelectedEntryOpenableUrl));
         NotifyLatexInspectorChanged();
         NotifyUrlPreviewComputedProperties();
+        NotifyOcrPropertiesChanged();
     }
 
     private async Task InspectSelectedFilesAsync(ClipboardEntryViewModel entry, CancellationToken ct)
@@ -726,39 +724,6 @@ public sealed partial class MainWindowViewModel
         catch (Exception ex)
         {
             AppLoggerHub.CreateLogger<MainWindowViewModel>().ViewModelOperationFailed(ex, nameof(MainWindowViewModel), "InspectFilePaths");
-        }
-    }
-
-    private async Task RunInspectorOcrAsync(ClipboardEntryViewModel entry)
-    {
-        if (string.IsNullOrWhiteSpace(entry.FullImagePath) || !File.Exists(entry.FullImagePath))
-        {
-            InspectorOcrText = "未找到本地截图文件。";
-            HasInspectorOcrText = false;
-            return;
-        }
-
-        try
-        {
-            var bytes = await File.ReadAllBytesAsync(entry.FullImagePath).ConfigureAwait(false);
-            var res = await _ocrService.RecognizeAsync(bytes).ConfigureAwait(false);
-            _uiPost(() =>
-            {
-                if (res.IsConfigured && res.Succeeded)
-                {
-                    InspectorOcrText = res.ExtractedText;
-                    HasInspectorOcrText = !string.IsNullOrWhiteSpace(res.ExtractedText);
-                }
-                else
-                {
-                    InspectorOcrText = res.NoticeMessage ?? "当前系统未检测到可用的离线 OCR 语言包，请在 Windows 语言设置中安装对应语言。";
-                    HasInspectorOcrText = false;
-                }
-            });
-        }
-        catch (Exception ex)
-        {
-            AppLoggerHub.CreateLogger<MainWindowViewModel>().ViewModelOperationFailed(ex, nameof(MainWindowViewModel), "RunInspectorOcr");
         }
     }
 
@@ -1035,9 +1000,6 @@ public sealed partial class MainWindowViewModel
     }
 
     [RelayCommand]
-    private void ToggleImageOcrPanel() => IsImageOcrPanelActive = !IsImageOcrPanelActive;
-
-    [RelayCommand]
     private void ToggleImageEyedropper()
     {
         IsEyedropperActive = !IsEyedropperActive;
@@ -1098,51 +1060,6 @@ public sealed partial class MainWindowViewModel
                 InspectorZoomBitmap = fullRes;
             }
         });
-    }
-
-    [RelayCommand]
-    private async Task QuickCopyOcrFromSelectedImageAsync()
-    {
-        var entry = SelectedEntry;
-        if (entry is not { IsImage: true } || string.IsNullOrWhiteSpace(entry.FullImagePath) || !File.Exists(entry.FullImagePath))
-        {
-            ShowTransientStatus("请先选择一张有效的截图条目");
-            return;
-        }
-
-        ShowTransientStatus("正在执行 Windows 离线 OCR 识别...");
-        try
-        {
-            var bytes = await File.ReadAllBytesAsync(entry.FullImagePath).ConfigureAwait(false);
-            var res = await _ocrService.RecognizeAsync(bytes).ConfigureAwait(false);
-            if (res.IsConfigured && res.Succeeded && !string.IsNullOrWhiteSpace(res.ExtractedText))
-            {
-                await _historyService.CopyTransientTextAsync(res.ExtractedText).ConfigureAwait(false);
-                _uiPost(() => ShowTransientStatus($"已通过 OCR 复制 {res.LineCount} 行识别文本"));
-            }
-            else
-            {
-                _uiPost(() => ShowTransientStatus(res.NoticeMessage ?? "未从当前截图中识别出文字"));
-            }
-        }
-        catch (Exception ex)
-        {
-            AppLoggerHub.CreateLogger<MainWindowViewModel>().ViewModelOperationFailed(ex, nameof(MainWindowViewModel), "CopyOcrText");
-            _uiPost(() => ShowTransientStatus($"OCR 识别失败：{ex.Message}"));
-        }
-    }
-
-    [RelayCommand]
-    private async Task CopyInspectorOcrTextAsync()
-    {
-        if (!HasInspectorOcrText || string.IsNullOrWhiteSpace(InspectorOcrText))
-        {
-            ShowTransientStatus("暂无可复制的 OCR 识别文本");
-            return;
-        }
-
-        await _historyService.CopyTransientTextAsync(InspectorOcrText);
-        ShowTransientStatus("已复制 OCR 识别文本");
     }
 
     [RelayCommand]

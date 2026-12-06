@@ -148,6 +148,7 @@ public partial class SettingsWindow : Window
         "lan" => new SettingsLanSyncTabView(),
         "appearance" => new SettingsAppearanceTabView(),
         "storage" => new SettingsStorageTabView(),
+        "ocr" => new SettingsOcrTabView(),
         _ => new SettingsGeneralTabView()
     };
 
@@ -316,6 +317,7 @@ public partial class SettingsWindow : Window
                     "UrlPreviewCacheTtlDays" => _boundViewModel.UrlPreviewCacheTtlDays,
                     "UrlPreviewMaxCacheMB" => _boundViewModel.UrlPreviewMaxCacheMB,
                     "LogRetentionDays" => _boundViewModel.LogRetentionDays,
+                    "OcrRequestTimeoutSeconds" => _boundViewModel.OcrRequestTimeoutSeconds,
                     _ => nud.Minimum
                 };
             }
@@ -466,8 +468,8 @@ public partial class SettingsWindow : Window
             return;
         }
 
-        // Ctrl+1..6 quick tab navigation
-        if (e.KeyModifiers == KeyModifiers.Control && e.Key is >= Key.D1 and <= Key.D6)
+        // Ctrl+1..7 quick tab navigation
+        if (e.KeyModifiers == KeyModifiers.Control && e.Key is >= Key.D1 and <= Key.D7)
         {
             vm.SelectTabByIndex(e.Key - Key.D1);
             e.Handled = true;

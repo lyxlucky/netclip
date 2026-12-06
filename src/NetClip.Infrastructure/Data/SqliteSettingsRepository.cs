@@ -43,10 +43,7 @@ public sealed class SqliteSettingsRepository : ISettingsRepository
         try
         {
             var loaded = JsonSerializer.Deserialize<AppSettings>(raw) ?? new AppSettings();
-            if (!string.IsNullOrEmpty(loaded.LanSyncSharedKey))
-            {
-                loaded = loaded with { LanSyncSharedKey = _secretProtector.Unprotect(loaded.LanSyncSharedKey) };
-            }
+            loaded = UnprotectSecrets(loaded);
 
             if (loaded.IgnoredApps is null || loaded.CustomPasteRules is null || loaded.UrlPreviewIgnoredDomains is null)
             {
@@ -74,9 +71,7 @@ public sealed class SqliteSettingsRepository : ISettingsRepository
         await using var conn = await _connectionFactory.CreateOpenConnectionAsync(ct).ConfigureAwait(false);
         await SchemaMigrator.MigrateAsync(conn, ct, _logger).ConfigureAwait(false);
 
-        var toPersist = string.IsNullOrEmpty(settings.LanSyncSharedKey)
-            ? settings
-            : settings with { LanSyncSharedKey = _secretProtector.Protect(settings.LanSyncSharedKey) };
+        var toPersist = ProtectSecrets(settings);
 
         var json = JsonSerializer.Serialize(toPersist);
         await using var cmd = conn.CreateCommand();
@@ -93,4 +88,32 @@ public sealed class SqliteSettingsRepository : ISettingsRepository
             settings.CaptureEnabled,
             Stopwatch.GetElapsedTime(sw).TotalMilliseconds);
     }
+
+    private AppSettings ProtectSecrets(AppSettings settings) => settings with
+    {
+        LanSyncSharedKey = ProtectIfNotEmpty(settings.LanSyncSharedKey),
+        BaiduOcrApiKey = ProtectIfNotEmpty(settings.BaiduOcrApiKey),
+        BaiduOcrSecretKey = ProtectIfNotEmpty(settings.BaiduOcrSecretKey),
+        TencentOcrSecretId = ProtectIfNotEmpty(settings.TencentOcrSecretId),
+        TencentOcrSecretKey = ProtectIfNotEmpty(settings.TencentOcrSecretKey),
+        AliyunOcrAccessKeyId = ProtectIfNotEmpty(settings.AliyunOcrAccessKeyId),
+        AliyunOcrAccessKeySecret = ProtectIfNotEmpty(settings.AliyunOcrAccessKeySecret)
+    };
+
+    private AppSettings UnprotectSecrets(AppSettings settings) => settings with
+    {
+        LanSyncSharedKey = UnprotectIfNotEmpty(settings.LanSyncSharedKey),
+        BaiduOcrApiKey = UnprotectIfNotEmpty(settings.BaiduOcrApiKey),
+        BaiduOcrSecretKey = UnprotectIfNotEmpty(settings.BaiduOcrSecretKey),
+        TencentOcrSecretId = UnprotectIfNotEmpty(settings.TencentOcrSecretId),
+        TencentOcrSecretKey = UnprotectIfNotEmpty(settings.TencentOcrSecretKey),
+        AliyunOcrAccessKeyId = UnprotectIfNotEmpty(settings.AliyunOcrAccessKeyId),
+        AliyunOcrAccessKeySecret = UnprotectIfNotEmpty(settings.AliyunOcrAccessKeySecret)
+    };
+
+    private string ProtectIfNotEmpty(string? value) =>
+        string.IsNullOrEmpty(value) ? string.Empty : _secretProtector.Protect(value);
+
+    private string UnprotectIfNotEmpty(string? value) =>
+        string.IsNullOrEmpty(value) ? string.Empty : _secretProtector.Unprotect(value);
 }

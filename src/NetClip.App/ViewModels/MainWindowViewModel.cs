@@ -2727,6 +2727,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
     {
         SyncFromSettings(settings);
         NotifyLatexInspectorChanged();
+        NotifyOcrPropertiesChanged();
         if (SelectedEntry is { IsLink: true })
         {
             SyncUrlPreviewForEntry(SelectedEntry);
@@ -2745,6 +2746,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         _historyService.SettingsChanged -= OnSettingsChanged;
         DetachFluentServices();
         CancelPendingUrlPreview();
+        CancelPendingInspectorOcr();
         _searchCts?.Cancel();
         _searchCts?.Dispose();
         _statusCts?.Cancel();

@@ -56,6 +56,8 @@ public sealed class SensitiveDataRedactionPolicy : IDestructuringPolicy
                     new LogEventProperty("LanSyncEnabled", new ScalarValue(settings.LanSyncEnabled)),
                     new LogEventProperty("LanSyncPort", new ScalarValue(settings.LanSyncPort)),
                     new LogEventProperty("HasLanSharedKey", new ScalarValue(!string.IsNullOrWhiteSpace(settings.LanSyncSharedKey))),
+                    new LogEventProperty("OcrProvider", new ScalarValue(settings.OcrProvider.ToString())),
+                    new LogEventProperty("HasCloudOcrCredentials", new ScalarValue(OcrProviderMetadata.HasAnyCloudCredentials(settings))),
                     new LogEventProperty("IgnoredAppCount", new ScalarValue(settings.IgnoredApps.Count)),
                     new LogEventProperty("LogLevel", new ScalarValue(settings.LogLevel.ToString())),
                     new LogEventProperty("ThemeMode", new ScalarValue(settings.ThemeMode.ToString()))

@@ -128,7 +128,8 @@ public sealed class NetClipWorkspaceFixture : IAsyncDisposable
         ILanSyncService? lanSyncService = null,
         IUrlPreviewService? urlPreviewService = null,
         IFontCatalogProvider? fontCatalogProvider = null,
-        ILoggingControlService? loggingControl = null)
+        ILoggingControlService? loggingControl = null,
+        IOcrManagerService? ocrManagerService = null)
         => new(
             HistoryService,
             lanSyncService ?? SubstituteFactory.CreateLanSyncService(),
@@ -138,7 +139,8 @@ public sealed class NetClipWorkspaceFixture : IAsyncDisposable
             hotkeyService: HotkeyService,
             loggingControl: loggingControl,
             urlPreviewService: urlPreviewService,
-            fontCatalogProvider: fontCatalogProvider ?? FakeFontCatalogProvider.CreateDefault());
+            fontCatalogProvider: fontCatalogProvider ?? FakeFontCatalogProvider.CreateDefault(),
+            ocrManagerService: ocrManagerService);
 
     public ValueTask DisposeAsync()
     {

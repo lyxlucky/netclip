@@ -95,7 +95,15 @@ public sealed class StructuredOutputSnapshotTests
             .WithLanSync(enabled: true, sharedKey: "SUPER_SECRET_PSK_MUST_BE_STRIPPED", port: 23443)
             .WithUrlPreview(UrlPreviewFetchMode.Manual, "mail.google.com", "*.corp.local")
             .WithIgnoredApps("1Password.exe", "KeePassXC.exe")
-            .Build();
+            .Build() with
+        {
+            BaiduOcrApiKey = "SUPER_SECRET_BAIDU_AK",
+            BaiduOcrSecretKey = "SUPER_SECRET_BAIDU_SK",
+            TencentOcrSecretId = "SUPER_SECRET_TENCENT_ID",
+            TencentOcrSecretKey = "SUPER_SECRET_TENCENT_SK",
+            AliyunOcrAccessKeyId = "SUPER_SECRET_ALIYUN_AK",
+            AliyunOcrAccessKeySecret = "SUPER_SECRET_ALIYUN_SK"
+        };
 
         var exportPath = Path.Combine(ws.TempDirectory, "settings_export.json");
         await ws.DataTransferService.ExportSettingsJsonAsync(settings, exportPath);

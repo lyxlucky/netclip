@@ -18,6 +18,7 @@ using NetClip.Core.Models;
 using NetClip.Core.Services;
 using NetClip.Infrastructure.Data;
 using NetClip.Infrastructure.Logging;
+using NetClip.Infrastructure.Ocr;
 using NetClip.Infrastructure.Storage;
 using NetClip.Infrastructure.Sync;
 using NetClip.Infrastructure.Updates;
@@ -48,6 +49,7 @@ public partial class App : Application
     private ILatexRenderService? _latexRenderService;
     private AsyncLatexRenderCache? _latexRenderCache;
     private IUrlPreviewService? _urlPreviewService;
+    private IOcrManagerService? _ocrManagerService;
     private IOcrService _ocrService = PluggablePlaceholderOcrService.Instance;
     private PasteExecutionCoordinator? _pasteCoordinator;
 
@@ -148,7 +150,7 @@ public partial class App : Application
 
         if (OperatingSystem.IsWindows())
         {
-            services.AddSingleton<IOcrService, WindowsMediaOcrService>();
+            services.AddSingleton<WindowsMediaOcrService>();
             services.AddSingleton<ISecretProtector, WindowsDpapiSecretProtector>();
             services.AddSingleton<WindowsMessageWindow>();
             services.AddSingleton<WindowsClipboardGateway>(sp => new WindowsClipboardGateway(
@@ -172,7 +174,6 @@ public partial class App : Application
         }
         else
         {
-            services.AddSingleton<IOcrService>(_ => PluggablePlaceholderOcrService.Instance);
             services.AddSingleton<ISecretProtector>(NullSecretProtector.Instance);
             services.AddSingleton<AvaloniaClipboardGateway>();
             services.AddSingleton<IClipboardGateway>(sp => sp.GetRequiredService<AvaloniaClipboardGateway>());
@@ -190,6 +191,31 @@ public partial class App : Application
             () => sp.GetRequiredService<IClipboardHistoryService>().CurrentSettings,
             _storagePaths.UrlPreviewCacheDirectory,
             sp.GetRequiredService<ILogger<UrlPreviewService>>()));
+        services.AddSingleton<HttpClient>(_ => new HttpClient(new SocketsHttpHandler
+        {
+            PooledConnectionLifetime = TimeSpan.FromMinutes(2),
+            AutomaticDecompression = System.Net.DecompressionMethods.All
+        })
+        {
+            Timeout = Timeout.InfiniteTimeSpan
+        });
+        services.AddSingleton<IOcrProvider>(sp => new BaiduOcrProvider(
+            sp.GetRequiredService<HttpClient>(),
+            logger: sp.GetRequiredService<ILogger<BaiduOcrProvider>>()));
+        services.AddSingleton<IOcrProvider>(sp => new TencentOcrProvider(
+            sp.GetRequiredService<HttpClient>(),
+            logger: sp.GetRequiredService<ILogger<TencentOcrProvider>>()));
+        services.AddSingleton<IOcrProvider>(sp => new AliyunOcrProvider(
+            sp.GetRequiredService<HttpClient>(),
+            logger: sp.GetRequiredService<ILogger<AliyunOcrProvider>>()));
+        services.AddSingleton<IOcrManagerService>(sp => new OcrRouterService(
+            () => sp.GetRequiredService<IClipboardHistoryService>().CurrentSettings,
+            OperatingSystem.IsWindows()
+                ? sp.GetRequiredService<WindowsMediaOcrService>()
+                : PluggablePlaceholderOcrService.Instance,
+            sp.GetServices<IOcrProvider>(),
+            sp.GetRequiredService<ILogger<OcrRouterService>>()));
+        services.AddSingleton<IOcrService>(sp => sp.GetRequiredService<IOcrManagerService>());
         services.AddSingleton<ILanSyncService, LanSyncService>();
         services.AddSingleton<PasteExecutionCoordinator>();
 
@@ -213,7 +239,8 @@ public partial class App : Application
         _latexRenderCache = _serviceProvider.GetRequiredService<AsyncLatexRenderCache>();
         _urlPreviewService = _serviceProvider.GetRequiredService<IUrlPreviewService>();
         AsyncLatexRenderCache.ConfigureShared(_latexRenderCache);
-        _ocrService = _serviceProvider.GetRequiredService<IOcrService>();
+        _ocrManagerService = _serviceProvider.GetRequiredService<IOcrManagerService>();
+        _ocrService = _ocrManagerService;
         _pasteCoordinator = _serviceProvider.GetRequiredService<PasteExecutionCoordinator>();
         _pasteCoordinator.BlockedByElevation += OnPasteBlockedByElevation;
 
@@ -592,7 +619,8 @@ public partial class App : Application
             hotkeySnapshot.PlainTextConflict,
             hotkeySnapshot.PauseCaptureConflict,
             _urlPreviewService,
-            syncGlobalHotkeysAsync: () => SyncAllGlobalHotkeysAsync());
+            syncGlobalHotkeysAsync: () => SyncAllGlobalHotkeysAsync(),
+            ocrManagerService: _ocrManagerService);
         vm.SelectTabCommand.Execute(resolvedTab);
         vm.RequestOpenLanPairing += (_, _) => _ = RunUiTaskSafelyAsync(async () =>
         {
@@ -656,6 +684,7 @@ public partial class App : Application
             var activeVm = _quickPasteWindow?.IsVisible == true ? _quickPasteViewModel : (_mainViewModel ?? EnsureMainViewModel());
             activeVm?.RequestSaveImageAsCommand.Execute(entry);
         };
+        vm.RequestOpenOcrSettings += (_, _) => ShowSettingsWindow("ocr:card_ocr_provider");
 
         var lightbox = new QuickPasteLightboxWindow(vm);
         ThemeAppearanceService.RegisterWindow(lightbox, _historyService.CurrentSettings);
