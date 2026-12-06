@@ -334,7 +334,11 @@
           </Border>
           <TextBlock Text="未找到匹配的剪辑记录" Classes="TitleMd" HorizontalAlignment="Center" />
           <TextBlock Text="{Binding SearchNoMatchDiagnostic}" Classes="MonoSm"
-                     Foreground="{DynamicResource OnSurfaceVariantBrush}" HorizontalAlignment="Center" />
+                     Foreground="{DynamicResource OnSurfaceVariantBrush}"
+                     HorizontalAlignment="Center" TextAlignment="Center"
+                     TextWrapping="Wrap" MaxWidth="520" MaxLines="2"
+                     TextTrimming="CharacterEllipsis"
+                     ToolTip.Tip="{Binding SearchNoMatchDiagnostic}" />
           <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" Spacing="8">
             <Button Classes="BtnSecondary" Content="搜索全部历史"
                     Command="{Binding SearchAllHistoryFromEmptyStateCommand}" />

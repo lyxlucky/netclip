@@ -1,3 +1,4 @@
+using System.Xml.Linq;
 using Avalonia.Controls;
 using Avalonia.Input;
 using Microsoft.Data.Sqlite;
@@ -165,6 +166,57 @@ public sealed class UiP2FixesTests : IAsyncLifetime
         Assert.False(imageItems[2].IsEnabled); // 公式与链接整理 disabled for image
         Assert.True(imageItems[3].IsEnabled);  // 粘贴增强 (PasteAndMoveToTop) stays enabled
         Assert.True(imageItems[4].IsEnabled);  // 动态生成 (GUID / DateTime) stays enabled
+    }
+
+    [Fact]
+    public void WorkbenchAndQuickPaste_EmptyStates_DoNotNestDialogChromeInsideListPane()
+    {
+        var repoRoot = FindRepoRoot();
+        var workbenchPath = Path.Combine(repoRoot, "src", "NetClip.App", "Views", "WorkbenchView.axaml");
+        var quickPastePath = Path.Combine(repoRoot, "src", "NetClip.App", "Views", "QuickPasteWindow.axaml");
+
+        var workbenchDoc = XDocument.Load(workbenchPath);
+        var noMatchNodes = workbenchDoc.Descendants()
+            .Where(e => e.Attribute("IsVisible")?.Value == "{Binding ShowSearchNoMatchState}")
+            .ToList();
+        var noMatchNode = Assert.Single(noMatchNodes);
+        Assert.Equal("StackPanel", noMatchNode.Name.LocalName);
+        Assert.DoesNotContain("DialogSurfaceBrush", noMatchNode.ToString());
+        Assert.DoesNotContain("REGEX / FILTER", noMatchNode.ToString());
+        Assert.Contains("SearchNoMatchDiagnostic", noMatchNode.ToString());
+        Assert.Contains("SearchAllHistoryFromEmptyStateCommand", noMatchNode.ToString());
+        Assert.Contains("ClearAllFiltersFromEmptyStateCommand", noMatchNode.ToString());
+
+        var emptyLibNodes = workbenchDoc.Descendants()
+            .Where(e => e.Attribute("IsVisible")?.Value == "{Binding ShowEmptyLibraryState}")
+            .ToList();
+        var emptyLibNode = Assert.Single(emptyLibNodes);
+        Assert.Equal("StackPanel", emptyLibNode.Name.LocalName);
+        Assert.DoesNotContain("DialogSurfaceBrush", emptyLibNode.ToString());
+
+        var quickPasteDoc = XDocument.Load(quickPastePath);
+        foreach (var binding in new[] { "{Binding ShowSearchNoMatchState}", "{Binding ShowEmptyLibraryState}" })
+        {
+            var node = Assert.Single(quickPasteDoc.Descendants(), e => e.Attribute("IsVisible")?.Value == binding);
+            Assert.Equal("StackPanel", node.Name.LocalName);
+            Assert.DoesNotContain("DialogSurfaceBrush", node.ToString());
+        }
+    }
+
+    private static string FindRepoRoot()
+    {
+        var dir = new DirectoryInfo(AppContext.BaseDirectory);
+        while (dir is not null)
+        {
+            if (File.Exists(Path.Combine(dir.FullName, "NetClip.sln")))
+            {
+                return dir.FullName;
+            }
+
+            dir = dir.Parent;
+        }
+
+        throw new DirectoryNotFoundException("Could not locate NetClip.sln repository root.");
     }
 
     private sealed class StubGateway : IClipboardGateway
