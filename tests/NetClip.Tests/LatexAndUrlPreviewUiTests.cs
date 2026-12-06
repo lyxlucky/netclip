@@ -1,12 +1,18 @@
 using System.IO.Compression;
+using System.Net;
+using System.Text;
 using Microsoft.Data.Sqlite;
 using NetClip.App.Converters;
 using NetClip.App.Services;
 using NetClip.App.ViewModels;
+using NetClip.Core.Abstractions;
 using NetClip.Core.Models;
 using NetClip.Core.Services;
 using NetClip.Infrastructure.Data;
 using NetClip.Infrastructure.Logging;
+using NetClip.Infrastructure.Storage;
+using NetClip.Infrastructure.Sync;
+using NetClip.Infrastructure.UrlPreview;
 using Xunit;
 
 namespace NetClip.Tests;
@@ -273,5 +279,302 @@ public sealed class LatexAndUrlPreviewUiTests : IDisposable
         Assert.DoesNotContain("secret.corp.local", setJson);
         Assert.DoesNotContain("private.internal.example", setJson);
         Assert.Contains("2 configured ignored preview domain rules redacted", setJson);
+    }
+
+    [Fact]
+    public void Phase4_UrlPreviewCardViewModel_CoversAll6StatesAndSensitiveMaskToggle()
+    {
+        var vm = new UrlPreviewCardViewModel();
+        Assert.True(UrlCanonicalizer.TryParse("https://github.com/AvaloniaUI/Avalonia/pull/99?token=secret123&utm_source=x&tab=files", out var parsed));
+
+        // 1. ManualWait + L1 offline breakdown + sensitive value masking
+        vm.ApplyL1Details(parsed!, UrlPreviewFetchMode.Manual);
+        Assert.True(vm.IsManualWait);
+        Assert.True(vm.IsHttps);
+        Assert.Equal("GitHub PR #99", vm.KnownSiteBadge);
+        Assert.Equal(1, vm.TrackingParamCount);
+        Assert.True(vm.HasSensitiveParams);
+
+        var tokenRow = Assert.Single(vm.QueryParams, q => q.Key == "token");
+        Assert.Equal("••••••••", tokenRow.DisplayValue);
+        tokenRow.ToggleRevealCommand.Execute(null);
+        Assert.Equal("secret123", tokenRow.DisplayValue);
+        tokenRow.ToggleRevealCommand.Execute(null);
+        Assert.Equal("••••••••", tokenRow.DisplayValue);
+
+        // 2. Loading
+        vm.SetLoading();
+        Assert.True(vm.IsLoading);
+
+        // 3. Succeeded
+        var now = DateTimeOffset.UtcNow;
+        vm.ApplyRecord(new UrlPreviewRecord
+        {
+            UrlHash = parsed!.UrlHash,
+            CanonicalUrl = parsed.CleanUrl,
+            Host = parsed.Host,
+            Status = UrlPreviewStatus.Succeeded,
+            HttpStatusCode = 200,
+            Title = "Avalonia PR #99",
+            Description = "Great cross-platform UI PR",
+            SiteName = "GitHub",
+            FetchedAtUtc = now,
+            ExpiresAtUtc = now.AddDays(7),
+            LastAccessedAtUtc = now
+        }, _ => null, now, loadImages: false);
+        Assert.True(vm.IsSucceeded);
+        Assert.Equal("Avalonia PR #99", vm.DisplayTitle);
+
+        // 4. NonHtmlResource
+        vm.ApplyRecord(new UrlPreviewRecord
+        {
+            UrlHash = parsed.UrlHash,
+            CanonicalUrl = parsed.CleanUrl,
+            Host = parsed.Host,
+            Status = UrlPreviewStatus.NonHtmlResource,
+            HttpStatusCode = 200,
+            ContentType = "application/pdf",
+            ContentLength = 4 * 1024 * 1024,
+            FetchedAtUtc = now,
+            ExpiresAtUtc = now.AddDays(7),
+            LastAccessedAtUtc = now
+        }, _ => null, now, loadImages: false);
+        Assert.True(vm.IsNonHtmlResource);
+        Assert.Contains("PDF", vm.NonHtmlSummary);
+
+        // 5. BlockedByPolicy (sensitive allows manual override; loopback does NOT)
+        vm.ApplyRecord(new UrlPreviewRecord
+        {
+            UrlHash = parsed.UrlHash,
+            CanonicalUrl = parsed.CleanUrl,
+            Host = parsed.Host,
+            Status = UrlPreviewStatus.BlockedByPolicy,
+            ErrorCode = "sensitive_query_param",
+            FetchedAtUtc = now,
+            ExpiresAtUtc = now,
+            LastAccessedAtUtc = now
+        }, _ => null, now, loadImages: false);
+        Assert.True(vm.IsBlockedByPolicy);
+        Assert.True(vm.CanManualOverrideSensitive);
+
+        vm.ApplyRecord(new UrlPreviewRecord
+        {
+            UrlHash = parsed.UrlHash,
+            CanonicalUrl = parsed.CleanUrl,
+            Host = "127.0.0.1",
+            Status = UrlPreviewStatus.BlockedByPolicy,
+            ErrorCode = "loopback",
+            FetchedAtUtc = now,
+            ExpiresAtUtc = now,
+            LastAccessedAtUtc = now
+        }, _ => null, now, loadImages: false);
+        Assert.True(vm.IsBlockedByPolicy);
+        Assert.False(vm.CanManualOverrideSensitive);
+
+        // 6. Failed
+        vm.ApplyRecord(new UrlPreviewRecord
+        {
+            UrlHash = parsed.UrlHash,
+            CanonicalUrl = parsed.CleanUrl,
+            Host = parsed.Host,
+            Status = UrlPreviewStatus.Failed,
+            ErrorCode = "timeout",
+            FetchedAtUtc = now,
+            ExpiresAtUtc = now.AddMinutes(10),
+            LastAccessedAtUtc = now
+        }, _ => null, now, loadImages: false);
+        Assert.True(vm.IsFailed);
+        Assert.Contains("超时", vm.FailedDetail);
+    }
+
+    [Fact]
+    public async Task Phase4_MainWindowViewModel_DebouncesRapidSelectionCancelsStaleFetchesAndCopiesCleanAndMarkdownLinks()
+    {
+        var dbPath = Path.Combine(_tempDir, "mwvm_url.db");
+        var factory = new SqliteConnectionFactory(dbPath, pooling: false);
+        var repo = new SqliteClipboardRepository(factory);
+        var settingsRepo = new SqliteSettingsRepository(factory);
+        var peerRepo = new SqliteLanPeerRepository(factory);
+        var urlRepo = new SqliteUrlPreviewRepository(factory);
+        var imgStorage = new LocalImageStorageService(Path.Combine(_tempDir, "imgs"));
+        var gateway = new RecordingGateway();
+        using var history = new ClipboardHistoryService(repo, settingsRepo, imgStorage, gateway, new StubForeground());
+        await history.InitializeAsync();
+        await using var lanSync = new LanSyncService(peerRepo, history, imgStorage);
+
+        var fetchedUrls = new List<string>();
+        var httpHandler = new StubHttpHandler(req =>
+        {
+            lock (fetchedUrls) fetchedUrls.Add(req.RequestUri!.AbsoluteUri);
+            return new HttpResponseMessage(HttpStatusCode.OK)
+            {
+                Content = new StringContent($"<html><head><title>Title for {req.RequestUri!.AbsolutePath}</title></head></html>", Encoding.UTF8, "text/html")
+            };
+        });
+        using var urlPreviewSvc = new UrlPreviewService(
+            urlRepo,
+            () => history.CurrentSettings with { UrlPreviewLoadImages = false },
+            Path.Combine(_tempDir, "url_cache"),
+            customMessageHandler: httpHandler);
+
+        var e1 = await history.CreateManualTextClipAsync("https://first.example.com/one?utm_source=x");
+        var e2 = await history.CreateManualTextClipAsync("https://second.example.com/two?utm_medium=y&id=7");
+        var e3 = await history.CreateManualTextClipAsync("Read https://embedded.example.com/doc for details.");
+        Assert.NotNull(e1);
+        Assert.NotNull(e2);
+        Assert.NotNull(e3);
+
+        using var vm = new MainWindowViewModel(
+            history,
+            imgStorage,
+            uiPost: action => action());
+        vm.UrlPreviewDebounceMs = 120;
+        vm.AttachFluentServices(lanSync, urlPreviewService: urlPreviewSvc);
+        await vm.RefreshAsync();
+
+        var vm1 = vm.Entries.First(e => e.Id == e1!.Id);
+        var vm2 = vm.Entries.First(e => e.Id == e2!.Id);
+        var vm3 = vm.Entries.First(e => e.Id == e3!.Id);
+
+        // Rapidly switch e1 -> e2 before 120ms debounce expires: e1 MUST be cancelled and never fetched!
+        vm.SelectedEntry = vm1;
+        await Task.Delay(30);
+        vm.SelectedEntry = vm2;
+        await Task.Delay(350);
+
+        Assert.DoesNotContain(fetchedUrls, u => u.Contains("first.example.com", StringComparison.Ordinal));
+        Assert.Contains(fetchedUrls, u => u.Contains("second.example.com", StringComparison.Ordinal));
+        Assert.True(vm.IsInspectorUrlPreviewVisible);
+        Assert.True(vm.InspectorUrlPreview.IsSucceeded);
+        Assert.Equal("Title for /two", vm.InspectorUrlPreview.DisplayTitle);
+
+        // Copy Clean URL & Copy Markdown Link
+        await vm.CopyCleanSelectedUrlCommand.ExecuteAsync(vm2);
+        Assert.Equal("https://second.example.com/two?id=7", gateway.LastWrittenText);
+
+        await vm.CopySelectedUrlAsMarkdownCommand.ExecuteAsync(vm2);
+        Assert.Equal("[Title for /two](https://second.example.com/two?id=7)", gateway.LastWrittenText);
+
+        // Ordinary prose entry with embedded URL populates collapsible embedded URL list without auto-fetching
+        vm.SelectedEntry = vm3;
+        Assert.False(vm.IsInspectorUrlPreviewVisible);
+        Assert.True(vm.HasInspectorEmbeddedUrls);
+        var embedded = Assert.Single(vm.InspectorEmbeddedUrls);
+        Assert.Equal("embedded.example.com", embedded.DisplayHost);
+        Assert.DoesNotContain(fetchedUrls, u => u.Contains("embedded.example.com", StringComparison.Ordinal));
+
+        await vm.LoadEmbeddedUrlPreviewCommand.ExecuteAsync(embedded);
+        Assert.Equal("Title for /doc", embedded.PreviewTitle);
+    }
+
+    [Fact]
+    public async Task Phase4_SettingsViewModel_PersistsLatexAndUrlSettingsTracksDirtyAndClearsUrlCache()
+    {
+        var dataDir = Path.Combine(_tempDir, "settings_p4");
+        var cacheDir = Path.Combine(dataDir, "cache", "url_previews");
+        Directory.CreateDirectory(cacheDir);
+        var paths = new ResolvedStoragePaths(
+            false, dataDir, Path.Combine(dataDir, "netclip.db"),
+            Path.Combine(dataDir, "images"), Path.Combine(dataDir, "logs"),
+            null, cacheDir);
+
+        var factory = new SqliteConnectionFactory(paths.DatabasePath, pooling: false);
+        var repo = new SqliteClipboardRepository(factory);
+        var settingsRepo = new SqliteSettingsRepository(factory);
+        var peerRepo = new SqliteLanPeerRepository(factory);
+        var urlRepo = new SqliteUrlPreviewRepository(factory);
+        var imgStorage = new LocalImageStorageService(paths.ImagesDirectory);
+        using var history = new ClipboardHistoryService(repo, settingsRepo, imgStorage, new RecordingGateway(), new StubForeground());
+        await history.InitializeAsync();
+        await using var lanSync = new LanSyncService(peerRepo, history, imgStorage);
+        var transfer = new DataTransferService(repo, imgStorage);
+        using var urlSvc = new UrlPreviewService(urlRepo, () => history.CurrentSettings, cacheDir);
+
+        // Seed 1 cached preview entry
+        var now = DateTimeOffset.UtcNow;
+        await urlRepo.UpsertAsync(new UrlPreviewRecord
+        {
+            UrlHash = "seed_hash",
+            CanonicalUrl = "https://example.com",
+            Host = "example.com",
+            Status = UrlPreviewStatus.Succeeded,
+            FetchedAtUtc = now,
+            ExpiresAtUtc = now.AddDays(7),
+            LastAccessedAtUtc = now
+        });
+
+        var svm = new SettingsViewModel(
+            history, lanSync, transfer, new NoOpStartupRegistrationService(), paths,
+            urlPreviewService: urlSvc);
+        await svm.RefreshDynamicMetricsAsync();
+
+        Assert.False(svm.HasUnsavedChanges);
+        Assert.Contains("1 条", svm.UrlPreviewCacheSummaryDisplay);
+
+        // Cross-tab search discovers new LaTeX & URL preview sections
+        svm.SettingsSearchQuery = "LaTeX";
+        Assert.Contains(svm.SettingsSearchResults, r => r.TabKey == "appearance" && r.Title.Contains("LaTeX"));
+        svm.SettingsSearchQuery = "SSRF";
+        Assert.Contains(svm.SettingsSearchResults, r => r.TabKey == "privacy" && r.Title.Contains("URL"));
+        svm.SettingsSearchQuery = string.Empty;
+
+        // Modify Tab 3, Tab 5, Tab 6 settings -> dirty tracking triggers
+        svm.SelectedUrlPreviewFetchModeIndex = (int)UrlPreviewFetchMode.Manual;
+        svm.UrlPreviewLoadImages = false;
+        svm.NewIgnoredPreviewDomainText = "*.corp.local";
+        svm.AddIgnoredPreviewDomainCommand.Execute(null);
+        svm.LatexDefaultFontSize = 22;
+        svm.SetLatexExportDpiCommand.Execute("3");
+        svm.LatexExportTransparentBackground = true;
+        svm.UrlPreviewCacheTtlDays = 14;
+        svm.UrlPreviewMaxCacheMB = 120;
+
+        Assert.True(svm.HasUnsavedChanges);
+        await svm.SaveAndApplyCommand.ExecuteAsync(null);
+        Assert.False(svm.HasUnsavedChanges);
+
+        var saved = history.CurrentSettings;
+        Assert.Equal(UrlPreviewFetchMode.Manual, saved.UrlPreviewFetchMode);
+        Assert.False(saved.UrlPreviewLoadImages);
+        Assert.Contains("*.corp.local", saved.UrlPreviewIgnoredDomains);
+        Assert.Equal(22, saved.LatexDefaultFontSize);
+        Assert.Equal(3, saved.LatexExportDpiScale);
+        Assert.True(saved.LatexExportTransparentBackground);
+        Assert.Equal(14, saved.UrlPreviewCacheTtlDays);
+        Assert.Equal(120, saved.UrlPreviewMaxCacheMB);
+
+        // Clear URL preview cache button clears repo & refreshes KPI display
+        await svm.ClearUrlPreviewCacheCommand.ExecuteAsync(null);
+        Assert.Contains("0 条", svm.UrlPreviewCacheSummaryDisplay);
+        Assert.Equal(0, await urlRepo.GetCountAsync());
+    }
+
+    private sealed class StubHttpHandler : HttpMessageHandler
+    {
+        private readonly Func<HttpRequestMessage, HttpResponseMessage> _factory;
+        public StubHttpHandler(Func<HttpRequestMessage, HttpResponseMessage> factory) => _factory = factory;
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+            => Task.FromResult(_factory(request));
+    }
+
+    private sealed class RecordingGateway : IClipboardGateway
+    {
+        public string? LastWrittenText { get; private set; }
+        public Task<ClipboardPayload?> ReadAsync(CancellationToken ct = default) => Task.FromResult<ClipboardPayload?>(null);
+        public Task<bool> WriteAsync(ClipboardEntry entry, byte[]? imageBytes = null, CancellationToken ct = default)
+        {
+            LastWrittenText = entry.TextContent;
+            return Task.FromResult(true);
+        }
+    }
+
+    private sealed class StubForeground : IForegroundWindowService
+    {
+        public nint CaptureForegroundWindow() => nint.Zero;
+        public string? GetForegroundProcessName() => "TestHost";
+        public string? GetProcessNameForWindow(nint windowHandle) => "TestHost";
+        public Task RestoreAndPasteAsync(nint targetWindowHandle, CancellationToken ct = default) => Task.CompletedTask;
+        public void BringWindowToFront(nint windowHandle) { }
+        public void TryEnableRoundedGlassWindow(nint windowHandle) { }
     }
 }

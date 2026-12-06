@@ -211,7 +211,7 @@ public partial class App : Application
 
         _mainViewModel = _serviceProvider.GetRequiredService<MainWindowViewModel>();
         _mainViewModel.IsFluentWindowMode = true;
-        _mainViewModel.AttachFluentServices(_lanSyncService, _ocrService, _updateCheckService, _latexRenderService, _latexRenderCache);
+        _mainViewModel.AttachFluentServices(_lanSyncService, _ocrService, _updateCheckService, _latexRenderService, _latexRenderCache, _urlPreviewService);
 
         // Dedicated QuickPaste ViewModel so Workbench & QuickPaste filters/search/selection never contaminate each other
         _quickPasteViewModel = new MainWindowViewModel(
@@ -226,7 +226,7 @@ public partial class App : Application
         {
             IsFluentWindowMode = true
         };
-        _quickPasteViewModel.AttachFluentServices(_lanSyncService, _ocrService, _updateCheckService, _latexRenderService, _latexRenderCache);
+        _quickPasteViewModel.AttachFluentServices(_lanSyncService, _ocrService, _updateCheckService, _latexRenderService, _latexRenderCache, _urlPreviewService);
 
         _trayPopoverViewModel = new TrayPopoverViewModel(
             _historyService,
@@ -434,7 +434,8 @@ public partial class App : Application
             _mainViewModel?.PrimaryHotkeyHasConflict ?? false,
             _mainViewModel?.WorkbenchHotkeyHasConflict ?? false,
             _mainViewModel?.PlainTextHotkeyHasConflict ?? false,
-            _mainViewModel?.PauseCaptureHotkeyHasConflict ?? false);
+            _mainViewModel?.PauseCaptureHotkeyHasConflict ?? false,
+            _urlPreviewService);
         vm.SelectTabCommand.Execute(tabKey);
         vm.RequestOpenLanPairing += (_, _) => _ = RunUiTaskSafelyAsync(async () =>
         {

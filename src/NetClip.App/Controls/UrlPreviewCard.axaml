@@ -1,0 +1,315 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:NetClip.App.ViewModels"
+             x:Class="NetClip.App.Controls.UrlPreviewCard"
+             x:DataType="vm:UrlPreviewCardViewModel">
+
+  <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+    <StackPanel Spacing="10" Margin="12">
+
+      <!-- =================================================================== -->
+      <!-- STATE 1: Manual Wait / Offline Mode Banner                          -->
+      <!-- =================================================================== -->
+      <Border IsVisible="{Binding IsManualWait}"
+              CornerRadius="8" Padding="12,10"
+              Background="{DynamicResource SurfaceContainerLowBrush}"
+              BorderBrush="{DynamicResource OutlineVariantBrush}" BorderThickness="1">
+        <Grid ColumnDefinitions="*,Auto" ColumnSpacing="10">
+          <StackPanel Grid.Column="0" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+            <PathIcon Data="{StaticResource IconPublic}" Width="16" Height="16"
+                      Foreground="{DynamicResource SecondaryBrush}" VerticalAlignment="Center" />
+            <TextBlock Text="{Binding ManualWaitHint}" Classes="BodySm" TextWrapping="Wrap" VerticalAlignment="Center" />
+          </StackPanel>
+          <Button Grid.Column="1" Classes="BtnPrimary" Padding="10,4" FontSize="11"
+                  IsVisible="{Binding !IsPreviewDisabledMode}"
+                  Content="加载网页预览"
+                  Command="{Binding LoadPreviewCommand}" />
+        </Grid>
+      </Border>
+
+      <!-- =================================================================== -->
+      <!-- STATE 2: Loading Skeleton Card (fixed height prevents layout jump)  -->
+      <!-- =================================================================== -->
+      <Border IsVisible="{Binding IsLoading}"
+              MinHeight="104" CornerRadius="8" Padding="14,12"
+              Background="{DynamicResource SurfaceContainerLowBrush}"
+              BorderBrush="{DynamicResource OutlineVariantBrush}" BorderThickness="1">
+        <Grid RowDefinitions="Auto,Auto,Auto" RowSpacing="8">
+          <Grid Grid.Row="0" ColumnDefinitions="*,Auto">
+            <StackPanel Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+              <PathIcon Data="{StaticResource IconPublic}" Width="15" Height="15"
+                        Foreground="{DynamicResource SecondaryBrush}" />
+              <TextBlock Text="{Binding HostDisplay}" Classes="LabelMd" VerticalAlignment="Center" />
+              <TextBlock Text="· 正在安全抓取网页元数据..." Classes="BodySm"
+                         Foreground="{DynamicResource OnSurfaceVariantBrush}" VerticalAlignment="Center" />
+            </StackPanel>
+            <Button Grid.Column="1" Classes="BtnTertiary" Padding="8,2" FontSize="11"
+                    Content="取消" Command="{Binding CancelLoadingCommand}" />
+          </Grid>
+          <ProgressBar Grid.Row="1" IsIndeterminate="True" Height="3" />
+          <StackPanel Grid.Row="2" Spacing="6" Opacity="0.45">
+            <Border Height="12" Width="260" HorizontalAlignment="Left" CornerRadius="4"
+                    Background="{DynamicResource SurfaceVariantBrush}" />
+            <Border Height="10" Width="340" HorizontalAlignment="Left" CornerRadius="4"
+                    Background="{DynamicResource SurfaceVariantBrush}" />
+          </StackPanel>
+        </Grid>
+      </Border>
+
+      <!-- =================================================================== -->
+      <!-- STATE 3: Succeeded Rich OG / Metadata Card                          -->
+      <!-- =================================================================== -->
+      <Border IsVisible="{Binding IsSucceeded}"
+              CornerRadius="8" ClipToBounds="True"
+              Background="{DynamicResource SurfaceContainerLowBrush}"
+              BorderBrush="{DynamicResource OutlineVariantBrush}" BorderThickness="1">
+        <StackPanel>
+          <!-- Optional 16:9 OG Thumbnail -->
+          <Border IsVisible="{Binding HasThumbnail}"
+                  MaxHeight="190" ClipToBounds="True"
+                  Background="{DynamicResource SurfaceContainerBrush}"
+                  BorderBrush="{DynamicResource OutlineVariantBrush}" BorderThickness="0,0,0,1">
+            <Image Source="{Binding ThumbnailBitmap}" Stretch="UniformToFill"
+                   RenderOptions.BitmapInterpolationMode="HighQuality" />
+          </Border>
+
+          <StackPanel Spacing="6" Margin="14,12">
+            <!-- Site Identity Row -->
+            <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="8">
+              <Border Grid.Column="0" Width="20" Height="20" CornerRadius="4" ClipToBounds="True"
+                      Background="{DynamicResource SurfaceContainerLowestBrush}"
+                      BorderBrush="{DynamicResource OutlineVariantBrush}" BorderThickness="1"
+                      VerticalAlignment="Center">
+                <Panel>
+                  <Image Source="{Binding FaviconBitmap}" IsVisible="{Binding HasFavicon}"
+                         Stretch="Uniform" Width="16" Height="16" />
+                  <PathIcon Data="{StaticResource IconPublic}" IsVisible="{Binding !HasFavicon}"
+                            Width="13" Height="13" Foreground="{DynamicResource SecondaryBrush}" />
+                </Panel>
+              </Border>
+              <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+                <TextBlock Text="{Binding DisplaySiteName}" Classes="LabelMd" VerticalAlignment="Center" />
+                <TextBlock Text="·" Classes="BodySm" Foreground="{DynamicResource OnSurfaceVariantBrush}" VerticalAlignment="Center" />
+                <TextBlock Text="{Binding HostDisplay}" Classes="MonoSm"
+                           Foreground="{DynamicResource OnSurfaceVariantBrush}" VerticalAlignment="Center" />
+              </StackPanel>
+              <Border Grid.Column="2" IsVisible="{Binding HasHttpStatusBadge}"
+                      CornerRadius="4" Padding="6,1"
+                      Background="{DynamicResource SecondaryContainerBrush}" VerticalAlignment="Center">
+                <TextBlock Text="{Binding HttpStatusBadge, StringFormat={}{0} OK}" Classes="MonoSm"
+                           Foreground="{DynamicResource OnSecondaryContainerBrush}" />
+              </Border>
+            </Grid>
+
+            <!-- Page Title (max 2 lines) -->
+            <SelectableTextBlock Text="{Binding DisplayTitle}"
+                                 Classes="HeadlineSm"
+                                 TextWrapping="Wrap"
+                                 MaxLines="2" />
+
+            <!-- Page Description (max 3 lines) -->
+            <SelectableTextBlock IsVisible="{Binding HasDescription}"
+                                 Text="{Binding DisplayDescription}"
+                                 Classes="BodySm"
+                                 Foreground="{DynamicResource OnSurfaceVariantBrush}"
+                                 TextWrapping="Wrap"
+                                 MaxLines="3" />
+          </StackPanel>
+        </StackPanel>
+      </Border>
+
+      <!-- =================================================================== -->
+      <!-- STATE 4: Non-HTML Resource Card (PDF / ZIP / Image / Binary)        -->
+      <!-- =================================================================== -->
+      <Border IsVisible="{Binding IsNonHtmlResource}"
+              CornerRadius="8" Padding="14,12"
+              Background="{DynamicResource SurfaceContainerLowBrush}"
+              BorderBrush="{DynamicResource OutlineVariantBrush}" BorderThickness="1">
+        <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="12">
+          <Border Grid.Column="0" Width="38" Height="38" CornerRadius="8"
+                  Background="{DynamicResource SecondaryContainerBrush}" VerticalAlignment="Center">
+            <PathIcon Data="{StaticResource IconDescription}" Width="20" Height="20"
+                      Foreground="{DynamicResource OnSecondaryContainerBrush}" />
+          </Border>
+          <StackPanel Grid.Column="1" Spacing="4" VerticalAlignment="Center">
+            <StackPanel Orientation="Horizontal" Spacing="6">
+              <TextBlock Text="{Binding DisplayTitle}" Classes="LabelLg" />
+              <Border CornerRadius="4" Padding="6,1" Background="{DynamicResource SurfaceContainerBrush}"
+                      BorderBrush="{DynamicResource OutlineVariantBrush}" BorderThickness="1">
+                <TextBlock Text="{Binding NonHtmlContentTypeBadge}" Classes="MonoSm" />
+              </Border>
+            </StackPanel>
+            <TextBlock Text="{Binding NonHtmlSummary}" Classes="BodySm"
+                       Foreground="{DynamicResource OnSurfaceVariantBrush}" TextWrapping="Wrap" />
+          </StackPanel>
+          <Button Grid.Column="2" Classes="BtnSecondary" Content="打开链接" Padding="10,4" FontSize="11"
+                  VerticalAlignment="Center" Command="{Binding OpenUrlCommand}" />
+        </Grid>
+      </Border>
+
+      <!-- =================================================================== -->
+      <!-- STATE 5: Blocked by Security / Privacy Policy (Amber Shield)        -->
+      <!-- =================================================================== -->
+      <Border IsVisible="{Binding IsBlockedByPolicy}"
+              CornerRadius="8" Padding="14,12"
+              Background="{DynamicResource SurfaceContainerLowBrush}"
+              BorderBrush="{DynamicResource WarningBrush}" BorderThickness="1">
+        <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="10">
+          <PathIcon Grid.Column="0" Data="{StaticResource IconGppMaybe}" Width="20" Height="20"
+                    Foreground="{DynamicResource WarningBrush}" VerticalAlignment="Top" Margin="0,2,0,0" />
+          <StackPanel Grid.Column="1" Spacing="4">
+            <TextBlock Text="{Binding BlockedHeadline}" Classes="LabelLg"
+                       Foreground="{DynamicResource WarningBrush}" />
+            <TextBlock Text="{Binding BlockedDetail}" Classes="BodySm" TextWrapping="Wrap" />
+          </StackPanel>
+          <Button Grid.Column="2" Classes="BtnSecondary" Padding="10,4" FontSize="11"
+                  IsVisible="{Binding CanManualOverrideSensitive}"
+                  VerticalAlignment="Center"
+                  Content="仍要手动加载"
+                  ToolTip.Tip="已确认此链接安全，手动执行一次预览抓取"
+                  Command="{Binding ForceLoadSensitiveCommand}" />
+        </Grid>
+      </Border>
+
+      <!-- =================================================================== -->
+      <!-- STATE 6: Failed (Offline / Timeout / DNS / HTTP 4xx/5xx)            -->
+      <!-- =================================================================== -->
+      <Border IsVisible="{Binding IsFailed}"
+              CornerRadius="8" Padding="12,10"
+              Background="{DynamicResource SurfaceContainerLowBrush}"
+              BorderBrush="{DynamicResource OutlineVariantBrush}" BorderThickness="1">
+        <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="10">
+          <PathIcon Grid.Column="0" Data="{StaticResource IconLinkOff}" Width="18" Height="18"
+                    Foreground="{DynamicResource ErrorBrush}" VerticalAlignment="Center" />
+          <TextBlock Grid.Column="1" Text="{Binding FailedDetail}" Classes="BodySm"
+                     TextWrapping="Wrap" VerticalAlignment="Center" />
+          <Button Grid.Column="2" Classes="BtnSecondary" Padding="10,4" FontSize="11"
+                  Content="重试加载" VerticalAlignment="Center"
+                  Command="{Binding RefreshPreviewCommand}" />
+        </Grid>
+      </Border>
+
+      <!-- =================================================================== -->
+      <!-- ALWAYS AVAILABLE L1 OFFLINE STRUCTURED URL BREAKDOWN                -->
+      <!-- =================================================================== -->
+      <Expander IsExpanded="True" HorizontalAlignment="Stretch">
+        <Expander.Header>
+          <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+            <StackPanel Grid.Column="0" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+              <PathIcon Data="{StaticResource IconLock}" Width="13" Height="13"
+                        IsVisible="{Binding IsHttps}" Foreground="{DynamicResource SuccessBrush}" />
+              <PathIcon Data="{StaticResource IconGppMaybe}" Width="13" Height="13"
+                        IsVisible="{Binding !IsHttps}" Foreground="{DynamicResource WarningBrush}" />
+              <TextBlock Text="URL 结构化解析 (L1 离线可用)" Classes="LabelMd" VerticalAlignment="Center" />
+              <Border IsVisible="{Binding HasKnownSiteBadge}" CornerRadius="4" Padding="6,1"
+                      Background="{DynamicResource SecondaryContainerBrush}">
+                <TextBlock Text="{Binding KnownSiteBadge}" Classes="MonoSm"
+                           Foreground="{DynamicResource OnSecondaryContainerBrush}" />
+              </Border>
+            </StackPanel>
+            <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+              <Border IsVisible="{Binding HasTrackingParams}" CornerRadius="4" Padding="6,1"
+                      Background="{DynamicResource PrimaryContainerBrush}">
+                <TextBlock Text="{Binding TrackingSummaryText}" Classes="MonoSm"
+                           Foreground="{DynamicResource OnPrimaryContainerBrush}" />
+              </Border>
+              <Button Classes="BtnTertiary" Padding="6,2" FontSize="11"
+                      IsVisible="{Binding HasTrackingParams}"
+                      Content="复制纯净链接"
+                      Command="{Binding CopyCleanUrlCommand}" />
+            </StackPanel>
+          </Grid>
+        </Expander.Header>
+
+        <Border Margin="0,6,0,0" CornerRadius="6" Padding="12,10"
+                Background="{DynamicResource SurfaceContainerLowBrush}"
+                BorderBrush="{DynamicResource OutlineVariantBrush}" BorderThickness="1">
+          <StackPanel Spacing="8">
+            <!-- IDN Homograph Warning -->
+            <Border IsVisible="{Binding HasIdnSpoofingRisk}" Padding="8,5" CornerRadius="4"
+                    Background="{DynamicResource ErrorContainerBrush}">
+              <TextBlock Text="⚠ 检测到混合字符集国际化域名 (IDN 同形异义风险)，已保留 Punycode 原始主机名显示。"
+                         Classes="BodySm" Foreground="{DynamicResource OnErrorContainerBrush}" TextWrapping="Wrap" />
+            </Border>
+
+            <!-- Protocol / Host / Port / Path Metadata -->
+            <WrapPanel Orientation="Horizontal">
+              <Border Margin="0,0,8,4" Padding="6,2" CornerRadius="4" Background="{DynamicResource SurfaceContainerBrush}">
+                <StackPanel Orientation="Horizontal" Spacing="4">
+                  <TextBlock Text="协议:" Classes="LabelSm" Foreground="{DynamicResource OnSurfaceVariantBrush}" />
+                  <TextBlock Text="{Binding SchemeDisplay}" Classes="MonoSm" />
+                </StackPanel>
+              </Border>
+              <Border Margin="0,0,8,4" Padding="6,2" CornerRadius="4" Background="{DynamicResource SurfaceContainerBrush}">
+                <StackPanel Orientation="Horizontal" Spacing="4">
+                  <TextBlock Text="主机:" Classes="LabelSm" Foreground="{DynamicResource OnSurfaceVariantBrush}" />
+                  <SelectableTextBlock Text="{Binding HostDisplay}" Classes="MonoSm" />
+                  <TextBlock Text="{Binding NonDefaultPortDisplay}" Classes="MonoSm"
+                             IsVisible="{Binding HasNonDefaultPort}"
+                             Foreground="{DynamicResource WarningBrush}" FontWeight="SemiBold" />
+                </StackPanel>
+              </Border>
+              <Border Margin="0,0,8,4" Padding="6,2" CornerRadius="4" Background="{DynamicResource SurfaceContainerBrush}">
+                <StackPanel Orientation="Horizontal" Spacing="4">
+                  <TextBlock Text="路径:" Classes="LabelSm" Foreground="{DynamicResource OnSurfaceVariantBrush}" />
+                  <SelectableTextBlock Text="{Binding PathDisplay}" Classes="MonoSm" />
+                </StackPanel>
+              </Border>
+              <Border IsVisible="{Binding HasFragment}" Margin="0,0,8,4" Padding="6,2" CornerRadius="4"
+                      Background="{DynamicResource SurfaceContainerBrush}">
+                <StackPanel Orientation="Horizontal" Spacing="4">
+                  <TextBlock Text="锚点:" Classes="LabelSm" Foreground="{DynamicResource OnSurfaceVariantBrush}" />
+                  <SelectableTextBlock Text="{Binding FragmentDisplay}" Classes="MonoSm" />
+                </StackPanel>
+              </Border>
+            </WrapPanel>
+
+            <!-- Query Parameters List with Tracking Badges & Per-Row Sensitive Masking -->
+            <StackPanel Spacing="4" IsVisible="{Binding HasQueryParams}">
+              <TextBlock Text="查询参数 (Query Parameters)" Classes="LabelSm"
+                         Foreground="{DynamicResource OnSurfaceVariantBrush}" />
+              <ItemsControl ItemsSource="{Binding QueryParams}">
+                <ItemsControl.ItemTemplate>
+                  <DataTemplate x:DataType="vm:UrlQueryParamViewModel">
+                    <Border Margin="0,0,0,4" Padding="8,4" CornerRadius="4"
+                            Background="{DynamicResource SurfaceContainerLowestBrush}"
+                            BorderBrush="{DynamicResource OutlineVariantBrush}" BorderThickness="1">
+                      <Grid ColumnDefinitions="Auto,*,Auto,Auto" ColumnSpacing="8">
+                        <TextBlock Grid.Column="0" Text="{Binding Key}" Classes="MonoSm" FontWeight="SemiBold"
+                                   Foreground="{DynamicResource SecondaryBrush}" VerticalAlignment="Center" />
+                        <SelectableTextBlock Grid.Column="1" Text="{Binding DisplayValue}" Classes="MonoSm"
+                                             TextWrapping="Wrap" VerticalAlignment="Center" />
+                        <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="4" VerticalAlignment="Center">
+                          <Border IsVisible="{Binding IsTrackingParam}" CornerRadius="3" Padding="5,1"
+                                  Background="{DynamicResource PrimaryContainerBrush}">
+                            <TextBlock Text="追踪" FontSize="10" Foreground="{DynamicResource OnPrimaryContainerBrush}" />
+                          </Border>
+                          <Border IsVisible="{Binding IsSensitive}" CornerRadius="3" Padding="5,1"
+                                  Background="{DynamicResource ErrorContainerBrush}">
+                            <TextBlock Text="敏感" FontSize="10" Foreground="{DynamicResource OnErrorContainerBrush}" />
+                          </Border>
+                        </StackPanel>
+                        <Button Grid.Column="3" Classes="BtnTertiary" Padding="6,1" FontSize="11"
+                                IsVisible="{Binding IsSensitive}"
+                                Content="{Binding RevealToggleLabel}"
+                                Command="{Binding ToggleRevealCommand}" />
+                      </Grid>
+                    </Border>
+                  </DataTemplate>
+                </ItemsControl.ItemTemplate>
+              </ItemsControl>
+            </StackPanel>
+
+            <!-- Original Raw URL -->
+            <StackPanel Spacing="2">
+              <TextBlock Text="原始链接" Classes="LabelSm" Foreground="{DynamicResource OnSurfaceVariantBrush}" />
+              <SelectableTextBlock Text="{Binding OriginalUrl}" Classes="MonoSm"
+                                   Foreground="{DynamicResource SecondaryBrush}" TextWrapping="Wrap" />
+            </StackPanel>
+          </StackPanel>
+        </Border>
+      </Expander>
+
+    </StackPanel>
+  </ScrollViewer>
+</UserControl>

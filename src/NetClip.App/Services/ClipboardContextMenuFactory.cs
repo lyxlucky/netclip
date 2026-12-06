@@ -36,6 +36,8 @@ public static class ClipboardContextMenuFactory
         if (target is { HasOpenableUrl: true })
         {
             items.Add(CreateFluentItem("在默认浏览器中打开链接", null, "IconOpenInNew", "SecondaryBrush", vm.OpenSelectedUrlCommand, target, true));
+            items.Add(CreateFluentItem("复制纯净链接（去除追踪参数）", null, "IconLink", "SecondaryBrush", vm.CopyCleanSelectedUrlCommand, target, true));
+            items.Add(CreateFluentItem("复制为 Markdown 链接", null, "IconCode", "SecondaryBrush", vm.CopySelectedUrlAsMarkdownCommand, target, true));
         }
 
         // Categorized Special Paste Submenu (4 logical sub-groups)
@@ -195,7 +197,9 @@ public static class ClipboardContextMenuFactory
             {
                 CreateSpecialItem(vm, "包裹为行内公式 ($...$)", SpecialPasteTransform.WrapLatexInline, isTextEntry),
                 CreateSpecialItem(vm, "包裹为块级公式 ($$...$$)", SpecialPasteTransform.WrapLatexDisplay, isTextEntry),
-                CreateSpecialItem(vm, "剥离 LaTeX 定界符", SpecialPasteTransform.StripLatexDelimiters, isTextEntry)
+                CreateSpecialItem(vm, "剥离 LaTeX 定界符", SpecialPasteTransform.StripLatexDelimiters, isTextEntry),
+                new Separator(),
+                CreateSpecialItem(vm, "清理 URL 追踪参数 (纯净链接)", SpecialPasteTransform.CleanUrlTrackingParams, isTextEntry)
             }
         };
 

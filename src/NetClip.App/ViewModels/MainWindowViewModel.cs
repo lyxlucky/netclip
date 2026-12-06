@@ -2698,6 +2698,14 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
     {
         SyncFromSettings(settings);
         NotifyLatexInspectorChanged();
+        if (SelectedEntry is { IsLink: true })
+        {
+            SyncUrlPreviewForEntry(SelectedEntry);
+        }
+        else
+        {
+            NotifyUrlPreviewComputedProperties();
+        }
     });
 
     public void Dispose()
@@ -2707,6 +2715,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         _historyService.HistoryChanged -= OnHistoryChanged;
         _historyService.SettingsChanged -= OnSettingsChanged;
         DetachFluentServices();
+        CancelPendingUrlPreview();
         _searchCts?.Cancel();
         _searchCts?.Dispose();
         _statusCts?.Cancel();

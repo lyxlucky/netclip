@@ -778,6 +778,23 @@
                     </Button>
                   </StackPanel>
 
+                  <!-- URL Preview quick actions -->
+                  <StackPanel Orientation="Horizontal" Spacing="4" IsVisible="{Binding IsInspectorUrlPreviewVisible}">
+                    <Button Classes="BtnSecondary" Padding="6,4" ToolTip.Tip="刷新网页预览元数据"
+                            IsEnabled="{Binding InspectorUrlPreview.CanRefresh}"
+                            Command="{Binding RefreshSelectedUrlPreviewCommand}">
+                      <PathIcon Data="{StaticResource IconRefresh}" Width="13" Height="13" />
+                    </Button>
+                    <Button Classes="BtnSecondary" Padding="8,4" ToolTip.Tip="复制为 Markdown 链接 [标题](URL)"
+                            Command="{Binding CopySelectedUrlAsMarkdownCommand}">
+                      <TextBlock Text="复制 MD" Classes="LabelSm" />
+                    </Button>
+                    <Button Classes="BtnSecondary" Padding="8,4" ToolTip.Tip="去除追踪参数并复制纯净链接"
+                            Command="{Binding CopyCleanSelectedUrlCommand}">
+                      <TextBlock Text="去追踪链接" Classes="LabelSm" />
+                    </Button>
+                  </StackPanel>
+
                   <Button Classes="BtnSecondary" Padding="8,4"
                           IsVisible="{Binding IsSelectedEntryOpenableUrl}"
                           ToolTip.Tip="在默认浏览器中打开此链接"
@@ -823,6 +840,9 @@
                         <TextBlock Text="{Binding InspectorLatexSubHeader}" Classes="MonoSm"
                                    IsVisible="{Binding IsInspectorStandaloneLatexVisible}"
                                    Foreground="{DynamicResource OnSurfaceVariantBrush}" VerticalAlignment="Center" />
+                        <TextBlock Text="{Binding InspectorUrlSubHeader}" Classes="MonoSm"
+                                   IsVisible="{Binding IsInspectorUrlPreviewVisible}"
+                                   Foreground="{DynamicResource OnSurfaceVariantBrush}" VerticalAlignment="Center" />
                         <TextBlock Text="{Binding SelectedEntry.InspectorCodeSubHeader}" Classes="MonoSm"
                                    IsVisible="{Binding IsInspectorStandardCodeVisible}"
                                    Foreground="{DynamicResource OnSurfaceVariantBrush}" VerticalAlignment="Center" />
@@ -847,7 +867,7 @@
 
                       <!-- Standard Code/Text Sub-Actions -->
                       <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="4"
-                                  IsVisible="{Binding !IsInspectorStandaloneLatexVisible}">
+                                  IsVisible="{Binding IsInspectorStandardCodeVisible}">
                         <Button Classes="BtnTertiary" Padding="8,2" IsVisible="{Binding IsInspectorDiffActive}"
                                 Command="{Binding CloseInspectorDiffCommand}">
                           <TextBlock Text="返回原文" Classes="LabelSm" Foreground="{DynamicResource PrimaryBrush}" />
@@ -950,38 +970,93 @@
                     </StackPanel>
                   </ScrollViewer>
 
+                  <!-- URL Rich Preview & L1 Offline Breakdown Card -->
+                  <Panel Grid.Row="1" IsVisible="{Binding IsInspectorUrlPreviewVisible}">
+                    <ctrl:UrlPreviewCard DataContext="{Binding InspectorUrlPreview}" />
+                  </Panel>
+
                   <!-- Preview / Source / Hex / Diff Syntax-Highlighted Area with Non-Selectable Line Gutter -->
-                  <ScrollViewer Grid.Row="1"
-                                IsVisible="{Binding IsInspectorStandardCodeVisible}"
-                                HorizontalScrollBarVisibility="Auto"
-                                VerticalScrollBarVisibility="Auto"
-                                Padding="0">
-                    <Grid ColumnDefinitions="Auto,*">
-                      <Border Grid.Column="0"
-                              IsVisible="{Binding ShowInspectorLineGutter}"
-                              Background="{DynamicResource SurfaceContainerLowBrush}"
-                              BorderBrush="{DynamicResource OutlineVariantBrush}"
-                              BorderThickness="0,0,1,0"
-                              Padding="10,12,10,12">
-                        <TextBlock Text="{Binding InspectorLineNumbersText}"
-                                   FontFamily="{DynamicResource MonoFontFamily}"
-                                   FontSize="12"
-                                   LineHeight="18"
-                                   TextAlignment="Right"
-                                   Foreground="{DynamicResource OnSurfaceVariantBrush}" />
-                      </Border>
-                      <ctrl:SyntaxHighlightedTextBlock Grid.Column="1"
-                                                       Margin="12"
-                                                       CodeText="{Binding InspectorMainCodeText}"
-                                                       LanguageKind="{Binding SelectedEntrySemanticKind}"
-                                                       IsDiffMode="{Binding IsInspectorDiffActive}"
-                                                       IsSyntaxHighlightingEnabled="{Binding !IsInspectorTabHex}"
-                                                       FontFamily="{DynamicResource MonoFontFamily}"
-                                                       FontSize="12"
-                                                       LineHeight="18"
-                                                       TextWrapping="{Binding IsInspectorWordWrap, Converter={x:Static conv:ClipboardConverters.BoolToWrap}}" />
-                    </Grid>
-                  </ScrollViewer>
+                  <Grid Grid.Row="1" RowDefinitions="*,Auto" IsVisible="{Binding IsInspectorStandardCodeVisible}">
+                    <ScrollViewer Grid.Row="0"
+                                  HorizontalScrollBarVisibility="Auto"
+                                  VerticalScrollBarVisibility="Auto"
+                                  Padding="0">
+                      <Grid ColumnDefinitions="Auto,*">
+                        <Border Grid.Column="0"
+                                IsVisible="{Binding ShowInspectorLineGutter}"
+                                Background="{DynamicResource SurfaceContainerLowBrush}"
+                                BorderBrush="{DynamicResource OutlineVariantBrush}"
+                                BorderThickness="0,0,1,0"
+                                Padding="10,12,10,12">
+                          <TextBlock Text="{Binding InspectorLineNumbersText}"
+                                     FontFamily="{DynamicResource MonoFontFamily}"
+                                     FontSize="12"
+                                     LineHeight="18"
+                                     TextAlignment="Right"
+                                     Foreground="{DynamicResource OnSurfaceVariantBrush}" />
+                        </Border>
+                        <ctrl:SyntaxHighlightedTextBlock Grid.Column="1"
+                                                         Margin="12"
+                                                         CodeText="{Binding InspectorMainCodeText}"
+                                                         LanguageKind="{Binding SelectedEntrySemanticKind}"
+                                                         IsDiffMode="{Binding IsInspectorDiffActive}"
+                                                         IsSyntaxHighlightingEnabled="{Binding !IsInspectorTabHex}"
+                                                         FontFamily="{DynamicResource MonoFontFamily}"
+                                                         FontSize="12"
+                                                         LineHeight="18"
+                                                         TextWrapping="{Binding IsInspectorWordWrap, Converter={x:Static conv:ClipboardConverters.BoolToWrap}}" />
+                      </Grid>
+                    </ScrollViewer>
+
+                    <!-- Embedded URLs Collapsible Strip for Plain Text Clips -->
+                    <Border Grid.Row="1"
+                            IsVisible="{Binding HasInspectorEmbeddedUrls}"
+                            BorderBrush="{DynamicResource OutlineVariantBrush}"
+                            BorderThickness="0,1,0,0"
+                            Background="{DynamicResource SurfaceContainerLowBrush}"
+                            Padding="10,6">
+                      <Expander Header="{Binding EmbeddedUrlsHeaderLabel}" IsExpanded="False" HorizontalAlignment="Stretch">
+                        <ItemsControl ItemsSource="{Binding InspectorEmbeddedUrls}" Margin="0,6,0,0">
+                          <ItemsControl.ItemTemplate>
+                            <DataTemplate x:DataType="vm:EmbeddedUrlItemViewModel">
+                              <Border Margin="0,0,0,4" Padding="8,6" CornerRadius="6"
+                                      Background="{DynamicResource SurfaceContainerLowestBrush}"
+                                      BorderBrush="{DynamicResource OutlineVariantBrush}" BorderThickness="1">
+                                <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+                                  <StackPanel Grid.Column="0" Spacing="2">
+                                    <StackPanel Orientation="Horizontal" Spacing="6">
+                                      <PathIcon Data="{StaticResource IconLink}" Width="12" Height="12"
+                                                Foreground="{DynamicResource SecondaryBrush}" VerticalAlignment="Center" />
+                                      <TextBlock Text="{Binding DisplayHost}" Classes="LabelSm" VerticalAlignment="Center" />
+                                      <Border IsVisible="{Binding HasKnownSiteBadge}" CornerRadius="3" Padding="4,1"
+                                              Background="{DynamicResource SecondaryContainerBrush}">
+                                        <TextBlock Text="{Binding KnownSiteBadge}" FontSize="10"
+                                                   Foreground="{DynamicResource OnSecondaryContainerBrush}" />
+                                      </Border>
+                                    </StackPanel>
+                                    <TextBlock IsVisible="{Binding HasPreviewTitle}" Text="{Binding PreviewTitle}"
+                                               Classes="LabelMd" TextTrimming="CharacterEllipsis" MaxLines="1" />
+                                    <TextBlock Text="{Binding PreviewStatusText}" Classes="BodySm"
+                                               Foreground="{DynamicResource OnSurfaceVariantBrush}"
+                                               TextTrimming="CharacterEllipsis" MaxLines="1" />
+                                  </StackPanel>
+                                  <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="4" VerticalAlignment="Center">
+                                    <Button Classes="BtnSecondary" Padding="7,2" FontSize="11" Content="加载预览"
+                                            IsEnabled="{Binding !IsLoading}"
+                                            Command="{Binding $parent[UserControl].((vm:MainWindowViewModel)DataContext).LoadEmbeddedUrlPreviewCommand}"
+                                            CommandParameter="{Binding}" />
+                                    <Button Classes="BtnTertiary" Padding="7,2" FontSize="11" Content="打开"
+                                            Command="{Binding $parent[UserControl].((vm:MainWindowViewModel)DataContext).OpenUrlDirectCommand}"
+                                            CommandParameter="{Binding OriginalUrl}" />
+                                  </StackPanel>
+                                </Grid>
+                              </Border>
+                            </DataTemplate>
+                          </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                      </Expander>
+                    </Border>
+                  </Grid>
 
                   <!-- Formats List Tab -->
                   <ScrollViewer Grid.Row="1" IsVisible="{Binding IsInspectorTabFormats}" Padding="12">

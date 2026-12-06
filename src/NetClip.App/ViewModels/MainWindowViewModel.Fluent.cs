@@ -287,7 +287,8 @@ public sealed partial class MainWindowViewModel
         IOcrService? ocrService = null,
         IUpdateCheckService? updateCheckService = null,
         ILatexRenderService? latexRenderService = null,
-        AsyncLatexRenderCache? latexRenderCache = null)
+        AsyncLatexRenderCache? latexRenderCache = null,
+        IUrlPreviewService? urlPreviewService = null)
     {
         DetachFluentServices();
         _lanSyncService = lanSyncService;
@@ -310,6 +311,11 @@ public sealed partial class MainWindowViewModel
         if (latexRenderCache is not null)
         {
             _latexRenderCache = latexRenderCache;
+        }
+
+        if (urlPreviewService is not null)
+        {
+            _urlPreviewService = urlPreviewService;
         }
 
         _lanSyncService.PeersChanged += OnLanPeersChanged;
@@ -468,6 +474,7 @@ public sealed partial class MainWindowViewModel
             InspectorHexText = string.Empty;
             FormattedFilePathsPreview = string.Empty;
             SyncLatexInspectorForEntry(null);
+            SyncUrlPreviewForEntry(null);
             NotifyFluentInspectorChanged();
             return;
         }
@@ -512,11 +519,9 @@ public sealed partial class MainWindowViewModel
         }
 
         SyncLatexInspectorForEntry(entry);
+        SyncUrlPreviewForEntry(entry);
         NotifyFluentInspectorChanged();
     }
-
-    private partial bool IsInspectorUrlPreviewEnabledCore() => false;
-    private partial bool IsQuickPreviewUrlEnabledCore() => false;
 
     private void NotifyFluentInspectorChanged()
     {
@@ -534,6 +539,7 @@ public sealed partial class MainWindowViewModel
         OnPropertyChanged(nameof(SelectedEntrySemanticKind));
         OnPropertyChanged(nameof(IsSelectedEntryOpenableUrl));
         NotifyLatexInspectorChanged();
+        NotifyUrlPreviewComputedProperties();
     }
 
     private async Task InspectSelectedFilesAsync(ClipboardEntryViewModel entry, CancellationToken ct)

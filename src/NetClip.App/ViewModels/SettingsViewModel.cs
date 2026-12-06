@@ -45,6 +45,7 @@ public sealed partial class SettingsViewModel : ObservableObject
     private readonly IStartupRegistrationService _startupService;
     private readonly IGlobalHotkeyService? _hotkeyService;
     private readonly ILoggingControlService _loggingControl;
+    private readonly IUrlPreviewService _urlPreviewService;
     private readonly ResolvedStoragePaths _storagePaths;
     private readonly int _activeHotkeyConflictCount;
     private readonly bool _primaryHotkeyConflict;
@@ -102,12 +103,15 @@ public sealed partial class SettingsViewModel : ObservableObject
         new("忽略敏感进程名单", "密码管理器与远程桌面自动屏蔽捕获", "privacy", "监听过滤与隐私", "隐私 忽略 进程 密码 1password keepass bitwarden privacy ignore"),
         new("模拟粘贴与延迟设置", "自动粘贴、纯文本默认粘贴、焦点还原延迟 ms", "privacy", "监听过滤与隐私", "模拟粘贴 延迟 纯文本 paste delay plain text"),
         new("按应用定制粘贴快捷键", "Windows Terminal / PuTTY / Alacritty 终端适配", "privacy", "监听过滤与隐私", "终端 粘贴规则 terminal putty alacritty shift+insert ctrl+shift+v"),
+        new("URL 链接预览与外网隐私策略", "按需加载、敏感参数跳过、SSRF 私网防护、忽略域名黑名单", "privacy", "监听过滤与隐私", "url 链接 预览 隐私 ssrf 内网 黑名单 域名 link preview privacy domain"),
         new("局域网端到端加密同步", "TCP 端口、共享密钥、短配对码、设备白名单", "lan", "局域网同步与加密", "局域网 同步 端口 加密 密钥 配对 防火墙 lan sync port key peer"),
         new("主题模式与强调色", "浅色 / 深色 / 跟随系统、强调色与系统色同步", "appearance", "外观与快捷弹窗", "外观 主题 深色 浅色 强调色 颜色 theme dark light accent color"),
         new("窗口材质与透明度", "Mica 云母、Acrylic 亚克力、纯色与透明滑块", "appearance", "外观与快捷弹窗", "材质 透明 mica acrylic solid opacity blur"),
         new("字体与列表行距", "界面字体、等宽字体、字号与紧凑/标准/舒适密度", "appearance", "外观与快捷弹窗", "字体 字号 密度 font mono density"),
         new("快捷弹窗弹出位置", "跟随光标 Caret / 鼠标 / 屏幕居中 / 记忆位置", "appearance", "外观与快捷弹窗", "位置 光标 弹出 气泡 caret cursor position hover"),
+        new("LaTeX 数学公式渲染", "公式预览、无定界符裸公式识别、字号、DPI 清晰度与透明底导出", "appearance", "外观与快捷弹窗", "latex 数学 公式 渲染 字号 dpi png transparent math formula"),
         new("历史上限与自动过期", "最大条目数、过期天数、单条剪辑大小配额", "storage", "存储配额与清理", "存储 上限 过期 大小 配额 quota expire max size"),
+        new("URL 预览缓存配额与清理", "预览缓存有效期、空间上限 MB 与一键清空缓存", "storage", "存储配额与清理", "url 预览 缓存 清理 配额 ttl mb cache clear"),
         new("数据库压缩、迁移与备份", "VACUUM、.ncbak 备份恢复、清空非置顶", "storage", "存储配额与清理", "数据库 压缩 迁移 备份 清理 vacuum backup ncbak sqlite"),
         new("诊断与运行日志", "日志级别、结构化 .clef 日志、脱敏诊断包导出", "storage", "存储配额与清理", "日志 诊断 排障 log debug trace diagnostics")
     ];
@@ -468,6 +472,25 @@ public sealed partial class SettingsViewModel : ObservableObject
         ? $"已配置 {CustomPasteRules.Count} 条应用专属粘贴快捷键（{string.Join("、", CustomPasteRules.Take(3).Select(r => r.ProcessName))}{(CustomPasteRules.Count > 3 ? " 等" : string.Empty)}）"
         : "全部应用均使用默认 Ctrl+V 模拟粘贴";
 
+    // --- Tab 3: URL Preview & Network Privacy ---
+    public IReadOnlyList<string> UrlPreviewFetchModeOptions { get; } =
+    [
+        "选中条目时按需加载（推荐）",
+        "仅手动点击加载",
+        "完全禁用（离线模式）"
+    ];
+
+    [ObservableProperty] private int _selectedUrlPreviewFetchModeIndex = (int)UrlPreviewFetchMode.OnSelect;
+    [ObservableProperty] private bool _urlPreviewSkipSensitiveUrls = true;
+    [ObservableProperty] private bool _urlPreviewBlockPrivateNetworks = true;
+    [ObservableProperty] private bool _urlPreviewLoadImages = true;
+    public ObservableCollection<string> UrlPreviewIgnoredDomains { get; } = new();
+    [ObservableProperty] private string _newIgnoredPreviewDomainText = string.Empty;
+    public bool HasUrlPreviewIgnoredDomains => UrlPreviewIgnoredDomains.Count > 0;
+    public string UrlPreviewIgnoredDomainsSummaryText => UrlPreviewIgnoredDomains.Count > 0
+        ? $"已忽略 {UrlPreviewIgnoredDomains.Count} 条预览域名规则"
+        : "未添加自定义忽略预览域名（可添加如 *.corp.local、mail.google.com）";
+
     // --- Tab 4: LAN Sync & Encryption (Screen 03 + Dedicated Tab + Error State C) ---
     public const string AutoDetectLanHostOption = "自动选择最佳物理网卡";
 
@@ -574,6 +597,23 @@ public sealed partial class SettingsViewModel : ObservableObject
     [ObservableProperty] private bool _hoverBubblePreviewEnabled = true;
     [ObservableProperty] private bool _trayBadgeAndSoundEnabled;
 
+    // --- Tab 5: LaTeX Math Rendering & Export ---
+    [ObservableProperty] private bool _enableLatexPreview = true;
+    [ObservableProperty] private bool _autoDetectBareLatex = true;
+    [ObservableProperty] private int _latexDefaultFontSize = 18;
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(IsLatexDpi1x))]
+    [NotifyPropertyChangedFor(nameof(IsLatexDpi2x))]
+    [NotifyPropertyChangedFor(nameof(IsLatexDpi3x))]
+    [NotifyPropertyChangedFor(nameof(IsLatexDpi4x))]
+    private int _latexExportDpiScale = 2;
+    [ObservableProperty] private bool _latexExportTransparentBackground;
+
+    public bool IsLatexDpi1x => LatexExportDpiScale == 1;
+    public bool IsLatexDpi2x => LatexExportDpiScale == 2;
+    public bool IsLatexDpi3x => LatexExportDpiScale == 3;
+    public bool IsLatexDpi4x => LatexExportDpiScale == 4;
+
     public IReadOnlyList<string> MaterialOptions { get; } =
     [
         "Mica 云母材质 (推荐 Win11)",
@@ -623,6 +663,9 @@ public sealed partial class SettingsViewModel : ObservableObject
     [ObservableProperty] private int _autoExpireDays = 30;
     [ObservableProperty] private int _maxClipSizeMB = 50;
     [ObservableProperty] private bool _autoCompressLargeImages = true;
+    [ObservableProperty] private int _urlPreviewCacheTtlDays = 7;
+    [ObservableProperty] private int _urlPreviewMaxCacheMB = 50;
+    [ObservableProperty] private string _urlPreviewCacheSummaryDisplay = "URL 预览缓存: 0 条 · 0 B";
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(HasStatusBanner))]
     private string _statusBannerText = string.Empty;
@@ -686,7 +729,8 @@ public sealed partial class SettingsViewModel : ObservableObject
         bool primaryHotkeyConflict = false,
         bool workbenchHotkeyConflict = false,
         bool plainTextHotkeyConflict = false,
-        bool pauseCaptureHotkeyConflict = false)
+        bool pauseCaptureHotkeyConflict = false,
+        IUrlPreviewService? urlPreviewService = null)
     {
         _historyService = historyService;
         _lanSyncService = lanSyncService;
@@ -704,9 +748,16 @@ public sealed partial class SettingsViewModel : ObservableObject
                                 (pauseCaptureHotkeyConflict ? 1 : 0);
         _activeHotkeyConflictCount = Math.Max(Math.Max(0, activeHotkeyConflictCount), computedConflicts);
         _loggingControl = loggingControl ?? NullLoggingControlService.Instance;
+        _urlPreviewService = urlPreviewService ?? NullUrlPreviewService.Instance;
 
         IgnoredApps.CollectionChanged += (_, _) => RecomputeDirtyState();
         CustomPasteRules.CollectionChanged += (_, _) => RecomputeDirtyState();
+        UrlPreviewIgnoredDomains.CollectionChanged += (_, _) =>
+        {
+            OnPropertyChanged(nameof(HasUrlPreviewIgnoredDomains));
+            OnPropertyChanged(nameof(UrlPreviewIgnoredDomainsSummaryText));
+            RecomputeDirtyState();
+        };
 
         LoadFromSettings(_historyService.CurrentSettings, updateSavedSnapshot: true);
     }
@@ -764,7 +815,18 @@ public sealed partial class SettingsViewModel : ObservableObject
         nameof(AutoCompressLargeImages),
         nameof(SelectedLogLevelIndex),
         nameof(AutoRevertDebugLogAfter30Min),
-        nameof(EnableStructuredJsonLog)
+        nameof(EnableStructuredJsonLog),
+        nameof(EnableLatexPreview),
+        nameof(AutoDetectBareLatex),
+        nameof(LatexDefaultFontSize),
+        nameof(LatexExportDpiScale),
+        nameof(LatexExportTransparentBackground),
+        nameof(SelectedUrlPreviewFetchModeIndex),
+        nameof(UrlPreviewSkipSensitiveUrls),
+        nameof(UrlPreviewBlockPrivateNetworks),
+        nameof(UrlPreviewLoadImages),
+        nameof(UrlPreviewCacheTtlDays),
+        nameof(UrlPreviewMaxCacheMB)
     };
 
     protected override void OnPropertyChanged(System.ComponentModel.PropertyChangedEventArgs e)
@@ -824,6 +886,7 @@ public sealed partial class SettingsViewModel : ObservableObject
         ImageCacheCountSubtitle = $"{stats.ImageCount:N0} 张 PNG/DIB 截图";
         PinnedCountDisplay = $"{stats.PinnedCount:N0} 条";
         DatabaseFilePath = _storagePaths.DatabasePath;
+        await RefreshUrlPreviewCacheStatsAsync();
 
         var peers = await _lanSyncService.GetPeersAsync();
         LanPeers.Clear();
@@ -957,6 +1020,19 @@ public sealed partial class SettingsViewModel : ObservableObject
 
         OnPropertyChanged(nameof(CustomPasteRulesSummaryText));
 
+        SelectedUrlPreviewFetchModeIndex = Math.Clamp((int)sanitized.UrlPreviewFetchMode, 0, UrlPreviewFetchModeOptions.Count - 1);
+        UrlPreviewSkipSensitiveUrls = sanitized.UrlPreviewSkipSensitiveUrls;
+        UrlPreviewBlockPrivateNetworks = sanitized.UrlPreviewBlockPrivateNetworks;
+        UrlPreviewLoadImages = sanitized.UrlPreviewLoadImages;
+        UrlPreviewIgnoredDomains.Clear();
+        foreach (var domain in sanitized.UrlPreviewIgnoredDomains)
+        {
+            UrlPreviewIgnoredDomains.Add(domain);
+        }
+
+        OnPropertyChanged(nameof(HasUrlPreviewIgnoredDomains));
+        OnPropertyChanged(nameof(UrlPreviewIgnoredDomainsSummaryText));
+
         LanSyncEnabled = sanitized.LanSyncEnabled;
         LanSyncPort = sanitized.LanSyncPort;
         LanDeviceName = string.IsNullOrWhiteSpace(sanitized.LanDeviceName) ? Environment.MachineName : sanitized.LanDeviceName;
@@ -993,10 +1069,18 @@ public sealed partial class SettingsViewModel : ObservableObject
         HoverBubblePreviewEnabled = sanitized.HoverBubblePreviewEnabled;
         TrayBadgeAndSoundEnabled = sanitized.TrayBadgeAndSoundEnabled;
 
+        EnableLatexPreview = sanitized.EnableLatexPreview;
+        AutoDetectBareLatex = sanitized.AutoDetectBareLatex;
+        LatexDefaultFontSize = sanitized.LatexDefaultFontSize;
+        LatexExportDpiScale = sanitized.LatexExportDpiScale;
+        LatexExportTransparentBackground = sanitized.LatexExportTransparentBackground;
+
         MaxHistoryItems = sanitized.MaxHistoryItems;
         AutoExpireDays = sanitized.AutoExpireDays;
         MaxClipSizeMB = sanitized.MaxClipSizeMB;
         AutoCompressLargeImages = sanitized.AutoCompressLargeImages;
+        UrlPreviewCacheTtlDays = sanitized.UrlPreviewCacheTtlDays;
+        UrlPreviewMaxCacheMB = sanitized.UrlPreviewMaxCacheMB;
         DatabaseFilePath = _storagePaths.DatabasePath;
 
         SelectedLogLevelIndex = Math.Clamp((int)sanitized.LogLevel, 0, LogLevelOptions.Count - 1);
@@ -1962,10 +2046,98 @@ public sealed partial class SettingsViewModel : ObservableObject
             AutoCompressLargeImages = AutoCompressLargeImages,
             LogLevel = (AppLogLevelOption)Math.Clamp(SelectedLogLevelIndex, 0, LogLevelOptions.Count - 1),
             AutoRevertDebugLogAfter30Min = AutoRevertDebugLogAfter30Min,
-            EnableStructuredJsonLog = EnableStructuredJsonLog
+            EnableStructuredJsonLog = EnableStructuredJsonLog,
+            EnableLatexPreview = EnableLatexPreview,
+            AutoDetectBareLatex = AutoDetectBareLatex,
+            LatexDefaultFontSize = Math.Clamp(LatexDefaultFontSize, 12, 36),
+            LatexExportDpiScale = Math.Clamp(LatexExportDpiScale, 1, 4),
+            LatexExportTransparentBackground = LatexExportTransparentBackground,
+            UrlPreviewFetchMode = (UrlPreviewFetchMode)Math.Clamp(SelectedUrlPreviewFetchModeIndex, 0, UrlPreviewFetchModeOptions.Count - 1),
+            UrlPreviewLoadImages = UrlPreviewLoadImages,
+            UrlPreviewSkipSensitiveUrls = UrlPreviewSkipSensitiveUrls,
+            UrlPreviewBlockPrivateNetworks = UrlPreviewBlockPrivateNetworks,
+            UrlPreviewCacheTtlDays = Math.Clamp(UrlPreviewCacheTtlDays, 1, 90),
+            UrlPreviewMaxCacheMB = Math.Clamp(UrlPreviewMaxCacheMB, 10, 500),
+            UrlPreviewIgnoredDomains = UrlPreviewIgnoredDomains.ToArray()
         };
 
         return AppSettingsSanitizer.Sanitize(draft);
+    }
+
+    [RelayCommand]
+    private void DecreaseLatexFontSize() => LatexDefaultFontSize = Math.Max(12, LatexDefaultFontSize - 1);
+
+    [RelayCommand]
+    private void IncreaseLatexFontSize() => LatexDefaultFontSize = Math.Min(36, LatexDefaultFontSize + 1);
+
+    [RelayCommand]
+    private void SetLatexExportDpi(string scaleStr)
+    {
+        if (int.TryParse(scaleStr, out var scale))
+        {
+            LatexExportDpiScale = Math.Clamp(scale, 1, 4);
+        }
+    }
+
+    [RelayCommand]
+    private void AddIgnoredPreviewDomain()
+    {
+        var normalized = AppSettingsSanitizer.NormalizeIgnoredPreviewDomain(NewIgnoredPreviewDomainText);
+        if (string.IsNullOrEmpty(normalized))
+        {
+            SetStatus("无效的域名规则（示例：mail.google.com 或 *.corp.local）。", SettingsStatusSeverity.Warning);
+            return;
+        }
+
+        if (UrlPreviewIgnoredDomains.Any(d => string.Equals(d, normalized, StringComparison.OrdinalIgnoreCase)))
+        {
+            SetStatus($"域名规则「{normalized}」已在黑名单中。", SettingsStatusSeverity.Info);
+            NewIgnoredPreviewDomainText = string.Empty;
+            return;
+        }
+
+        UrlPreviewIgnoredDomains.Add(normalized);
+        NewIgnoredPreviewDomainText = string.Empty;
+        SetStatus($"已添加预览忽略域名「{normalized}」，点击「保存并应用」生效。", SettingsStatusSeverity.Success);
+    }
+
+    [RelayCommand]
+    private void RemoveIgnoredPreviewDomain(string? domain)
+    {
+        if (string.IsNullOrWhiteSpace(domain)) return;
+        if (UrlPreviewIgnoredDomains.Remove(domain))
+        {
+            SetStatus($"已移除预览忽略域名「{domain}」。", SettingsStatusSeverity.Info);
+        }
+    }
+
+    private async Task RefreshUrlPreviewCacheStatsAsync()
+    {
+        try
+        {
+            var cacheStats = await _urlPreviewService.GetCacheStatsAsync();
+            UrlPreviewCacheSummaryDisplay = $"URL 预览缓存: {cacheStats.EntryCount:N0} 条 · {ImageInspectionHelper.FormatBytes(cacheStats.TotalBytes)}";
+        }
+        catch
+        {
+            UrlPreviewCacheSummaryDisplay = "URL 预览缓存: 0 条 · 0 B";
+        }
+    }
+
+    [RelayCommand]
+    private async Task ClearUrlPreviewCacheAsync()
+    {
+        try
+        {
+            await _urlPreviewService.ClearCacheAsync();
+            await RefreshUrlPreviewCacheStatsAsync();
+            SetStatus("已清空全部 URL 预览缓存记录与本地缩略图文件。", SettingsStatusSeverity.Success);
+            StatusFeedback?.Invoke(this, "已清空 URL 预览缓存");
+        }
+        catch (Exception ex)
+        {
+            SetStatus($"清空 URL 预览缓存失败：{ex.Message}", SettingsStatusSeverity.Error);
+        }
     }
 
     [RelayCommand]
@@ -1999,6 +2171,7 @@ public sealed partial class SettingsViewModel : ObservableObject
         var stats = await _historyService.GetStatsAsync();
         var dbBytes = await _historyService.GetDatabaseSizeBytesAsync();
         var peers = await _lanSyncService.GetPeersAsync();
+        var urlCacheStats = await _urlPreviewService.GetCacheStatsAsync();
         var svc = new DiagnosticsBundleService(AppLoggerHub.CreateLogger<DiagnosticsBundleService>());
         var result = await svc.ExportBundleAsync(
             outputZipPath,
@@ -2009,7 +2182,9 @@ public sealed partial class SettingsViewModel : ObservableObject
             _lanSyncService.IsRunning,
             peers.Count,
             _activeHotkeyConflictCount,
-            _loggingControl);
+            _loggingControl,
+            urlPreviewCacheEntries: urlCacheStats.EntryCount,
+            urlPreviewCacheBytes: urlCacheStats.TotalBytes);
         StatusBannerText = $"已导出脱敏诊断包（含 {result.IncludedLogFiles} 个日志，{ImageInspectionHelper.FormatBytes(result.BundleBytes)}）";
         StatusFeedback?.Invoke(this, StatusBannerText);
     }

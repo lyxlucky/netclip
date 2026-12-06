@@ -1069,6 +1069,102 @@
                   </Grid>
                 </StackPanel>
               </Border>
+
+              <!-- Card 4: URL Link Preview & Network Privacy Policy -->
+              <Border Classes="SectionCard">
+                <StackPanel Spacing="12">
+                  <Grid ColumnDefinitions="*,Auto">
+                    <StackPanel Spacing="2">
+                      <TextBlock Text="URL 链接预览与外网隐私策略" Classes="HeadlineSm" />
+                      <TextBlock Text="所有剪贴板捕获均保持零外网请求；默认仅在选中条目停留 250ms 后按需获取公开网页标题与摘要。"
+                                 Classes="BodySm" TextWrapping="Wrap" />
+                    </StackPanel>
+                    <Border Grid.Column="1" CornerRadius="4" Padding="8,3" VerticalAlignment="Top"
+                            Background="{DynamicResource SecondaryContainerBrush}">
+                      <StackPanel Orientation="Horizontal" Spacing="4">
+                        <PathIcon Data="{StaticResource IconShieldLock}" Width="12" Height="12"
+                                  Foreground="{DynamicResource OnSecondaryContainerBrush}" />
+                        <TextBlock Text="SSRF 防护" Classes="MonoSm"
+                                   Foreground="{DynamicResource OnSecondaryContainerBrush}" />
+                      </StackPanel>
+                    </Border>
+                  </Grid>
+
+                  <Grid ColumnDefinitions="*,240">
+                    <StackPanel Spacing="2">
+                      <TextBlock Text="网页链接预览加载方式" Classes="TitleMd" />
+                      <TextBlock Text="离线或禁用模式下仍完整保留 L1 本地域名、参数拆解与去追踪清理功能。" Classes="BodySm" />
+                    </StackPanel>
+                    <ComboBox Grid.Column="1" Classes="FluentCombo" HorizontalAlignment="Stretch"
+                              ItemsSource="{Binding UrlPreviewFetchModeOptions}"
+                              SelectedIndex="{Binding SelectedUrlPreviewFetchModeIndex}" />
+                  </Grid>
+
+                  <Border Height="1" Background="{DynamicResource OutlineVariantBrush}" />
+
+                  <Grid ColumnDefinitions="*,Auto">
+                    <StackPanel Spacing="2">
+                      <TextBlock Text="自动跳过含敏感参数（token / secret / 预签名）的链接" Classes="TitleMd" />
+                      <TextBlock Text="防止自动抓取误触发一次性登录链接、密码重置或退订接口，并在预览卡中默认打码。" Classes="BodySm" />
+                    </StackPanel>
+                    <ToggleSwitch Grid.Column="1" Classes="FluentSwitch" IsChecked="{Binding UrlPreviewSkipSensitiveUrls}" />
+                  </Grid>
+
+                  <Grid ColumnDefinitions="*,Auto">
+                    <StackPanel Spacing="2">
+                      <TextBlock Text="禁止预览访问本机与局域网私网地址（SSRF 防护）" Classes="TitleMd" />
+                      <TextBlock Text="在连接层阻断 127.0.0.0/8、RFC 1918 私网、169.254.x.x 云元数据、.local 域名及 DNS Rebinding。" Classes="BodySm" />
+                    </StackPanel>
+                    <ToggleSwitch Grid.Column="1" Classes="FluentSwitch" IsChecked="{Binding UrlPreviewBlockPrivateNetworks}" />
+                  </Grid>
+
+                  <Grid ColumnDefinitions="*,Auto">
+                    <StackPanel Spacing="2">
+                      <TextBlock Text="允许加载并本地缓存网页封面图与站点图标" Classes="TitleMd" />
+                      <TextBlock Text="远端图片将经 Magic Bytes 校验（拒收 SVG）与 Skia 降采样重编码后写入独立缓存目录。" Classes="BodySm" />
+                    </StackPanel>
+                    <ToggleSwitch Grid.Column="1" Classes="FluentSwitch" IsChecked="{Binding UrlPreviewLoadImages}" />
+                  </Grid>
+
+                  <Border Height="1" Background="{DynamicResource OutlineVariantBrush}" />
+
+                  <StackPanel Spacing="6">
+                    <TextBlock Text="忽略预览域名黑名单" Classes="TitleMd" />
+                    <TextBlock Text="{Binding UrlPreviewIgnoredDomainsSummaryText}" Classes="BodySm" />
+                    <ItemsControl ItemsSource="{Binding UrlPreviewIgnoredDomains}" IsVisible="{Binding HasUrlPreviewIgnoredDomains}">
+                      <ItemsControl.ItemsPanel>
+                        <ItemsPanelTemplate>
+                          <WrapPanel Orientation="Horizontal" />
+                        </ItemsPanelTemplate>
+                      </ItemsControl.ItemsPanel>
+                      <ItemsControl.ItemTemplate>
+                        <DataTemplate x:DataType="x:String">
+                          <Border Margin="0,0,6,6" Padding="8,4" CornerRadius="6"
+                                  Background="{DynamicResource SurfaceContainerLowBrush}"
+                                  BorderBrush="{DynamicResource OutlineVariantBrush}" BorderThickness="1">
+                            <StackPanel Orientation="Horizontal" Spacing="6">
+                              <TextBlock Text="{Binding}" Classes="MonoSm" VerticalAlignment="Center" />
+                              <Button Classes="BtnIcon" Width="20" Height="20" Padding="0"
+                                      AutomationProperties.Name="移除忽略域名" ToolTip.Tip="移除此域名"
+                                      Command="{Binding $parent[Window].((vm:SettingsViewModel)DataContext).RemoveIgnoredPreviewDomainCommand}"
+                                      CommandParameter="{Binding}">
+                                <PathIcon Data="{StaticResource IconClose}" Width="10" Height="10" />
+                              </Button>
+                            </StackPanel>
+                          </Border>
+                        </DataTemplate>
+                      </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+
+                    <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+                      <TextBox Grid.Column="0" Classes="FluentInput" PlaceholderText="输入域名或通配符，如 *.corp.local 或 mail.google.com"
+                               Text="{Binding NewIgnoredPreviewDomainText}" />
+                      <Button Grid.Column="1" Classes="BtnSecondaryFilled" Content="添加域名"
+                              Command="{Binding AddIgnoredPreviewDomainCommand}" />
+                    </Grid>
+                  </StackPanel>
+                </StackPanel>
+              </Border>
             </StackPanel>
 
             <!-- ============================================================= -->
@@ -1511,6 +1607,81 @@
                   </Grid>
                 </StackPanel>
               </Border>
+
+              <!-- Card 5: LaTeX Math Formula Rendering & Export -->
+              <Border Classes="SectionCard">
+                <StackPanel Spacing="12">
+                  <StackPanel Orientation="Horizontal" Spacing="8">
+                    <PathIcon Data="{StaticResource IconFunctions}" Width="16" Height="16"
+                              Foreground="{DynamicResource PrimaryBrush}" VerticalAlignment="Center" />
+                    <TextBlock Text="LaTeX 数学公式渲染" Classes="HeadlineSm" VerticalAlignment="Center" />
+                  </StackPanel>
+
+                  <Grid ColumnDefinitions="*,Auto">
+                    <StackPanel Spacing="2">
+                      <TextBlock Text="启用 LaTeX 数学公式渲染预览" Classes="TitleMd" />
+                      <TextBlock Text="在工作台检视器、快捷粘贴弹窗与剪辑编辑器中离线排版渲染数学公式（内置 Latin Modern Math 字体）。" Classes="BodySm" />
+                    </StackPanel>
+                    <ToggleSwitch Grid.Column="1" Classes="FluentSwitch" IsChecked="{Binding EnableLatexPreview}" />
+                  </Grid>
+
+                  <Grid ColumnDefinitions="*,Auto">
+                    <StackPanel Spacing="2">
+                      <TextBlock Text="自动识别无 $...$ 定界符的纯数学表达式" Classes="TitleMd" />
+                      <TextBlock Text="自动识别如 \frac{-b \pm \sqrt{b^2-4ac}}{2a} 等裸公式，同时防误判货币价格、路径与正则。" Classes="BodySm" />
+                    </StackPanel>
+                    <ToggleSwitch Grid.Column="1" Classes="FluentSwitch" IsChecked="{Binding AutoDetectBareLatex}" />
+                  </Grid>
+
+                  <Border Height="1" Background="{DynamicResource OutlineVariantBrush}" />
+
+                  <Grid ColumnDefinitions="*,Auto">
+                    <StackPanel Spacing="2">
+                      <TextBlock Text="检视器默认公式字号" Classes="TitleMd" />
+                      <TextBlock Text="控制工作台与编辑器中 LaTeX 公式的基准排版字号（12 px – 36 px）。" Classes="BodySm" />
+                    </StackPanel>
+                    <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+                      <Button Classes="BtnSubtle" Content="-" Width="30" Command="{Binding DecreaseLatexFontSizeCommand}" />
+                      <Border MinWidth="58" Padding="8,4" CornerRadius="6"
+                              Background="{DynamicResource SurfaceContainerLowBrush}"
+                              BorderBrush="{DynamicResource OutlineVariantBrush}" BorderThickness="1">
+                        <TextBlock Text="{Binding LatexDefaultFontSize, StringFormat={}{0} px}" Classes="MonoSm"
+                                   HorizontalAlignment="Center" VerticalAlignment="Center" />
+                      </Border>
+                      <Button Classes="BtnSubtle" Content="+" Width="30" Command="{Binding IncreaseLatexFontSizeCommand}" />
+                    </StackPanel>
+                  </Grid>
+
+                  <Grid ColumnDefinitions="*,Auto">
+                    <StackPanel Spacing="2">
+                      <TextBlock Text="复制 / 导出公式图片清晰度 (DPI)" Classes="TitleMd" />
+                      <TextBlock Text="一键「复制为高清 PNG」或「另存 PNG」时的光栅化倍率。" Classes="BodySm" />
+                    </StackPanel>
+                    <Border Grid.Column="1" Background="{DynamicResource SurfaceContainerBrush}"
+                            BorderBrush="{DynamicResource OutlineVariantBrush}" BorderThickness="1"
+                            CornerRadius="6" Padding="2" VerticalAlignment="Center">
+                      <StackPanel Orientation="Horizontal" Spacing="2">
+                        <Button Classes="TabBtn" Classes.active="{Binding IsLatexDpi1x}" Content="1x"
+                                Command="{Binding SetLatexExportDpiCommand}" CommandParameter="1" />
+                        <Button Classes="TabBtn" Classes.active="{Binding IsLatexDpi2x}" Content="2x 推荐"
+                                Command="{Binding SetLatexExportDpiCommand}" CommandParameter="2" />
+                        <Button Classes="TabBtn" Classes.active="{Binding IsLatexDpi3x}" Content="3x"
+                                Command="{Binding SetLatexExportDpiCommand}" CommandParameter="3" />
+                        <Button Classes="TabBtn" Classes.active="{Binding IsLatexDpi4x}" Content="4x"
+                                Command="{Binding SetLatexExportDpiCommand}" CommandParameter="4" />
+                      </StackPanel>
+                    </Border>
+                  </Grid>
+
+                  <Grid ColumnDefinitions="*,Auto">
+                    <StackPanel Spacing="2">
+                      <TextBlock Text="复制 / 导出公式 PNG 时使用透明背景" Classes="TitleMd" />
+                      <TextBlock Text="默认关闭（跟随当前主题纯色背景，便于直接贴入深/浅色聊天软件清晰阅读）。" Classes="BodySm" />
+                    </StackPanel>
+                    <ToggleSwitch Grid.Column="1" Classes="FluentSwitch" IsChecked="{Binding LatexExportTransparentBackground}" />
+                  </Grid>
+                </StackPanel>
+              </Border>
             </StackPanel>
 
             <!-- ============================================================= -->
@@ -1539,6 +1710,8 @@
                         <TextBlock Text="图片与二进制缓存" Classes="LabelSm" />
                         <TextBlock Text="{Binding ImageCacheSizeDisplay}" Classes="HeadlineMd" Foreground="{DynamicResource SecondaryBrush}" />
                         <TextBlock Text="{Binding ImageCacheCountSubtitle}" Classes="BodySm" />
+                        <TextBlock Text="{Binding UrlPreviewCacheSummaryDisplay}" Classes="BodySm"
+                                   Foreground="{DynamicResource OnSurfaceVariantBrush}" />
                       </StackPanel>
                     </Border>
                     <Border Grid.Column="2" CornerRadius="6" Padding="12"
@@ -1596,6 +1769,22 @@
                     </StackPanel>
                   </Grid>
 
+                  <Grid ColumnDefinitions="*,*" ColumnSpacing="12">
+                    <StackPanel Grid.Column="0" Spacing="4">
+                      <TextBlock Text="URL 预览缓存过期天数 (1–90 天)" Classes="LabelMd" />
+                      <NumericUpDown Minimum="1" Maximum="90" Increment="1"
+                                     Value="{Binding UrlPreviewCacheTtlDays}" />
+                      <TextBlock Text="默认 7 天；失败记录 10 分钟后自动重试" Classes="BodySm" />
+                    </StackPanel>
+
+                    <StackPanel Grid.Column="1" Spacing="4">
+                      <TextBlock Text="URL 预览缓存空间上限 (10–500 MB)" Classes="LabelMd" />
+                      <NumericUpDown Minimum="10" Maximum="500" Increment="10"
+                                     Value="{Binding UrlPreviewMaxCacheMB}" />
+                      <TextBlock Text="超出配额后自动按最近最少访问淘汰旧缩略图" Classes="BodySm" />
+                    </StackPanel>
+                  </Grid>
+
                   <Border Height="1" Background="{DynamicResource OutlineVariantBrush}" />
 
                   <Border Background="{DynamicResource SurfaceContainerLowBrush}"
@@ -1634,6 +1823,13 @@
                         <StackPanel Orientation="Horizontal" Spacing="6">
                           <PathIcon Data="{StaticResource IconRestore}" Width="14" Height="14" Foreground="{DynamicResource SecondaryBrush}" />
                           <TextBlock Text="从备份恢复" Classes="LabelMd" />
+                        </StackPanel>
+                      </Button>
+
+                      <Button Classes="BtnSubtle" Margin="0,0,8,6" Command="{Binding ClearUrlPreviewCacheCommand}">
+                        <StackPanel Orientation="Horizontal" Spacing="6">
+                          <PathIcon Data="{StaticResource IconLinkOff}" Width="14" Height="14" Foreground="{DynamicResource SecondaryBrush}" />
+                          <TextBlock Text="清空 URL 预览缓存" Classes="LabelMd" />
                         </StackPanel>
                       </Button>
                     </WrapPanel>
