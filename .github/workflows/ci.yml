@@ -42,8 +42,8 @@ jobs:
             -Configuration Release `
             -NoBuild `
             -Coverage `
-            -MinLineCoverage 65 `
-            -MinCoreCoverage 82 `
+            -MinLineCoverage 68 `
+            -MinCoreCoverage 84 `
             -SummaryOutputPath $env:GITHUB_STEP_SUMMARY
 
       - name: Upload test results & coverage report

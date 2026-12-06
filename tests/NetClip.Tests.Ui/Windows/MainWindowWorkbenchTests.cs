@@ -59,6 +59,31 @@ public sealed class MainWindowWorkbenchTests
             await vm.RefreshAsync();
             Dispatcher.UIThread.RunJobs();
             vm.Entries.Should().HaveCount(4);
+
+            // Delete an entry -> Undo restores all 4 entries while Workbench stays mounted
+            var victim = vm.Entries[0];
+            await vm.DeleteEntryCommand.ExecuteAsync(victim);
+            Dispatcher.UIThread.RunJobs();
+            vm.HasUndoableDeletion.Should().BeTrue();
+
+            await vm.UndoLastDeletionCommand.ExecuteAsync(null);
+            await vm.RefreshAsync();
+            Dispatcher.UIThread.RunJobs();
+            vm.Entries.Should().HaveCount(4);
+
+            // Multi-select two entries and activate Diff view in Workbench inspector
+            vm.SelectedEntries.Clear();
+            vm.SelectedEntries.Add(vm.Entries[0]);
+            vm.SelectedEntries.Add(vm.Entries[1]);
+            vm.CompareSelectedClipsCommand.Execute(null);
+            Dispatcher.UIThread.RunJobs();
+            vm.IsInspectorDiffActive.Should().BeTrue();
+            vm.InspectorDiffText.Should().NotBeNullOrWhiteSpace();
+            window.CaptureRenderedFrame().Should().NotBeNull();
+
+            vm.CloseInspectorDiffCommand.Execute(null);
+            Dispatcher.UIThread.RunJobs();
+            vm.IsInspectorDiffActive.Should().BeFalse();
         }
         finally
         {

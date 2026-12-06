@@ -63,6 +63,67 @@ public sealed class QuickPasteWindowTests
             vm.QuickListFontSize.Should().Be(initialSize + 1);
             Dispatcher.UIThread.RunJobs();
             window.CaptureRenderedFrame().Should().NotBeNull();
+
+            // Keyboard Ctrl+0 resets typography zoom back to defaults
+            window.KeyPressQwerty(PhysicalKey.Digit0, RawInputModifiers.Control);
+            Dispatcher.UIThread.RunJobs();
+            vm.QuickListFontSize.Should().Be(NetClip.Core.Models.AppSettings.DefaultListFontSize);
+
+            // Ctrl+P toggles pin on selected entry
+            var targetEntry = vm.SelectedEntry!;
+            var wasPinned = targetEntry.IsPinned;
+            window.KeyPressQwerty(PhysicalKey.P, RawInputModifiers.Control);
+            Dispatcher.UIThread.RunJobs();
+            await AsyncWaitHelper.EnsureUntilAsync(
+                () => vm.Entries.Any(e => e.Id == targetEntry.Id && e.IsPinned != wasPinned),
+                "Ctrl+P did not toggle pin state on selected entry.",
+                pump: () => Dispatcher.UIThread.RunJobs());
+
+            // Enter triggers HideAndPasteRequested and writes entry to gateway
+            PasteActionRequestedEventArgs? pasteArgs = null;
+            vm.HideAndPasteRequested += (_, args) => pasteArgs = args;
+            window.KeyPressQwerty(PhysicalKey.Enter, RawInputModifiers.None);
+            Dispatcher.UIThread.RunJobs();
+            await AsyncWaitHelper.EnsureUntilAsync(
+                () => pasteArgs is not null,
+                "Enter key did not dispatch HideAndPasteRequested.",
+                pump: () => Dispatcher.UIThread.RunJobs());
+            pasteArgs!.AutoPaste.Should().BeTrue();
+            ws.Gateway.LastWrittenEntry.Should().NotBeNull();
+        }
+        finally
+        {
+            window.AllowFinalClose();
+            window.Close();
+            Dispatcher.UIThread.RunJobs();
+        }
+    }
+
+    [AvaloniaFact]
+    public async Task QuickPasteWindow_ShowForQuickPaste_And_ToggleFromTray_ManageVisibilityCleanly()
+    {
+        await using var ws = await NetClipWorkspaceFixture.CreateAsync("QuickPasteShowUi");
+        await ws.HistoryService.CreateManualTextClipAsync("QuickPaste toggle clip");
+
+        using var vm = ws.CreateMainWindowViewModel(
+            uiPost: action => Dispatcher.UIThread.Post(action),
+            searchDebounceMs: 0);
+
+        var window = new QuickPasteWindow(vm, ws.ForegroundWindowService, ws.HistoryService);
+        try
+        {
+            window.ShowForQuickPaste(new nint(0x2222), "Code.exe");
+            Dispatcher.UIThread.RunJobs();
+
+            window.IsVisible.Should().BeTrue();
+            window.CapturedTargetWindowHandle.Should().Be(new nint(0x2222));
+            vm.TargetAppName.Should().Be("Code.exe");
+            window.CaptureRenderedFrame().Should().NotBeNull();
+
+            // Calling ToggleFromTray while visible hides window
+            window.ToggleFromTray(new nint(0x2222), "Code.exe");
+            Dispatcher.UIThread.RunJobs();
+            window.IsVisible.Should().BeFalse();
         }
         finally
         {
