@@ -114,7 +114,10 @@ public partial class TrayPopoverWindow : Window
         }
 
         // Prevent the classic Windows tray race: Deactivated hides the popover right before TrayIcon.Clicked fires
-        if (TrayWindowAnchorHelper.ShouldSuppressToggleAfterDeactivate(_lastDeactivatedTickMs, Environment.TickCount64))
+        if (TrayWindowAnchorHelper.ShouldSuppressToggleAfterDeactivate(
+                _lastDeactivatedTickMs,
+                Environment.TickCount64,
+                TrayWindowAnchorHelper.TrayClickDeactivateDebounceMs))
         {
             return;
         }

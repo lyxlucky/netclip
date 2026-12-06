@@ -408,7 +408,11 @@ public partial class App : Application
             _storagePaths,
             _hotkeyService,
             _mainViewModel?.ActiveHotkeyConflictCount ?? 0,
-            _loggingControl);
+            _loggingControl,
+            _mainViewModel?.PrimaryHotkeyHasConflict ?? false,
+            _mainViewModel?.WorkbenchHotkeyHasConflict ?? false,
+            _mainViewModel?.PlainTextHotkeyHasConflict ?? false,
+            _mainViewModel?.PauseCaptureHotkeyHasConflict ?? false);
         vm.SelectTabCommand.Execute(tabKey);
         vm.RequestOpenLanPairing += (_, _) => _ = RunUiTaskSafelyAsync(async () =>
         {
@@ -965,13 +969,16 @@ public partial class App : Application
         {
             case TrayLeftClickAction.OpenQuickPaste:
                 _trayPopoverWindow?.Hide();
-                ShowQuickPasteUsingLastExternalWindow();
+                var qpHwnd = _foregroundWindowService?.GetLastExternalForegroundWindow() ?? nint.Zero;
+                var qpApp = qpHwnd != nint.Zero ? _foregroundWindowService?.GetProcessNameForWindow(qpHwnd) : null;
+                _quickPasteWindow?.ToggleFromTray(qpHwnd, qpApp);
                 break;
 
             case TrayLeftClickAction.OpenWorkbench:
                 _trayPopoverWindow?.Hide();
+                _quickPasteWindow?.Hide();
                 var prevHwnd = _foregroundWindowService?.GetLastExternalForegroundWindow() ?? nint.Zero;
-                _mainWindow?.ShowWorkbench(prevHwnd);
+                _mainWindow?.ToggleFromTray(prevHwnd);
                 break;
 
             default:

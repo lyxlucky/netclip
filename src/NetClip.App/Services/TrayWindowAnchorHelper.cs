@@ -34,6 +34,7 @@ public readonly record struct TrayAnchorPlacement(int X, int Y, TaskbarEdge Edge
 public static class TrayWindowAnchorHelper
 {
     public const int DefaultDeactivateDebounceMs = 220;
+    public const int TrayClickDeactivateDebounceMs = 350;
     public const double DefaultEstimatedPopoverHeightDip = 430;
 
     public static bool ShouldSuppressToggleAfterDeactivate(

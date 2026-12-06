@@ -88,6 +88,36 @@ public static partial class AppSettingsSanitizer
         };
     }
 
+    public static bool AreEquivalent(AppSettings? a, AppSettings? b)
+    {
+        if (ReferenceEquals(a, b)) return true;
+        if (a is null || b is null) return false;
+
+        var na = Sanitize(a);
+        var nb = Sanitize(b);
+
+        var scalarA = na with { IgnoredApps = Array.Empty<string>(), CustomPasteRules = Array.Empty<AppPasteRule>() };
+        var scalarB = nb with { IgnoredApps = Array.Empty<string>(), CustomPasteRules = Array.Empty<AppPasteRule>() };
+        if (scalarA != scalarB)
+        {
+            return false;
+        }
+
+        if (na.IgnoredApps.Count != nb.IgnoredApps.Count ||
+            !na.IgnoredApps.SequenceEqual(nb.IgnoredApps, StringComparer.OrdinalIgnoreCase))
+        {
+            return false;
+        }
+
+        if (na.CustomPasteRules.Count != nb.CustomPasteRules.Count ||
+            !na.CustomPasteRules.SequenceEqual(nb.CustomPasteRules))
+        {
+            return false;
+        }
+
+        return true;
+    }
+
     public static AppSettings StripMachineSpecificFieldsForExport(AppSettings settings)
     {
         return Sanitize(settings) with

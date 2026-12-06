@@ -2,6 +2,7 @@ using Avalonia.Controls;
 using Avalonia.Input;
 using Avalonia.Interactivity;
 using Avalonia.Platform.Storage;
+using Avalonia.VisualTree;
 using NetClip.App.Controls;
 using NetClip.App.Services;
 using NetClip.App.ViewModels;
@@ -14,7 +15,16 @@ public partial class SettingsWindow : Window
     {
         InitializeComponent();
         BorderlessWindowResizeHelper.Attach(this);
-        AddHandler(KeyDownEvent, OnSettingsKeyDown, RoutingStrategies.Tunnel);
+        AddHandler(KeyDownEvent, OnSettingsKeyDownTunnel, RoutingStrategies.Tunnel);
+        AddHandler(KeyDownEvent, OnSettingsKeyDownBubble, RoutingStrategies.Bubble);
+    }
+
+    public static bool ShouldHandleEscapeToClose(
+        bool isRecordingHotkey,
+        bool hasOpenComboBoxDropDown,
+        bool alreadyHandled)
+    {
+        return !isRecordingHotkey && !hasOpenComboBoxDropDown && !alreadyHandled;
     }
 
     public SettingsWindow(SettingsViewModel vm) : this()
@@ -43,7 +53,7 @@ public partial class SettingsWindow : Window
         }
     }
 
-    private void OnSettingsKeyDown(object? sender, KeyEventArgs e)
+    private void OnSettingsKeyDownTunnel(object? sender, KeyEventArgs e)
     {
         if (DataContext is not SettingsViewModel vm) return;
 
@@ -61,7 +71,7 @@ public partial class SettingsWindow : Window
             {
                 if (mods.HasFlag(NetClip.Core.Models.HotkeyModifiers.Win) && !vm.AllowWinKeyModifier)
                 {
-                    vm.StatusBannerText = "请在下方开启「允许将 Windows 徽标键 (Win) 作为全局热键修饰符」后再录制 Win 组合键。";
+                    vm.SetStatus("请在下方开启「允许将 Windows 徽标键 (Win) 作为全局热键修饰符」后再录制 Win 组合键。", SettingsStatusSeverity.Warning);
                     e.Handled = true;
                     return;
                 }
@@ -75,16 +85,59 @@ public partial class SettingsWindow : Window
 
         if (e.KeyModifiers == KeyModifiers.Control && e.Key == Key.S)
         {
-            vm.SaveAndApplyCommand.Execute(null);
+            vm.ApplyOnlyCommand.Execute(null);
             e.Handled = true;
             return;
         }
 
-        if (e.Key == Key.Escape)
+        // Ctrl+1..6 quick tab navigation (G-UX-2)
+        if (e.KeyModifiers == KeyModifiers.Control && e.Key is >= Key.D1 and <= Key.D6)
         {
-            vm.CancelCommand.Execute(null);
+            vm.SelectTabByIndex(e.Key - Key.D1);
             e.Handled = true;
+            return;
         }
+
+        // Ctrl+Tab / Ctrl+Shift+Tab cycle tabs (G-UX-2)
+        if (e.Key == Key.Tab && e.KeyModifiers.HasFlag(KeyModifiers.Control))
+        {
+            vm.SelectRelativeTab(e.KeyModifiers.HasFlag(KeyModifiers.Shift) ? -1 : 1);
+            e.Handled = true;
+            return;
+        }
+
+        // Up/Down arrow navigation inside left sidebar (G-UX-2)
+        if (e.Key is Key.Up or Key.Down && NavSidebarPanel.IsKeyboardFocusWithin)
+        {
+            var navButtons = NavSidebarPanel.Children.OfType<Button>().ToList();
+            var focusedIdx = navButtons.FindIndex(b => b.IsFocused);
+            if (navButtons.Count > 0)
+            {
+                var nextIdx = focusedIdx < 0
+                    ? 0
+                    : (focusedIdx + (e.Key == Key.Down ? 1 : -1) + navButtons.Count) % navButtons.Count;
+                navButtons[nextIdx].Focus();
+                vm.SelectTabByIndex(nextIdx);
+                e.Handled = true;
+            }
+        }
+    }
+
+    private void OnSettingsKeyDownBubble(object? sender, KeyEventArgs e)
+    {
+        if (e.Key != Key.Escape || DataContext is not SettingsViewModel vm)
+        {
+            return;
+        }
+
+        var hasOpenDropDown = this.GetVisualDescendants().OfType<ComboBox>().Any(c => c.IsDropDownOpen);
+        if (!ShouldHandleEscapeToClose(!string.IsNullOrEmpty(vm.RecordingActionKey), hasOpenDropDown, e.Handled))
+        {
+            return;
+        }
+
+        vm.CancelCommand.Execute(null);
+        e.Handled = true;
     }
 
     protected override void OnClosing(WindowClosingEventArgs e)

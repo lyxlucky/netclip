@@ -60,8 +60,9 @@
                 BorderBrush="{DynamicResource OutlineVariantBrush}"
                 BorderThickness="0,0,1,0"
                 Padding="12">
-          <StackPanel Spacing="4">
+          <StackPanel x:Name="NavSidebarPanel" Spacing="4">
             <Button Classes="NavItem" Classes.active="{Binding IsTabGeneral}"
+                    AutomationProperties.Name="常规与规则 (Ctrl+1)"
                     Command="{Binding SelectTabCommand}" CommandParameter="general">
               <StackPanel Orientation="Horizontal" Spacing="10">
                 <PathIcon Data="{StaticResource IconTune}" Width="16" Height="16" />
@@ -70,6 +71,7 @@
             </Button>
 
             <Button Classes="NavItem" Classes.active="{Binding IsTabHotkeys}"
+                    AutomationProperties.Name="快捷键与热键 (Ctrl+2)"
                     Command="{Binding SelectTabCommand}" CommandParameter="hotkeys">
               <StackPanel Orientation="Horizontal" Spacing="10">
                 <PathIcon Data="{StaticResource IconKeyboard}" Width="16" Height="16" />
@@ -78,6 +80,7 @@
             </Button>
 
             <Button Classes="NavItem" Classes.active="{Binding IsTabPrivacy}"
+                    AutomationProperties.Name="监听过滤与隐私 (Ctrl+3)"
                     Command="{Binding SelectTabCommand}" CommandParameter="privacy">
               <StackPanel Orientation="Horizontal" Spacing="10">
                 <PathIcon Data="{StaticResource IconSecurity}" Width="16" Height="16" />
@@ -86,6 +89,7 @@
             </Button>
 
             <Button Classes="NavItem" Classes.active="{Binding IsTabLanSync}"
+                    AutomationProperties.Name="局域网同步与加密 (Ctrl+4)"
                     Command="{Binding SelectTabCommand}" CommandParameter="lan">
               <StackPanel Orientation="Horizontal" Spacing="10">
                 <PathIcon Data="{StaticResource IconLan}" Width="16" Height="16" />
@@ -94,6 +98,7 @@
             </Button>
 
             <Button Classes="NavItem" Classes.active="{Binding IsTabAppearance}"
+                    AutomationProperties.Name="外观与快捷弹窗 (Ctrl+5)"
                     Command="{Binding SelectTabCommand}" CommandParameter="appearance">
               <StackPanel Orientation="Horizontal" Spacing="10">
                 <PathIcon Data="{StaticResource IconPalette}" Width="16" Height="16" />
@@ -102,6 +107,7 @@
             </Button>
 
             <Button Classes="NavItem" Classes.active="{Binding IsTabStorage}"
+                    AutomationProperties.Name="存储配额与清理 (Ctrl+6)"
                     Command="{Binding SelectTabCommand}" CommandParameter="storage">
               <StackPanel Orientation="Horizontal" Spacing="10">
                 <PathIcon Data="{StaticResource IconDatabase}" Width="16" Height="16" />
@@ -125,33 +131,58 @@
                 <StackPanel Spacing="14">
                   <TextBlock Text="常规与启动行为" Classes="HeadlineSm" />
 
-                  <Grid ColumnDefinitions="*,Auto">
-                    <StackPanel Spacing="2">
-                      <TextBlock Text="随 Windows 开机自启（自启时自动静默驻留托盘）" Classes="BodyMd" />
+                  <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="12">
+                    <StackPanel Grid.Column="0" Spacing="2" VerticalAlignment="Center">
+                      <StackPanel Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+                        <TextBlock Text="随 Windows 开机自启" Classes="TitleMd" VerticalAlignment="Center" />
+                        <Border IsVisible="{Binding HasStartupStateWarning}"
+                                Background="{DynamicResource ErrorContainerBrush}"
+                                CornerRadius="4" Padding="6,1" VerticalAlignment="Center">
+                          <TextBlock Text="{Binding StartupStateBadgeText}" Classes="MonoSm"
+                                     Foreground="{DynamicResource OnErrorContainerBrush}" />
+                        </Border>
+                        <Border IsVisible="{Binding !IsStartupToggleEnabled}"
+                                Background="{DynamicResource SurfaceContainerBrush}"
+                                BorderBrush="{DynamicResource OutlineVariantBrush}"
+                                BorderThickness="1" CornerRadius="4" Padding="6,1" VerticalAlignment="Center">
+                          <TextBlock Text="{Binding StartupStateBadgeText}" Classes="MonoSm" />
+                        </Border>
+                      </StackPanel>
+                      <TextBlock Text="{Binding StartupStateHintText}" Classes="BodySm" TextWrapping="Wrap" />
                     </StackPanel>
-                    <ToggleSwitch Grid.Column="1" Classes="FluentSwitch" IsChecked="{Binding LaunchAtStartup}" />
+                    <Button Grid.Column="1" Classes="BtnSecondary" Content="修复自启路径" VerticalAlignment="Center"
+                            IsVisible="{Binding IsStartupPathMismatch}"
+                            Command="{Binding RepairStartupRegistrationCommand}" />
+                    <ToggleSwitch Grid.Column="2" Classes="FluentSwitch" VerticalAlignment="Center"
+                                  AutomationProperties.Name="随 Windows 开机自启"
+                                  IsEnabled="{Binding IsStartupToggleEnabled}"
+                                  IsChecked="{Binding LaunchAtStartup}" />
                   </Grid>
 
                   <Border Height="1" Background="{DynamicResource OutlineVariantBrush}" />
 
-                  <Grid ColumnDefinitions="*,Auto">
-                    <StackPanel Spacing="2">
+                  <Grid ColumnDefinitions="*,Auto" ColumnSpacing="16">
+                    <StackPanel Spacing="2" VerticalAlignment="Center">
                       <TextBlock Text="启动时静默最小化到系统托盘" Classes="TitleMd" />
                       <TextBlock Text="启动 NetClip 后直接驻留系统托盘而不弹出主工作台窗口，适合后台常驻使用。"
                                  Classes="BodySm" TextWrapping="Wrap" />
                     </StackPanel>
-                    <ToggleSwitch Grid.Column="1" Classes="FluentSwitch" IsChecked="{Binding StartMinimizedToTray}" />
+                    <ToggleSwitch Grid.Column="1" Classes="FluentSwitch" VerticalAlignment="Center"
+                                  AutomationProperties.Name="启动时静默最小化到系统托盘"
+                                  IsChecked="{Binding StartMinimizedToTray}" />
                   </Grid>
 
                   <Border Height="1" Background="{DynamicResource OutlineVariantBrush}" />
 
-                  <Grid ColumnDefinitions="*,Auto">
-                    <StackPanel Spacing="2">
+                  <Grid ColumnDefinitions="*,Auto" ColumnSpacing="16">
+                    <StackPanel Spacing="2" VerticalAlignment="Center">
                       <TextBlock Text="在托盘菜单中展示「最近 3 条剪辑」微预览" Classes="TitleMd" />
                       <TextBlock Text="打开系统托盘快捷面板时直接显示最近 3 条剪辑以便一键点击复制或纯文本粘贴。"
                                  Classes="BodySm" TextWrapping="Wrap" />
                     </StackPanel>
-                    <ToggleSwitch Grid.Column="1" Classes="FluentSwitch" IsChecked="{Binding ShowRecentClipsInTray}" />
+                    <ToggleSwitch Grid.Column="1" Classes="FluentSwitch" VerticalAlignment="Center"
+                                  AutomationProperties.Name="在托盘菜单中展示最近 3 条剪辑微预览"
+                                  IsChecked="{Binding ShowRecentClipsInTray}" />
                   </Grid>
 
                   <Border Height="1" Background="{DynamicResource OutlineVariantBrush}" />
@@ -163,18 +194,20 @@
                                  Classes="BodySm" TextWrapping="Wrap" />
                     </StackPanel>
                     <ToggleSwitch Grid.Column="1" Classes="FluentSwitch" VerticalAlignment="Center"
+                                  AutomationProperties.Name="自动去重并置顶相同复制"
                                   IsChecked="{Binding AutoDeduplicateAndPromote}" />
                   </Grid>
 
                   <Border Height="1" Background="{DynamicResource OutlineVariantBrush}" />
 
                   <Grid ColumnDefinitions="*,Auto" ColumnSpacing="16">
-                    <StackPanel Spacing="2">
+                    <StackPanel Spacing="2" VerticalAlignment="Center">
                       <TextBlock Text="系统托盘图标左键单击行为" Classes="TitleMd" />
                       <TextBlock Text="自定义左键单击任务栏托盘图标的动作；右键单击始终打开完整快捷上下文菜单。"
                                  Classes="BodySm" TextWrapping="Wrap" />
                     </StackPanel>
                     <ComboBox Grid.Column="1" Classes="FluentCombo" MinWidth="200" VerticalAlignment="Center"
+                              AutomationProperties.Name="系统托盘图标左键单击行为"
                               ItemsSource="{Binding TrayLeftClickActionOptions}"
                               SelectedIndex="{Binding SelectedTrayLeftClickActionIndex}" />
                   </Grid>
@@ -338,56 +371,83 @@
                 </StackPanel>
               </Border>
 
-              <!-- Card 2: Global Hotkeys Summary -->
+              <!-- Card 2: Global Hotkeys Summary (All 4 Win32 Global Hotkeys with status dots) -->
               <Border Classes="SectionCard">
                 <StackPanel Spacing="12">
                   <Grid ColumnDefinitions="*,Auto">
-                    <TextBlock Text="全局快捷键配置" Classes="HeadlineSm" VerticalAlignment="Center" />
-                    <Button Grid.Column="1" Classes="BtnSecondary" Content="全部恢复默认"
+                    <StackPanel Spacing="2" VerticalAlignment="Center">
+                      <TextBlock Text="全局快捷键概览" Classes="HeadlineSm" />
+                      <TextBlock Text="点击「修改」将直接进入快捷键录制模式；窗口内快捷键可在「快捷键与热键」页签调整。" Classes="BodySm" />
+                    </StackPanel>
+                    <Button Grid.Column="1" Classes="BtnSecondary" Content="全部恢复默认" VerticalAlignment="Center"
                             Command="{Binding ResetAllHotkeysToDefaultCommand}" />
                   </Grid>
 
                   <Border BorderBrush="{DynamicResource OutlineVariantBrush}" BorderThickness="1" CornerRadius="6" Padding="12,8">
-                    <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="10">
-                      <TextBlock Text="呼出快捷粘贴弹窗 (Ditto Quick Paste)" Classes="BodyMd" VerticalAlignment="Center" />
-                      <Border Grid.Column="1" Classes="Keycap" VerticalAlignment="Center">
+                    <Grid ColumnDefinitions="Auto,*,Auto,Auto" ColumnSpacing="10">
+                      <Ellipse Grid.Column="0" Width="7" Height="7" Fill="{DynamicResource SuccessBrush}" VerticalAlignment="Center"
+                               IsVisible="{Binding IsQuickPasteHotkeyOk}" ToolTip.Tip="已正常注册" />
+                      <Ellipse Grid.Column="0" Width="7" Height="7" Fill="{DynamicResource ErrorBrush}" VerticalAlignment="Center"
+                               IsVisible="{Binding QuickPasteHotkeyHasConflict}" ToolTip.Tip="存在系统快捷键冲突" />
+                      <Ellipse Grid.Column="0" Width="7" Height="7" Fill="{DynamicResource OutlineBrush}" VerticalAlignment="Center"
+                               IsVisible="{Binding IsQuickPasteHotkeyUnbound}" ToolTip.Tip="未绑定" />
+                      <TextBlock Grid.Column="1" Text="呼出快捷粘贴弹窗 (Quick Paste)" Classes="BodyMd" VerticalAlignment="Center" />
+                      <Border Grid.Column="2" Classes="Keycap" VerticalAlignment="Center">
                         <TextBlock Text="{Binding QuickPasteHotkeySpaced}" Classes="MonoSm" />
                       </Border>
-                      <Button Grid.Column="2" Classes="BtnLinkSecondary" Content="修改"
-                              Command="{Binding SelectTabCommand}" CommandParameter="hotkeys" />
+                      <Button Grid.Column="3" Classes="BtnLinkSecondary" Content="修改"
+                              Command="{Binding EditHotkeyFromOverviewCommand}" CommandParameter="quick_paste" />
                     </Grid>
                   </Border>
 
                   <Border BorderBrush="{DynamicResource OutlineVariantBrush}" BorderThickness="1" CornerRadius="6" Padding="12,8">
-                    <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="10">
-                      <TextBlock Text="纯文本粘贴最近一次剪辑" Classes="BodyMd" VerticalAlignment="Center" />
-                      <Border Grid.Column="1" Classes="Keycap" VerticalAlignment="Center">
+                    <Grid ColumnDefinitions="Auto,*,Auto,Auto" ColumnSpacing="10">
+                      <Ellipse Grid.Column="0" Width="7" Height="7" Fill="{DynamicResource SuccessBrush}" VerticalAlignment="Center"
+                               IsVisible="{Binding IsWorkbenchHotkeyOk}" ToolTip.Tip="已正常注册" />
+                      <Ellipse Grid.Column="0" Width="7" Height="7" Fill="{DynamicResource ErrorBrush}" VerticalAlignment="Center"
+                               IsVisible="{Binding WorkbenchHotkeyHasConflict}" ToolTip.Tip="存在系统快捷键冲突" />
+                      <Ellipse Grid.Column="0" Width="7" Height="7" Fill="{DynamicResource OutlineBrush}" VerticalAlignment="Center"
+                               IsVisible="{Binding IsWorkbenchHotkeyUnbound}" ToolTip.Tip="未绑定" />
+                      <TextBlock Grid.Column="1" Text="打开完整管理与预览主窗口 (Workbench)" Classes="BodyMd" VerticalAlignment="Center" />
+                      <Border Grid.Column="2" Classes="Keycap" VerticalAlignment="Center">
+                        <TextBlock Text="{Binding WorkbenchHotkeySpaced}" Classes="MonoSm" />
+                      </Border>
+                      <Button Grid.Column="3" Classes="BtnLinkSecondary" Content="修改"
+                              Command="{Binding EditHotkeyFromOverviewCommand}" CommandParameter="workbench" />
+                    </Grid>
+                  </Border>
+
+                  <Border BorderBrush="{DynamicResource OutlineVariantBrush}" BorderThickness="1" CornerRadius="6" Padding="12,8">
+                    <Grid ColumnDefinitions="Auto,*,Auto,Auto" ColumnSpacing="10">
+                      <Ellipse Grid.Column="0" Width="7" Height="7" Fill="{DynamicResource SuccessBrush}" VerticalAlignment="Center"
+                               IsVisible="{Binding IsPlainTextHotkeyOk}" ToolTip.Tip="已正常注册" />
+                      <Ellipse Grid.Column="0" Width="7" Height="7" Fill="{DynamicResource ErrorBrush}" VerticalAlignment="Center"
+                               IsVisible="{Binding PlainTextHotkeyHasConflict}" ToolTip.Tip="存在系统快捷键冲突" />
+                      <Ellipse Grid.Column="0" Width="7" Height="7" Fill="{DynamicResource OutlineBrush}" VerticalAlignment="Center"
+                               IsVisible="{Binding IsPlainTextHotkeyUnbound}" ToolTip.Tip="未绑定" />
+                      <TextBlock Grid.Column="1" Text="纯文本粘贴最近一次剪辑" Classes="BodyMd" VerticalAlignment="Center" />
+                      <Border Grid.Column="2" Classes="Keycap" VerticalAlignment="Center">
                         <TextBlock Text="{Binding PlainTextHotkeySpaced}" Classes="MonoSm" />
                       </Border>
-                      <Button Grid.Column="2" Classes="BtnLinkSecondary" Content="修改"
-                              Command="{Binding SelectTabCommand}" CommandParameter="hotkeys" />
+                      <Button Grid.Column="3" Classes="BtnLinkSecondary" Content="修改"
+                              Command="{Binding EditHotkeyFromOverviewCommand}" CommandParameter="plain_text" />
                     </Grid>
                   </Border>
 
                   <Border BorderBrush="{DynamicResource OutlineVariantBrush}" BorderThickness="1" CornerRadius="6" Padding="12,8">
-                    <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="10">
-                      <TextBlock Text="快速粘贴前 1–9 项" Classes="BodyMd" VerticalAlignment="Center" />
-                      <Border Grid.Column="1" Classes="Keycap" VerticalAlignment="Center">
-                        <TextBlock Text="{Binding InWindowQuickRange}" Classes="MonoSm" />
-                      </Border>
-                      <Button Grid.Column="2" Classes="BtnLinkSecondary" Content="修改"
-                              Command="{Binding SelectTabCommand}" CommandParameter="hotkeys" />
-                    </Grid>
-                  </Border>
-
-                  <Border BorderBrush="{DynamicResource OutlineVariantBrush}" BorderThickness="1" CornerRadius="6" Padding="12,8">
-                    <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="10">
-                      <TextBlock Text="全局暂停 / 恢复剪贴板监听" Classes="BodyMd" VerticalAlignment="Center" />
-                      <Border Grid.Column="1" Classes="Keycap" VerticalAlignment="Center">
+                    <Grid ColumnDefinitions="Auto,*,Auto,Auto" ColumnSpacing="10">
+                      <Ellipse Grid.Column="0" Width="7" Height="7" Fill="{DynamicResource SuccessBrush}" VerticalAlignment="Center"
+                               IsVisible="{Binding IsPauseCaptureHotkeyOk}" ToolTip.Tip="已正常注册" />
+                      <Ellipse Grid.Column="0" Width="7" Height="7" Fill="{DynamicResource ErrorBrush}" VerticalAlignment="Center"
+                               IsVisible="{Binding PauseCaptureHotkeyHasConflict}" ToolTip.Tip="存在系统快捷键冲突" />
+                      <Ellipse Grid.Column="0" Width="7" Height="7" Fill="{DynamicResource OutlineBrush}" VerticalAlignment="Center"
+                               IsVisible="{Binding IsPauseCaptureHotkeyUnbound}" ToolTip.Tip="未绑定" />
+                      <TextBlock Grid.Column="1" Text="全局暂停 / 恢复剪贴板监听" Classes="BodyMd" VerticalAlignment="Center" />
+                      <Border Grid.Column="2" Classes="Keycap" VerticalAlignment="Center">
                         <TextBlock Text="{Binding PauseCaptureHotkeySpaced}" Classes="MonoSm" />
                       </Border>
-                      <Button Grid.Column="2" Classes="BtnLinkSecondary" Content="修改"
-                              Command="{Binding SelectTabCommand}" CommandParameter="hotkeys" />
+                      <Button Grid.Column="3" Classes="BtnLinkSecondary" Content="修改"
+                              Command="{Binding EditHotkeyFromOverviewCommand}" CommandParameter="pause_capture" />
                     </Grid>
                   </Border>
                 </StackPanel>
@@ -1530,21 +1590,75 @@
               BorderBrush="{DynamicResource OutlineVariantBrush}"
               BorderThickness="0,1,0,0"
               Padding="24,12">
-        <Grid ColumnDefinitions="Auto,*,Auto">
-          <StackPanel Grid.Column="0" Orientation="Horizontal" Spacing="8">
-            <Button Classes="BtnSubtle" Content="导出配置 JSON" Click="OnExportConfigJsonClicked" />
-            <Button Classes="BtnSubtle" Content="导入配置" Click="OnImportConfigJsonClicked" />
+        <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="12">
+          <StackPanel Grid.Column="0" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+            <Button Classes="BtnSubtle" Content="导出配置 JSON" Click="OnExportConfigJsonClicked"
+                    IsEnabled="{Binding IsNotSaving}" />
+            <Button Classes="BtnSubtle" Content="导入配置" Click="OnImportConfigJsonClicked"
+                    IsEnabled="{Binding IsNotSaving}" />
+            <Border IsVisible="{Binding HasUnsavedChanges}"
+                    Background="{DynamicResource SecondaryContainerBrush}"
+                    CornerRadius="4" Padding="7,2" VerticalAlignment="Center">
+              <TextBlock Text="未保存更改" Classes="MonoSm"
+                         Foreground="{DynamicResource OnSecondaryContainerBrush}" />
+            </Border>
           </StackPanel>
 
-          <TextBlock Grid.Column="1" Text="{Binding StatusBannerText}" Classes="BodySm"
-                     Foreground="{DynamicResource SecondaryBrush}"
-                     TextTrimming="CharacterEllipsis"
-                     HorizontalAlignment="Center" VerticalAlignment="Center" Margin="12,0" />
+          <!-- Semantic Status Banner with full-text ToolTip (G-UX-1) -->
+          <Grid Grid.Column="1" HorizontalAlignment="Center" VerticalAlignment="Center"
+                IsVisible="{Binding HasStatusBanner}"
+                ToolTip.Tip="{Binding StatusBannerText}">
+            <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+              <Ellipse Width="7" Height="7" Fill="{DynamicResource SecondaryBrush}" VerticalAlignment="Center"
+                       IsVisible="{Binding IsStatusInfo}" />
+              <Ellipse Width="7" Height="7" Fill="{DynamicResource SuccessBrush}" VerticalAlignment="Center"
+                       IsVisible="{Binding IsStatusSuccess}" />
+              <Ellipse Width="7" Height="7" Fill="{DynamicResource WarningBrush}" VerticalAlignment="Center"
+                       IsVisible="{Binding IsStatusWarning}" />
+              <Ellipse Width="7" Height="7" Fill="{DynamicResource ErrorBrush}" VerticalAlignment="Center"
+                       IsVisible="{Binding IsStatusError}" />
 
-          <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="8">
-            <Button Classes="BtnTertiary" Content="取消" Padding="16,5" FontSize="13" Command="{Binding CancelCommand}" />
-            <Button Classes="BtnPrimary" Content="保存并应用设置" Padding="24,6" FontSize="13"
+              <TextBlock Text="{Binding StatusBannerText}" Classes="BodySm"
+                         Foreground="{DynamicResource SecondaryBrush}"
+                         TextTrimming="CharacterEllipsis" MaxWidth="360"
+                         IsVisible="{Binding IsStatusInfo}" />
+              <TextBlock Text="{Binding StatusBannerText}" Classes="BodySm"
+                         Foreground="{DynamicResource SuccessTextBrush}"
+                         TextTrimming="CharacterEllipsis" MaxWidth="360"
+                         IsVisible="{Binding IsStatusSuccess}" />
+              <TextBlock Text="{Binding StatusBannerText}" Classes="BodySm"
+                         Foreground="{DynamicResource WarningBrush}"
+                         TextTrimming="CharacterEllipsis" MaxWidth="360"
+                         IsVisible="{Binding IsStatusWarning}" />
+              <TextBlock Text="{Binding StatusBannerText}" Classes="BodySm"
+                         Foreground="{DynamicResource ErrorBrush}"
+                         TextTrimming="CharacterEllipsis" MaxWidth="360"
+                         IsVisible="{Binding IsStatusError}" />
+            </StackPanel>
+          </Grid>
+
+          <!-- Standard Save / Apply / Cancel Actions -->
+          <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center"
+                      IsVisible="{Binding !IsConfirmingDiscardChanges}">
+            <Button Classes="BtnTertiary" Content="取消" Padding="14,5" FontSize="13"
+                    IsEnabled="{Binding IsNotSaving}"
+                    Command="{Binding CancelCommand}" />
+            <Button Classes="BtnSecondary" Content="应用" Padding="16,5" FontSize="13"
+                    ToolTip.Tip="保存并立即生效（保持设置窗口打开，快捷键 Ctrl+S）"
+                    IsEnabled="{Binding IsNotSaving}"
+                    Command="{Binding ApplyOnlyCommand}" />
+            <Button Classes="BtnPrimary" Content="保存并关闭" Padding="20,6" FontSize="13"
+                    IsEnabled="{Binding IsNotSaving}"
                     Command="{Binding SaveAndApplyCommand}" />
+          </StackPanel>
+
+          <!-- Inline Unsaved Changes Discard Confirmation (G-P1-4) -->
+          <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center"
+                      IsVisible="{Binding IsConfirmingDiscardChanges}">
+            <Button Classes="BtnTertiary" Content="继续编辑" Padding="14,5" FontSize="13"
+                    Command="{Binding ContinueEditingCommand}" />
+            <Button Classes="BtnDestructive" Content="放弃并关闭" Padding="16,5" FontSize="13"
+                    Command="{Binding ConfirmDiscardAndCloseCommand}" />
           </StackPanel>
         </Grid>
       </Border>

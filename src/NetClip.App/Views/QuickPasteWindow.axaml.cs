@@ -16,6 +16,7 @@ public partial class QuickPasteWindow : Window
     private readonly IForegroundWindowService? _foregroundWindowService;
     private readonly IClipboardHistoryService? _historyService;
     private nint _previousForegroundHwnd;
+    private long _lastDeactivatedTickMs;
     private bool _allowClose;
 
     public nint CapturedTargetWindowHandle => _previousForegroundHwnd;
@@ -62,7 +63,27 @@ public partial class QuickPasteWindow : Window
 
     public void AllowFinalClose() => _allowClose = true;
 
-    public void ShowForQuickPaste(nint targetWindowHandle, string? targetAppName)
+    public void ToggleFromTray(nint targetWindowHandle, string? targetAppName)
+    {
+        if (IsVisible)
+        {
+            PersistQuickPastePositionIfRemembered();
+            Hide();
+            return;
+        }
+
+        if (TrayWindowAnchorHelper.ShouldSuppressToggleAfterDeactivate(
+                _lastDeactivatedTickMs,
+                Environment.TickCount64,
+                TrayWindowAnchorHelper.TrayClickDeactivateDebounceMs))
+        {
+            return;
+        }
+
+        ShowForQuickPaste(targetWindowHandle, targetAppName, triggeredFromTray: true);
+    }
+
+    public void ShowForQuickPaste(nint targetWindowHandle, string? targetAppName, bool triggeredFromTray = false)
     {
         _previousForegroundHwnd = targetWindowHandle;
         if (DataContext is MainWindowViewModel vm)
@@ -72,7 +93,7 @@ public partial class QuickPasteWindow : Window
             _ = vm.RefreshAsync();
         }
 
-        PositionWindow(targetWindowHandle);
+        PositionWindow(targetWindowHandle, triggeredFromTray);
 
         if (!IsVisible)
         {
@@ -90,7 +111,7 @@ public partial class QuickPasteWindow : Window
         QuickSearchBox.SelectAll();
     }
 
-    private void PositionWindow(nint targetHwnd)
+    private void PositionWindow(nint targetHwnd, bool triggeredFromTray)
     {
         var settings = _historyService?.CurrentSettings;
         if (settings is null || Screens.Primary is null) return;
@@ -100,11 +121,18 @@ public partial class QuickPasteWindow : Window
             ? _foregroundWindowService?.TryGetCaretScreenPosition(targetHwnd)
             : null;
         var cursor = _foregroundWindowService?.TryGetCursorScreenPosition();
+        var targetWindowCenter = triggeredFromTray && targetHwnd != nint.Zero
+            ? _foregroundWindowService?.TryGetWindowCenterScreenPosition(targetHwnd)
+            : null;
 
         var targetScreen = Screens.Primary;
         if (caret.HasValue)
         {
             targetScreen = Screens.ScreenFromPoint(new PixelPoint(caret.Value.X, caret.Value.Y)) ?? targetScreen;
+        }
+        else if (targetWindowCenter.HasValue)
+        {
+            targetScreen = Screens.ScreenFromPoint(new PixelPoint(targetWindowCenter.Value.X, targetWindowCenter.Value.Y)) ?? targetScreen;
         }
         else if (cursor.HasValue)
         {
@@ -131,7 +159,7 @@ public partial class QuickPasteWindow : Window
             y = caret.Value.Y + (int)(24 * scale);
             if (y + ph > work.Bottom) y = caret.Value.Y - ph - (int)(8 * scale);
         }
-        else if (mode == NetClip.Core.Models.WindowPositionMode.AtCursor && cursor.HasValue)
+        else if (!triggeredFromTray && mode == NetClip.Core.Models.WindowPositionMode.AtCursor && cursor.HasValue)
         {
             x = cursor.Value.X - pw / 2;
             y = cursor.Value.Y + (int)(16 * scale);
@@ -178,6 +206,7 @@ public partial class QuickPasteWindow : Window
         // Only auto-hide when another top-level app gains focus (not our own modal lightbox/editor)
         if (IsVisible && OwnedWindows.Count == 0)
         {
+            _lastDeactivatedTickMs = Environment.TickCount64;
             PersistQuickPastePositionIfRemembered();
             Hide();
         }

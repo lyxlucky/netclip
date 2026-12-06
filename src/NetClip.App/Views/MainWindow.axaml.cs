@@ -20,6 +20,7 @@ public partial class MainWindow : Window
     private readonly IDataTransferService? _dataTransferService;
     private bool _hasCompletedFirstRender;
     private bool _allowClose;
+    private long _lastDeactivatedTickMs;
 
     public nint CapturedTargetWindowHandle { get; private set; }
 
@@ -33,6 +34,13 @@ public partial class MainWindow : Window
             if (args.Property == WindowStateProperty)
             {
                 SyncMaximizedChrome();
+            }
+        };
+        Deactivated += (_, _) =>
+        {
+            if (IsVisible)
+            {
+                _lastDeactivatedTickMs = Environment.TickCount64;
             }
         };
     }
@@ -62,6 +70,21 @@ public partial class MainWindow : Window
     }
 
     public void AllowFinalClose() => _allowClose = true;
+
+    public void ToggleFromTray(nint previousForegroundHwnd = 0)
+    {
+        if (IsVisible && WindowState != WindowState.Minimized &&
+            (IsActive || TrayWindowAnchorHelper.ShouldSuppressToggleAfterDeactivate(
+                _lastDeactivatedTickMs,
+                Environment.TickCount64,
+                TrayWindowAnchorHelper.TrayClickDeactivateDebounceMs)))
+        {
+            Hide();
+            return;
+        }
+
+        ShowWorkbench(previousForegroundHwnd);
+    }
 
     public void ShowWorkbench(nint previousForegroundHwnd = 0, bool skipRefresh = false)
     {

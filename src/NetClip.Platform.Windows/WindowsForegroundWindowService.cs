@@ -375,6 +375,28 @@ public sealed class WindowsForegroundWindowService : IForegroundWindowService, I
         return TryGetMsaaCaretPosition(hwnd);
     }
 
+    public ScreenPoint? TryGetWindowCenterScreenPosition(nint targetWindowHandle)
+    {
+        if (!OperatingSystem.IsWindows() || targetWindowHandle == 0 || !Win32Api.IsWindow(targetWindowHandle))
+        {
+            return null;
+        }
+
+        if (!Win32Api.GetWindowRect(targetWindowHandle, out var rect))
+        {
+            return null;
+        }
+
+        var width = rect.Right - rect.Left;
+        var height = rect.Bottom - rect.Top;
+        if (width <= 0 || height <= 0)
+        {
+            return null;
+        }
+
+        return new ScreenPoint(rect.Left + width / 2, rect.Top + height / 2);
+    }
+
     private ScreenPoint? TryGetMsaaCaretPosition(nint hwnd)
     {
         if (!OperatingSystem.IsWindows())

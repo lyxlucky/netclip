@@ -106,6 +106,7 @@ public interface IForegroundWindowService
     string? GetProcessNameForWindow(nint windowHandle) => GetForegroundProcessName();
     ScreenPoint? TryGetCaretScreenPosition(nint targetWindowHandle) => null;
     ScreenPoint? TryGetCursorScreenPosition() => null;
+    ScreenPoint? TryGetWindowCenterScreenPosition(nint targetWindowHandle) => null;
     Task SendCopyShortcutAsync(CancellationToken ct = default) => Task.CompletedTask;
     Task RestoreAndPasteAsync(nint targetWindowHandle, CancellationToken ct = default);
     async Task<PasteExecutionResult> RestoreAndPasteAsync(
@@ -124,7 +125,17 @@ public interface IForegroundWindowService
     bool IsAnimationsEnabled() => true;
 }
 
+public enum StartupRegistrationState
+{
+    Disabled = 0,
+    Enabled = 1,
+    DisabledByTaskManager = 2,
+    PathMismatch = 3,
+    Unsupported = 4
+}
+
 public interface IStartupRegistrationService
 {
     bool SetLaunchAtStartup(bool enabled, string? executablePath = null);
+    StartupRegistrationState GetStartupState(string? executablePath = null) => StartupRegistrationState.Disabled;
 }

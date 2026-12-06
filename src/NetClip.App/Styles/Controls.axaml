@@ -706,7 +706,7 @@
   </Style>
 
   <!-- Keyboard Accessibility Focus-Visible Adorners (WCAG 2.2 / Fluent 2, zero layout shift) -->
-  <Style Selector="Button, CheckBox, ToggleSwitch, ListBoxItem">
+  <Style Selector="Button, CheckBox, ToggleSwitch, ListBoxItem, ComboBox, Slider, NumericUpDown">
     <Setter Property="FocusAdorner">
       <FocusAdornerTemplate>
         <Border BorderBrush="{DynamicResource SecondaryBrush}"

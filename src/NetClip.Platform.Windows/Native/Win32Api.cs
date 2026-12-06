@@ -372,6 +372,10 @@ internal static class Win32Api
     [DllImport("user32.dll")]
     public static extern bool IsWindowVisible(nint hWnd);
 
+    [DllImport("user32.dll", SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    public static extern bool GetWindowRect(nint hWnd, out RECT lpRect);
+
     [DllImport("user32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
     public static extern int GetClassNameW(nint hWnd, [Out] char[] lpClassName, int nMaxCount);
 

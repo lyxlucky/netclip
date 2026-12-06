@@ -13,12 +13,30 @@ using NetClip.Infrastructure.Sync;
 
 namespace NetClip.App.ViewModels;
 
+public enum SettingsStatusSeverity
+{
+    Info = 0,
+    Success = 1,
+    Warning = 2,
+    Error = 3
+}
+
 /// <summary>
 /// Dedicated ViewModel for SettingsWindow covering all 6 left-navigation tabs:
 /// 03 General & Rules, 20 Hotkeys, Filters & Privacy, LAN Sync & Encryption, 05 Appearance, 06 Storage & Maintenance.
 /// </summary>
 public sealed partial class SettingsViewModel : ObservableObject
 {
+    public static readonly string[] OrderedTabKeys =
+    [
+        "general",
+        "hotkeys",
+        "privacy",
+        "lan",
+        "appearance",
+        "storage"
+    ];
+
     private readonly IClipboardHistoryService _historyService;
     private readonly ILanSyncService _lanSyncService;
     private readonly IDataTransferService _dataTransferService;
@@ -27,6 +45,10 @@ public sealed partial class SettingsViewModel : ObservableObject
     private readonly ILoggingControlService _loggingControl;
     private readonly ResolvedStoragePaths _storagePaths;
     private readonly int _activeHotkeyConflictCount;
+    private readonly bool _primaryHotkeyConflict;
+    private readonly bool _workbenchHotkeyConflict;
+    private readonly bool _plainTextHotkeyConflict;
+    private readonly bool _pauseCaptureHotkeyConflict;
 
     public event EventHandler? RequestClose;
     public event EventHandler? RequestOpenLanPairing;
@@ -60,6 +82,34 @@ public sealed partial class SettingsViewModel : ObservableObject
 
     // --- Tab 1: General & Rules (Screen 03) ---
     [ObservableProperty] private bool _launchAtStartup;
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(IsStartupToggleEnabled))]
+    [NotifyPropertyChangedFor(nameof(HasStartupStateWarning))]
+    [NotifyPropertyChangedFor(nameof(IsStartupPathMismatch))]
+    [NotifyPropertyChangedFor(nameof(StartupStateBadgeText))]
+    [NotifyPropertyChangedFor(nameof(StartupStateHintText))]
+    private StartupRegistrationState _startupState = StartupRegistrationState.Disabled;
+
+    public bool IsStartupToggleEnabled => StartupState != StartupRegistrationState.Unsupported;
+    public bool HasStartupStateWarning => StartupState is StartupRegistrationState.DisabledByTaskManager or StartupRegistrationState.PathMismatch;
+    public bool IsStartupPathMismatch => StartupState == StartupRegistrationState.PathMismatch;
+
+    public string StartupStateBadgeText => StartupState switch
+    {
+        StartupRegistrationState.DisabledByTaskManager => "任务管理器已禁用",
+        StartupRegistrationState.PathMismatch => "路径已变更",
+        StartupRegistrationState.Unsupported => "当前系统不支持",
+        _ => string.Empty
+    };
+
+    public string StartupStateHintText => StartupState switch
+    {
+        StartupRegistrationState.DisabledByTaskManager => "Windows 任务管理器「启动应用」已禁用 NetClip，请开启开关并保存以尝试恢复。",
+        StartupRegistrationState.PathMismatch => "检测到程序目录已移动，注册表开机自启仍指向旧路径，点击右侧按钮一键修复。",
+        StartupRegistrationState.Unsupported => "当前操作系统暂不支持自动写入开机自启项。",
+        _ => "系统登录时自动后台启动并静默驻留任务栏托盘。"
+    };
+
     [ObservableProperty] private bool _startMinimizedToTray;
     [ObservableProperty] private bool _showRecentClipsInTray = true;
     [ObservableProperty] private bool _autoDeduplicateAndPromote = true;
@@ -235,6 +285,22 @@ public sealed partial class SettingsViewModel : ObservableObject
     public string PlainTextHotkeySpaced => FormatSpaced(PlainTextHotkey);
     public string PauseCaptureHotkeySpaced => FormatSpaced(PauseCaptureHotkey);
 
+    public bool QuickPasteHotkeyHasConflict => _primaryHotkeyConflict && !string.IsNullOrWhiteSpace(QuickPasteHotkey);
+    public bool IsQuickPasteHotkeyOk => !QuickPasteHotkeyHasConflict && !string.IsNullOrWhiteSpace(QuickPasteHotkey);
+    public bool IsQuickPasteHotkeyUnbound => string.IsNullOrWhiteSpace(QuickPasteHotkey);
+
+    public bool WorkbenchHotkeyHasConflict => _workbenchHotkeyConflict && !string.IsNullOrWhiteSpace(WorkbenchHotkey);
+    public bool IsWorkbenchHotkeyOk => !WorkbenchHotkeyHasConflict && !string.IsNullOrWhiteSpace(WorkbenchHotkey);
+    public bool IsWorkbenchHotkeyUnbound => string.IsNullOrWhiteSpace(WorkbenchHotkey);
+
+    public bool PlainTextHotkeyHasConflict => _plainTextHotkeyConflict && !string.IsNullOrWhiteSpace(PlainTextHotkey);
+    public bool IsPlainTextHotkeyOk => !PlainTextHotkeyHasConflict && !string.IsNullOrWhiteSpace(PlainTextHotkey);
+    public bool IsPlainTextHotkeyUnbound => string.IsNullOrWhiteSpace(PlainTextHotkey);
+
+    public bool PauseCaptureHotkeyHasConflict => _pauseCaptureHotkeyConflict && !string.IsNullOrWhiteSpace(PauseCaptureHotkey);
+    public bool IsPauseCaptureHotkeyOk => !PauseCaptureHotkeyHasConflict && !string.IsNullOrWhiteSpace(PauseCaptureHotkey);
+    public bool IsPauseCaptureHotkeyUnbound => string.IsNullOrWhiteSpace(PauseCaptureHotkey);
+
     // --- Tab 3: Privacy, Ignored Apps & Custom Paste Rules ---
     public ObservableCollection<string> IgnoredApps { get; } = new();
     [ObservableProperty] private string _newIgnoredAppText = string.Empty;
@@ -326,8 +392,9 @@ public sealed partial class SettingsViewModel : ObservableObject
     [ObservableProperty] private int _listFontSize = 13;
 
     private bool _suppressLivePreview;
-    private bool _hasSaved;
+    private bool _suppressDirtyTracking;
     private AppSettings _draftBaseSettings = new();
+    private AppSettings _savedSnapshot = new();
 
     partial void OnSyncWindowsAccentColorChanged(bool value) { if (!_suppressLivePreview) PreviewAppearanceLive(); }
     partial void OnWindowMaterialIndexChanged(int value) { if (!_suppressLivePreview) PreviewAppearanceLive(); }
@@ -399,8 +466,36 @@ public sealed partial class SettingsViewModel : ObservableObject
     [ObservableProperty] private int _autoExpireDays = 30;
     [ObservableProperty] private int _maxClipSizeMB = 50;
     [ObservableProperty] private bool _autoCompressLargeImages = true;
-    [ObservableProperty] private string _statusBannerText = string.Empty;
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasStatusBanner))]
+    private string _statusBannerText = string.Empty;
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(IsStatusInfo))]
+    [NotifyPropertyChangedFor(nameof(IsStatusSuccess))]
+    [NotifyPropertyChangedFor(nameof(IsStatusWarning))]
+    [NotifyPropertyChangedFor(nameof(IsStatusError))]
+    private SettingsStatusSeverity _statusSeverity = SettingsStatusSeverity.Info;
+
+    public bool HasStatusBanner => !string.IsNullOrWhiteSpace(StatusBannerText);
+    public bool IsStatusInfo => StatusSeverity == SettingsStatusSeverity.Info;
+    public bool IsStatusSuccess => StatusSeverity == SettingsStatusSeverity.Success;
+    public bool IsStatusWarning => StatusSeverity == SettingsStatusSeverity.Warning;
+    public bool IsStatusError => StatusSeverity == SettingsStatusSeverity.Error;
+
     [ObservableProperty] private bool _confirmingClearUnpinned;
+    [ObservableProperty] private bool _hasUnsavedChanges;
+    [ObservableProperty] private bool _isConfirmingDiscardChanges;
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(IsNotSaving))]
+    private bool _isSaving;
+    public bool IsNotSaving => !IsSaving;
+
+    public void SetStatus(string message, SettingsStatusSeverity severity = SettingsStatusSeverity.Info)
+    {
+        StatusSeverity = severity;
+        StatusBannerText = message;
+    }
 
     // --- Tab 6: Diagnostics & Logging ---
     public IReadOnlyList<string> LogLevelOptions { get; } =
@@ -429,7 +524,11 @@ public sealed partial class SettingsViewModel : ObservableObject
         ResolvedStoragePaths storagePaths,
         IGlobalHotkeyService? hotkeyService = null,
         int activeHotkeyConflictCount = 0,
-        ILoggingControlService? loggingControl = null)
+        ILoggingControlService? loggingControl = null,
+        bool primaryHotkeyConflict = false,
+        bool workbenchHotkeyConflict = false,
+        bool plainTextHotkeyConflict = false,
+        bool pauseCaptureHotkeyConflict = false)
     {
         _historyService = historyService;
         _lanSyncService = lanSyncService;
@@ -437,10 +536,85 @@ public sealed partial class SettingsViewModel : ObservableObject
         _startupService = startupService;
         _storagePaths = storagePaths;
         _hotkeyService = hotkeyService;
-        _activeHotkeyConflictCount = Math.Max(0, activeHotkeyConflictCount);
+        _primaryHotkeyConflict = primaryHotkeyConflict;
+        _workbenchHotkeyConflict = workbenchHotkeyConflict;
+        _plainTextHotkeyConflict = plainTextHotkeyConflict;
+        _pauseCaptureHotkeyConflict = pauseCaptureHotkeyConflict;
+        var computedConflicts = (primaryHotkeyConflict ? 1 : 0) +
+                                (workbenchHotkeyConflict ? 1 : 0) +
+                                (plainTextHotkeyConflict ? 1 : 0) +
+                                (pauseCaptureHotkeyConflict ? 1 : 0);
+        _activeHotkeyConflictCount = Math.Max(Math.Max(0, activeHotkeyConflictCount), computedConflicts);
         _loggingControl = loggingControl ?? NullLoggingControlService.Instance;
 
-        LoadFromSettings(_historyService.CurrentSettings);
+        IgnoredApps.CollectionChanged += (_, _) => RecomputeDirtyState();
+        CustomPasteRules.CollectionChanged += (_, _) => RecomputeDirtyState();
+
+        LoadFromSettings(_historyService.CurrentSettings, updateSavedSnapshot: true);
+    }
+
+    protected override void OnPropertyChanged(System.ComponentModel.PropertyChangedEventArgs e)
+    {
+        base.OnPropertyChanged(e);
+        if (_suppressDirtyTracking)
+        {
+            return;
+        }
+
+        if (e.PropertyName is nameof(HasUnsavedChanges) or nameof(IsConfirmingDiscardChanges) or
+            nameof(StatusBannerText) or nameof(StatusSeverity) or nameof(HasStatusBanner) or
+            nameof(IsStatusInfo) or nameof(IsStatusSuccess) or nameof(IsStatusWarning) or nameof(IsStatusError) or
+            nameof(IsSaving) or nameof(IsNotSaving) or nameof(ActiveTab) or nameof(WindowHeaderTitle) or
+            nameof(RecordingActionKey) or nameof(HotkeySearchText) or nameof(NewIgnoredAppText) or
+            nameof(NewPasteRuleProcessName) or nameof(SelectedPasteRuleShortcutIndex) or
+            nameof(IsAutoRuleEditorOpen) or nameof(EditingAutoRuleId) or nameof(NewAutoRuleName) or
+            nameof(SelectedAutoRuleConditionIndex) or nameof(NewAutoRulePattern) or nameof(NewAutoRuleSourceAppFilter) or
+            nameof(SelectedAutoRuleTargetGroup) or nameof(ConfirmingClearUnpinned) or
+            nameof(IsLanSharedKeyVisible) or nameof(DatabaseSizeDisplay) or nameof(DatabaseCountSubtitle) or
+            nameof(ImageCacheSizeDisplay) or nameof(ImageCacheCountSubtitle) or nameof(PinnedCountDisplay) or
+            nameof(LogStorageSummaryDisplay) or nameof(LanListenerStatusText) or nameof(IsLanListenerRunning) or
+            nameof(ActiveLanError) or nameof(StartupState))
+        {
+            return;
+        }
+
+        RecomputeDirtyState();
+    }
+
+    private void RecomputeDirtyState()
+    {
+        if (_suppressDirtyTracking)
+        {
+            return;
+        }
+
+        var dirty = !AppSettingsSanitizer.AreEquivalent(BuildSettingsDraft(), _savedSnapshot);
+        HasUnsavedChanges = dirty;
+        if (!dirty && IsConfirmingDiscardChanges)
+        {
+            IsConfirmingDiscardChanges = false;
+        }
+    }
+
+    public void RefreshStartupState()
+    {
+        StartupState = _startupService.GetStartupState();
+    }
+
+    [RelayCommand]
+    private void RepairStartupRegistration()
+    {
+        var ok = _startupService.SetLaunchAtStartup(true);
+        RefreshStartupState();
+        if (ok)
+        {
+            LaunchAtStartup = true;
+            SetStatus("已修复开机自启注册表路径指向当前程序位置。", SettingsStatusSeverity.Success);
+        }
+        else
+        {
+            SetStatus("无法更新开机自启注册表（可能处于开发模式 dotnet.exe 运行或权限受限）。", SettingsStatusSeverity.Error);
+        }
     }
 
     public async Task RefreshDynamicMetricsAsync()
@@ -481,6 +655,7 @@ public sealed partial class SettingsViewModel : ObservableObject
         OnPropertyChanged(nameof(HasActiveLanError));
         OnPropertyChanged(nameof(LanPeersSummaryText));
         RefreshLogStorageSummary();
+        RefreshStartupState();
         await RefreshAutoRulesAsync();
     }
 
@@ -524,14 +699,21 @@ public sealed partial class SettingsViewModel : ObservableObject
         LogStorageSummaryDisplay = $"logs/ · {summary.FileCount} 个文件 · 共 {ImageInspectionHelper.FormatBytes(summary.TotalBytes)}";
     }
 
-    public void LoadFromSettings(AppSettings s)
+    public void LoadFromSettings(AppSettings s, bool updateSavedSnapshot = false)
     {
         var sanitized = AppSettingsSanitizer.Sanitize(s);
         _draftBaseSettings = sanitized;
         _suppressLivePreview = true;
+        _suppressDirtyTracking = true;
         try
         {
-        LaunchAtStartup = sanitized.LaunchAtStartup;
+        RefreshStartupState();
+        LaunchAtStartup = StartupState switch
+        {
+            StartupRegistrationState.Unsupported => false,
+            StartupRegistrationState.Enabled => true,
+            _ => sanitized.LaunchAtStartup
+        };
         StartMinimizedToTray = sanitized.StartMinimizedToTray;
         ShowRecentClipsInTray = sanitized.ShowRecentClipsInTray;
         AutoDeduplicateAndPromote = sanitized.AutoDeduplicateAndPromote;
@@ -628,6 +810,18 @@ public sealed partial class SettingsViewModel : ObservableObject
         finally
         {
             _suppressLivePreview = false;
+            _suppressDirtyTracking = false;
+        }
+
+        if (updateSavedSnapshot)
+        {
+            _savedSnapshot = BuildSettingsDraft();
+            HasUnsavedChanges = false;
+            IsConfirmingDiscardChanges = false;
+        }
+        else
+        {
+            RecomputeDirtyState();
         }
     }
 
@@ -665,6 +859,18 @@ public sealed partial class SettingsViewModel : ObservableObject
         OnPropertyChanged(nameof(WorkbenchHotkeySpaced));
         OnPropertyChanged(nameof(PlainTextHotkeySpaced));
         OnPropertyChanged(nameof(PauseCaptureHotkeySpaced));
+        OnPropertyChanged(nameof(QuickPasteHotkeyHasConflict));
+        OnPropertyChanged(nameof(IsQuickPasteHotkeyOk));
+        OnPropertyChanged(nameof(IsQuickPasteHotkeyUnbound));
+        OnPropertyChanged(nameof(WorkbenchHotkeyHasConflict));
+        OnPropertyChanged(nameof(IsWorkbenchHotkeyOk));
+        OnPropertyChanged(nameof(IsWorkbenchHotkeyUnbound));
+        OnPropertyChanged(nameof(PlainTextHotkeyHasConflict));
+        OnPropertyChanged(nameof(IsPlainTextHotkeyOk));
+        OnPropertyChanged(nameof(IsPlainTextHotkeyUnbound));
+        OnPropertyChanged(nameof(PauseCaptureHotkeyHasConflict));
+        OnPropertyChanged(nameof(IsPauseCaptureHotkeyOk));
+        OnPropertyChanged(nameof(IsPauseCaptureHotkeyUnbound));
     }
 
     [RelayCommand]
@@ -673,6 +879,32 @@ public sealed partial class SettingsViewModel : ObservableObject
         ActiveTab = tabKey;
         RecordingActionKey = null;
         ConfirmingClearUnpinned = false;
+    }
+
+    public void SelectTabByIndex(int zeroBasedIndex)
+    {
+        if (zeroBasedIndex >= 0 && zeroBasedIndex < OrderedTabKeys.Length)
+        {
+            SelectTab(OrderedTabKeys[zeroBasedIndex]);
+        }
+    }
+
+    public void SelectRelativeTab(int delta)
+    {
+        var currentIndex = Array.IndexOf(OrderedTabKeys, ActiveTab);
+        if (currentIndex < 0) currentIndex = 0;
+        var nextIndex = (currentIndex + delta + OrderedTabKeys.Length) % OrderedTabKeys.Length;
+        SelectTab(OrderedTabKeys[nextIndex]);
+    }
+
+    [RelayCommand]
+    private void EditHotkeyFromOverview(string actionKey)
+    {
+        ActiveTab = "hotkeys";
+        HotkeySearchText = string.Empty;
+        ConfirmingClearUnpinned = false;
+        RecordingActionKey = actionKey;
+        SetStatus("请按下新的组合键以绑定热键，按 Esc 取消录制。", SettingsStatusSeverity.Info);
     }
 
     [RelayCommand]
@@ -807,9 +1039,24 @@ public sealed partial class SettingsViewModel : ObservableObject
     [RelayCommand]
     private void ResetAllHotkeysToDefault()
     {
+        var defaults = new AppSettings().WithHotkeyPreset("NetClip");
         SelectedHotkeyPresetIndex = 0;
-        ApplyPreset("NetClip");
-        StatusBannerText = "已恢复 NetClip 默认快捷键方案。";
+        HotkeyPreset = defaults.HotkeyPreset;
+        QuickPasteHotkey = HotkeyParser.FormatGesture(defaults.HotkeyModifiers, defaults.HotkeyKey);
+        WorkbenchHotkey = HotkeyParser.FormatGesture(defaults.WorkbenchHotkeyModifiers, defaults.WorkbenchHotkeyKey);
+        PlainTextHotkey = HotkeyParser.FormatGesture(defaults.PlainTextPasteHotkeyModifiers, defaults.PlainTextPasteHotkeyKey);
+        PauseCaptureHotkey = HotkeyParser.FormatGesture(defaults.PauseCaptureHotkeyModifiers, defaults.PauseCaptureHotkeyKey);
+        InWindowQuickRange = defaults.InWindowQuickPasteRange;
+        InWindowPlainPaste = FormatSpaced(defaults.InWindowPlainPasteShortcut);
+        InWindowLightbox = FormatSpaced(defaults.InWindowLightboxShortcut);
+        InWindowMergePaste = FormatSpaced(defaults.InWindowMergePasteShortcut);
+        InWindowPin = FormatSpaced(defaults.InWindowPinShortcut);
+        SingleDigitQuickPaste = defaults.SingleDigitQuickPaste;
+        AllowWinKeyModifier = defaults.AllowWinKeyModifier;
+        RecordingActionKey = null;
+        NotifyHotkeyStringsChanged();
+        UpdateHotkeySummary();
+        SetStatus("已恢复 NetClip 默认全局热键、窗口内快捷键与高级按键开关。", SettingsStatusSeverity.Success);
     }
 
     [RelayCommand]
@@ -1288,13 +1535,13 @@ public sealed partial class SettingsViewModel : ObservableObject
         }
         catch (Exception ex) when (ex is InvalidDataException or JsonException or IOException or UnauthorizedAccessException)
         {
-            StatusBannerText = $"导入配置失败：{ex.Message}";
+            SetStatus($"导入配置失败：{ex.Message}", SettingsStatusSeverity.Error);
             return;
         }
 
         if (loaded is null)
         {
-            StatusBannerText = "未找到或无法解析配置文件，当前设置未更改。";
+            SetStatus("未找到或无法解析配置文件，当前设置未更改。", SettingsStatusSeverity.Error);
             return;
         }
 
@@ -1317,9 +1564,9 @@ public sealed partial class SettingsViewModel : ObservableObject
             SavedWorkbenchHeight = loaded.SavedWorkbenchHeight ?? cur.SavedWorkbenchHeight
         };
 
-        LoadFromSettings(merged);
+        LoadFromSettings(merged, updateSavedSnapshot: false);
         PreviewAppearanceLive();
-        StatusBannerText = "已加载配置 JSON（已保留本机现有局域网密钥与窗口几何），点击「保存并应用设置」生效。";
+        SetStatus("已加载配置 JSON（已保留本机现有局域网密钥与窗口几何），点击「保存并应用」生效。", SettingsStatusSeverity.Success);
     }
 
     public async Task MigrateDatabasePathAsync(string targetFolder)
@@ -1471,54 +1718,127 @@ public sealed partial class SettingsViewModel : ObservableObject
     }
 
     [RelayCommand]
-    private async Task SaveAndApplyAsync()
-    {
-        var updated = BuildSettingsDraft();
-        _startupService.SetLaunchAtStartup(updated.LaunchAtStartup);
-        await _historyService.UpdateSettingsAsync(updated);
-        _loggingControl.ApplySettings(
-            updated.LogLevel,
-            updated.AutoRevertDebugLogAfter30Min,
-            updated.EnableStructuredJsonLog);
-        ThemeAppearanceService.ApplyAll(updated);
+    private Task ApplyOnlyAsync() => SaveSettingsCoreAsync(closeAfterSave: false);
 
-        if (updated.LanSyncEnabled)
+    [RelayCommand]
+    private Task SaveAndApplyAsync() => SaveSettingsCoreAsync(closeAfterSave: true);
+
+    private async Task SaveSettingsCoreAsync(bool closeAfterSave)
+    {
+        if (IsSaving)
         {
-            await _lanSyncService.StartAsync(updated.LanSyncPort, updated.LanSyncSharedKey, updated.LanDeviceName);
-            if (!_lanSyncService.IsRunning)
+            return;
+        }
+
+        IsSaving = true;
+        IsConfirmingDiscardChanges = false;
+        try
+        {
+            var updated = BuildSettingsDraft();
+
+            var needsStartupUpdate = IsStartupToggleEnabled &&
+                (updated.LaunchAtStartup != _savedSnapshot.LaunchAtStartup ||
+                 (updated.LaunchAtStartup && StartupState != StartupRegistrationState.Enabled));
+
+            if (needsStartupUpdate)
             {
-                var bindMsg = _lanSyncService.LastError?.ErrorMessage ?? $"无法监听 TCP 端口 {updated.LanSyncPort}";
-                ActiveLanError = _lanSyncService.LastError;
-                OnPropertyChanged(nameof(HasActiveLanError));
-                StatusBannerText = bindMsg;
-                StatusFeedback?.Invoke(this, $"设置已保存，但局域网监听启动失败：{bindMsg}");
-                _hasSaved = true;
-                SettingsApplied?.Invoke(this, updated);
-                return;
+                var startupOk = _startupService.SetLaunchAtStartup(updated.LaunchAtStartup);
+                RefreshStartupState();
+                if (!startupOk)
+                {
+                    var actualEnabled = StartupState is StartupRegistrationState.Enabled or StartupRegistrationState.PathMismatch;
+                    LaunchAtStartup = actualEnabled;
+                    SetStatus(
+                        "开机自启注册表写入失败（可能处于开发模式 dotnet.exe 运行或权限受限），已回滚开关状态。",
+                        SettingsStatusSeverity.Error);
+                    return;
+                }
+            }
+
+            await _historyService.UpdateSettingsAsync(updated);
+            _loggingControl.ApplySettings(
+                updated.LogLevel,
+                updated.AutoRevertDebugLogAfter30Min,
+                updated.EnableStructuredJsonLog);
+
+            _draftBaseSettings = _historyService.CurrentSettings;
+            _savedSnapshot = BuildSettingsDraft();
+            HasUnsavedChanges = false;
+
+            if (updated.LanSyncEnabled)
+            {
+                await _lanSyncService.StartAsync(updated.LanSyncPort, updated.LanSyncSharedKey, updated.LanDeviceName);
+                if (!_lanSyncService.IsRunning)
+                {
+                    var bindMsg = _lanSyncService.LastError?.ErrorMessage ?? $"无法监听 TCP 端口 {updated.LanSyncPort}";
+                    ActiveLanError = _lanSyncService.LastError;
+                    OnPropertyChanged(nameof(HasActiveLanError));
+                    SetStatus(bindMsg, SettingsStatusSeverity.Error);
+                    StatusFeedback?.Invoke(this, $"设置已保存，但局域网监听启动失败：{bindMsg}");
+                    SettingsApplied?.Invoke(this, updated);
+                    return;
+                }
+            }
+            else
+            {
+                await _lanSyncService.StopAsync();
+            }
+
+            SettingsApplied?.Invoke(this, updated);
+            var okMsg = closeAfterSave ? "设置已保存并立即应用" : "设置已应用并生效";
+            SetStatus(okMsg, SettingsStatusSeverity.Success);
+            StatusFeedback?.Invoke(this, okMsg);
+
+            if (closeAfterSave)
+            {
+                RequestClose?.Invoke(this, EventArgs.Empty);
             }
         }
-        else
+        catch (Exception ex)
         {
-            await _lanSyncService.StopAsync();
+            AppLoggerHub.CreateLogger<SettingsViewModel>().ViewModelOperationFailed(ex, nameof(SettingsViewModel), "SaveSettingsCoreAsync");
+            SetStatus($"保存设置失败：{ex.Message}", SettingsStatusSeverity.Error);
         }
-
-        _hasSaved = true;
-        SettingsApplied?.Invoke(this, updated);
-        StatusFeedback?.Invoke(this, "设置已保存并立即应用");
-        RequestClose?.Invoke(this, EventArgs.Empty);
+        finally
+        {
+            IsSaving = false;
+        }
     }
 
     public void RevertLivePreviewIfUnsaved()
     {
-        if (!_hasSaved)
-        {
-            ThemeAppearanceService.ApplyAll(_historyService.CurrentSettings);
-        }
+        // Always restore to the latest persisted CurrentSettings so even after a partial save failure
+        // (e.g., LAN bind failure) any subsequent unsaved appearance preview is cleanly reverted.
+        ThemeAppearanceService.ApplyAll(_historyService.CurrentSettings);
     }
 
     [RelayCommand]
     private void Cancel()
     {
+        if (HasUnsavedChanges && !IsConfirmingDiscardChanges)
+        {
+            IsConfirmingDiscardChanges = true;
+            SetStatus("检测到未保存的设置更改，是否放弃并关闭？", SettingsStatusSeverity.Warning);
+            return;
+        }
+
+        ConfirmDiscardAndClose();
+    }
+
+    [RelayCommand]
+    private void ContinueEditing()
+    {
+        IsConfirmingDiscardChanges = false;
+        if (StatusSeverity == SettingsStatusSeverity.Warning)
+        {
+            SetStatus(string.Empty, SettingsStatusSeverity.Info);
+        }
+    }
+
+    [RelayCommand]
+    private void ConfirmDiscardAndClose()
+    {
+        IsConfirmingDiscardChanges = false;
         RevertLivePreviewIfUnsaved();
         RequestClose?.Invoke(this, EventArgs.Empty);
     }

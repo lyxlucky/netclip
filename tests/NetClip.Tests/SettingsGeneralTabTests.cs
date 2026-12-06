@@ -3,12 +3,14 @@ using System.Text.Json;
 using Microsoft.Data.Sqlite;
 using NetClip.App.Services;
 using NetClip.App.ViewModels;
+using NetClip.App.Views;
 using NetClip.Core.Abstractions;
 using NetClip.Core.Models;
 using NetClip.Core.Services;
 using NetClip.Infrastructure.Data;
 using NetClip.Infrastructure.Storage;
 using NetClip.Infrastructure.Sync;
+using NetClip.Platform.Windows;
 using Xunit;
 
 namespace NetClip.Tests;
@@ -295,6 +297,177 @@ public sealed class SettingsGeneralTabTests : IAsyncLifetime
         Assert.DoesNotContain(vm.AutoRules, r => r.Id == createdVm.Id);
     }
 
+    // --- Stage 2 (P1 & UX) Tests ---
+
+    [Fact]
+    public async Task SaveAndApply_WhenStartupRegistrationFails_RevertsToggleAndShowsError()
+    {
+        await using var lanSync = new LanSyncService(_peerRepo, _historyService, _imageStorage);
+        var failingStartup = new ConfigurableStartupService(StartupRegistrationState.Disabled, setResult: false);
+        var vm = new SettingsViewModel(_historyService, lanSync, _dataTransfer, failingStartup, _storagePaths);
+
+        var closed = false;
+        vm.RequestClose += (_, _) => closed = true;
+
+        vm.LaunchAtStartup = true;
+        await vm.SaveAndApplyCommand.ExecuteAsync(null);
+
+        Assert.False(closed);
+        Assert.False(vm.LaunchAtStartup);
+        Assert.False(_historyService.CurrentSettings.LaunchAtStartup);
+        Assert.Equal(SettingsStatusSeverity.Error, vm.StatusSeverity);
+        Assert.Contains("开机自启注册表写入失败", vm.StatusBannerText);
+    }
+
+    [Fact]
+    public async Task StartupState_DetectsTaskManagerDisabled_PathMismatch_AndUnsupportedPlatform()
+    {
+        Assert.True(WindowsStartupService.IsStartupApprovedDisabled([0x03, 0x00, 0x00, 0x00]));
+        Assert.False(WindowsStartupService.IsStartupApprovedDisabled([0x02, 0x00, 0x00, 0x00]));
+        Assert.Equal(@"C:\Apps\NetClip.exe", WindowsStartupService.ExtractExecutablePathFromCommand("\"C:\\Apps\\NetClip.exe\" --minimized"));
+
+        await using var lanSync = new LanSyncService(_peerRepo, _historyService, _imageStorage);
+
+        var unsupportedVm = new SettingsViewModel(
+            _historyService, lanSync, _dataTransfer,
+            new ConfigurableStartupService(StartupRegistrationState.Unsupported, setResult: false),
+            _storagePaths);
+        Assert.False(unsupportedVm.IsStartupToggleEnabled);
+        Assert.False(unsupportedVm.LaunchAtStartup);
+
+        var mismatchStartup = new ConfigurableStartupService(StartupRegistrationState.PathMismatch, setResult: true);
+        var mismatchVm = new SettingsViewModel(_historyService, lanSync, _dataTransfer, mismatchStartup, _storagePaths);
+        Assert.True(mismatchVm.IsStartupPathMismatch);
+        Assert.True(mismatchVm.HasStartupStateWarning);
+
+        mismatchStartup.NextStateAfterSet = StartupRegistrationState.Enabled;
+        mismatchVm.RepairStartupRegistrationCommand.Execute(null);
+        Assert.Equal(StartupRegistrationState.Enabled, mismatchVm.StartupState);
+        Assert.Equal(SettingsStatusSeverity.Success, mismatchVm.StatusSeverity);
+    }
+
+    [Fact]
+    public async Task RevertLivePreview_AfterPartialSaveFailure_RestoresPersistedTheme()
+    {
+        var failingLan = new PortBindFailingLanSyncService();
+        var vm = new SettingsViewModel(_historyService, failingLan, _dataTransfer, new StubStartupService(), _storagePaths);
+
+        // Persist Light theme with LAN enabled -> LAN port bind fails so window stays open
+        vm.ThemeMode = AppThemeMode.Light;
+        vm.AccentColorHex = "#33628B";
+        vm.LanSyncEnabled = true;
+        vm.LanSharedKey = LanCryptoHelper.GenerateRandomSharedKey();
+
+        var closed = false;
+        vm.RequestClose += (_, _) => closed = true;
+        await vm.SaveAndApplyCommand.ExecuteAsync(null);
+
+        Assert.False(closed);
+        Assert.Equal(SettingsStatusSeverity.Error, vm.StatusSeverity);
+        Assert.Equal(AppThemeMode.Light, _historyService.CurrentSettings.ThemeMode);
+        Assert.Equal("#33628B", _historyService.CurrentSettings.AccentColorHex);
+
+        // User subsequently previews Dark theme without saving, then cancels
+        vm.SetThemeModeCommand.Execute("dark");
+        vm.SelectAccentPresetCommand.Execute("#146C2E");
+        Assert.True(vm.HasUnsavedChanges);
+
+        // Cancel prompts confirmation first, then ConfirmDiscardAndClose reverts against CurrentSettings
+        vm.CancelCommand.Execute(null);
+        Assert.True(vm.IsConfirmingDiscardChanges);
+        Assert.False(closed);
+
+        vm.ConfirmDiscardAndCloseCommand.Execute(null);
+        Assert.True(closed);
+        // Persisted settings remain Light + #33628B (RevertLivePreviewIfUnsaved always applies CurrentSettings)
+        Assert.Equal(AppThemeMode.Light, _historyService.CurrentSettings.ThemeMode);
+        Assert.Equal("#33628B", _historyService.CurrentSettings.AccentColorHex);
+    }
+
+    [Fact]
+    public void SettingsWindow_EscapeWhenComboBoxOpen_DoesNotCloseWindow()
+    {
+        Assert.False(SettingsWindow.ShouldHandleEscapeToClose(isRecordingHotkey: false, hasOpenComboBoxDropDown: true, alreadyHandled: false));
+        Assert.False(SettingsWindow.ShouldHandleEscapeToClose(isRecordingHotkey: true, hasOpenComboBoxDropDown: false, alreadyHandled: false));
+        Assert.False(SettingsWindow.ShouldHandleEscapeToClose(isRecordingHotkey: false, hasOpenComboBoxDropDown: false, alreadyHandled: true));
+        Assert.True(SettingsWindow.ShouldHandleEscapeToClose(isRecordingHotkey: false, hasOpenComboBoxDropDown: false, alreadyHandled: false));
+    }
+
+    [Fact]
+    public async Task DirtyState_TracksUnsavedChanges_AndApplyOnlyKeepsWindowOpen()
+    {
+        await using var lanSync = new LanSyncService(_peerRepo, _historyService, _imageStorage);
+        var vm = new SettingsViewModel(_historyService, lanSync, _dataTransfer, new StubStartupService(), _storagePaths);
+
+        Assert.False(vm.HasUnsavedChanges);
+
+        vm.ListFontSize = 16;
+        Assert.True(vm.HasUnsavedChanges);
+
+        var closed = false;
+        vm.RequestClose += (_, _) => closed = true;
+
+        await vm.ApplyOnlyCommand.ExecuteAsync(null);
+        Assert.False(closed);
+        Assert.False(vm.HasUnsavedChanges);
+        Assert.Equal(16, _historyService.CurrentSettings.ListFontSize);
+        Assert.Equal(SettingsStatusSeverity.Success, vm.StatusSeverity);
+
+        // Clean Cancel with no unsaved changes closes immediately without confirmation
+        vm.CancelCommand.Execute(null);
+        Assert.False(vm.IsConfirmingDiscardChanges);
+        Assert.True(closed);
+    }
+
+    [Fact]
+    public async Task ResetAllHotkeysToDefault_ResetsInWindowAndAdvancedToggles_AndEditOverviewJumpsToRecording()
+    {
+        await using var lanSync = new LanSyncService(_peerRepo, _historyService, _imageStorage);
+        var vm = new SettingsViewModel(
+            _historyService, lanSync, _dataTransfer, new StubStartupService(), _storagePaths,
+            primaryHotkeyConflict: true);
+
+        Assert.True(vm.QuickPasteHotkeyHasConflict);
+        Assert.False(vm.IsQuickPasteHotkeyOk);
+        Assert.True(vm.IsWorkbenchHotkeyOk);
+
+        vm.EditHotkeyFromOverviewCommand.Execute("workbench");
+        Assert.Equal("hotkeys", vm.ActiveTab);
+        Assert.Equal("workbench", vm.RecordingActionKey);
+        Assert.True(vm.IsRecordingWorkbench);
+
+        vm.InWindowQuickRange = "Alt + 1 .. 9";
+        vm.InWindowPlainPaste = "Ctrl + Enter";
+        vm.SingleDigitQuickPaste = false;
+        vm.AllowWinKeyModifier = true;
+        vm.ClearHotkeyCommand.Execute("pause_capture");
+        Assert.True(vm.IsPauseCaptureHotkeyUnbound);
+
+        vm.ResetAllHotkeysToDefaultCommand.Execute(null);
+        Assert.Equal("Ctrl + 1 .. 9", vm.InWindowQuickRange);
+        Assert.Equal("Shift + Enter", vm.InWindowPlainPaste);
+        Assert.True(vm.SingleDigitQuickPaste);
+        Assert.False(vm.AllowWinKeyModifier);
+        Assert.Equal("Ctrl+Shift+P", vm.PauseCaptureHotkey);
+        Assert.Null(vm.RecordingActionKey);
+        Assert.Equal(SettingsStatusSeverity.Success, vm.StatusSeverity);
+
+        // Keyboard tab navigation helpers
+        vm.SelectTabByIndex(4);
+        Assert.Equal("appearance", vm.ActiveTab);
+        vm.SelectRelativeTab(+1);
+        Assert.Equal("storage", vm.ActiveTab);
+        vm.SelectRelativeTab(+1);
+        Assert.Equal("general", vm.ActiveTab);
+    }
+
+    [Fact]
+    public void TrayClickDeactivateDebounce_SuppressesUpTo350ms()
+    {
+        Assert.True(TrayWindowAnchorHelper.ShouldSuppressToggleAfterDeactivate(1000, 1349, TrayWindowAnchorHelper.TrayClickDeactivateDebounceMs));
+        Assert.False(TrayWindowAnchorHelper.ShouldSuppressToggleAfterDeactivate(1000, 1350, TrayWindowAnchorHelper.TrayClickDeactivateDebounceMs));
+    }
+
     private sealed class TestClock(DateTimeOffset start) : TimeProvider
     {
         private DateTimeOffset _now = start;
@@ -322,5 +495,53 @@ public sealed class SettingsGeneralTabTests : IAsyncLifetime
     private sealed class StubStartupService : IStartupRegistrationService
     {
         public bool SetLaunchAtStartup(bool enabled, string? executablePath = null) => true;
+    }
+
+    private sealed class ConfigurableStartupService(StartupRegistrationState initialState, bool setResult) : IStartupRegistrationService
+    {
+        private StartupRegistrationState _state = initialState;
+        public StartupRegistrationState? NextStateAfterSet { get; set; }
+
+        public bool SetLaunchAtStartup(bool enabled, string? executablePath = null)
+        {
+            if (setResult && NextStateAfterSet.HasValue)
+            {
+                _state = NextStateAfterSet.Value;
+            }
+
+            return setResult;
+        }
+
+        public StartupRegistrationState GetStartupState(string? executablePath = null) => _state;
+    }
+
+    private sealed class PortBindFailingLanSyncService : ILanSyncService
+    {
+        public event EventHandler? PeersChanged { add { } remove { } }
+        public event EventHandler<LanSyncErrorState>? SyncErrorOccurred { add { } remove { } }
+        public event EventHandler<ClipboardEntry>? ClipReceivedFromPeer { add { } remove { } }
+
+        public bool IsRunning => false;
+        public int ListenPort => 23443;
+        public string LocalDeviceName => "TEST";
+        public string LocalKeyFingerprint => "FP01";
+        public LanSyncErrorState? LastError { get; private set; }
+
+        public Task StartAsync(int port, string sharedKey, string deviceName, CancellationToken ct = default)
+        {
+            LastError = new LanSyncErrorState(0, deviceName, $"0.0.0.0:{port}", "PORT_BIND_FAILED", $"端口 {port} 被占用", DateTimeOffset.UtcNow);
+            return Task.CompletedTask;
+        }
+
+        public Task StopAsync(CancellationToken ct = default) => Task.CompletedTask;
+        public Task<IReadOnlyList<LanPeer>> GetPeersAsync(CancellationToken ct = default) => Task.FromResult<IReadOnlyList<LanPeer>>([]);
+        public Task<LanPeer> AddOrUpdatePeerAsync(LanPeer peer, CancellationToken ct = default) => Task.FromResult(peer);
+        public Task RemovePeerAsync(long peerId, CancellationToken ct = default) => Task.CompletedTask;
+        public Task<IReadOnlyList<DiscoveredLanPeer>> DiscoverPeersAsync(int port, TimeSpan timeout, CancellationToken ct = default) => Task.FromResult<IReadOnlyList<DiscoveredLanPeer>>([]);
+        public Task<LanHandshakeResult> TestHandshakeAsync(string host, int port, string sharedKey, CancellationToken ct = default) => Task.FromResult(new LanHandshakeResult(false, ErrorCode: "PORT_BIND_FAILED"));
+        public Task<(bool Succeeded, string? ErrorCode, string? ErrorMessage)> SendClipToPeerAsync(LanPeer peer, ClipboardEntry entry, CancellationToken ct = default) => Task.FromResult<(bool, string?, string?)>((false, "PORT_BIND_FAILED", "端口占用"));
+        public Task<(int SentCount, int FailedCount)> BroadcastClipAsync(ClipboardEntry entry, CancellationToken ct = default) => Task.FromResult((0, 0));
+        public string ComputeKeyFingerprint(string sharedKey) => "FP01";
+        public ValueTask DisposeAsync() => ValueTask.CompletedTask;
     }
 }

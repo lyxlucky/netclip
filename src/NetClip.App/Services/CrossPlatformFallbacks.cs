@@ -73,4 +73,5 @@ public sealed class NoOpForegroundWindowService : IForegroundWindowService
 public sealed class NoOpStartupRegistrationService : IStartupRegistrationService
 {
     public bool SetLaunchAtStartup(bool enabled, string? executablePath = null) => false;
+    public StartupRegistrationState GetStartupState(string? executablePath = null) => StartupRegistrationState.Unsupported;
 }
