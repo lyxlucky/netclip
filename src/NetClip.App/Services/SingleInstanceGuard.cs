@@ -13,16 +13,22 @@ public sealed class SingleInstanceGuard : IDisposable
     private readonly ILogger<SingleInstanceGuard> _logger;
     private readonly CancellationTokenSource _cts = new();
     private Thread? _listenerThread;
+    private int _disposed;
 
     public bool IsPrimaryInstance { get; }
     public event EventHandler? ActivationRequested;
 
     public SingleInstanceGuard(ILogger<SingleInstanceGuard>? logger = null)
+        : this(MutexName, EventName, logger)
+    {
+    }
+
+    internal SingleInstanceGuard(string mutexName, string eventName, ILogger<SingleInstanceGuard>? logger = null)
     {
         _logger = logger ?? NullLogger<SingleInstanceGuard>.Instance;
-        _mutex = new Mutex(initiallyOwned: true, MutexName, out var createdNew);
+        _mutex = new Mutex(initiallyOwned: true, mutexName, out var createdNew);
         IsPrimaryInstance = createdNew;
-        _activateEvent = new EventWaitHandle(false, EventResetMode.AutoReset, EventName);
+        _activateEvent = new EventWaitHandle(false, EventResetMode.AutoReset, eventName);
 
         if (IsPrimaryInstance)
         {
@@ -67,10 +73,15 @@ public sealed class SingleInstanceGuard : IDisposable
 
     public void Dispose()
     {
-        _cts.Cancel();
-        _listenerThread?.Join(TimeSpan.FromSeconds(1));
-        _cts.Dispose();
-        _activateEvent.Dispose();
+        if (Interlocked.Exchange(ref _disposed, 1) != 0)
+        {
+            return;
+        }
+
+        try { _cts.Cancel(); } catch (ObjectDisposedException) { }
+        try { _listenerThread?.Join(TimeSpan.FromSeconds(1)); } catch { }
+        try { _cts.Dispose(); } catch { }
+        try { _activateEvent.Dispose(); } catch { }
         if (IsPrimaryInstance)
         {
             try
@@ -80,8 +91,11 @@ public sealed class SingleInstanceGuard : IDisposable
             catch (ApplicationException)
             {
             }
+            catch (ObjectDisposedException)
+            {
+            }
         }
 
-        _mutex.Dispose();
+        try { _mutex.Dispose(); } catch { }
     }
 }

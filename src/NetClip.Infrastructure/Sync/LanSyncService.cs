@@ -58,6 +58,7 @@ public sealed class LanSyncService : ILanSyncService
     private static readonly string AppVersionString = ResolveAppVersionString();
     private static readonly TimeSpan HeartbeatInterval = TimeSpan.FromSeconds(30);
     private static readonly TimeSpan OfflineRetryEntryTtl = TimeSpan.FromMinutes(15);
+    private static readonly int[] PortBindRetryDelaysMs = [60, 120, 180, 240];
     private const int MaxTransferLogEntries = 50;
     private const int MaxPendingRetriesPerPeer = 3;
 
@@ -195,19 +196,50 @@ public sealed class LanSyncService : ILanSyncService
             await RefreshKeyCacheAsync(ct).ConfigureAwait(false);
             _daemonCts = new CancellationTokenSource();
 
-            try
+            Exception? bindException = null;
+            TcpListener? startedListener = null;
+            for (var attempt = 0; attempt <= PortBindRetryDelaysMs.Length; attempt++)
             {
-                _tcpListener = new TcpListener(IPAddress.Any, ListenPort);
-                if (OperatingSystem.IsWindows())
+                ct.ThrowIfCancellationRequested();
+                TcpListener? candidate = null;
+                try
                 {
-                    _tcpListener.Server.ExclusiveAddressUse = true;
-                }
-                else
-                {
-                    _tcpListener.Server.SetSocketOption(SocketOptionLevel.Socket, SocketOptionName.ReuseAddress, true);
-                }
+                    candidate = new TcpListener(IPAddress.Any, ListenPort);
+                    if (OperatingSystem.IsWindows())
+                    {
+                        candidate.Server.ExclusiveAddressUse = true;
+                    }
+                    else
+                    {
+                        candidate.Server.SetSocketOption(SocketOptionLevel.Socket, SocketOptionName.ReuseAddress, true);
+                    }
 
-                _tcpListener.Start();
+                    candidate.Start();
+                    startedListener = candidate;
+                    bindException = null;
+                    break;
+                }
+                catch (SocketException sockEx) when (
+                    attempt < PortBindRetryDelaysMs.Length &&
+                    sockEx.SocketErrorCode is SocketError.AddressAlreadyInUse or SocketError.AccessDenied)
+                {
+                    try { candidate?.Stop(); } catch { }
+                    try { candidate?.Dispose(); } catch { }
+                    bindException = sockEx;
+                    await Task.Delay(PortBindRetryDelaysMs[attempt], ct).ConfigureAwait(false);
+                }
+                catch (Exception ex)
+                {
+                    try { candidate?.Stop(); } catch { }
+                    try { candidate?.Dispose(); } catch { }
+                    bindException = ex;
+                    break;
+                }
+            }
+
+            if (startedListener is not null)
+            {
+                _tcpListener = startedListener;
                 IsRunning = true;
                 if (LastError?.ErrorCode == "PORT_BIND_FAILED")
                 {
@@ -217,8 +249,9 @@ public sealed class LanSyncService : ILanSyncService
                 _tcpAcceptLoop = Task.Run(() => RunTcpAcceptLoopAsync(_tcpListener, _daemonCts.Token));
                 _logger.LanTcpListenerStarted(ListenPort, LocalDeviceName, LocalDeviceId);
             }
-            catch (Exception ex)
+            else
             {
+                var ex = bindException ?? new SocketException((int)SocketError.AddressAlreadyInUse);
                 IsRunning = false;
                 var errMsg = $"无法监听局域网 TCP 端口 {ListenPort}（可能被占用或权限不足）：{ex.Message}";
                 _logger.LanTcpListenerBindFailed(ex, ListenPort, ex.Message);
@@ -2262,6 +2295,7 @@ public sealed class LanSyncService : ILanSyncService
         IsRunning = false;
         try { _daemonCts?.Cancel(); } catch { }
         try { _tcpListener?.Stop(); } catch { }
+        try { _tcpListener?.Dispose(); } catch { }
         try { _udpDiscoveryListener?.Close(); } catch { }
         try { _udpDiscoveryListener?.Dispose(); } catch { }
         _tcpListener = null;

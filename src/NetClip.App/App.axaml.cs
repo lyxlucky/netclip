@@ -5,6 +5,7 @@ using Avalonia.Controls.ApplicationLifetimes;
 using Avalonia.Markup.Xaml;
 using Avalonia.Media.Imaging;
 using Avalonia.Threading;
+using Microsoft.Data.Sqlite;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using NetClip.App.Services;
@@ -67,6 +68,9 @@ public partial class App : Application
 
     private readonly SemaphoreSlim _hotkeySyncGate = new(1, 1);
     private readonly CancellationTokenSource _shutdownCts = new();
+    private int _restartInitiated;
+    private int _shutdownCleanupCompleted;
+    private bool _lanEventsAttached;
 
     public static SingleInstanceGuard? InstanceGuard { get; set; }
     public static NetClipLoggingRuntime? LoggingRuntime { get; set; }
@@ -648,10 +652,11 @@ public partial class App : Application
                 await _historyService.UpdateSettingsAsync(settings);
             }
 
-            if (_lanSyncService is not null)
+            if (_lanSyncService is not null && !_lanEventsAttached)
             {
                 _lanSyncService.ClipReceivedFromPeer += OnLanClipReceivedForAutoClipboard;
                 _lanSyncService.PeersChanged += OnLanPeersChangedForTrayMenu;
+                _lanEventsAttached = true;
             }
 
             double lanStartMs = 0;
@@ -1330,34 +1335,96 @@ public partial class App : Application
         }
     }
 
+    private void StopActiveHooksAndLanSync()
+    {
+        try { _clipboardMonitor?.Stop(); } catch { }
+        try { _hotkeyService?.UnregisterAll(); } catch { }
+
+        if (_lanSyncService is not null && _lanEventsAttached)
+        {
+            _lanSyncService.ClipReceivedFromPeer -= OnLanClipReceivedForAutoClipboard;
+            _lanSyncService.PeersChanged -= OnLanPeersChangedForTrayMenu;
+            _lanEventsAttached = false;
+        }
+
+        if (_lanSyncService is not null)
+        {
+            try
+            {
+                var lan = _lanSyncService;
+                // Run StopAsync on a thread-pool task with bounded wait so ExclusiveAddressUse TCP/UDP ports
+                // are released synchronously before spawning a restarted instance without UI-context deadlock.
+                Task.Run(() => lan.StopAsync()).Wait(TimeSpan.FromSeconds(3));
+            }
+            catch (AggregateException aggEx)
+            {
+                _logger?.ShutdownLanStopFailed(aggEx.Flatten().InnerExceptions.FirstOrDefault() ?? aggEx);
+            }
+            catch (Exception ex)
+            {
+                _logger?.ShutdownLanStopFailed(ex);
+            }
+        }
+
+        try { SqliteConnection.ClearAllPools(); } catch { }
+        try { _loggingControl?.Flush(); } catch { }
+    }
+
     private void RestartApplication()
     {
         var exePath = Environment.ProcessPath;
         if (!string.IsNullOrWhiteSpace(exePath) &&
             !string.Equals(Path.GetFileName(exePath), "dotnet.exe", StringComparison.OrdinalIgnoreCase) &&
+            File.Exists(exePath) &&
             ApplicationLifetime is IClassicDesktopStyleApplicationLifetime desktop)
         {
-            try
+            if (Interlocked.Exchange(ref _restartInitiated, 1) != 0)
             {
-                // Release single-instance mutex so the new instance starts cleanly
-                InstanceGuard?.Dispose();
-                InstanceGuard = null;
-                Process.Start(new ProcessStartInfo
+                return;
+            }
+
+            ProcessRestartHelper.ExecuteRestart(
+                releaseResourcesBeforeSpawn: StopActiveHooksAndLanSync,
+                startNewProcess: () =>
                 {
-                    FileName = exePath,
-                    UseShellExecute = true
+                    var startInfo = ProcessRestartHelper.BuildRestartProcessStartInfo(exePath, Environment.ProcessId);
+                    using var started = Process.Start(startInfo);
+                    return started is not null;
+                },
+                releaseSingleInstanceAndShutdown: () =>
+                {
+                    // Release single-instance mutex only after the replacement process was launched,
+                    // then shut down cleanly so the child's --wait-pid handoff completes promptly.
+                    InstanceGuard?.Dispose();
+                    InstanceGuard = null;
+                    desktop.Shutdown();
+                },
+                onStartFailedRollback: ex =>
+                {
+                    Interlocked.Exchange(ref _restartInitiated, 0);
+                    if (_lanSyncService is not null && !_lanEventsAttached)
+                    {
+                        _lanSyncService.ClipReceivedFromPeer += OnLanClipReceivedForAutoClipboard;
+                        _lanSyncService.PeersChanged += OnLanPeersChangedForTrayMenu;
+                        _lanEventsAttached = true;
+                    }
+
+                    if (_historyService?.CurrentSettings is { LanSyncEnabled: true } s && _lanSyncService is not null)
+                    {
+                        _ = _lanSyncService.StartAsync(s.LanSyncPort, s.LanSyncSharedKey, s.LanDeviceName);
+                    }
+
+                    _ = SyncAllGlobalHotkeysAsync();
+                    _ = SyncPerClipHotkeysAsync();
+                    _clipboardMonitor?.Start();
+
+                    var errMsg = $"自动重启失败：{ex.Message}，请手动重启 NetClip。";
+                    _mainViewModel?.NotifyStatus(errMsg);
+                    if (_settingsWindow?.DataContext is SettingsViewModel settingsVm)
+                    {
+                        settingsVm.SetStatus(errMsg, SettingsStatusSeverity.Error);
+                    }
                 });
-                desktop.Shutdown();
-            }
-            catch (Exception ex)
-            {
-                var errMsg = $"自动重启失败：{ex.Message}，请手动重启 NetClip。";
-                _mainViewModel?.NotifyStatus(errMsg);
-                if (_settingsWindow?.DataContext is SettingsViewModel settingsVm)
-                {
-                    settingsVm.SetStatus(errMsg, SettingsStatusSeverity.Error);
-                }
-            }
         }
         else
         {
@@ -1372,9 +1439,14 @@ public partial class App : Application
 
     private void OnShutdownRequested(object? sender, ShutdownRequestedEventArgs e)
     {
+        if (Interlocked.Exchange(ref _shutdownCleanupCompleted, 1) != 0)
+        {
+            return;
+        }
+
         _logger?.ShutdownRequested();
-        _shutdownCts.Cancel();
-        _shutdownCts.Dispose();
+        try { _shutdownCts.Cancel(); } catch (ObjectDisposedException) { }
+
         Dispatcher.UIThread.UnhandledException -= OnUiThreadUnhandledException;
         if (_loggingControl is not null)
         {
@@ -1385,23 +1457,10 @@ public partial class App : Application
             _pasteCoordinator.BlockedByElevation -= OnPasteBlockedByElevation;
         }
 
-        _clipboardMonitor?.Stop();
-        _hotkeyService?.UnregisterAll();
-        if (_lanSyncService is not null)
-        {
-            _lanSyncService.ClipReceivedFromPeer -= OnLanClipReceivedForAutoClipboard;
-            _lanSyncService.PeersChanged -= OnLanPeersChangedForTrayMenu;
-        }
+        StopActiveHooksAndLanSync();
 
-        try
-        {
-            _lanSyncService?.StopAsync().GetAwaiter().GetResult();
-        }
-        catch (Exception ex)
-        {
-            _logger?.ShutdownLanStopFailed(ex);
-        }
-        _trayIcon?.Dispose();
+        try { _trayIcon?.Dispose(); } catch { }
+        _trayIcon = null;
 
         _trayPopoverWindow?.AllowFinalClose();
         _trayPopoverWindow?.Close();
@@ -1414,10 +1473,20 @@ public partial class App : Application
 
         _trayPopoverViewModel?.Dispose();
         _quickPasteViewModel?.Dispose();
-        _serviceProvider?.Dispose();
-        _loggingControl?.Flush();
+
+        var sp = _serviceProvider;
+        _serviceProvider = null;
+        var disposeErr = ProcessRestartHelper.DisposeServiceProviderSafely(sp);
+        if (disposeErr is not null)
+        {
+            _logger?.ShutdownLanStopFailed(disposeErr);
+        }
+
+        try { SqliteConnection.ClearAllPools(); } catch { }
+        try { _loggingControl?.Flush(); } catch { }
         _ownedLoggingRuntime?.Dispose();
         _ownedLoggingRuntime = null;
-        _hotkeySyncGate.Dispose();
+        try { _hotkeySyncGate.Dispose(); } catch { }
+        try { _shutdownCts.Dispose(); } catch { }
     }
 }

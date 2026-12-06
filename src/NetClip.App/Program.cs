@@ -14,6 +14,7 @@ internal static class Program
     public static void Main(string[] args)
     {
         var startedAt = Stopwatch.GetTimestamp();
+        ProcessRestartHelper.WaitForParentExitIfRequested(args);
         var storagePaths = StoragePathResolver.Resolve();
         var loggingOptions = NetClipLoggingHost.ParseBootstrapOptions(args);
         using var loggingRuntime = NetClipLoggingHost.Initialize(storagePaths, loggingOptions);

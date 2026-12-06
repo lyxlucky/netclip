@@ -694,7 +694,7 @@
                 <StackPanel Orientation="Horizontal" Spacing="6">
                   <PathIcon Data="{StaticResource IconSyncProblem}" Width="14" Height="14"
                             Foreground="{DynamicResource OnErrorContainerBrush}" />
-                  <TextBlock Text="无法与对端节点建立加密通道" Classes="LabelMd"
+                  <TextBlock Text="{Binding LanErrorCardHeadline}" Classes="LabelMd"
                              Foreground="{DynamicResource OnErrorContainerBrush}" />
                 </StackPanel>
                 <TextBlock Grid.Column="1" Text="{Binding LanListenPortBadge}" Classes="MonoSm"
@@ -704,16 +704,16 @@
             <StackPanel Grid.Row="1" Margin="12,8" Spacing="4">
               <TextBlock Text="{Binding ActiveLanSyncError.ErrorMessage}" Classes="BodySm" TextWrapping="Wrap" />
               <TextBlock Classes="MonoSm" Foreground="{DynamicResource ErrorBrush}">
-                <Run Text="对端: " />
+                <Run Text="{Binding LanErrorEndpointPrefix}" />
                 <Run Text="{Binding ActiveLanSyncError.Endpoint}" />
                 <Run Text=" · 状态: " />
                 <Run Text="{Binding ActiveLanSyncError.ErrorCode}" />
               </TextBlock>
             </StackPanel>
             <StackPanel Grid.Row="2" Orientation="Horizontal" HorizontalAlignment="Right" Spacing="8" Margin="12,0,12,10">
-              <Button Classes="BtnSecondary" Content="核对同步密钥" Padding="10,4"
+              <Button Classes="BtnSecondary" Content="{Binding LanErrorSecondaryActionLabel}" Padding="10,4"
                       Command="{Binding RequestOpenSettingsWindowCommand}" CommandParameter="lan" />
-              <Button Classes="BtnPrimary" Content="立即重试连接" Padding="10,4"
+              <Button Classes="BtnPrimary" Content="{Binding LanErrorPrimaryActionLabel}" Padding="10,4"
                       Command="{Binding RetryActiveLanErrorCommand}" />
             </StackPanel>
           </Grid>

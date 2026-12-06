@@ -269,8 +269,25 @@ public sealed partial class MainWindowViewModel
     // --- LAN Sync Peers & Error State C (02 / 07 / 17) ---
     public ObservableCollection<LanPeer> LanPeers { get; } = new();
     [ObservableProperty] private int _onlineLanPeerCount;
-    [ObservableProperty] private LanSyncErrorState? _activeLanSyncError;
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasLanSyncError))]
+    [NotifyPropertyChangedFor(nameof(IsActiveLanErrorPortBind))]
+    [NotifyPropertyChangedFor(nameof(LanErrorCardHeadline))]
+    [NotifyPropertyChangedFor(nameof(LanErrorEndpointPrefix))]
+    [NotifyPropertyChangedFor(nameof(LanErrorSecondaryActionLabel))]
+    [NotifyPropertyChangedFor(nameof(LanErrorPrimaryActionLabel))]
+    private LanSyncErrorState? _activeLanSyncError;
     public bool HasLanSyncError => ActiveLanSyncError is not null;
+    public bool IsActiveLanErrorPortBind =>
+        ActiveLanSyncError is not null &&
+        (string.Equals(ActiveLanSyncError.ErrorCode, "PORT_BIND_FAILED", StringComparison.OrdinalIgnoreCase) ||
+         ActiveLanSyncError.PeerId == 0);
+    public string LanErrorCardHeadline => IsActiveLanErrorPortBind
+        ? "本地监听端口绑定失败"
+        : "无法与对端节点建立加密通道";
+    public string LanErrorEndpointPrefix => IsActiveLanErrorPortBind ? "监听地址: " : "对端: ";
+    public string LanErrorSecondaryActionLabel => IsActiveLanErrorPortBind ? "调整监听端口" : "核对同步密钥";
+    public string LanErrorPrimaryActionLabel => IsActiveLanErrorPortBind ? "重试启动监听" : "立即重试连接";
     public string LanListenPortBadge => IsLanSyncActive
         ? $"端口 {_historyService.CurrentSettings.LanSyncPort}"
         : "未启用";
@@ -1358,6 +1375,31 @@ public sealed partial class MainWindowViewModel
     private async Task RetryActiveLanErrorAsync()
     {
         if (_lanSyncService is null || ActiveLanSyncError is null) return;
+
+        if (IsActiveLanErrorPortBind)
+        {
+            var s = _historyService.CurrentSettings;
+            if (!s.LanSyncEnabled)
+            {
+                ActiveLanSyncError = null;
+                return;
+            }
+
+            await _lanSyncService.StartAsync(s.LanSyncPort, s.LanSyncSharedKey, s.LanDeviceName);
+            await RefreshLanPeersAsync();
+            if (_lanSyncService.IsRunning)
+            {
+                ActiveLanSyncError = null;
+                ShowTransientStatus($"局域网监听已在端口 TCP :{_lanSyncService.ListenPort} 成功启动");
+            }
+            else
+            {
+                ShowTransientStatus(_lanSyncService.LastError?.ErrorMessage ?? $"端口 {s.LanSyncPort} 仍无法绑定，请在设置中更换端口");
+            }
+
+            return;
+        }
+
         var peer = LanPeers.FirstOrDefault(p => p.Id == ActiveLanSyncError.PeerId);
         if (peer is null) return;
         var effectiveKey = string.IsNullOrWhiteSpace(peer.SharedKey)
@@ -1375,7 +1417,6 @@ public sealed partial class MainWindowViewModel
                 LastAttemptUtc = DateTimeOffset.UtcNow
             });
             ActiveLanSyncError = null;
-            OnPropertyChanged(nameof(HasLanSyncError));
             ShowTransientStatus($"已恢复与 {peer.DeviceName} 的加密连接");
         }
         else
