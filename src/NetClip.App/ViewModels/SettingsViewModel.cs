@@ -498,9 +498,15 @@ public sealed partial class SettingsViewModel : ObservableObject
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(HasActiveLanError))]
     [NotifyPropertyChangedFor(nameof(IsLanHealthyBadgeVisible))]
+    [NotifyPropertyChangedFor(nameof(ActiveLanErrorMessage))]
+    [NotifyPropertyChangedFor(nameof(ActiveLanErrorEndpoint))]
+    [NotifyPropertyChangedFor(nameof(ActiveLanErrorCode))]
     private LanSyncErrorState? _activeLanError;
     public bool HasActiveLanError => ActiveLanError is not null;
     public bool IsLanHealthyBadgeVisible => IsLanListenerRunning && !HasActiveLanError;
+    public string ActiveLanErrorMessage => ActiveLanError?.ErrorMessage ?? string.Empty;
+    public string ActiveLanErrorEndpoint => ActiveLanError?.Endpoint ?? string.Empty;
+    public string ActiveLanErrorCode => ActiveLanError?.ErrorCode ?? string.Empty;
     public ObservableCollection<LanPeer> LanPeers { get; } = new();
     public ObservableCollection<string> AvailableLanHosts { get; } = new();
     public ObservableCollection<LanSyncTransferLogEntry> RecentLanTransferLogs { get; } = new();
@@ -705,29 +711,66 @@ public sealed partial class SettingsViewModel : ObservableObject
         LoadFromSettings(_historyService.CurrentSettings, updateSavedSnapshot: true);
     }
 
+    private static readonly HashSet<string> DirtyTrackedPropertyNames = new(StringComparer.Ordinal)
+    {
+        nameof(LaunchAtStartup),
+        nameof(StartMinimizedToTray),
+        nameof(ShowRecentClipsInTray),
+        nameof(AutoDeduplicateAndPromote),
+        nameof(AutoPasteOnSelect),
+        nameof(PasteAsPlainTextByDefault),
+        nameof(PasteDelayMs),
+        nameof(SelectedTrayLeftClickActionIndex),
+        nameof(HotkeyPreset),
+        nameof(SelectedHotkeyPresetIndex),
+        nameof(QuickPasteHotkey),
+        nameof(WorkbenchHotkey),
+        nameof(PlainTextHotkey),
+        nameof(PauseCaptureHotkey),
+        nameof(InWindowQuickRange),
+        nameof(InWindowPlainPaste),
+        nameof(InWindowLightbox),
+        nameof(InWindowMergePaste),
+        nameof(InWindowPin),
+        nameof(SingleDigitQuickPaste),
+        nameof(AllowWinKeyModifier),
+        nameof(LanSyncEnabled),
+        nameof(LanSyncPort),
+        nameof(LanDeviceName),
+        nameof(LanSharedKey),
+        nameof(LanAutoBroadcastEnabled),
+        nameof(LanAutoWriteReceivedToClipboard),
+        nameof(LanAutoSyncImages),
+        nameof(LanMaxAutoSyncSizeMB),
+        nameof(LanRequirePairedPeerWhitelist),
+        nameof(LanHeartbeatEnabled),
+        nameof(SelectedPreferredLanHost),
+        nameof(ThemeMode),
+        nameof(AccentColorHex),
+        nameof(SyncWindowsAccentColor),
+        nameof(WindowMaterialIndex),
+        nameof(WindowOpacityPercent),
+        nameof(UiFontFamily),
+        nameof(MonoFontFamily),
+        nameof(ListFontSize),
+        nameof(RowDensity),
+        nameof(WindowPositionIndex),
+        nameof(AutoHideQuickPasteAfterPaste),
+        nameof(HoverBubblePreviewEnabled),
+        nameof(TrayBadgeAndSoundEnabled),
+        nameof(MaxHistoryItems),
+        nameof(AutoExpireDays),
+        nameof(MaxClipSizeMB),
+        nameof(AutoCompressLargeImages),
+        nameof(SelectedLogLevelIndex),
+        nameof(AutoRevertDebugLogAfter30Min),
+        nameof(EnableStructuredJsonLog)
+    };
+
     protected override void OnPropertyChanged(System.ComponentModel.PropertyChangedEventArgs e)
     {
         base.OnPropertyChanged(e);
-        if (_suppressDirtyTracking)
-        {
-            return;
-        }
-
-        if (e.PropertyName is nameof(HasUnsavedChanges) or nameof(IsConfirmingDiscardChanges) or
-            nameof(StatusBannerText) or nameof(StatusSeverity) or nameof(HasStatusBanner) or
-            nameof(IsStatusInfo) or nameof(IsStatusSuccess) or nameof(IsStatusWarning) or nameof(IsStatusError) or
-            nameof(IsSaving) or nameof(IsNotSaving) or nameof(ActiveTab) or nameof(WindowHeaderTitle) or
-            nameof(RecordingActionKey) or nameof(HotkeySearchText) or nameof(NewIgnoredAppText) or
-            nameof(NewPasteRuleProcessName) or nameof(SelectedPasteRuleShortcutIndex) or
-            nameof(IsAutoRuleEditorOpen) or nameof(EditingAutoRuleId) or nameof(NewAutoRuleName) or
-            nameof(SelectedAutoRuleConditionIndex) or nameof(NewAutoRulePattern) or nameof(NewAutoRuleSourceAppFilter) or
-            nameof(SelectedAutoRuleTargetGroup) or nameof(ConfirmingClearUnpinned) or
-            nameof(IsLanSharedKeyVisible) or nameof(DatabaseSizeDisplay) or nameof(DatabaseCountSubtitle) or
-            nameof(ImageCacheSizeDisplay) or nameof(ImageCacheCountSubtitle) or nameof(PinnedCountDisplay) or
-            nameof(LogStorageSummaryDisplay) or nameof(LanListenerStatusText) or nameof(IsLanListenerRunning) or
-            nameof(ActiveLanError) or nameof(StartupState) or nameof(SettingsSearchQuery) or
-            nameof(IsRuleSandboxOpen) or nameof(RuleSandboxSampleText) or nameof(RuleSandboxSourceApp) or
-            nameof(IsConfirmingResetAllDefaults))
+        if (_suppressDirtyTracking || e.PropertyName is null || !DirtyTrackedPropertyNames.Contains(e.PropertyName))
         {
             return;
         }
@@ -983,7 +1026,7 @@ public sealed partial class SettingsViewModel : ObservableObject
 
     partial void OnLanSharedKeyChanged(string value)
     {
-        LanKeyFingerprint = _lanSyncService.ComputeKeyFingerprint(value);
+        LanKeyFingerprint = _lanSyncService.ComputeKeyFingerprint(value ?? string.Empty);
     }
 
     partial void OnSelectedHotkeyPresetIndexChanged(int value)
@@ -1523,9 +1566,11 @@ public sealed partial class SettingsViewModel : ObservableObject
 
     private void RefreshAvailableLanHosts()
     {
-        var current = SelectedPreferredLanHost;
-        AvailableLanHosts.Clear();
-        AvailableLanHosts.Add(AutoDetectLanHostOption);
+        var preserved = string.IsNullOrWhiteSpace(SelectedPreferredLanHost)
+            ? AutoDetectLanHostOption
+            : SelectedPreferredLanHost.Trim();
+
+        var desired = new List<string> { AutoDetectLanHostOption };
         try
         {
             foreach (var c in LanNetworkHelper.EnumerateActiveIpv4Candidates())
@@ -1533,9 +1578,9 @@ public sealed partial class SettingsViewModel : ObservableObject
                 if (!LanNetworkHelper.IsApipa(c.Address))
                 {
                     var ip = c.Address.ToString();
-                    if (!AvailableLanHosts.Contains(ip))
+                    if (!desired.Contains(ip, StringComparer.Ordinal))
                     {
-                        AvailableLanHosts.Add(ip);
+                        desired.Add(ip);
                     }
                 }
             }
@@ -1545,9 +1590,33 @@ public sealed partial class SettingsViewModel : ObservableObject
             AppLoggerHub.CreateLogger<SettingsViewModel>().ViewModelOperationFailed(ex, nameof(SettingsViewModel), "RefreshAvailableLanHosts");
         }
 
-        if (!string.IsNullOrWhiteSpace(current) && !AvailableLanHosts.Contains(current))
+        if (!desired.Contains(preserved, StringComparer.Ordinal))
         {
-            AvailableLanHosts.Add(current);
+            desired.Add(preserved);
+        }
+
+        var prevSuppress = _suppressDirtyTracking;
+        _suppressDirtyTracking = true;
+        try
+        {
+            // Avoid resetting AvailableLanHosts when unchanged so Avalonia ComboBox never clears SelectedItem unnecessarily
+            if (AvailableLanHosts.Count != desired.Count || !AvailableLanHosts.SequenceEqual(desired, StringComparer.Ordinal))
+            {
+                AvailableLanHosts.Clear();
+                foreach (var host in desired)
+                {
+                    AvailableLanHosts.Add(host);
+                }
+            }
+
+            if (!string.Equals(SelectedPreferredLanHost, preserved, StringComparison.Ordinal))
+            {
+                SelectedPreferredLanHost = preserved;
+            }
+        }
+        finally
+        {
+            _suppressDirtyTracking = prevSuppress;
         }
     }
 
@@ -1842,7 +1911,7 @@ public sealed partial class SettingsViewModel : ObservableObject
             PasteAsPlainTextByDefault = PasteAsPlainTextByDefault,
             PasteDelayMs = Math.Clamp(PasteDelayMs, 0, 1000),
             TrayLeftClickAction = (TrayLeftClickAction)Math.Clamp(SelectedTrayLeftClickActionIndex, 0, TrayLeftClickActionOptions.Count - 1),
-            HotkeyPreset = HotkeyPreset,
+            HotkeyPreset = string.IsNullOrWhiteSpace(HotkeyPreset) ? "NetClip" : HotkeyPreset,
             HotkeyModifiers = qpMod,
             HotkeyKey = qpKey,
             WorkbenchHotkeyModifiers = wbMod,
@@ -1853,18 +1922,19 @@ public sealed partial class SettingsViewModel : ObservableObject
             PauseCaptureHotkeyKey = psKey,
             SingleDigitQuickPaste = SingleDigitQuickPaste,
             AllowWinKeyModifier = AllowWinKeyModifier,
-            InWindowQuickPasteRange = InWindowQuickRange,
-            InWindowPlainPasteShortcut = InWindowPlainPaste,
-            InWindowLightboxShortcut = InWindowLightbox,
-            InWindowMergePasteShortcut = InWindowMergePaste,
-            InWindowPinShortcut = InWindowPin,
+            InWindowQuickPasteRange = InWindowQuickRange ?? string.Empty,
+            InWindowPlainPasteShortcut = InWindowPlainPaste ?? string.Empty,
+            InWindowLightboxShortcut = InWindowLightbox ?? string.Empty,
+            InWindowMergePasteShortcut = InWindowMergePaste ?? string.Empty,
+            InWindowPinShortcut = InWindowPin ?? string.Empty,
             IgnoredApps = IgnoredApps.ToArray(),
             CustomPasteRules = CustomPasteRules.Select(r => r.Model).ToArray(),
             LanSyncEnabled = LanSyncEnabled,
             LanSyncPort = Math.Clamp(LanSyncPort, 1024, 65534),
             LanDeviceName = string.IsNullOrWhiteSpace(LanDeviceName) ? Environment.MachineName : LanDeviceName.Trim(),
-            LanSyncSharedKey = LanSharedKey.Trim(),
-            LanPreferredBindHost = string.Equals(SelectedPreferredLanHost, AutoDetectLanHostOption, StringComparison.Ordinal)
+            LanSyncSharedKey = (LanSharedKey ?? string.Empty).Trim(),
+            LanPreferredBindHost = string.IsNullOrWhiteSpace(SelectedPreferredLanHost) ||
+                                   string.Equals(SelectedPreferredLanHost, AutoDetectLanHostOption, StringComparison.Ordinal)
                 ? string.Empty
                 : SelectedPreferredLanHost.Trim(),
             LanAutoBroadcastEnabled = LanAutoBroadcastEnabled,
@@ -1874,12 +1944,12 @@ public sealed partial class SettingsViewModel : ObservableObject
             LanRequirePairedPeerWhitelist = LanRequirePairedPeerWhitelist,
             LanHeartbeatEnabled = LanHeartbeatEnabled,
             ThemeMode = ThemeMode,
-            AccentColorHex = AccentColorHex,
+            AccentColorHex = AccentColorHex ?? AppSettings.DefaultAccentColorHex,
             SyncWindowsAccentColor = SyncWindowsAccentColor,
             WindowMaterial = (WindowBackdropMaterial)Math.Clamp(WindowMaterialIndex, 0, 2),
             WindowOpacityPercent = Math.Clamp(WindowOpacityPercent, 60, 100),
-            UiFontFamily = UiFontFamily,
-            MonoFontFamily = MonoFontFamily,
+            UiFontFamily = UiFontFamily ?? string.Empty,
+            MonoFontFamily = MonoFontFamily ?? string.Empty,
             ListFontSize = Math.Clamp(ListFontSize, 11, 18),
             RowDensity = RowDensity,
             WindowPositionMode = (WindowPositionMode)Math.Clamp(WindowPositionIndex, 0, 3),

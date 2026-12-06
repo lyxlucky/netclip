@@ -1207,13 +1207,13 @@
                   </Border>
                   <StackPanel Grid.Row="1" Margin="16,14" Spacing="8">
                     <TextBlock Text="无法与对端节点建立加密通道" Classes="TitleMd" />
-                    <TextBlock Text="{Binding ActiveLanError.ErrorMessage}" Classes="BodySm" TextWrapping="Wrap" />
+                    <TextBlock Text="{Binding ActiveLanErrorMessage}" Classes="BodySm" TextWrapping="Wrap" />
                     <Border Background="{DynamicResource SurfaceContainerLowBrush}" CornerRadius="6" Padding="10,6">
                       <TextBlock Classes="MonoSm" Foreground="{DynamicResource ErrorBrush}">
                         <Run Text="对端: " />
-                        <Run Text="{Binding ActiveLanError.Endpoint}" />
+                        <Run Text="{Binding ActiveLanErrorEndpoint}" />
                         <Run Text=" · 状态: " />
-                        <Run Text="{Binding ActiveLanError.ErrorCode}" />
+                        <Run Text="{Binding ActiveLanErrorCode}" />
                       </TextBlock>
                     </Border>
                   </StackPanel>

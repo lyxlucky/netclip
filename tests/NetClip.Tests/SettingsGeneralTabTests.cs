@@ -608,6 +608,41 @@ public sealed class SettingsGeneralTabTests : IAsyncLifetime
         Assert.True(persisted.HasCompletedOnboarding);
     }
 
+    [Fact]
+    public async Task SwitchToLanTab_AfterComboBoxClearsSelectedPreferredLanHost_PreservesSelectionAndDoesNotThrow()
+    {
+        await using var lanSync = new LanSyncService(_peerRepo, _historyService, _imageStorage);
+        var vm = new SettingsViewModel(_historyService, lanSync, _dataTransfer, new StubStartupService(), _storagePaths);
+
+        // Simulate Avalonia ComboBox TwoWay binding behavior: when ItemsSource fires Reset (Clear),
+        // ComboBox pushes SelectedItem = null back into the ViewModel.
+        vm.AvailableLanHosts.CollectionChanged += (_, args) =>
+        {
+            if (args.Action == System.Collections.Specialized.NotifyCollectionChangedAction.Reset)
+            {
+                vm.SelectedPreferredLanHost = null!;
+            }
+        };
+
+        // Force AvailableLanHosts to differ so RefreshAvailableLanHosts executes Clear() + Repopulate()
+        vm.AvailableLanHosts.Add("198.51.100.99");
+        await vm.RefreshDynamicMetricsAsync();
+
+        // Selection must be preserved/restored instead of left null, and switching to LAN tab must not throw NRE
+        Assert.Equal(SettingsViewModel.AutoDetectLanHostOption, vm.SelectedPreferredLanHost);
+        Assert.False(vm.HasUnsavedChanges);
+
+        var ex = Record.Exception(() => vm.SelectTabCommand.Execute("lan"));
+        Assert.Null(ex);
+        Assert.True(vm.IsTabLanSync);
+
+        // Even if Avalonia pushes null directly into ComboBox/TextBox string properties, BuildSettingsDraft / Apply must stay null-safe
+        vm.SelectedPreferredLanHost = null!;
+        vm.LanSharedKey = null!;
+        await vm.ApplyOnlyCommand.ExecuteAsync(null);
+        Assert.Equal(SettingsStatusSeverity.Success, vm.StatusSeverity);
+    }
+
     private sealed class TestClock(DateTimeOffset start) : TimeProvider
     {
         private DateTimeOffset _now = start;
