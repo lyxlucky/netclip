@@ -61,17 +61,18 @@ public sealed class SettingsAppearanceAndStorageTabTests : IAsyncLifetime
         await using var lanSync = new LanSyncService(_peerRepo, _historyService, _imageStorage);
         using var vm = new SettingsViewModel(_historyService, lanSync, _dataTransfer, new StubStartupService(), _storagePaths);
 
-        // List font size stepper boundary checks (11..18)
-        vm.ListFontSize = 11;
+        // List font size stepper boundary checks (10..24)
+        vm.ListFontSize = 10;
         Assert.False(vm.CanDecreaseListFontSize);
         Assert.True(vm.CanIncreaseListFontSize);
-        Assert.Equal(11, vm.PreviewListFontSize);
+        Assert.Equal(10, vm.PreviewListFontSize);
         Assert.Equal(10, vm.PreviewSubFontSize);
 
-        vm.ListFontSize = 18;
+        vm.ListFontSize = 24;
         Assert.True(vm.CanDecreaseListFontSize);
         Assert.False(vm.CanIncreaseListFontSize);
-        Assert.Equal(18, vm.PreviewListFontSize);
+        Assert.Equal(24, vm.PreviewListFontSize);
+        Assert.Equal(23, vm.PreviewSubFontSize);
 
         // Density micro-preview reacts live
         vm.SetRowDensityCommand.Execute("compact");
