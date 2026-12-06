@@ -1,10 +1,13 @@
+using System.IO.Compression;
 using System.Net;
+using System.Net.Sockets;
 using System.Text;
 using Microsoft.Extensions.Logging;
 using NetClip.App.ViewModels;
 using NetClip.Core.Models;
 using NetClip.Core.Services;
 using NetClip.Infrastructure.Data;
+using NetClip.Infrastructure.Storage;
 using NetClip.Infrastructure.UrlPreview;
 using NetClip.Tests.TestHelpers;
 using SkiaSharp;
@@ -479,6 +482,448 @@ public sealed class UrlPreviewSecurityAndCacheTests : IDisposable
         Assert.Equal("https://github.com/a/b", extracted[0].OriginalUrl);
         Assert.Equal("https://arxiv.org/abs/1234.5678", extracted[1].OriginalUrl);
         Assert.Equal("https://nuget.org/packages/Foo", extracted[2].OriginalUrl);
+    }
+
+    [Fact]
+    public async Task URL_CACHE_02_LegacySchemaV9DatabaseUpgradesToV10WithoutDataLossAndPreservesFts5()
+    {
+        var dbPath = Path.Combine(_tempDir, "legacy_v9.db");
+        var factory = new SqliteConnectionFactory(dbPath, pooling: false);
+
+        // 1. Seed a realistic legacy database and roll back schema version to v9 (without url_previews table)
+        var initialRepo = new SqliteClipboardRepository(factory);
+        await initialRepo.InitializeAsync();
+
+        var legacyText = new ClipboardEntry
+        {
+            ContentType = ClipboardContentType.Text,
+            SemanticKind = SemanticClipKind.Text,
+            ContentHash = "legacy-hash-text-01",
+            TextContent = "老版本中文检索验证内容 NetClipLegacyToken",
+            PreviewText = "老版本中文检索验证内容 NetClipLegacyToken",
+            ByteSize = 54,
+            SourceApp = "Code",
+            CreatedAtUtc = DateTimeOffset.UtcNow.AddDays(-2),
+            LastUsedAtUtc = DateTimeOffset.UtcNow.AddDays(-2)
+        };
+        var legacyLink = new ClipboardEntry
+        {
+            ContentType = ClipboardContentType.Text,
+            SemanticKind = SemanticClipKind.Link,
+            ContentHash = "legacy-hash-link-02",
+            TextContent = "https://github.com/lyxlucky/netclip",
+            PreviewText = "https://github.com/lyxlucky/netclip",
+            ByteSize = 35,
+            SourceApp = "msedge",
+            CreatedAtUtc = DateTimeOffset.UtcNow.AddDays(-1),
+            LastUsedAtUtc = DateTimeOffset.UtcNow.AddDays(-1)
+        };
+        var legacyLatex = new ClipboardEntry
+        {
+            ContentType = ClipboardContentType.Text,
+            SemanticKind = SemanticClipKind.Latex,
+            ContentHash = "legacy-hash-latex-03",
+            TextContent = @"$$E = mc^2$$",
+            PreviewText = @"$$E = mc^2$$",
+            ByteSize = 12,
+            SourceApp = "obsidian",
+            CreatedAtUtc = DateTimeOffset.UtcNow,
+            LastUsedAtUtc = DateTimeOffset.UtcNow
+        };
+        await initialRepo.UpsertAsync(legacyText);
+        await initialRepo.UpsertAsync(legacyLink);
+        await initialRepo.UpsertAsync(legacyLatex);
+
+        await using (var downgradeConn = await factory.CreateOpenConnectionAsync())
+        {
+            await using var cmd = downgradeConn.CreateCommand();
+            cmd.CommandText = """
+                DROP TABLE IF EXISTS url_previews;
+                PRAGMA user_version = 9;
+                """;
+            await cmd.ExecuteNonQueryAsync();
+        }
+
+        // 2. Re-open fresh repository to trigger v9 -> v10 migration
+        var upgradedFactory = new SqliteConnectionFactory(dbPath, pooling: false);
+        await using (var conn = await upgradedFactory.CreateOpenConnectionAsync())
+        {
+            await SchemaMigrator.MigrateAsync(conn);
+
+            await using var verCmd = conn.CreateCommand();
+            verCmd.CommandText = "PRAGMA user_version;";
+            var version = Convert.ToInt32(await verCmd.ExecuteScalarAsync());
+            Assert.Equal(10, version);
+
+            await using var tblCmd = conn.CreateCommand();
+            tblCmd.CommandText = "SELECT COUNT(*) FROM sqlite_master WHERE type='table' AND name='url_previews';";
+            Assert.Equal(1L, Convert.ToInt64(await tblCmd.ExecuteScalarAsync()));
+
+            await using var idxCmd = conn.CreateCommand();
+            idxCmd.CommandText = "SELECT COUNT(*) FROM sqlite_master WHERE type='index' AND name IN ('idx_url_previews_expires', 'idx_url_previews_last_accessed');";
+            Assert.Equal(2L, Convert.ToInt64(await idxCmd.ExecuteScalarAsync()));
+
+            await using var integrityCmd = conn.CreateCommand();
+            integrityCmd.CommandText = "PRAGMA integrity_check;";
+            Assert.Equal("ok", Convert.ToString(await integrityCmd.ExecuteScalarAsync()));
+        }
+
+        // 3. Verify zero data loss, FTS5 trigram search still works, and stats reflect Link + Latex counts
+        var upgradedRepo = new SqliteClipboardRepository(upgradedFactory);
+        var ftsHits = await upgradedRepo.QueryAsync(new ClipboardQuery { SearchText = "中文检索" });
+        Assert.Single(ftsHits);
+        Assert.Equal("legacy-hash-text-01", ftsHits[0].ContentHash);
+
+        var stats = await upgradedRepo.GetStatsAsync();
+        Assert.Equal(3, stats.TotalCount);
+        Assert.Equal(1, stats.LinkCount);
+        Assert.Equal(1, stats.LatexCount);
+    }
+
+    [Fact]
+    public async Task DataTransferService_ExportsDoNotIncludeUrlPreviewCacheOrMetadata()
+    {
+        var dataDir = Path.Combine(_tempDir, "transfer_iso");
+        var imagesDir = Path.Combine(dataDir, "images");
+        var urlCacheDir = Path.Combine(dataDir, "cache", "url_previews");
+        Directory.CreateDirectory(imagesDir);
+        Directory.CreateDirectory(urlCacheDir);
+
+        var dbPath = Path.Combine(dataDir, "netclip.db");
+        var factory = new SqliteConnectionFactory(dbPath, pooling: false);
+        var repo = new SqliteClipboardRepository(factory);
+        await repo.InitializeAsync();
+        var urlRepo = new SqliteUrlPreviewRepository(factory);
+
+        await repo.UpsertAsync(new ClipboardEntry
+        {
+            ContentType = ClipboardContentType.Text,
+            SemanticKind = SemanticClipKind.Link,
+            ContentHash = "export-link-hash",
+            TextContent = "https://example.com/public-doc",
+            PreviewText = "https://example.com/public-doc",
+            ByteSize = 30,
+            CreatedAtUtc = DateTimeOffset.UtcNow,
+            LastUsedAtUtc = DateTimeOffset.UtcNow
+        });
+
+        var thumbName = "secret_preview_thumb.png";
+        await File.WriteAllBytesAsync(Path.Combine(urlCacheDir, thumbName), CreateTinyValidPng(16, 16));
+        await urlRepo.UpsertAsync(new UrlPreviewRecord
+        {
+            UrlHash = "preview-cache-row-1",
+            CanonicalUrl = "https://example.com/public-doc",
+            Host = "example.com",
+            Status = UrlPreviewStatus.Succeeded,
+            Title = "SHOULD_NEVER_EXPORT_PREVIEW_TITLE",
+            Description = "SHOULD_NEVER_EXPORT_PREVIEW_DESC",
+            ThumbnailPath = thumbName,
+            FetchedAtUtc = DateTimeOffset.UtcNow,
+            ExpiresAtUtc = DateTimeOffset.UtcNow.AddDays(7),
+            LastAccessedAtUtc = DateTimeOffset.UtcNow
+        });
+
+        var imgStorage = new LocalImageStorageService(imagesDir);
+        var transfer = new DataTransferService(repo, imgStorage);
+
+        var jsonPath = Path.Combine(_tempDir, "export.json");
+        var ncbakPath = Path.Combine(_tempDir, "export.ncbak");
+        var jsonCount = await transfer.ExportJsonAsync(jsonPath);
+        var bakCount = await transfer.ExportZipAsync(ncbakPath);
+
+        Assert.Equal(1, jsonCount);
+        Assert.Equal(1, bakCount);
+
+        var jsonText = await File.ReadAllTextAsync(jsonPath);
+        Assert.DoesNotContain("SHOULD_NEVER_EXPORT_PREVIEW_TITLE", jsonText, StringComparison.Ordinal);
+        Assert.DoesNotContain("SHOULD_NEVER_EXPORT_PREVIEW_DESC", jsonText, StringComparison.Ordinal);
+        Assert.DoesNotContain(thumbName, jsonText, StringComparison.Ordinal);
+
+        using var zip = ZipFile.OpenRead(ncbakPath);
+        Assert.DoesNotContain(zip.Entries, e => e.FullName.Contains("url_previews", StringComparison.OrdinalIgnoreCase));
+        Assert.DoesNotContain(zip.Entries, e => e.FullName.Contains(thumbName, StringComparison.OrdinalIgnoreCase));
+        var manifestEntry = zip.GetEntry("manifest.json");
+        Assert.NotNull(manifestEntry);
+        using var reader = new StreamReader(manifestEntry!.Open(), Encoding.UTF8);
+        var manifestJson = await reader.ReadToEndAsync();
+        Assert.DoesNotContain("SHOULD_NEVER_EXPORT_PREVIEW_TITLE", manifestJson, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task ConnectCallback_AntiDnsRebinding_BlocksLoopbackResolvedHostnameWithoutTcpConnect()
+    {
+        var acceptedCount = 0;
+        await using var server = new LoopbackHttpMockServer(_ =>
+        {
+            Interlocked.Increment(ref acceptedCount);
+            return MockHttpResponse.Html("<html><head><title>ShouldNeverReach</title></head></html>");
+        });
+
+        var dbPath = Path.Combine(_tempDir, "rebind.db");
+        var factory = new SqliteConnectionFactory(dbPath, pooling: false);
+        await using (var conn = await factory.CreateOpenConnectionAsync())
+        {
+            await SchemaMigrator.MigrateAsync(conn);
+        }
+
+        var urlRepo = new SqliteUrlPreviewRepository(factory);
+        var cacheDir = Path.Combine(_tempDir, "rebind_cache");
+        var loggerProvider = new InMemoryLoggerProvider();
+
+        // Public-looking domain resolves to 127.0.0.1 via DNS -> real SocketsHttpHandler.ConnectCallback must block it!
+        using var service = new UrlPreviewService(
+            urlRepo,
+            () => new AppSettings { UrlPreviewFetchMode = UrlPreviewFetchMode.OnSelect, UrlPreviewBlockPrivateNetworks = true },
+            cacheDir,
+            logger: loggerProvider.CreateLogger<UrlPreviewService>(),
+            dnsResolver: (_, _) => Task.FromResult(new[] { IPAddress.Loopback }),
+            enforceConnectIpCheck: true);
+
+        var result = await service.GetPreviewAsync($"http://rebind-attack.example.test:{server.Port}/secret");
+
+        Assert.Equal(UrlPreviewStatus.BlockedByPolicy, result.Status);
+        Assert.Equal("loopback", result.ErrorCode);
+        Assert.Equal(0, acceptedCount);
+        Assert.Contains(loggerProvider.Records, e => e.EventId.Id == 8110);
+    }
+
+    [Fact]
+    public async Task LoopbackHttpMockServer_EndToEnd_RedirectsGbkHeadEarlyCloseSanitizedImagesNegativeCacheAndStatelessHeaders()
+    {
+        Encoding.RegisterProvider(CodePagesEncodingProvider.Instance);
+        var gbk = Encoding.GetEncoding("GBK");
+        var validThumbPng = CreateTinyValidPng(240, 120);
+        var validFaviconPng = CreateTinyValidPng(32, 32);
+
+        var receivedCookies = new List<string>();
+        var receivedReferers = new List<string>();
+        var forbiddenHits = 0;
+
+        await using var server = new LoopbackHttpMockServer(req =>
+        {
+            if (req.Headers.TryGetValue("cookie", out var cookie)) receivedCookies.Add(cookie);
+            if (req.Headers.TryGetValue("referer", out var referer)) receivedReferers.Add(referer);
+
+            return req.Path switch
+            {
+                "/redirect-start" => MockHttpResponse.Redirect(302, "/gbk-article"),
+                "/gbk-article" => MockHttpResponse.Raw(
+                    200,
+                    "text/html; charset=gbk",
+                    gbk.GetBytes(
+                        """
+                        <html><head>
+                        <meta property="og:title" content="实机环回中文标题 &amp; 测试" />
+                        <meta property="og:description" content="流式解析与图片净化验证" />
+                        <meta property="og:image" content="/assets/thumb.png" />
+                        <link rel="icon" href="/assets/fav.png" />
+                        </head><body>ok</body></html>
+                        """)),
+                "/assets/thumb.png" => MockHttpResponse.Raw(200, "image/png", validThumbPng),
+                "/assets/fav.png" => MockHttpResponse.Raw(200, "image/png", validFaviconPng),
+                "/svg-cover-page" => MockHttpResponse.Html(
+                    """
+                    <html><head>
+                    <meta property="og:title" content="SVG Blocked Page" />
+                    <meta property="og:image" content="/assets/evil.svg" />
+                    </head><body>ok</body></html>
+                    """),
+                "/assets/evil.svg" => MockHttpResponse.Raw(
+                    200,
+                    "image/svg+xml",
+                    Encoding.UTF8.GetBytes("<svg xmlns='http://www.w3.org/2000/svg'><script>alert(1)</script></svg>")),
+                "/flaky-403" => Interlocked.Increment(ref forbiddenHits) == 1
+                    ? MockHttpResponse.Raw(403, "text/plain", Encoding.UTF8.GetBytes("Forbidden"))
+                    : MockHttpResponse.Html("<html><head><title>Recovered After Refresh</title></head><body>ok</body></html>"),
+                _ => MockHttpResponse.Raw(404, "text/plain", Encoding.UTF8.GetBytes("Not Found"))
+            };
+        });
+
+        var dbPath = Path.Combine(_tempDir, "e2e_loopback.db");
+        var factory = new SqliteConnectionFactory(dbPath, pooling: false);
+        await using (var conn = await factory.CreateOpenConnectionAsync())
+        {
+            await SchemaMigrator.MigrateAsync(conn);
+        }
+
+        var urlRepo = new SqliteUrlPreviewRepository(factory);
+        var cacheDir = Path.Combine(_tempDir, "e2e_loopback_cache");
+        var settings = new AppSettings
+        {
+            UrlPreviewFetchMode = UrlPreviewFetchMode.OnSelect,
+            UrlPreviewLoadImages = true,
+            UrlPreviewBlockPrivateNetworks = true
+        };
+
+        // Use real SocketsHttpHandler routed to local loopback mock server (enforceConnectIpCheck: false only for loopback test target)
+        using var service = new UrlPreviewService(
+            urlRepo,
+            () => settings,
+            cacheDir,
+            dnsResolver: (_, _) => Task.FromResult(new[] { IPAddress.Loopback }),
+            enforceConnectIpCheck: false);
+
+        // 1. Real 302 redirect -> GBK HTML + real PNG thumbnail + real PNG favicon over real TCP
+        var r1 = await service.GetPreviewAsync($"http://mock-preview.example.test:{server.Port}/redirect-start");
+        Assert.Equal(UrlPreviewStatus.Succeeded, r1.Status);
+        Assert.Equal("实机环回中文标题 & 测试", r1.Title);
+        Assert.Equal("流式解析与图片净化验证", r1.Description);
+        Assert.EndsWith("/gbk-article", r1.FinalUrl, StringComparison.Ordinal);
+        Assert.False(string.IsNullOrWhiteSpace(r1.ThumbnailPath));
+        Assert.False(string.IsNullOrWhiteSpace(r1.FaviconPath));
+        Assert.True(File.Exists(service.ResolveAssetFullPath(r1.ThumbnailPath)!));
+        Assert.True(File.Exists(service.ResolveAssetFullPath(r1.FaviconPath)!));
+
+        // 2. Real SVG og:image is blocked while HTML metadata still succeeds
+        var rSvg = await service.GetPreviewAsync($"http://mock-preview.example.test:{server.Port}/svg-cover-page");
+        Assert.Equal(UrlPreviewStatus.Succeeded, rSvg.Status);
+        Assert.Equal("SVG Blocked Page", rSvg.Title);
+        Assert.Null(rSvg.ThumbnailPath);
+
+        // 3. Real 403 -> cached as negative failure (no extra hit on second call), RefreshPreviewAsync bypasses negative cache -> succeeds!
+        var rFail1 = await service.GetPreviewAsync($"http://mock-preview.example.test:{server.Port}/flaky-403");
+        Assert.Equal(UrlPreviewStatus.Failed, rFail1.Status);
+        Assert.Equal(403, rFail1.HttpStatusCode);
+        Assert.Equal(1, Volatile.Read(ref forbiddenHits));
+
+        var rFail2 = await service.GetPreviewAsync($"http://mock-preview.example.test:{server.Port}/flaky-403");
+        Assert.Equal(UrlPreviewStatus.Failed, rFail2.Status);
+        Assert.Equal(1, Volatile.Read(ref forbiddenHits)); // Negative cache hit!
+
+        var rRecovered = await service.RefreshPreviewAsync($"http://mock-preview.example.test:{server.Port}/flaky-403");
+        Assert.Equal(UrlPreviewStatus.Succeeded, rRecovered.Status);
+        Assert.Equal("Recovered After Refresh", rRecovered.Title);
+        Assert.Equal(2, Volatile.Read(ref forbiddenHits));
+
+        // 4. Stateless client guarantee: zero Cookie / Referer headers ever sent
+        Assert.Empty(receivedCookies);
+        Assert.Empty(receivedReferers);
+    }
+
+    private sealed record MockHttpRequest(string Method, string Path, IReadOnlyDictionary<string, string> Headers);
+
+    private sealed record MockHttpResponse(int StatusCode, string ContentType, byte[] Body, string? Location = null)
+    {
+        public static MockHttpResponse Html(string html) =>
+            new(200, "text/html; charset=utf-8", Encoding.UTF8.GetBytes(html));
+
+        public static MockHttpResponse Raw(int statusCode, string contentType, byte[] body) =>
+            new(statusCode, contentType, body);
+
+        public static MockHttpResponse Redirect(int statusCode, string location) =>
+            new(statusCode, "text/plain", Array.Empty<byte>(), location);
+    }
+
+    private sealed class LoopbackHttpMockServer : IAsyncDisposable
+    {
+        private readonly TcpListener _listener;
+        private readonly Func<MockHttpRequest, MockHttpResponse> _handler;
+        private readonly CancellationTokenSource _cts = new();
+        private readonly Task _acceptLoop;
+
+        public int Port { get; }
+
+        public LoopbackHttpMockServer(Func<MockHttpRequest, MockHttpResponse> handler)
+        {
+            _handler = handler;
+            _listener = new TcpListener(IPAddress.Loopback, 0);
+            _listener.Start();
+            Port = ((IPEndPoint)_listener.LocalEndpoint).Port;
+            _acceptLoop = Task.Run(AcceptLoopAsync);
+        }
+
+        private async Task AcceptLoopAsync()
+        {
+            while (!_cts.IsCancellationRequested)
+            {
+                TcpClient? client = null;
+                try
+                {
+                    client = await _listener.AcceptTcpClientAsync(_cts.Token).ConfigureAwait(false);
+                    _ = Task.Run(() => HandleClientAsync(client, _cts.Token));
+                }
+                catch (OperationCanceledException)
+                {
+                    break;
+                }
+                catch (ObjectDisposedException)
+                {
+                    break;
+                }
+                catch
+                {
+                    client?.Dispose();
+                }
+            }
+        }
+
+        private async Task HandleClientAsync(TcpClient client, CancellationToken ct)
+        {
+            using (client)
+            {
+                try
+                {
+                    await using var stream = client.GetStream();
+                    var headerBytes = new MemoryStream();
+                    var buf = new byte[1024];
+                    while (headerBytes.Length < 16384)
+                    {
+                        var read = await stream.ReadAsync(buf, ct).ConfigureAwait(false);
+                        if (read <= 0) return;
+                        headerBytes.Write(buf, 0, read);
+                        var textSoFar = Encoding.ASCII.GetString(headerBytes.GetBuffer(), 0, (int)headerBytes.Length);
+                        if (textSoFar.Contains("\r\n\r\n", StringComparison.Ordinal)) break;
+                    }
+
+                    var rawHeader = Encoding.ASCII.GetString(headerBytes.ToArray());
+                    var lines = rawHeader.Split("\r\n", StringSplitOptions.RemoveEmptyEntries);
+                    if (lines.Length == 0) return;
+
+                    var parts = lines[0].Split(' ');
+                    var method = parts.Length > 0 ? parts[0] : "GET";
+                    var path = parts.Length > 1 ? parts[1] : "/";
+                    var headers = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+                    for (var i = 1; i < lines.Length; i++)
+                    {
+                        var colon = lines[i].IndexOf(':');
+                        if (colon > 0)
+                        {
+                            headers[lines[i][..colon].Trim().ToLowerInvariant()] = lines[i][(colon + 1)..].Trim();
+                        }
+                    }
+
+                    var resp = _handler(new MockHttpRequest(method, path, headers));
+                    var sb = new StringBuilder();
+                    sb.Append($"HTTP/1.1 {resp.StatusCode} OK\r\n");
+                    sb.Append($"Content-Type: {resp.ContentType}\r\n");
+                    sb.Append($"Content-Length: {resp.Body.Length}\r\n");
+                    if (!string.IsNullOrEmpty(resp.Location))
+                    {
+                        sb.Append($"Location: {resp.Location}\r\n");
+                    }
+                    sb.Append("Connection: close\r\n\r\n");
+
+                    var headBytes = Encoding.ASCII.GetBytes(sb.ToString());
+                    await stream.WriteAsync(headBytes, ct).ConfigureAwait(false);
+                    if (resp.Body.Length > 0)
+                    {
+                        await stream.WriteAsync(resp.Body, ct).ConfigureAwait(false);
+                    }
+                    await stream.FlushAsync(ct).ConfigureAwait(false);
+                }
+                catch
+                {
+                }
+            }
+        }
+
+        public async ValueTask DisposeAsync()
+        {
+            _cts.Cancel();
+            try { _listener.Stop(); } catch { }
+            try { await _acceptLoop.WaitAsync(TimeSpan.FromSeconds(2)).ConfigureAwait(false); } catch { }
+            _cts.Dispose();
+        }
     }
 
     private SqliteUrlPreviewRepository CreateRepo(string dbName)

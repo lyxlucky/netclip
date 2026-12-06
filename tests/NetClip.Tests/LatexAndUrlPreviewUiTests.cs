@@ -2,8 +2,10 @@ using System.IO.Compression;
 using System.Net;
 using System.Text;
 using Microsoft.Data.Sqlite;
+using Microsoft.Extensions.Logging;
 using NetClip.App.Converters;
 using NetClip.App.Services;
+using NetClip.App.Services.Latex;
 using NetClip.App.ViewModels;
 using NetClip.Core.Abstractions;
 using NetClip.Core.Models;
@@ -13,6 +15,7 @@ using NetClip.Infrastructure.Logging;
 using NetClip.Infrastructure.Storage;
 using NetClip.Infrastructure.Sync;
 using NetClip.Infrastructure.UrlPreview;
+using NetClip.Tests.TestHelpers;
 using Xunit;
 
 namespace NetClip.Tests;
@@ -547,6 +550,123 @@ public sealed class LatexAndUrlPreviewUiTests : IDisposable
         await svm.ClearUrlPreviewCacheCommand.ExecuteAsync(null);
         Assert.Contains("0 条", svm.UrlPreviewCacheSummaryDisplay);
         Assert.Equal(0, await urlRepo.GetCountAsync());
+    }
+
+    [Fact]
+    public async Task Phase5_ClipEditorViewModel_AutoEnablesLatexPreviewAndWrapsIdempotently()
+    {
+        var dataDir = Path.Combine(_tempDir, "editor_p5");
+        Directory.CreateDirectory(dataDir);
+        var factory = new SqliteConnectionFactory(Path.Combine(dataDir, "netclip.db"), pooling: false);
+        var repo = new SqliteClipboardRepository(factory);
+        var settingsRepo = new SqliteSettingsRepository(factory);
+        var imgStorage = new LocalImageStorageService(Path.Combine(dataDir, "images"));
+        using var history = new ClipboardHistoryService(repo, settingsRepo, imgStorage, new RecordingGateway(), new StubForeground());
+        await history.InitializeAsync();
+
+        var latexEntry = new ClipboardEntry
+        {
+            Id = 42,
+            ContentType = ClipboardContentType.Text,
+            SemanticKind = SemanticClipKind.Latex,
+            TextContent = @"\frac{a+b}{c}",
+            PreviewText = @"\frac{a+b}{c}"
+        };
+
+        var editor = new ClipEditorViewModel(history, Array.Empty<ClipGroup>(), latexEntry);
+        Assert.True(editor.IsLatexPreviewVisible);
+        Assert.True(editor.HasDetectedLatex);
+        Assert.Equal(@"\frac{a+b}{c}", editor.EditorLatexExpression);
+
+        // Wrapping twice must be idempotent (never produces $$$$...$$$$)
+        editor.WrapWithDisplayLatexCommand.Execute(null);
+        Assert.Equal("$$\n\\frac{a+b}{c}\n$$", editor.ContentText);
+        editor.WrapWithDisplayLatexCommand.Execute(null);
+        Assert.Equal("$$\n\\frac{a+b}{c}\n$$", editor.ContentText);
+        Assert.DoesNotContain("$$$$", editor.ContentText, StringComparison.Ordinal);
+
+        // Toggle off/on works cleanly
+        editor.ToggleLatexPreviewCommand.Execute(null);
+        Assert.False(editor.IsLatexPreviewVisible);
+        editor.ToggleLatexPreviewCommand.Execute(null);
+        Assert.True(editor.IsLatexPreviewVisible);
+
+        // Plain text entry starts with preview hidden
+        var plainEntry = new ClipboardEntry
+        {
+            Id = 43,
+            ContentType = ClipboardContentType.Text,
+            SemanticKind = SemanticClipKind.Text,
+            TextContent = "plain prose without formulas",
+            PreviewText = "plain prose without formulas"
+        };
+        var plainEditor = new ClipEditorViewModel(history, Array.Empty<ClipGroup>(), plainEntry);
+        Assert.False(plainEditor.IsLatexPreviewVisible);
+        Assert.False(plainEditor.HasDetectedLatex);
+    }
+
+    [Fact]
+    public async Task Phase5_URL_PRIV_01_EndToEnd_DebugLogging_EmitsZeroLatexFormulaOrUrlSecrets()
+    {
+        var loggerProvider = new InMemoryLoggerProvider();
+        const string secretFormulaToken = "SecretAlphaFormula998877";
+        const string secretUrlPath = "top-secret-repo-path-445566";
+        const string secretQueryToken = "ghp_NeverLogThisSecretToken999";
+        const string secretPageTitle = "ConfidentialInternalPageTitle776655";
+        const string secretPageDesc = "ConfidentialInternalPageDescription332211";
+
+        // 1. Run LaTeX detection + Skia rendering with Debug-level logging
+        var rawLatex = $@"$$\frac{{{secretFormulaToken}}}{{x^2 + 1}}$$";
+        var detection = LatexFormulaDetector.Analyze(rawLatex, autoDetectBareLatex: true, loggerProvider.CreateLogger("LatexDetector"));
+        Assert.True(detection.HasLatex);
+
+        var renderer = new SkiaLatexRenderer(loggerProvider.CreateLogger<SkiaLatexRenderer>());
+        var renderResult = await renderer.RenderToPngAsync(
+            detection.Segments[0].NormalizedFormula,
+            new LatexRenderOptions(FontSize: 20f, DpiScale: 2f, ForegroundColorHex: "#1E293B", BackgroundColorHex: null, IsDisplayMode: true));
+        Assert.True(renderResult.Succeeded);
+
+        // 2. Run URL preview fetch with Debug-level logging (both safe fetch & sensitive-param block)
+        var dbPath = Path.Combine(_tempDir, "priv_e2e.db");
+        var factory = new SqliteConnectionFactory(dbPath, pooling: false);
+        await using (var conn = await factory.CreateOpenConnectionAsync())
+        {
+            await SchemaMigrator.MigrateAsync(conn);
+        }
+
+        var urlRepo = new SqliteUrlPreviewRepository(factory);
+        var cacheDir = Path.Combine(_tempDir, "priv_e2e_cache");
+        var html = $"<html><head><title>{secretPageTitle}</title><meta name=\"description\" content=\"{secretPageDesc}\" /></head><body>ok</body></html>";
+        var handler = new StubHttpHandler(_ => new HttpResponseMessage(HttpStatusCode.OK)
+        {
+            Content = new StringContent(html, Encoding.UTF8, "text/html")
+        });
+
+        using var urlSvc = new UrlPreviewService(
+            urlRepo,
+            () => new AppSettings { UrlPreviewFetchMode = UrlPreviewFetchMode.OnSelect, UrlPreviewLoadImages = false },
+            cacheDir,
+            logger: loggerProvider.CreateLogger<UrlPreviewService>(),
+            customMessageHandler: handler);
+
+        var okPreview = await urlSvc.GetPreviewAsync($"https://docs.example.com/{secretUrlPath}?page=1");
+        Assert.Equal(UrlPreviewStatus.Succeeded, okPreview.Status);
+        Assert.Equal(secretPageTitle, okPreview.Title);
+
+        var blockedPreview = await urlSvc.GetPreviewAsync($"https://docs.example.com/{secretUrlPath}?token={secretQueryToken}");
+        Assert.Equal(UrlPreviewStatus.BlockedByPolicy, blockedPreview.Status);
+
+        // 3. Verify at least some telemetry events were emitted, and ZERO secrets appear in any rendered message or property
+        Assert.NotEmpty(loggerProvider.Records);
+        foreach (var entry in loggerProvider.Records)
+        {
+            var payload = entry.Message + " " + string.Join(" ", entry.Properties.Select(kv => $"{kv.Key}={kv.Value}"));
+            Assert.DoesNotContain(secretFormulaToken, payload, StringComparison.OrdinalIgnoreCase);
+            Assert.DoesNotContain(secretUrlPath, payload, StringComparison.OrdinalIgnoreCase);
+            Assert.DoesNotContain(secretQueryToken, payload, StringComparison.OrdinalIgnoreCase);
+            Assert.DoesNotContain(secretPageTitle, payload, StringComparison.OrdinalIgnoreCase);
+            Assert.DoesNotContain(secretPageDesc, payload, StringComparison.OrdinalIgnoreCase);
+        }
     }
 
     private sealed class StubHttpHandler : HttpMessageHandler

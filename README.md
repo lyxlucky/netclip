@@ -15,12 +15,14 @@
 - **快捷粘贴弹窗（QuickPaste）**：全局热键呼出，支持 **Win32 `GetGUIThreadInfo` + MSAA `OBJID_CARET`** 精准光标跟随（适配 VS Code / Chrome / Edge / Electron / Office / 终端）、多屏 DPI（`PerMonitorV2`）与坐标记忆；内置数字键直贴、正则/大小写/置顶过滤与缩略图预览。
 - **三栏桌面工作台（Workbench）**：左侧智能分类与自定义分组（支持拖拽归类、重命名、右键菜单），中间无限滚动剪辑流，右侧多模态检视器：
   - **代码 / JSON / SQL / CLI 检视器**：内置零依赖语法高亮、行号、Hex 十六进制、原始格式列表、一键压缩/转义/展开模板与**双剪辑行级差异对比（Diff）**；
+  - **离线 LaTeX 数学公式检视器 & 实时编辑器**：基于 **`CSharpMath.Rendering` + `SkiaSharp 3` + 嵌入 Latin Modern Math 字体**，100% 离线高清渲染独立公式（`$...$`、`$$...$$`、`\[...\]`、`\( ... \)`、`\begin{align}...\end{align}` 与高置信度裸公式）及混合正文公式；支持 Light/Dark 双主题自适应着色、1x/2x/3x 高清 PNG / `CF_DIB` 一键复制与另存，并在 `ClipEditorDialog` 内置 250ms 防抖实时分栏公式预览；
+  - **隐私优先双层 URL 链接预览器**：**L1 离线结构化拆解**（零网络请求即时解析域名/路径/查询参数、IDN 混淆域名告警、敏感参数自动掩码、一键剥离追踪参数复制纯净链接或 Markdown 链接）+ **L2 按需安全网页富媒体预览**（250ms 选中防抖、6 态状态机、8 层 SSRF/DNS Rebinding/私网 IP/敏感参数/SVG/像素炸弹防线、无状态无 Cookie 256 KB `</head>` 流式抓取与 Skia 重编码安全缩略图缓存）；
   - **PNG 截图检视器 & 大图灯箱**：内置 **Windows 10/11 原生 WinRT `Windows.Media.Ocr` 离线中英文识别**、真实可滚动缩放与 `Uniform` 精确坐标像素取色器；
   - **CF_HDROP 文件列表检视器**：后台异步路径有效性探测（带 UNC 路径超时保护）、Win/Unix/Quoted 路径一键转换与断链重定位。
 - **动态系统托盘菜单 & 6 页全局设置中心**：Light Fluent / Dark Mica / 跟随系统主题、表面画刷级半透明（文字 100% 清晰）、自定义强调色、全局与窗口内快捷键录制、冲突检测与实时版本检查（GitHub Releases）。
 
 ### 2. 生产力进阶工具
-- **19 种特殊粘贴转换**：大小写转换、驼峰命名、Trim/去空行/合单行、JSON/SQL 格式化、Base64 安全编解码、Posixify、URL Slug、ASCII 过滤、追加换行、GUID/时间戳生成。
+- **23 种特殊粘贴转换**：大小写转换、驼峰命名、Trim/去空行/合单行、JSON/SQL 格式化、Base64 安全编解码、Posixify、URL Slug、ASCII 过滤、追加换行、GUID/时间戳生成，以及 **LaTeX 定界符包裹/剥离（`$...$` / `$$...$$` / 去定界符）与 URL 追踪参数一键清理**。
 - **动态模板变量（Snippets）**：支持 `{{date}}`、`{{date:yyyy/MM/dd}}`、`{{time}}`、`{{datetime}}`、`{{iso8601}}`、`{{unix}}`、`{{uuid}}`、`{{random:8}}`、`{{clipboard}}`、`{{machine}}`、`{{user}}` 即时展开粘贴。
 - **顺序粘贴队列（Sequential Paste Queue）**：多选剪辑一键入队，按 FIFO 顺序逐条粘贴并自动推进队列。
 - **剪辑差异对比（Unified Diff）**：一键比对勾选的两条文本剪辑（或当前项与最新剪辑），彩色呈现 `+新增 / -删除` 统计与行级差异。
@@ -32,7 +34,7 @@
 
 ### 4. 安全、隐私与高性能持久化
 - **原生 Win32 剪贴板网关**：单锁原子化读取 `ExcludeClipboardContentFromMonitorProcessing` / `CanUploadToCloudClipboard` 隐私标记、`GetClipboardSequenceNumber()` 零开销自写回抑制、完整保留 PNG 透明通道与 Office 富文本载荷、UIPI 提权窗口粘贴检测提示。
-- **SQLite WAL + FTS5 (Schema v8)**：三元组中文毫秒级检索、6 项高频索引、流式零 LOH SHA-256 去重、后台 96 项有界 LRU 异步位图缓存、定时过期清理、`Ditto.db` 导入以及带 Zip Slip / Zip Bomb 防护的 `.ncbak` 备份迁移。
+- **SQLite WAL + FTS5 (Schema v10)**：三元组中文毫秒级检索、高频复合索引、独立 `url_previews` 过期与 LRU 缓存表（不随 `.ncbak` / JSON 备份导出）、流式零 LOH SHA-256 去重、后台有界 LRU 异步位图与 LaTeX 渲染缓存、定时过期清理、`Ditto.db` 导入以及带 Zip Slip / Zip Bomb 防护的 `.ncbak` 备份迁移；全链路遵循 **Never-Log** 原则，严格脱敏剪贴板正文、LaTeX 源码、URL 路径/查询参数与网页标题。
 
 ---
 
@@ -45,7 +47,7 @@
 | `Ctrl + 1` ~ `Ctrl + 9` | 快捷粘贴前 9 条剪辑 |
 | `Enter` / `Shift + Enter` | 立即粘贴 / 纯文本粘贴 |
 | `Space` | 图片大图灯箱与离线 OCR 预览 |
-| `Ctrl + F` | 聚焦搜索框（支持 `/正则/`、`*通配符*`、`type:json`、`app:code`） |
+| `Ctrl + F` | 聚焦搜索框（支持 `/正则/`、`*通配符*`、`type:json`、`type:latex`、`type:url`、`app:code`） |
 | `Ctrl + E` / `Ctrl + P` | 编辑剪辑 / 置顶或取消置顶 |
 | `Ctrl + M` / `Ctrl + Z` | 合并粘贴勾选剪辑 / 5 秒内撤销删除 |
 | `Ctrl + ,` / `Esc` | 打开全局设置 / 清空搜索或关闭弹窗 |
@@ -59,12 +61,12 @@ netclip/
 ├── Directory.Build.props                # 统一 .NET 10 / Nullable / 确定性构建配置
 ├── NetClip.sln
 ├── src/
-│   ├── NetClip.Core/                    # 领域模型、流式哈希、语法词法器、模板展开、Diff、顺序队列、配对码
-│   ├── NetClip.Infrastructure/          # SQLite WAL/FTS5 (v7)、LAN 2.0 加密同步、备份迁移、日志、更新检查
+│   ├── NetClip.Core/                    # 领域模型、流式哈希、LaTeX 检测/规范化、URL 规范化/隐私守卫、语法词法器、模板展开、Diff
+│   ├── NetClip.Infrastructure/          # SQLite WAL/FTS5 (v10)、URL 安全预览与缓存、LAN 3.0 加密同步、备份迁移、脱敏日志
 │   ├── NetClip.Platform.Windows/        # Win32 原生剪贴板网关、WinRT OCR、MSAA 光标跟随、DPAPI、热键、UWP 识别
-│   └── NetClip.App/                     # Avalonia 12 Fluent v2 多窗口 UI、异步 LRU 位图缓存、语法高亮控件
+│   └── NetClip.App/                     # Avalonia 12 Fluent v2 多窗口 UI、Skia LaTeX 渲染与 LRU 缓存、6 态 URL 预览卡
 └── tests/
-    └── NetClip.Tests/                   # 100+ xUnit 单元与端到端回归测试（含 P0/P1/P2/P3 专项套件）
+    └── NetClip.Tests/                   # 300+ xUnit 单元、安全对抗、迁移与 UI 端到端回归测试
 ```
 
 ---
@@ -116,6 +118,7 @@ dotnet publish src/NetClip.App/NetClip.App.csproj -c Release -r win-x64 `
 
 - 数据库：`%LocalAppData%\NetClip\netclip.db`
 - 截图存储：`%LocalAppData%\NetClip\images\`
+- URL 预览缩略图缓存：`%LocalAppData%\NetClip\cache\url_previews\`（可在设置中按配额/TTL 清理）
 - 运行日志：`%LocalAppData%\NetClip\logs\`
 
 ---

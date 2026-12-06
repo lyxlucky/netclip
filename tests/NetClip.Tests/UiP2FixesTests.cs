@@ -151,18 +151,20 @@ public sealed class UiP2FixesTests : IAsyncLifetime
         var textItems = ClipboardContextMenuFactory.BuildSpecialPasteItems(vm, textEntry, hasEntry: true)
             .OfType<MenuItem>()
             .ToList();
-        Assert.Equal(4, textItems.Count);
+        Assert.Equal(5, textItems.Count);
         Assert.True(textItems[0].IsEnabled); // 大小写转换
         Assert.True(textItems[1].IsEnabled); // 空白与代码整理
+        Assert.True(textItems[2].IsEnabled); // 公式与链接整理
 
         var imageItems = ClipboardContextMenuFactory.BuildSpecialPasteItems(vm, imageEntry, hasEntry: true)
             .OfType<MenuItem>()
             .ToList();
-        Assert.Equal(4, imageItems.Count);
+        Assert.Equal(5, imageItems.Count);
         Assert.False(imageItems[0].IsEnabled); // 大小写转换 disabled for image
         Assert.False(imageItems[1].IsEnabled); // 空白与代码整理 disabled for image
-        Assert.True(imageItems[2].IsEnabled);  // 粘贴增强 (PasteAndMoveToTop) stays enabled
-        Assert.True(imageItems[3].IsEnabled);  // 动态生成 (GUID / DateTime) stays enabled
+        Assert.False(imageItems[2].IsEnabled); // 公式与链接整理 disabled for image
+        Assert.True(imageItems[3].IsEnabled);  // 粘贴增强 (PasteAndMoveToTop) stays enabled
+        Assert.True(imageItems[4].IsEnabled);  // 动态生成 (GUID / DateTime) stays enabled
     }
 
     private sealed class StubGateway : IClipboardGateway
