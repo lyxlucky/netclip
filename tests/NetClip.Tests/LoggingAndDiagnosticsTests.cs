@@ -1,0 +1,250 @@
+using Microsoft.Extensions.Logging;
+using NetClip.Core.Abstractions;
+using NetClip.Core.Logging;
+using NetClip.Core.Models;
+using NetClip.Infrastructure.Logging;
+using Xunit;
+
+namespace NetClip.Tests;
+
+public sealed class LoggingAndDiagnosticsTests : IDisposable
+{
+    private readonly string _tempDir;
+
+    public LoggingAndDiagnosticsTests()
+    {
+        _tempDir = Path.Combine(Path.GetTempPath(), $"NetClip_LogTests_{Guid.NewGuid():N}");
+        Directory.CreateDirectory(_tempDir);
+    }
+
+    public void Dispose()
+    {
+        try
+        {
+            if (Directory.Exists(_tempDir))
+            {
+                Directory.Delete(_tempDir, recursive: true);
+            }
+        }
+        catch
+        {
+        }
+    }
+
+    [Fact]
+    public void BootstrapOptions_RespectsCliOverEnvPrecedence()
+    {
+        var env = new Dictionary<string, string?>
+        {
+            [NetClipLoggingBootstrapOptions.LogLevelEnvVar] = "Warning",
+            [NetClipLoggingBootstrapOptions.DiagnosticLogEnvVar] = "true"
+        };
+
+        var fromEnvOnly = NetClipLoggingHost.ParseBootstrapOptions([], key => env.GetValueOrDefault(key));
+        Assert.Equal(AppLogLevelOption.Warning, fromEnvOnly.StartupLevelOverride);
+        Assert.Equal(LogLevelSource.Environment, fromEnvOnly.StartupLevelSource);
+        Assert.True(fromEnvOnly.EnableStructuredJsonLogOverride);
+
+        var cliWins = NetClipLoggingHost.ParseBootstrapOptions(["--log-level=Debug"], key => env.GetValueOrDefault(key));
+        Assert.Equal(AppLogLevelOption.Debug, cliWins.StartupLevelOverride);
+        Assert.Equal(LogLevelSource.CommandLine, cliWins.StartupLevelSource);
+        Assert.True(cliWins.EnableStructuredJsonLogOverride);
+    }
+
+    [Fact]
+    public void LoggingRuntime_DynamicLevelSwitch_AndAutoRevertAfter30Min()
+    {
+        var logsDir = Path.Combine(_tempDir, "dynamic_level");
+        var clock = new TestManualTimeProvider(new DateTimeOffset(2026, 12, 6, 9, 0, 0, TimeSpan.Zero));
+        var options = new NetClipLoggingBootstrapOptions(UseAsyncSink: false);
+
+        using (var runtime = NetClipLoggingHost.InitializeDirectory(logsDir, options, clock))
+        {
+            var logger = runtime.CreateLogger<LoggingAndDiagnosticsTests>();
+            logger.LogDebug("HIDDEN_DEBUG_BEFORE_SWITCH");
+            logger.LogInformation("VISIBLE_INFO_BASELINE");
+
+            runtime.SetMinimumLevel(AppLogLevelOption.Debug, autoRevertAfter30Min: true);
+            Assert.Equal(AppLogLevelOption.Debug, runtime.EffectiveLevel);
+            Assert.NotNull(runtime.DebugAutoRevertAtUtc);
+
+            logger.LogDebug("VISIBLE_DEBUG_AFTER_SWITCH");
+
+            clock.Advance(TimeSpan.FromMinutes(31));
+            Assert.Equal(AppLogLevelOption.Information, runtime.EffectiveLevel);
+            Assert.Equal(LogLevelSource.AutoReverted, runtime.EffectiveLevelSource);
+            Assert.Null(runtime.DebugAutoRevertAtUtc);
+
+            logger.LogDebug("HIDDEN_DEBUG_AFTER_REVERT");
+        }
+
+        var logFiles = Directory.GetFiles(logsDir, "netclip-*.log");
+        Assert.NotEmpty(logFiles);
+        var content = string.Join("\n", logFiles.Select(File.ReadAllText));
+
+        Assert.DoesNotContain("HIDDEN_DEBUG_BEFORE_SWITCH", content);
+        Assert.Contains("VISIBLE_INFO_BASELINE", content);
+        Assert.Contains("VISIBLE_DEBUG_AFTER_SWITCH", content);
+        Assert.DoesNotContain("HIDDEN_DEBUG_AFTER_REVERT", content);
+    }
+
+    [Fact]
+    public void LoggingRuntime_RedactsSensitivePropertiesAndDomainObjects()
+    {
+        var logsDir = Path.Combine(_tempDir, "redaction");
+        const string clipSentinel = "SENTINEL_CLIP_SECRET_991";
+        const string pskSentinel = "SENTINEL_LAN_PSK_882_SUPER_SECRET";
+
+        var options = new NetClipLoggingBootstrapOptions(
+            StartupLevelOverride: AppLogLevelOption.Trace,
+            StartupLevelSource: LogLevelSource.CommandLine,
+            EnableStructuredJsonLogOverride: true,
+            UseAsyncSink: false);
+
+        using (var runtime = NetClipLoggingHost.InitializeDirectory(logsDir, options))
+        {
+            var logger = runtime.CreateLogger<LoggingAndDiagnosticsTests>();
+
+            // 1. Direct sensitive property names must be scrubbed
+            logger.LogInformation(
+                "Test sensitive properties: TextContent={TextContent}, SharedKey={SharedKey}, Password={Password}",
+                clipSentinel,
+                pskSentinel,
+                "MySecretPass123!");
+
+            // 2. Destructuring domain objects must never expose secrets or clipboard text
+            var entry = new ClipboardEntry
+            {
+                Id = 42,
+                ContentType = ClipboardContentType.Text,
+                ContentHash = "abcdef1234567890abcdef1234567890",
+                TextContent = clipSentinel,
+                PreviewText = clipSentinel,
+                ByteSize = 24,
+                SourceApp = "Code"
+            };
+            var settings = new AppSettings
+            {
+                LanSyncEnabled = true,
+                LanSyncSharedKey = pskSentinel
+            };
+            var peer = new LanPeer
+            {
+                Id = 7,
+                DeviceName = "Workstation",
+                Host = "192.168.1.20",
+                Port = 23443,
+                SharedKey = pskSentinel,
+                KeyFingerprint = "AA11-BB22"
+            };
+
+            runtime.RootSerilogLogger.Information("Destructured objects: {@Entry} {@Settings} {@Peer}", entry, settings, peer);
+        }
+
+        var allFiles = Directory.GetFiles(logsDir, "netclip-*.*");
+        Assert.Contains(allFiles, f => f.EndsWith(".log", StringComparison.OrdinalIgnoreCase));
+        Assert.Contains(allFiles, f => f.EndsWith(".clef", StringComparison.OrdinalIgnoreCase));
+
+        foreach (var file in allFiles)
+        {
+            var text = File.ReadAllText(file);
+            Assert.DoesNotContain(clipSentinel, text);
+            Assert.DoesNotContain(pskSentinel, text);
+            Assert.DoesNotContain("MySecretPass123!", text);
+            Assert.Contains(SensitivePropertyRedactionEnricher.RedactedPlaceholder, text);
+        }
+    }
+
+    [Fact]
+    public void LoggingRuntime_PropagatesCorrelationScopeAndFlushesAsyncSink()
+    {
+        var logsDir = Path.Combine(_tempDir, "async_scope");
+        var options = new NetClipLoggingBootstrapOptions(
+            StartupLevelOverride: AppLogLevelOption.Information,
+            StartupLevelSource: LogLevelSource.CommandLine,
+            UseAsyncSink: true);
+
+        string capturedId;
+        using (var runtime = NetClipLoggingHost.InitializeDirectory(logsDir, options))
+        {
+            var logger = runtime.CreateLogger<LoggingAndDiagnosticsTests>();
+            using (LogCorrelation.BeginCaptureScope(logger, out capturedId))
+            {
+                logger.LogInformation("Scoped capture event #{EntryId}", 101);
+            }
+
+            var legacy = runtime.CreateLegacyAppLogger();
+            legacy.LogInfo("LegacyCat", "Bridged legacy message");
+        }
+
+        var logFiles = Directory.GetFiles(logsDir, "netclip-*.log");
+        Assert.NotEmpty(logFiles);
+        var content = string.Join("\n", logFiles.Select(File.ReadAllText));
+        Assert.Contains($"[{capturedId}] Scoped capture event #101", content);
+        Assert.Contains("[LegacyCat] Bridged legacy message", content);
+    }
+
+    private sealed class TestManualTimeProvider : TimeProvider
+    {
+        private readonly object _lock = new();
+        private DateTimeOffset _utcNow;
+        private readonly List<TestManualTimer> _timers = new();
+
+        public TestManualTimeProvider(DateTimeOffset initialUtc) => _utcNow = initialUtc;
+
+        public override DateTimeOffset GetUtcNow()
+        {
+            lock (_lock) return _utcNow;
+        }
+
+        public void Advance(TimeSpan delta)
+        {
+            List<TestManualTimer> due;
+            lock (_lock)
+            {
+                _utcNow = _utcNow.Add(delta);
+                due = _timers.Where(t => !t.Disposed && t.DueAtUtc <= _utcNow).ToList();
+                foreach (var t in due)
+                {
+                    t.DueAtUtc = DateTimeOffset.MaxValue;
+                }
+            }
+
+            foreach (var t in due)
+            {
+                t.Fire();
+            }
+        }
+
+        public override ITimer CreateTimer(TimerCallback callback, object? state, TimeSpan dueTime, TimeSpan period)
+        {
+            var timer = new TestManualTimer(callback, state, GetUtcNow().Add(dueTime));
+            lock (_lock) _timers.Add(timer);
+            return timer;
+        }
+
+        private sealed class TestManualTimer : ITimer
+        {
+            private readonly TimerCallback _callback;
+            private readonly object? _state;
+            public DateTimeOffset DueAtUtc { get; set; }
+            public bool Disposed { get; private set; }
+
+            public TestManualTimer(TimerCallback callback, object? state, DateTimeOffset dueAtUtc)
+            {
+                _callback = callback;
+                _state = state;
+                DueAtUtc = dueAtUtc;
+            }
+
+            public void Fire() => _callback(_state);
+            public bool Change(TimeSpan dueTime, TimeSpan period) => true;
+            public void Dispose() => Disposed = true;
+            public ValueTask DisposeAsync()
+            {
+                Disposed = true;
+                return ValueTask.CompletedTask;
+            }
+        }
+    }
+}

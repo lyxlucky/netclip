@@ -1,6 +1,7 @@
+using System.Diagnostics;
 using Avalonia;
+using Microsoft.Extensions.Logging;
 using NetClip.App.Services;
-using NetClip.Core.Abstractions;
 using NetClip.Infrastructure.Data;
 using NetClip.Infrastructure.Logging;
 
@@ -11,33 +12,53 @@ internal static class Program
     [STAThread]
     public static void Main(string[] args)
     {
+        var startedAt = Stopwatch.GetTimestamp();
         var storagePaths = StoragePathResolver.Resolve();
-        using var logger = new RollingFileLogger(storagePaths.LogsDirectory);
-        App.StartupLogger = logger;
+        var loggingOptions = NetClipLoggingHost.ParseBootstrapOptions(args);
+        using var loggingRuntime = NetClipLoggingHost.Initialize(storagePaths, loggingOptions);
+
+        App.LoggingRuntime = loggingRuntime;
+        App.StartupLogger = loggingRuntime.CreateLegacyAppLogger();
         App.ResolvedStoragePaths = storagePaths;
         App.StartMinimizedRequested = args.Any(a =>
             string.Equals(a, "--minimized", StringComparison.OrdinalIgnoreCase) ||
             string.Equals(a, "/minimized", StringComparison.OrdinalIgnoreCase));
 
+        var programLogger = loggingRuntime.CreateLogger("NetClip.App.Program");
+        var domainLogger = loggingRuntime.CreateLogger("AppDomain");
+        var taskLogger = loggingRuntime.CreateLogger("TaskScheduler");
+
         AppDomain.CurrentDomain.UnhandledException += (_, e) =>
         {
             var ex = e.ExceptionObject as Exception;
-            logger.LogFatal(
-                "AppDomain",
-                $"Unhandled AppDomain exception (IsTerminating={e.IsTerminating}, Object={e.ExceptionObject?.GetType().FullName ?? "null"})",
-                ex);
+            domainLogger.LogCritical(
+                new EventId(1090, "UnhandledAppDomainException"),
+                ex,
+                "Unhandled AppDomain exception (IsTerminating={IsTerminating}, ExceptionType={ExceptionType}).",
+                e.IsTerminating,
+                e.ExceptionObject?.GetType().FullName ?? "null");
+            if (e.IsTerminating)
+            {
+                loggingRuntime.Dispose();
+            }
         };
 
         TaskScheduler.UnobservedTaskException += (_, e) =>
         {
-            logger.LogError("TaskScheduler", "Unobserved task exception caught.", e.Exception);
+            taskLogger.LogError(
+                new EventId(1091, "UnobservedTaskException"),
+                e.Exception,
+                "Unobserved task exception caught.");
             e.SetObserved();
         };
 
         using var instanceGuard = new SingleInstanceGuard();
         if (!instanceGuard.IsPrimaryInstance)
         {
-            logger.LogInfo("Program", "Secondary instance detected; signaling primary instance and exiting.");
+            programLogger.LogInformation(
+                new EventId(1002, "SecondaryInstanceExit"),
+                "Secondary instance detected (Pid={Pid}); signaling primary instance and exiting.",
+                Environment.ProcessId);
             instanceGuard.SignalPrimaryInstance();
             return;
         }
@@ -46,20 +67,36 @@ internal static class Program
 
         try
         {
-            logger.LogInfo(
-                "Program",
-                $"Starting NetClip desktop application (OS={Environment.OSVersion}, .NET={Environment.Version}, Portable={storagePaths.IsPortableMode}, DB='{storagePaths.DatabasePath}').");
+            programLogger.LogInformation(
+                new EventId(1001, "ApplicationStarting"),
+                "Starting NetClip desktop application (OS={OsVersion}, .NET={DotNetVersion}, Portable={IsPortable}, LogLevel={LogLevel}, LevelSource={LevelSource}, StartMinimized={StartMinimized}, DB={DbPath}).",
+                Environment.OSVersion.ToString(),
+                Environment.Version.ToString(),
+                storagePaths.IsPortableMode,
+                loggingRuntime.EffectiveLevel,
+                loggingRuntime.EffectiveLevelSource,
+                App.StartMinimizedRequested,
+                storagePaths.DatabasePath);
+
             BuildAvaloniaApp()
                 .StartWithClassicDesktopLifetime(args);
         }
         catch (Exception ex)
         {
-            logger.LogFatal("Program", "Fatal exception in Avalonia desktop lifetime.", ex);
+            programLogger.LogCritical(
+                new EventId(1090, "DesktopLifetimeFatal"),
+                ex,
+                "Fatal exception in Avalonia desktop lifetime.");
             throw;
         }
         finally
         {
-            logger.LogInfo("Program", "NetClip process exiting.");
+            var uptimeSec = Stopwatch.GetElapsedTime(startedAt).TotalSeconds;
+            programLogger.LogInformation(
+                new EventId(1009, "ApplicationExiting"),
+                "NetClip process exiting (UptimeSec={UptimeSec:F1}, DroppedLogEvents={DroppedCount}).",
+                uptimeSec,
+                loggingRuntime.DroppedEventCount);
         }
     }
 

@@ -5,6 +5,7 @@ using Avalonia.Markup.Xaml;
 using Avalonia.Media.Imaging;
 using Avalonia.Threading;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
 using NetClip.App.Services;
 using NetClip.App.ViewModels;
 using NetClip.App.Views;
@@ -17,6 +18,7 @@ using NetClip.Infrastructure.Storage;
 using NetClip.Infrastructure.Sync;
 using NetClip.Infrastructure.Updates;
 using NetClip.Platform.Windows;
+using Serilog;
 
 namespace NetClip.App;
 
@@ -25,6 +27,8 @@ public partial class App : Application
     private const string LogCategory = nameof(App);
 
     private ServiceProvider? _serviceProvider;
+    private NetClipLoggingRuntime? _ownedLoggingRuntime;
+    private ILoggingControlService? _loggingControl;
     private IAppLogger? _logger;
     private IClipboardHistoryService? _historyService;
     private IClipboardGateway? _clipboardGateway;
@@ -60,6 +64,7 @@ public partial class App : Application
     private readonly CancellationTokenSource _shutdownCts = new();
 
     public static SingleInstanceGuard? InstanceGuard { get; set; }
+    public static NetClipLoggingRuntime? LoggingRuntime { get; set; }
     public static IAppLogger? StartupLogger { get; set; }
     public static ResolvedStoragePaths? ResolvedStoragePaths { get; set; }
     public static bool StartMinimizedRequested { get; set; }
@@ -87,13 +92,28 @@ public partial class App : Application
         Directory.CreateDirectory(_storagePaths.DataDirectory);
 
         var services = new ServiceCollection();
+        var activeLoggingRuntime = LoggingRuntime;
+        if (activeLoggingRuntime is null)
+        {
+            _ownedLoggingRuntime = NetClipLoggingHost.Initialize(_storagePaths);
+            activeLoggingRuntime = _ownedLoggingRuntime;
+        }
+
+        services.AddSingleton<ILoggingControlService>(activeLoggingRuntime);
+        services.AddLogging(builder =>
+        {
+            builder.ClearProviders();
+            builder.SetMinimumLevel(LogLevel.Trace);
+            builder.AddSerilog(activeLoggingRuntime.RootSerilogLogger, dispose: false);
+        });
+
         if (StartupLogger is not null)
         {
             services.AddSingleton<IAppLogger>(StartupLogger);
         }
         else
         {
-            services.AddSingleton<IAppLogger>(_ => new RollingFileLogger(_storagePaths.LogsDirectory));
+            services.AddSingleton<IAppLogger>(_ => activeLoggingRuntime.CreateLegacyAppLogger());
         }
 
         services.AddSingleton(_storagePaths);
@@ -155,6 +175,7 @@ public partial class App : Application
 
         _serviceProvider = services.BuildServiceProvider();
 
+        _loggingControl = _serviceProvider.GetRequiredService<ILoggingControlService>();
         _logger = _serviceProvider.GetRequiredService<IAppLogger>();
         _historyService = _serviceProvider.GetRequiredService<IClipboardHistoryService>();
         _clipboardGateway = _serviceProvider.GetRequiredService<IClipboardGateway>();
@@ -532,6 +553,10 @@ public partial class App : Application
         {
             await _historyService.InitializeAsync();
             var settings = _historyService.CurrentSettings;
+            _loggingControl?.ApplySettings(
+                settings.LogLevel,
+                settings.AutoRevertDebugLogAfter30Min,
+                settings.EnableStructuredJsonLog);
 
             // Ensure a persistent DeviceId exists for DHCP auto-roam and reliable self-filtering
             if (string.IsNullOrWhiteSpace(settings.LanDeviceId))
@@ -1046,6 +1071,10 @@ public partial class App : Application
 
     private void ApplySettings(AppSettings settings)
     {
+        _loggingControl?.ApplySettings(
+            settings.LogLevel,
+            settings.AutoRevertDebugLogAfter30Min,
+            settings.EnableStructuredJsonLog);
         ThemeAppearanceService.ApplyAll(settings);
 
         var pausedUntilUtc = _historyService?.CapturePausedUntilUtc;
@@ -1147,6 +1176,9 @@ public partial class App : Application
         _trayPopoverViewModel?.Dispose();
         _quickPasteViewModel?.Dispose();
         _serviceProvider?.Dispose();
+        _loggingControl?.Flush();
+        _ownedLoggingRuntime?.Dispose();
+        _ownedLoggingRuntime = null;
         _hotkeySyncGate.Dispose();
     }
 }

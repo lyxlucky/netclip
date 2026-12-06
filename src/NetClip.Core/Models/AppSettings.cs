@@ -1,3 +1,5 @@
+using NetClip.Core.Abstractions;
+
 namespace NetClip.Core.Models;
 
 public enum WindowPositionMode
@@ -127,6 +129,12 @@ public sealed record AppSettings
     public bool LanAutoSyncImages { get; init; } = true;
     public int LanMaxAutoSyncSizeMB { get; init; } = 10;
     public bool LanHeartbeatEnabled { get; init; } = true;
+
+    // Diagnostics & Logging (Screen 06)
+    public AppLogLevelOption LogLevel { get; init; } = AppLogLevelOption.Information;
+    public int LogRetentionDays { get; init; } = 14;
+    public bool EnableStructuredJsonLog { get; init; } = false;
+    public bool AutoRevertDebugLogAfter30Min { get; init; } = true;
 
     public long MaxClipSizeBytes => (long)Math.Clamp(MaxClipSizeMB, MinMaxClipSizeMB, MaxAllowedClipSizeMB) * 1024L * 1024L;
 
