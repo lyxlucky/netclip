@@ -88,6 +88,7 @@
   <Style Selector="Button.BtnPrimary">
     <Setter Property="Background" Value="{DynamicResource PrimaryBrush}" />
     <Setter Property="Foreground" Value="{DynamicResource OnPrimaryBrush}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource TransparentSurfaceBrush}" />
     <Setter Property="BorderThickness" Value="0" />
     <Setter Property="CornerRadius" Value="6" />
     <Setter Property="Padding" Value="12,5" />
@@ -100,11 +101,13 @@
   <Style Selector="Button.BtnPrimary:pointerover /template/ ContentPresenter#PART_ContentPresenter">
     <Setter Property="Background" Value="{DynamicResource PrimaryBrush}" />
     <Setter Property="Foreground" Value="{DynamicResource OnPrimaryBrush}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource TransparentSurfaceBrush}" />
     <Setter Property="Opacity" Value="0.9" />
   </Style>
   <Style Selector="Button.BtnPrimary:pressed /template/ ContentPresenter#PART_ContentPresenter">
     <Setter Property="Background" Value="{DynamicResource PrimaryBrush}" />
     <Setter Property="Foreground" Value="{DynamicResource OnPrimaryBrush}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource TransparentSurfaceBrush}" />
     <Setter Property="Opacity" Value="0.82" />
   </Style>
 
@@ -112,6 +115,7 @@
   <Style Selector="Button.BtnSecondaryFilled">
     <Setter Property="Background" Value="{DynamicResource SecondaryBrush}" />
     <Setter Property="Foreground" Value="{DynamicResource OnSecondaryBrush}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource TransparentSurfaceBrush}" />
     <Setter Property="BorderThickness" Value="0" />
     <Setter Property="CornerRadius" Value="4" />
     <Setter Property="Padding" Value="12,5" />
@@ -124,7 +128,14 @@
   <Style Selector="Button.BtnSecondaryFilled:pointerover /template/ ContentPresenter#PART_ContentPresenter">
     <Setter Property="Background" Value="{DynamicResource SecondaryBrush}" />
     <Setter Property="Foreground" Value="{DynamicResource OnSecondaryBrush}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource TransparentSurfaceBrush}" />
     <Setter Property="Opacity" Value="0.9" />
+  </Style>
+  <Style Selector="Button.BtnSecondaryFilled:pressed /template/ ContentPresenter#PART_ContentPresenter">
+    <Setter Property="Background" Value="{DynamicResource SecondaryBrush}" />
+    <Setter Property="Foreground" Value="{DynamicResource OnSecondaryBrush}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource TransparentSurfaceBrush}" />
+    <Setter Property="Opacity" Value="0.80" />
   </Style>
 
   <!-- Secondary Outlined Surface Button -->
@@ -149,6 +160,7 @@
   <Style Selector="Button.BtnSecondary:pressed /template/ ContentPresenter#PART_ContentPresenter">
     <Setter Property="Background" Value="{DynamicResource SurfaceContainerHighBrush}" />
     <Setter Property="Foreground" Value="{DynamicResource OnSurfaceBrush}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource OutlineVariantBrush}" />
   </Style>
 
   <!-- Low-Surface Outlined Button (03/06/24: "新增局域网同步设备", "打开目录", "立即压缩", "测试握手") -->
@@ -170,11 +182,17 @@
     <Setter Property="Foreground" Value="{DynamicResource OnSurfaceBrush}" />
     <Setter Property="BorderBrush" Value="{DynamicResource OutlineVariantBrush}" />
   </Style>
+  <Style Selector="Button.BtnSubtle:pressed /template/ ContentPresenter#PART_ContentPresenter">
+    <Setter Property="Background" Value="{DynamicResource SurfaceContainerHighestBrush}" />
+    <Setter Property="Foreground" Value="{DynamicResource OnSurfaceBrush}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource OutlineVariantBrush}" />
+  </Style>
 
   <!-- Borderless Secondary Accent Action Link (03 "修改", 20 "录制", 24 "重新扫描") -->
   <Style Selector="Button.BtnLinkSecondary">
-    <Setter Property="Background" Value="Transparent" />
+    <Setter Property="Background" Value="{DynamicResource TransparentSurfaceBrush}" />
     <Setter Property="Foreground" Value="{DynamicResource SecondaryBrush}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource TransparentSurfaceBrush}" />
     <Setter Property="BorderThickness" Value="0" />
     <Setter Property="CornerRadius" Value="4" />
     <Setter Property="Padding" Value="8,4" />
@@ -186,12 +204,20 @@
   <Style Selector="Button.BtnLinkSecondary:pointerover /template/ ContentPresenter#PART_ContentPresenter">
     <Setter Property="Background" Value="{DynamicResource SurfaceContainerHighBrush}" />
     <Setter Property="Foreground" Value="{DynamicResource SecondaryBrush}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource TransparentSurfaceBrush}" />
+  </Style>
+  <Style Selector="Button.BtnLinkSecondary:pressed /template/ ContentPresenter#PART_ContentPresenter">
+    <Setter Property="Background" Value="{DynamicResource SurfaceContainerHighestBrush}" />
+    <Setter Property="Foreground" Value="{DynamicResource SecondaryBrush}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource TransparentSurfaceBrush}" />
+    <Setter Property="Opacity" Value="0.75" />
   </Style>
 
   <!-- Tertiary Ghost Button -->
   <Style Selector="Button.BtnTertiary">
-    <Setter Property="Background" Value="Transparent" />
+    <Setter Property="Background" Value="{DynamicResource TransparentSurfaceBrush}" />
     <Setter Property="Foreground" Value="{DynamicResource OnSurfaceVariantBrush}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource TransparentSurfaceBrush}" />
     <Setter Property="BorderThickness" Value="0" />
     <Setter Property="CornerRadius" Value="6" />
     <Setter Property="Padding" Value="12,5" />
@@ -203,10 +229,22 @@
   <Style Selector="Button.BtnTertiary:pointerover /template/ ContentPresenter#PART_ContentPresenter">
     <Setter Property="Background" Value="{DynamicResource SurfaceContainerHighBrush}" />
     <Setter Property="Foreground" Value="{DynamicResource OnSurfaceBrush}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource TransparentSurfaceBrush}" />
+  </Style>
+  <Style Selector="Button.BtnTertiary:pressed /template/ ContentPresenter#PART_ContentPresenter">
+    <Setter Property="Background" Value="{DynamicResource SurfaceContainerHighestBrush}" />
+    <Setter Property="Foreground" Value="{DynamicResource OnSurfaceBrush}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource TransparentSurfaceBrush}" />
   </Style>
   <Style Selector="Button.BtnTertiaryDanger:pointerover /template/ ContentPresenter#PART_ContentPresenter">
     <Setter Property="Background" Value="{DynamicResource SurfaceContainerHighBrush}" />
     <Setter Property="Foreground" Value="{DynamicResource ErrorBrush}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource TransparentSurfaceBrush}" />
+  </Style>
+  <Style Selector="Button.BtnTertiaryDanger:pressed /template/ ContentPresenter#PART_ContentPresenter">
+    <Setter Property="Background" Value="{DynamicResource SurfaceContainerHighestBrush}" />
+    <Setter Property="Foreground" Value="{DynamicResource ErrorBrush}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource TransparentSurfaceBrush}" />
   </Style>
 
   <!-- Destructive Button (Error Container -> Solid Error on Hover) -->
@@ -227,14 +265,21 @@
     <Setter Property="Foreground" Value="{DynamicResource OnErrorBrush}" />
     <Setter Property="BorderBrush" Value="{DynamicResource ErrorBrush}" />
   </Style>
+  <Style Selector="Button.BtnDestructive:pressed /template/ ContentPresenter#PART_ContentPresenter">
+    <Setter Property="Background" Value="{DynamicResource ErrorBrush}" />
+    <Setter Property="Foreground" Value="{DynamicResource OnErrorBrush}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource ErrorBrush}" />
+    <Setter Property="Opacity" Value="0.84" />
+  </Style>
 
   <!-- Compact Toolbar / Header Icon Button (32x32, radius 4px) -->
   <Style Selector="Button.BtnIcon">
     <Setter Property="Width" Value="32" />
     <Setter Property="Height" Value="32" />
     <Setter Property="Padding" Value="0" />
-    <Setter Property="Background" Value="Transparent" />
+    <Setter Property="Background" Value="{DynamicResource TransparentSurfaceBrush}" />
     <Setter Property="Foreground" Value="{DynamicResource OnSurfaceVariantBrush}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource TransparentSurfaceBrush}" />
     <Setter Property="BorderThickness" Value="0" />
     <Setter Property="CornerRadius" Value="4" />
     <Setter Property="Cursor" Value="Hand" />
@@ -244,6 +289,12 @@
   <Style Selector="Button.BtnIcon:pointerover /template/ ContentPresenter#PART_ContentPresenter">
     <Setter Property="Background" Value="{DynamicResource SurfaceContainerHighBrush}" />
     <Setter Property="Foreground" Value="{DynamicResource OnSurfaceBrush}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource TransparentSurfaceBrush}" />
+  </Style>
+  <Style Selector="Button.BtnIcon:pressed /template/ ContentPresenter#PART_ContentPresenter">
+    <Setter Property="Background" Value="{DynamicResource SurfaceContainerHighestBrush}" />
+    <Setter Property="Foreground" Value="{DynamicResource OnSurfaceBrush}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource TransparentSurfaceBrush}" />
   </Style>
   <Style Selector="Button.BtnIcon.active">
     <Setter Property="Background" Value="{DynamicResource PrimaryContainerBrush}" />
@@ -252,15 +303,23 @@
   <Style Selector="Button.BtnIcon.active:pointerover /template/ ContentPresenter#PART_ContentPresenter">
     <Setter Property="Background" Value="{DynamicResource PrimaryContainerBrush}" />
     <Setter Property="Foreground" Value="{DynamicResource OnPrimaryContainerBrush}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource TransparentSurfaceBrush}" />
     <Setter Property="Opacity" Value="0.9" />
+  </Style>
+  <Style Selector="Button.BtnIcon.active:pressed /template/ ContentPresenter#PART_ContentPresenter">
+    <Setter Property="Background" Value="{DynamicResource PrimaryContainerBrush}" />
+    <Setter Property="Foreground" Value="{DynamicResource OnPrimaryContainerBrush}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource TransparentSurfaceBrush}" />
+    <Setter Property="Opacity" Value="0.82" />
   </Style>
 
   <Style Selector="Button.BtnIconClose">
     <Setter Property="Width" Value="32" />
     <Setter Property="Height" Value="32" />
     <Setter Property="Padding" Value="0" />
-    <Setter Property="Background" Value="Transparent" />
+    <Setter Property="Background" Value="{DynamicResource TransparentSurfaceBrush}" />
     <Setter Property="Foreground" Value="{DynamicResource OnSurfaceVariantBrush}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource TransparentSurfaceBrush}" />
     <Setter Property="BorderThickness" Value="0" />
     <Setter Property="CornerRadius" Value="4" />
     <Setter Property="Cursor" Value="Hand" />
@@ -270,6 +329,13 @@
   <Style Selector="Button.BtnIconClose:pointerover /template/ ContentPresenter#PART_ContentPresenter">
     <Setter Property="Background" Value="{DynamicResource ErrorBrush}" />
     <Setter Property="Foreground" Value="{DynamicResource OnErrorBrush}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource TransparentSurfaceBrush}" />
+  </Style>
+  <Style Selector="Button.BtnIconClose:pressed /template/ ContentPresenter#PART_ContentPresenter">
+    <Setter Property="Background" Value="{DynamicResource ErrorBrush}" />
+    <Setter Property="Foreground" Value="{DynamicResource OnErrorBrush}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource TransparentSurfaceBrush}" />
+    <Setter Property="Opacity" Value="0.85" />
   </Style>
 
   <!-- Small Row Action Icon Button (28x28) -->
@@ -277,8 +343,9 @@
     <Setter Property="Width" Value="28" />
     <Setter Property="Height" Value="28" />
     <Setter Property="Padding" Value="0" />
-    <Setter Property="Background" Value="Transparent" />
+    <Setter Property="Background" Value="{DynamicResource TransparentSurfaceBrush}" />
     <Setter Property="Foreground" Value="{DynamicResource OnSurfaceVariantBrush}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource TransparentSurfaceBrush}" />
     <Setter Property="BorderThickness" Value="0" />
     <Setter Property="CornerRadius" Value="4" />
     <Setter Property="Cursor" Value="Hand" />
@@ -288,10 +355,23 @@
   <Style Selector="Button.BtnRowIcon:pointerover /template/ ContentPresenter#PART_ContentPresenter">
     <Setter Property="Background" Value="{DynamicResource SurfaceContainerHighBrush}" />
     <Setter Property="Foreground" Value="{DynamicResource OnSurfaceBrush}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource TransparentSurfaceBrush}" />
+  </Style>
+  <Style Selector="Button.BtnRowIcon:pressed /template/ ContentPresenter#PART_ContentPresenter">
+    <Setter Property="Background" Value="{DynamicResource SurfaceContainerHighestBrush}" />
+    <Setter Property="Foreground" Value="{DynamicResource OnSurfaceBrush}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource TransparentSurfaceBrush}" />
   </Style>
   <Style Selector="Button.BtnRowIconDanger:pointerover /template/ ContentPresenter#PART_ContentPresenter">
     <Setter Property="Background" Value="{DynamicResource ErrorContainerBrush}" />
     <Setter Property="Foreground" Value="{DynamicResource OnErrorContainerBrush}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource TransparentSurfaceBrush}" />
+  </Style>
+  <Style Selector="Button.BtnRowIconDanger:pressed /template/ ContentPresenter#PART_ContentPresenter">
+    <Setter Property="Background" Value="{DynamicResource ErrorContainerBrush}" />
+    <Setter Property="Foreground" Value="{DynamicResource OnErrorContainerBrush}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource TransparentSurfaceBrush}" />
+    <Setter Property="Opacity" Value="0.85" />
   </Style>
 
   <!-- Horizontal Theme Mode Card (Screen 05 / 13: exact border-2 border-primary + secondary-container when active) -->
@@ -299,7 +379,7 @@
     <Setter Property="Background" Value="{DynamicResource ElevatedControlBrush}" />
     <Setter Property="Foreground" Value="{DynamicResource OnSurfaceBrush}" />
     <Setter Property="BorderBrush" Value="{DynamicResource OutlineVariantBrush}" />
-    <Setter Property="BorderThickness" Value="1" />
+    <Setter Property="BorderThickness" Value="2" />
     <Setter Property="CornerRadius" Value="8" />
     <Setter Property="Padding" Value="12" />
     <Setter Property="HorizontalAlignment" Value="Stretch" />
@@ -308,6 +388,12 @@
   </Style>
   <Style Selector="Button.ThemeCard:pointerover /template/ ContentPresenter#PART_ContentPresenter">
     <Setter Property="Background" Value="{DynamicResource ElevatedControlHoverBrush}" />
+    <Setter Property="Foreground" Value="{DynamicResource OnSurfaceBrush}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource OutlineVariantBrush}" />
+  </Style>
+  <Style Selector="Button.ThemeCard:pressed /template/ ContentPresenter#PART_ContentPresenter">
+    <Setter Property="Background" Value="{DynamicResource SurfaceContainerHighBrush}" />
+    <Setter Property="Foreground" Value="{DynamicResource OnSurfaceBrush}" />
     <Setter Property="BorderBrush" Value="{DynamicResource OutlineVariantBrush}" />
   </Style>
   <Style Selector="Button.ThemeCard.active">
@@ -317,6 +403,12 @@
     <Setter Property="BorderThickness" Value="2" />
   </Style>
   <Style Selector="Button.ThemeCard.active:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+    <Setter Property="Background" Value="{DynamicResource SecondaryContainerBrush}" />
+    <Setter Property="Foreground" Value="{DynamicResource OnSecondaryContainerBrush}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource PrimaryBrush}" />
+    <Setter Property="BorderThickness" Value="2" />
+  </Style>
+  <Style Selector="Button.ThemeCard.active:pressed /template/ ContentPresenter#PART_ContentPresenter">
     <Setter Property="Background" Value="{DynamicResource SecondaryContainerBrush}" />
     <Setter Property="Foreground" Value="{DynamicResource OnSecondaryContainerBrush}" />
     <Setter Property="BorderBrush" Value="{DynamicResource PrimaryBrush}" />
@@ -344,6 +436,13 @@
   <Style Selector="Button.ChipFilter:pointerover /template/ ContentPresenter#PART_ContentPresenter">
     <Setter Property="Background" Value="{DynamicResource ElevatedControlHoverBrush}" />
     <Setter Property="Foreground" Value="{DynamicResource OnSurfaceBrush}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource OutlineVariantBrush}" />
+  </Style>
+  <Style Selector="Button.ChipFilter:pressed /template/ ContentPresenter#PART_ContentPresenter">
+    <Setter Property="Background" Value="{DynamicResource SurfaceContainerHighBrush}" />
+    <Setter Property="Foreground" Value="{DynamicResource OnSurfaceBrush}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource OutlineVariantBrush}" />
+    <Setter Property="Opacity" Value="0.84" />
   </Style>
   <Style Selector="Button.ChipFilter.active">
     <Setter Property="Background" Value="{DynamicResource SecondaryContainerBrush}" />
@@ -354,6 +453,12 @@
     <Setter Property="Background" Value="{DynamicResource SecondaryContainerBrush}" />
     <Setter Property="Foreground" Value="{DynamicResource OnSecondaryContainerBrush}" />
     <Setter Property="BorderBrush" Value="{DynamicResource SecondaryBrush}" />
+  </Style>
+  <Style Selector="Button.ChipFilter.active:pressed /template/ ContentPresenter#PART_ContentPresenter">
+    <Setter Property="Background" Value="{DynamicResource SecondaryContainerBrush}" />
+    <Setter Property="Foreground" Value="{DynamicResource OnSecondaryContainerBrush}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource SecondaryBrush}" />
+    <Setter Property="Opacity" Value="0.88" />
   </Style>
 
   <!-- Primary-Container Active Chip (Screen 08 OCR active toggle) -->
@@ -368,16 +473,39 @@
     <Setter Property="FontWeight" Value="Medium" />
     <Setter Property="Cursor" Value="Hand" />
   </Style>
+  <Style Selector="Button.ChipPrimaryActive:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+    <Setter Property="Background" Value="{DynamicResource ElevatedControlHoverBrush}" />
+    <Setter Property="Foreground" Value="{DynamicResource OnSurfaceBrush}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource OutlineVariantBrush}" />
+  </Style>
+  <Style Selector="Button.ChipPrimaryActive:pressed /template/ ContentPresenter#PART_ContentPresenter">
+    <Setter Property="Background" Value="{DynamicResource SurfaceContainerHighBrush}" />
+    <Setter Property="Foreground" Value="{DynamicResource OnSurfaceBrush}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource OutlineVariantBrush}" />
+  </Style>
   <Style Selector="Button.ChipPrimaryActive.active">
     <Setter Property="Background" Value="{DynamicResource PrimaryContainerBrush}" />
     <Setter Property="Foreground" Value="{DynamicResource OnPrimaryContainerBrush}" />
     <Setter Property="BorderBrush" Value="{DynamicResource PrimaryBrush}" />
   </Style>
+  <Style Selector="Button.ChipPrimaryActive.active:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+    <Setter Property="Background" Value="{DynamicResource PrimaryContainerBrush}" />
+    <Setter Property="Foreground" Value="{DynamicResource OnPrimaryContainerBrush}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource PrimaryBrush}" />
+    <Setter Property="Opacity" Value="0.92" />
+  </Style>
+  <Style Selector="Button.ChipPrimaryActive.active:pressed /template/ ContentPresenter#PART_ContentPresenter">
+    <Setter Property="Background" Value="{DynamicResource PrimaryContainerBrush}" />
+    <Setter Property="Foreground" Value="{DynamicResource OnPrimaryContainerBrush}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource PrimaryBrush}" />
+    <Setter Property="Opacity" Value="0.84" />
+  </Style>
 
   <!-- Segmented Toggle Button (.*, Aa, 仅置顶) -->
   <Style Selector="Button.SegBtn">
-    <Setter Property="Background" Value="Transparent" />
+    <Setter Property="Background" Value="{DynamicResource TransparentSurfaceBrush}" />
     <Setter Property="Foreground" Value="{DynamicResource OnSurfaceVariantBrush}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource TransparentSurfaceBrush}" />
     <Setter Property="BorderThickness" Value="0" />
     <Setter Property="CornerRadius" Value="4" />
     <Setter Property="Padding" Value="8,4" />
@@ -388,6 +516,12 @@
   <Style Selector="Button.SegBtn:pointerover /template/ ContentPresenter#PART_ContentPresenter">
     <Setter Property="Background" Value="{DynamicResource SurfaceContainerHighBrush}" />
     <Setter Property="Foreground" Value="{DynamicResource OnSurfaceBrush}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource TransparentSurfaceBrush}" />
+  </Style>
+  <Style Selector="Button.SegBtn:pressed /template/ ContentPresenter#PART_ContentPresenter">
+    <Setter Property="Background" Value="{DynamicResource SurfaceContainerHighestBrush}" />
+    <Setter Property="Foreground" Value="{DynamicResource OnSurfaceBrush}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource TransparentSurfaceBrush}" />
   </Style>
   <Style Selector="Button.SegBtn.active">
     <Setter Property="Background" Value="{DynamicResource SecondaryBrush}" />
@@ -396,12 +530,20 @@
   <Style Selector="Button.SegBtn.active:pointerover /template/ ContentPresenter#PART_ContentPresenter">
     <Setter Property="Background" Value="{DynamicResource SecondaryBrush}" />
     <Setter Property="Foreground" Value="{DynamicResource OnSecondaryBrush}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource TransparentSurfaceBrush}" />
+  </Style>
+  <Style Selector="Button.SegBtn.active:pressed /template/ ContentPresenter#PART_ContentPresenter">
+    <Setter Property="Background" Value="{DynamicResource SecondaryBrush}" />
+    <Setter Property="Foreground" Value="{DynamicResource OnSecondaryBrush}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource TransparentSurfaceBrush}" />
+    <Setter Property="Opacity" Value="0.86" />
   </Style>
 
   <!-- Tab Switcher Button (Preview / Source / Hex / Formats & Density 紧凑/标准/宽松) -->
   <Style Selector="Button.TabBtn">
-    <Setter Property="Background" Value="Transparent" />
+    <Setter Property="Background" Value="{DynamicResource TransparentSurfaceBrush}" />
     <Setter Property="Foreground" Value="{DynamicResource OnSurfaceVariantBrush}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource TransparentSurfaceBrush}" />
     <Setter Property="BorderThickness" Value="0" />
     <Setter Property="CornerRadius" Value="4" />
     <Setter Property="Padding" Value="10,4" />
@@ -410,7 +552,14 @@
     <Setter Property="Cursor" Value="Hand" />
   </Style>
   <Style Selector="Button.TabBtn:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+    <Setter Property="Background" Value="{DynamicResource SurfaceContainerHighBrush}" />
     <Setter Property="Foreground" Value="{DynamicResource OnSurfaceBrush}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource TransparentSurfaceBrush}" />
+  </Style>
+  <Style Selector="Button.TabBtn:pressed /template/ ContentPresenter#PART_ContentPresenter">
+    <Setter Property="Background" Value="{DynamicResource SurfaceContainerHighestBrush}" />
+    <Setter Property="Foreground" Value="{DynamicResource OnSurfaceBrush}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource TransparentSurfaceBrush}" />
   </Style>
   <Style Selector="Button.TabBtn.active">
     <Setter Property="Background" Value="{DynamicResource ActiveTabBrush}" />
@@ -419,12 +568,19 @@
   <Style Selector="Button.TabBtn.active:pointerover /template/ ContentPresenter#PART_ContentPresenter">
     <Setter Property="Background" Value="{DynamicResource ActiveTabBrush}" />
     <Setter Property="Foreground" Value="{DynamicResource OnSurfaceBrush}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource TransparentSurfaceBrush}" />
+  </Style>
+  <Style Selector="Button.TabBtn.active:pressed /template/ ContentPresenter#PART_ContentPresenter">
+    <Setter Property="Background" Value="{DynamicResource ActiveTabBrush}" />
+    <Setter Property="Foreground" Value="{DynamicResource OnSurfaceBrush}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource TransparentSurfaceBrush}" />
   </Style>
 
   <!-- Sidebar Navigation Item (02 Workbench & 03 Settings: px-12 py-8) -->
   <Style Selector="Button.NavItem">
-    <Setter Property="Background" Value="Transparent" />
+    <Setter Property="Background" Value="{DynamicResource TransparentSurfaceBrush}" />
     <Setter Property="Foreground" Value="{DynamicResource OnSurfaceVariantBrush}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource TransparentSurfaceBrush}" />
     <Setter Property="BorderThickness" Value="0" />
     <Setter Property="CornerRadius" Value="6" />
     <Setter Property="Padding" Value="12,8" />
@@ -435,6 +591,12 @@
   <Style Selector="Button.NavItem:pointerover /template/ ContentPresenter#PART_ContentPresenter">
     <Setter Property="Background" Value="{DynamicResource SurfaceContainerHighBrush}" />
     <Setter Property="Foreground" Value="{DynamicResource OnSurfaceBrush}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource TransparentSurfaceBrush}" />
+  </Style>
+  <Style Selector="Button.NavItem:pressed /template/ ContentPresenter#PART_ContentPresenter">
+    <Setter Property="Background" Value="{DynamicResource SurfaceContainerHighestBrush}" />
+    <Setter Property="Foreground" Value="{DynamicResource OnSurfaceBrush}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource TransparentSurfaceBrush}" />
   </Style>
   <Style Selector="Button.NavItem.active">
     <Setter Property="Background" Value="{DynamicResource SecondaryContainerBrush}" />
@@ -443,6 +605,12 @@
   <Style Selector="Button.NavItem.active:pointerover /template/ ContentPresenter#PART_ContentPresenter">
     <Setter Property="Background" Value="{DynamicResource SecondaryContainerBrush}" />
     <Setter Property="Foreground" Value="{DynamicResource OnSecondaryContainerBrush}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource TransparentSurfaceBrush}" />
+  </Style>
+  <Style Selector="Button.NavItem.active:pressed /template/ ContentPresenter#PART_ContentPresenter">
+    <Setter Property="Background" Value="{DynamicResource SecondaryContainerBrush}" />
+    <Setter Property="Foreground" Value="{DynamicResource OnSecondaryContainerBrush}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource TransparentSurfaceBrush}" />
   </Style>
 
   <!-- Keycap / Shortcut Badge -->
@@ -572,7 +740,7 @@
     <Setter Property="BorderBrush" Value="{DynamicResource OnPrimaryBrush}" />
   </Style>
 
-  <!-- Clean ListBox & ListBoxItem (Exact 4px Primary Left Bar + Secondary Container Active Row + OnSecondaryContainer Text!) -->
+  <!-- Clean ListBox & ListBoxItem (Crisp 0ms selection switching synchronized with 4px Primary Left Bar & badges) -->
   <Style Selector="ListBox.ClipList">
     <Setter Property="Background" Value="Transparent" />
     <Setter Property="BorderThickness" Value="0" />
@@ -581,15 +749,28 @@
   <Style Selector="ListBox.ClipList ListBoxItem">
     <Setter Property="Padding" Value="0" />
     <Setter Property="Margin" Value="0" />
-    <Setter Property="Background" Value="Transparent" />
+    <Setter Property="Background" Value="{DynamicResource TransparentSurfaceBrush}" />
     <Setter Property="Foreground" Value="{DynamicResource OnSurfaceBrush}" />
     <Setter Property="BorderBrush" Value="{DynamicResource OutlineVariantBrush}" />
     <Setter Property="BorderThickness" Value="0,0,0,1" />
   </Style>
   <Style Selector="ListBox.ClipList ListBoxItem:pointerover /template/ ContentPresenter#PART_ContentPresenter">
     <Setter Property="Background" Value="{DynamicResource SurfaceContainerLowBrush}" />
+    <Setter Property="Foreground" Value="{DynamicResource OnSurfaceBrush}" />
+  </Style>
+  <Style Selector="ListBox.ClipList ListBoxItem:pressed /template/ ContentPresenter#PART_ContentPresenter">
+    <Setter Property="Background" Value="{DynamicResource SurfaceContainerBrush}" />
+    <Setter Property="Foreground" Value="{DynamicResource OnSurfaceBrush}" />
+  </Style>
+  <Style Selector="ListBox.ClipList ListBoxItem:pointerover:pressed /template/ ContentPresenter#PART_ContentPresenter">
+    <Setter Property="Background" Value="{DynamicResource SurfaceContainerBrush}" />
+    <Setter Property="Foreground" Value="{DynamicResource OnSurfaceBrush}" />
   </Style>
   <Style Selector="ListBox.ClipList ListBoxItem:selected /template/ ContentPresenter#PART_ContentPresenter">
+    <Setter Property="Background" Value="{DynamicResource SecondaryContainerBrush}" />
+    <Setter Property="Foreground" Value="{DynamicResource OnSecondaryContainerBrush}" />
+  </Style>
+  <Style Selector="ListBox.ClipList ListBoxItem:selected:not(:focus) /template/ ContentPresenter#PART_ContentPresenter">
     <Setter Property="Background" Value="{DynamicResource SecondaryContainerBrush}" />
     <Setter Property="Foreground" Value="{DynamicResource OnSecondaryContainerBrush}" />
   </Style>
@@ -597,11 +778,19 @@
     <Setter Property="Background" Value="{DynamicResource SecondaryContainerBrush}" />
     <Setter Property="Foreground" Value="{DynamicResource OnSecondaryContainerBrush}" />
   </Style>
+  <Style Selector="ListBox.ClipList ListBoxItem:selected:pressed /template/ ContentPresenter#PART_ContentPresenter">
+    <Setter Property="Background" Value="{DynamicResource SecondaryContainerBrush}" />
+    <Setter Property="Foreground" Value="{DynamicResource OnSecondaryContainerBrush}" />
+  </Style>
+  <Style Selector="ListBox.ClipList ListBoxItem:selected:pointerover:pressed /template/ ContentPresenter#PART_ContentPresenter">
+    <Setter Property="Background" Value="{DynamicResource SecondaryContainerBrush}" />
+    <Setter Property="Foreground" Value="{DynamicResource OnSecondaryContainerBrush}" />
+  </Style>
   <Style Selector="ListBox.ClipList ListBoxItem:selected TextBlock.RowMetaText">
     <Setter Property="Foreground" Value="{DynamicResource OnSecondaryContainerBrush}" />
   </Style>
   <Style Selector="ListBox.ClipList ListBoxItem Border.ActiveLeftIndicator">
-    <Setter Property="Background" Value="Transparent" />
+    <Setter Property="Background" Value="{DynamicResource TransparentSurfaceBrush}" />
   </Style>
   <Style Selector="ListBox.ClipList ListBoxItem:selected Border.ActiveLeftIndicator">
     <Setter Property="Background" Value="{DynamicResource PrimaryBrush}" />
@@ -627,8 +816,9 @@
 
   <!-- Context Menu & Tray Menu Item Buttons -->
   <Style Selector="Button.MenuItemBtn">
-    <Setter Property="Background" Value="Transparent" />
+    <Setter Property="Background" Value="{DynamicResource TransparentSurfaceBrush}" />
     <Setter Property="Foreground" Value="{DynamicResource OnSurfaceBrush}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource TransparentSurfaceBrush}" />
     <Setter Property="BorderThickness" Value="0" />
     <Setter Property="CornerRadius" Value="4" />
     <Setter Property="Padding" Value="10,7" />
@@ -639,6 +829,12 @@
   <Style Selector="Button.MenuItemBtn:pointerover /template/ ContentPresenter#PART_ContentPresenter">
     <Setter Property="Background" Value="{DynamicResource SurfaceContainerHighBrush}" />
     <Setter Property="Foreground" Value="{DynamicResource OnSurfaceBrush}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource TransparentSurfaceBrush}" />
+  </Style>
+  <Style Selector="Button.MenuItemBtn:pressed /template/ ContentPresenter#PART_ContentPresenter">
+    <Setter Property="Background" Value="{DynamicResource SurfaceContainerHighestBrush}" />
+    <Setter Property="Foreground" Value="{DynamicResource OnSurfaceBrush}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource TransparentSurfaceBrush}" />
   </Style>
   <Style Selector="Button.MenuItemBtn.active">
     <Setter Property="Background" Value="{DynamicResource SecondaryContainerBrush}" />
@@ -647,10 +843,17 @@
   <Style Selector="Button.MenuItemBtn.active:pointerover /template/ ContentPresenter#PART_ContentPresenter">
     <Setter Property="Background" Value="{DynamicResource SecondaryContainerBrush}" />
     <Setter Property="Foreground" Value="{DynamicResource OnSecondaryContainerBrush}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource TransparentSurfaceBrush}" />
+  </Style>
+  <Style Selector="Button.MenuItemBtn.active:pressed /template/ ContentPresenter#PART_ContentPresenter">
+    <Setter Property="Background" Value="{DynamicResource SecondaryContainerBrush}" />
+    <Setter Property="Foreground" Value="{DynamicResource OnSecondaryContainerBrush}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource TransparentSurfaceBrush}" />
   </Style>
   <Style Selector="Button.MenuItemDanger">
-    <Setter Property="Background" Value="Transparent" />
+    <Setter Property="Background" Value="{DynamicResource TransparentSurfaceBrush}" />
     <Setter Property="Foreground" Value="{DynamicResource ErrorBrush}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource TransparentSurfaceBrush}" />
     <Setter Property="BorderThickness" Value="0" />
     <Setter Property="CornerRadius" Value="4" />
     <Setter Property="Padding" Value="10,7" />
@@ -661,6 +864,37 @@
   <Style Selector="Button.MenuItemDanger:pointerover /template/ ContentPresenter#PART_ContentPresenter">
     <Setter Property="Background" Value="{DynamicResource ErrorContainerBrush}" />
     <Setter Property="Foreground" Value="{DynamicResource OnErrorContainerBrush}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource TransparentSurfaceBrush}" />
+  </Style>
+  <Style Selector="Button.MenuItemDanger:pressed /template/ ContentPresenter#PART_ContentPresenter">
+    <Setter Property="Background" Value="{DynamicResource ErrorContainerBrush}" />
+    <Setter Property="Foreground" Value="{DynamicResource OnErrorContainerBrush}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource TransparentSurfaceBrush}" />
+    <Setter Property="Opacity" Value="0.85" />
+  </Style>
+
+  <!-- Selectable Peer Row Button (LanPeerPairingDialog discovered peers list) -->
+  <Style Selector="Button.PeerRowBtn">
+    <Setter Property="Padding" Value="0" />
+    <Setter Property="Margin" Value="0" />
+    <Setter Property="Background" Value="{DynamicResource TransparentSurfaceBrush}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource TransparentSurfaceBrush}" />
+    <Setter Property="BorderThickness" Value="0" />
+    <Setter Property="CornerRadius" Value="0" />
+    <Setter Property="HorizontalAlignment" Value="Stretch" />
+    <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+    <Setter Property="Cursor" Value="Hand" />
+  </Style>
+  <Style Selector="Button.PeerRowBtn /template/ ContentPresenter#PART_ContentPresenter">
+    <Setter Property="Transitions" Value="{x:Null}" />
+  </Style>
+  <Style Selector="Button.PeerRowBtn:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+    <Setter Property="Background" Value="{DynamicResource SurfaceContainerLowBrush}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource TransparentSurfaceBrush}" />
+  </Style>
+  <Style Selector="Button.PeerRowBtn:pressed /template/ ContentPresenter#PART_ContentPresenter">
+    <Setter Property="Background" Value="{DynamicResource SurfaceContainerBrush}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource TransparentSurfaceBrush}" />
   </Style>
 
   <!-- HotkeyRecorderBox Fluent Styling -->
@@ -718,12 +952,7 @@
     </Setter>
   </Style>
 
-  <!-- Zero-Jitter ThemeCard Border (constant 2px border width prevents 1px shift on selection) -->
-  <Style Selector="Button.ThemeCard">
-    <Setter Property="BorderThickness" Value="2" />
-  </Style>
-
-  <!-- Fluent 2 80ms Micro-Interaction Transitions & Complete Pressed / Disabled State Layers -->
+  <!-- Fluent 2 80ms Micro-Interaction Transitions for Buttons (ListBoxItem selection stays crisp 0ms to avoid transition flash/lag) -->
   <Style Selector="Button /template/ ContentPresenter#PART_ContentPresenter">
     <Setter Property="Transitions">
       <Transitions>
@@ -733,37 +962,9 @@
       </Transitions>
     </Setter>
   </Style>
-  <Style Selector="ListBox.ClipList ListBoxItem /template/ ContentPresenter#PART_ContentPresenter">
-    <Setter Property="Transitions">
-      <Transitions>
-        <BrushTransition Property="Background" Duration="0:0:0.08" Easing="CubicEaseOut" />
-      </Transitions>
-    </Setter>
-  </Style>
   <Style Selector="Button:disabled">
     <Setter Property="Opacity" Value="0.45" />
     <Setter Property="Cursor" Value="Arrow" />
-  </Style>
-  <Style Selector="Button.BtnSecondaryFilled:pressed /template/ ContentPresenter#PART_ContentPresenter">
-    <Setter Property="Opacity" Value="0.80" />
-  </Style>
-  <Style Selector="Button.BtnSubtle:pressed /template/ ContentPresenter#PART_ContentPresenter">
-    <Setter Property="Background" Value="{DynamicResource SurfaceContainerHighestBrush}" />
-  </Style>
-  <Style Selector="Button.BtnLinkSecondary:pressed /template/ ContentPresenter#PART_ContentPresenter">
-    <Setter Property="Opacity" Value="0.75" />
-  </Style>
-  <Style Selector="Button.BtnTertiary:pressed /template/ ContentPresenter#PART_ContentPresenter">
-    <Setter Property="Background" Value="{DynamicResource SurfaceContainerHighestBrush}" />
-  </Style>
-  <Style Selector="Button.BtnDestructive:pressed /template/ ContentPresenter#PART_ContentPresenter">
-    <Setter Property="Opacity" Value="0.84" />
-  </Style>
-  <Style Selector="Button.BtnIcon:pressed /template/ ContentPresenter#PART_ContentPresenter, Button.BtnRowIcon:pressed /template/ ContentPresenter#PART_ContentPresenter, Button.NavItem:pressed /template/ ContentPresenter#PART_ContentPresenter, Button.MenuItemBtn:pressed /template/ ContentPresenter#PART_ContentPresenter">
-    <Setter Property="Background" Value="{DynamicResource SurfaceContainerHighestBrush}" />
-  </Style>
-  <Style Selector="Button.ChipFilter:pressed /template/ ContentPresenter#PART_ContentPresenter">
-    <Setter Property="Opacity" Value="0.84" />
   </Style>
 
   <!-- Subtle Draggable GridSplitter for 3-Pane Workbench -->
@@ -800,21 +1001,34 @@
     <Setter Property="Height" Value="32" />
     <Setter Property="Padding" Value="2" />
     <Setter Property="CornerRadius" Value="999" />
-    <Setter Property="Background" Value="Transparent" />
+    <Setter Property="Background" Value="{DynamicResource TransparentSurfaceBrush}" />
     <Setter Property="BorderThickness" Value="2" />
-    <Setter Property="BorderBrush" Value="Transparent" />
+    <Setter Property="BorderBrush" Value="{DynamicResource TransparentSurfaceBrush}" />
     <Setter Property="HorizontalContentAlignment" Value="Stretch" />
     <Setter Property="VerticalContentAlignment" Value="Stretch" />
     <Setter Property="Cursor" Value="Hand" />
   </Style>
   <Style Selector="Button.AccentSwatch:pointerover /template/ ContentPresenter#PART_ContentPresenter">
-    <Setter Property="Background" Value="Transparent" />
+    <Setter Property="Background" Value="{DynamicResource TransparentSurfaceBrush}" />
     <Setter Property="BorderBrush" Value="{DynamicResource OutlineBrush}" />
+  </Style>
+  <Style Selector="Button.AccentSwatch:pressed /template/ ContentPresenter#PART_ContentPresenter">
+    <Setter Property="Background" Value="{DynamicResource TransparentSurfaceBrush}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource OutlineBrush}" />
+    <Setter Property="Opacity" Value="0.85" />
   </Style>
   <Style Selector="Button.AccentSwatch.active">
     <Setter Property="BorderBrush" Value="{DynamicResource PrimaryBrush}" />
   </Style>
   <Style Selector="Button.AccentSwatch.active /template/ ContentPresenter#PART_ContentPresenter">
+    <Setter Property="BorderBrush" Value="{DynamicResource PrimaryBrush}" />
+  </Style>
+  <Style Selector="Button.AccentSwatch.active:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+    <Setter Property="Background" Value="{DynamicResource TransparentSurfaceBrush}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource PrimaryBrush}" />
+  </Style>
+  <Style Selector="Button.AccentSwatch.active:pressed /template/ ContentPresenter#PART_ContentPresenter">
+    <Setter Property="Background" Value="{DynamicResource TransparentSurfaceBrush}" />
     <Setter Property="BorderBrush" Value="{DynamicResource PrimaryBrush}" />
   </Style>
 

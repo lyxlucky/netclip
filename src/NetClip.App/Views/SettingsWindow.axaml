@@ -94,7 +94,33 @@
                       <Style Selector="ListBoxItem">
                         <Setter Property="Padding" Value="8,6" />
                         <Setter Property="CornerRadius" Value="4" />
+                        <Setter Property="Background" Value="{DynamicResource TransparentSurfaceBrush}" />
+                        <Setter Property="Foreground" Value="{DynamicResource OnSurfaceBrush}" />
                         <Setter Property="Cursor" Value="Hand" />
+                      </Style>
+                      <Style Selector="ListBoxItem:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+                        <Setter Property="Background" Value="{DynamicResource SurfaceContainerLowBrush}" />
+                        <Setter Property="Foreground" Value="{DynamicResource OnSurfaceBrush}" />
+                      </Style>
+                      <Style Selector="ListBoxItem:pressed /template/ ContentPresenter#PART_ContentPresenter">
+                        <Setter Property="Background" Value="{DynamicResource SurfaceContainerBrush}" />
+                        <Setter Property="Foreground" Value="{DynamicResource OnSurfaceBrush}" />
+                      </Style>
+                      <Style Selector="ListBoxItem:selected /template/ ContentPresenter#PART_ContentPresenter">
+                        <Setter Property="Background" Value="{DynamicResource SecondaryContainerBrush}" />
+                        <Setter Property="Foreground" Value="{DynamicResource OnSecondaryContainerBrush}" />
+                      </Style>
+                      <Style Selector="ListBoxItem:selected:not(:focus) /template/ ContentPresenter#PART_ContentPresenter">
+                        <Setter Property="Background" Value="{DynamicResource SecondaryContainerBrush}" />
+                        <Setter Property="Foreground" Value="{DynamicResource OnSecondaryContainerBrush}" />
+                      </Style>
+                      <Style Selector="ListBoxItem:selected:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+                        <Setter Property="Background" Value="{DynamicResource SecondaryContainerBrush}" />
+                        <Setter Property="Foreground" Value="{DynamicResource OnSecondaryContainerBrush}" />
+                      </Style>
+                      <Style Selector="ListBoxItem:selected:pressed /template/ ContentPresenter#PART_ContentPresenter">
+                        <Setter Property="Background" Value="{DynamicResource SecondaryContainerBrush}" />
+                        <Setter Property="Foreground" Value="{DynamicResource OnSecondaryContainerBrush}" />
                       </Style>
                     </ListBox.Styles>
                     <ListBox.ItemTemplate>

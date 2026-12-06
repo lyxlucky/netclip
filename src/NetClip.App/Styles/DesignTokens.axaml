@@ -128,6 +128,7 @@
       <SolidColorBrush x:Key="OnErrorContainerBrush" Color="#410002" />
 
       <SolidColorBrush x:Key="BackgroundBrush" Color="#F8F9FA" />
+      <SolidColorBrush x:Key="TransparentSurfaceBrush" Color="#00F8F9FA" />
       <SolidColorBrush x:Key="OnBackgroundBrush" Color="#191C1D" />
       <SolidColorBrush x:Key="SurfaceBrush" Color="#F8F9FA" />
       <SolidColorBrush x:Key="SurfaceDimBrush" Color="#D9DADB" />
@@ -216,6 +217,7 @@
       <SolidColorBrush x:Key="OnErrorContainerBrush" Color="#FFDAD6" />
 
       <SolidColorBrush x:Key="BackgroundBrush" Color="#111415" />
+      <SolidColorBrush x:Key="TransparentSurfaceBrush" Color="#00191C1D" />
       <SolidColorBrush x:Key="OnBackgroundBrush" Color="#E1E3E4" />
       <SolidColorBrush x:Key="SurfaceBrush" Color="#111415" />
       <SolidColorBrush x:Key="SurfaceDimBrush" Color="#111415" />

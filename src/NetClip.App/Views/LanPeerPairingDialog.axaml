@@ -64,9 +64,7 @@
                 <ItemsControl ItemsSource="{Binding DiscoveredPeers}">
                   <ItemsControl.ItemTemplate>
                     <DataTemplate x:DataType="vm:DiscoveredPeerItemViewModel">
-                      <Button Padding="0" Margin="0" Background="Transparent" BorderThickness="0"
-                              HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch"
-                              Cursor="Hand"
+                      <Button Classes="PeerRowBtn"
                               Command="{Binding $parent[Window].((vm:LanPeerPairingViewModel)DataContext).SelectDiscoveredPeerCommand}"
                               CommandParameter="{Binding}">
                         <Panel>
