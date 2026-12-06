@@ -119,10 +119,20 @@ public partial class SettingsWindow : Window
     public void EnsureActiveTabContent(string? tabKey)
     {
         var normalized = string.IsNullOrWhiteSpace(tabKey) ? "general" : tabKey;
+        var activeVm = _boundViewModel ?? DataContext;
         if (!_tabViewCache.TryGetValue(normalized, out var view))
         {
             view = CreateTabView(normalized);
+            if (activeVm is not null)
+            {
+                view.DataContext = activeVm;
+            }
+
             _tabViewCache[normalized] = view;
+        }
+        else if (activeVm is not null && !ReferenceEquals(view.DataContext, activeVm))
+        {
+            view.DataContext = activeVm;
         }
 
         if (!ReferenceEquals(ActiveTabHost.Content, view))
@@ -530,6 +540,7 @@ public partial class SettingsWindow : Window
             vm.RevertLivePreviewIfUnsaved();
         }
 
+        _tabViewCache.Clear();
         base.OnClosing(e);
     }
 
