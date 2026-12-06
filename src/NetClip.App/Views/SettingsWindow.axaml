@@ -15,7 +15,8 @@
         TransparencyLevelHint="Mica"
         Background="Transparent">
 
-  <Border Background="{DynamicResource SurfaceBrush}"
+  <Border x:Name="SettingsShellBorder"
+          Background="{DynamicResource SurfaceBrush}"
           BorderBrush="{DynamicResource OutlineVariantBrush}"
           BorderThickness="1"
           CornerRadius="12"
@@ -40,8 +41,13 @@
           </StackPanel>
 
           <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="4" VerticalAlignment="Center">
-            <TextBlock Text="v1.0.0 · Avalonia 12.1" Classes="MonoSm"
+            <TextBlock Text="{Binding AppVersionLabel}" Classes="MonoSm"
                        Foreground="{DynamicResource OnSurfaceVariantBrush}" VerticalAlignment="Center" Margin="0,0,8,0" />
+            <Button x:Name="MaximizeButton" Classes="BtnIcon"
+                    AutomationProperties.Name="最大化或还原设置窗口" ToolTip.Tip="最大化 / 还原"
+                    Click="OnMaximizeRestoreClicked">
+              <PathIcon x:Name="MaximizeButtonIcon" Data="{StaticResource IconCropSquare}" Width="13" Height="13" />
+            </Button>
             <Button Classes="BtnIconClose" AutomationProperties.Name="关闭设置" ToolTip.Tip="关闭设置" Command="{Binding CancelCommand}">
               <PathIcon Data="{StaticResource IconClose}" Width="14" Height="14" />
             </Button>
@@ -60,65 +66,141 @@
                 BorderBrush="{DynamicResource OutlineVariantBrush}"
                 BorderThickness="0,0,1,0"
                 Padding="12">
-          <StackPanel x:Name="NavSidebarPanel" Spacing="4">
-            <Button Classes="NavItem" Classes.active="{Binding IsTabGeneral}"
-                    AutomationProperties.Name="常规与规则 (Ctrl+1)"
-                    Command="{Binding SelectTabCommand}" CommandParameter="general">
-              <StackPanel Orientation="Horizontal" Spacing="10">
-                <PathIcon Data="{StaticResource IconTune}" Width="16" Height="16" />
-                <TextBlock Text="常规与规则" Classes="LabelLg" />
-              </StackPanel>
-            </Button>
+          <Grid RowDefinitions="Auto,*,Auto" RowSpacing="10">
+            <!-- Quick Cross-Tab Settings Search (G-ENH-3, Ctrl+K / Ctrl+F) -->
+            <StackPanel Grid.Row="0" Spacing="6">
+              <TextBox x:Name="SettingsSearchBox" Classes="FluentInput"
+                       PlaceholderText="搜索设置项 (Ctrl+K)..."
+                       Text="{Binding SettingsSearchQuery}"
+                       AutomationProperties.Name="跨页签搜索设置项" />
 
-            <Button Classes="NavItem" Classes.active="{Binding IsTabHotkeys}"
-                    AutomationProperties.Name="快捷键与热键 (Ctrl+2)"
-                    Command="{Binding SelectTabCommand}" CommandParameter="hotkeys">
-              <StackPanel Orientation="Horizontal" Spacing="10">
-                <PathIcon Data="{StaticResource IconKeyboard}" Width="16" Height="16" />
-                <TextBlock Text="快捷键与热键" Classes="LabelLg" />
-              </StackPanel>
-            </Button>
+              <Border IsVisible="{Binding IsSearchingSettings}"
+                      Background="{DynamicResource SurfaceContainerLowestBrush}"
+                      BorderBrush="{DynamicResource OutlineVariantBrush}"
+                      BorderThickness="1" CornerRadius="6" Padding="6" MaxHeight="220">
+                <ScrollViewer VerticalScrollBarVisibility="Auto">
+                  <StackPanel Spacing="2">
+                    <TextBlock Text="未找到匹配的设置项" Classes="BodySm" Padding="6,4"
+                               Foreground="{DynamicResource OnSurfaceVariantBrush}"
+                               IsVisible="{Binding !HasSettingsSearchResults}" />
+                    <ItemsControl ItemsSource="{Binding SettingsSearchResults}"
+                                  IsVisible="{Binding HasSettingsSearchResults}">
+                      <ItemsControl.ItemTemplate>
+                        <DataTemplate x:DataType="vm:SettingsSearchEntry">
+                          <Button Classes="BtnSubtle" HorizontalAlignment="Stretch"
+                                  HorizontalContentAlignment="Left" Padding="8,6" Margin="0,0,0,2"
+                                  Command="{Binding $parent[Window].((vm:SettingsViewModel)DataContext).JumpToSearchResultCommand}"
+                                  CommandParameter="{Binding}">
+                            <StackPanel Spacing="1">
+                              <TextBlock Text="{Binding Title}" Classes="LabelMd" TextTrimming="CharacterEllipsis" />
+                              <TextBlock Text="{Binding TabLabel}" Classes="BodySm"
+                                         Foreground="{DynamicResource SecondaryBrush}" />
+                            </StackPanel>
+                          </Button>
+                        </DataTemplate>
+                      </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                  </StackPanel>
+                </ScrollViewer>
+              </Border>
+            </StackPanel>
 
-            <Button Classes="NavItem" Classes.active="{Binding IsTabPrivacy}"
-                    AutomationProperties.Name="监听过滤与隐私 (Ctrl+3)"
-                    Command="{Binding SelectTabCommand}" CommandParameter="privacy">
-              <StackPanel Orientation="Horizontal" Spacing="10">
-                <PathIcon Data="{StaticResource IconSecurity}" Width="16" Height="16" />
-                <TextBlock Text="监听过滤与隐私" Classes="LabelLg" />
-              </StackPanel>
-            </Button>
+            <!-- 6-Tab Navigation Buttons with Status Badges (G-UX-6) -->
+            <StackPanel Grid.Row="1" x:Name="NavSidebarPanel" Spacing="4">
+              <Button Classes="NavItem" Classes.active="{Binding IsTabGeneral}"
+                      AutomationProperties.Name="常规与规则 (Ctrl+1)"
+                      Command="{Binding SelectTabCommand}" CommandParameter="general">
+                <Grid ColumnDefinitions="*,Auto">
+                  <StackPanel Orientation="Horizontal" Spacing="10">
+                    <PathIcon Data="{StaticResource IconTune}" Width="16" Height="16" />
+                    <TextBlock Text="常规与规则" Classes="LabelLg" />
+                  </StackPanel>
+                  <Ellipse Grid.Column="1" Width="7" Height="7" Fill="{DynamicResource WarningBrush}" VerticalAlignment="Center"
+                           IsVisible="{Binding HasStartupStateWarning}" ToolTip.Tip="{Binding StartupStateBadgeText}" />
+                </Grid>
+              </Button>
 
-            <Button Classes="NavItem" Classes.active="{Binding IsTabLanSync}"
-                    AutomationProperties.Name="局域网同步与加密 (Ctrl+4)"
-                    Command="{Binding SelectTabCommand}" CommandParameter="lan">
-              <StackPanel Orientation="Horizontal" Spacing="10">
-                <PathIcon Data="{StaticResource IconLan}" Width="16" Height="16" />
-                <TextBlock Text="局域网同步与加密" Classes="LabelLg" />
-              </StackPanel>
-            </Button>
+              <Button Classes="NavItem" Classes.active="{Binding IsTabHotkeys}"
+                      AutomationProperties.Name="快捷键与热键 (Ctrl+2)"
+                      Command="{Binding SelectTabCommand}" CommandParameter="hotkeys">
+                <Grid ColumnDefinitions="*,Auto">
+                  <StackPanel Orientation="Horizontal" Spacing="10">
+                    <PathIcon Data="{StaticResource IconKeyboard}" Width="16" Height="16" />
+                    <TextBlock Text="快捷键与热键" Classes="LabelLg" />
+                  </StackPanel>
+                  <Ellipse Grid.Column="1" Width="7" Height="7" Fill="{DynamicResource ErrorBrush}" VerticalAlignment="Center"
+                           IsVisible="{Binding HasHotkeyConflict}" ToolTip.Tip="存在全局热键冲突" />
+                </Grid>
+              </Button>
 
-            <Button Classes="NavItem" Classes.active="{Binding IsTabAppearance}"
-                    AutomationProperties.Name="外观与快捷弹窗 (Ctrl+5)"
-                    Command="{Binding SelectTabCommand}" CommandParameter="appearance">
-              <StackPanel Orientation="Horizontal" Spacing="10">
-                <PathIcon Data="{StaticResource IconPalette}" Width="16" Height="16" />
-                <TextBlock Text="外观与快捷弹窗" Classes="LabelLg" />
-              </StackPanel>
-            </Button>
+              <Button Classes="NavItem" Classes.active="{Binding IsTabPrivacy}"
+                      AutomationProperties.Name="监听过滤与隐私 (Ctrl+3)"
+                      Command="{Binding SelectTabCommand}" CommandParameter="privacy">
+                <StackPanel Orientation="Horizontal" Spacing="10">
+                  <PathIcon Data="{StaticResource IconSecurity}" Width="16" Height="16" />
+                  <TextBlock Text="监听过滤与隐私" Classes="LabelLg" />
+                </StackPanel>
+              </Button>
 
-            <Button Classes="NavItem" Classes.active="{Binding IsTabStorage}"
-                    AutomationProperties.Name="存储配额与清理 (Ctrl+6)"
-                    Command="{Binding SelectTabCommand}" CommandParameter="storage">
-              <StackPanel Orientation="Horizontal" Spacing="10">
-                <PathIcon Data="{StaticResource IconDatabase}" Width="16" Height="16" />
-                <TextBlock Text="存储配额与清理" Classes="LabelLg" />
+              <Button Classes="NavItem" Classes.active="{Binding IsTabLanSync}"
+                      AutomationProperties.Name="局域网同步与加密 (Ctrl+4)"
+                      Command="{Binding SelectTabCommand}" CommandParameter="lan">
+                <Grid ColumnDefinitions="*,Auto">
+                  <StackPanel Orientation="Horizontal" Spacing="10">
+                    <PathIcon Data="{StaticResource IconLan}" Width="16" Height="16" />
+                    <TextBlock Text="局域网同步与加密" Classes="LabelLg" />
+                  </StackPanel>
+                  <Ellipse Grid.Column="1" Width="7" Height="7" Fill="{DynamicResource ErrorBrush}" VerticalAlignment="Center"
+                           IsVisible="{Binding HasActiveLanError}" ToolTip.Tip="局域网同步存在异常" />
+                  <Ellipse Grid.Column="1" Width="7" Height="7" Fill="{DynamicResource SuccessBrush}" VerticalAlignment="Center"
+                           IsVisible="{Binding IsLanHealthyBadgeVisible}" ToolTip.Tip="局域网加密监听运行中" />
+                </Grid>
+              </Button>
+
+              <Button Classes="NavItem" Classes.active="{Binding IsTabAppearance}"
+                      AutomationProperties.Name="外观与快捷弹窗 (Ctrl+5)"
+                      Command="{Binding SelectTabCommand}" CommandParameter="appearance">
+                <StackPanel Orientation="Horizontal" Spacing="10">
+                  <PathIcon Data="{StaticResource IconPalette}" Width="16" Height="16" />
+                  <TextBlock Text="外观与快捷弹窗" Classes="LabelLg" />
+                </StackPanel>
+              </Button>
+
+              <Button Classes="NavItem" Classes.active="{Binding IsTabStorage}"
+                      AutomationProperties.Name="存储配额与清理 (Ctrl+6)"
+                      Command="{Binding SelectTabCommand}" CommandParameter="storage">
+                <StackPanel Orientation="Horizontal" Spacing="10">
+                  <PathIcon Data="{StaticResource IconDatabase}" Width="16" Height="16" />
+                  <TextBlock Text="存储配额与清理" Classes="LabelLg" />
+                </StackPanel>
+              </Button>
+            </StackPanel>
+
+            <!-- Reset All Settings to Defaults (G-ENH-4) -->
+            <Border Grid.Row="2" BorderBrush="{DynamicResource OutlineVariantBrush}" BorderThickness="0,1,0,0" Padding="0,10,0,0">
+              <StackPanel Spacing="6">
+                <Button Classes="BtnSubtle" HorizontalAlignment="Stretch"
+                        IsVisible="{Binding !IsConfirmingResetAllDefaults}"
+                        ToolTip.Tip="仅恢复配置项为默认值，不删除剪贴板历史、分组或配对设备"
+                        Command="{Binding BeginResetAllDefaultsCommand}">
+                  <StackPanel Orientation="Horizontal" Spacing="6" HorizontalAlignment="Center">
+                    <PathIcon Data="{StaticResource IconRestore}" Width="13" Height="13" />
+                    <TextBlock Text="恢复全部默认配置" Classes="LabelMd" />
+                  </StackPanel>
+                </Button>
+                <Grid ColumnDefinitions="*,*" ColumnSpacing="6" IsVisible="{Binding IsConfirmingResetAllDefaults}">
+                  <Button Grid.Column="0" Classes="BtnTertiary" Content="取消" HorizontalAlignment="Stretch"
+                          Command="{Binding CancelResetAllDefaultsCommand}" />
+                  <Button Grid.Column="1" Classes="BtnDestructive" Content="确认重置" HorizontalAlignment="Stretch"
+                          Command="{Binding ConfirmResetAllDefaultsCommand}" />
+                </Grid>
               </StackPanel>
-            </Button>
-          </StackPanel>
+            </Border>
+          </Grid>
         </Border>
 
         <!-- Right Scrollable Settings Content -->
-        <ScrollViewer Grid.Column="1" VerticalScrollBarVisibility="Auto" Padding="24">
+        <ScrollViewer x:Name="ContentScrollViewer" Grid.Column="1" VerticalScrollBarVisibility="Auto" Padding="24">
           <Panel MaxWidth="896" HorizontalAlignment="Stretch">
 
             <!-- ============================================================= -->
@@ -230,15 +312,46 @@
                       <TextBlock Text="捕获剪贴板内容时按优先级自动匹配并将条目归入指定分组；开关启停与增删立即生效。"
                                  Classes="BodySm" TextWrapping="Wrap" />
                     </StackPanel>
-                    <Button Grid.Column="1" Classes="BtnSecondaryFilled" VerticalAlignment="Center"
-                            IsVisible="{Binding !IsAutoRuleEditorOpen}"
-                            Command="{Binding BeginCreateAutoRuleCommand}">
-                      <StackPanel Orientation="Horizontal" Spacing="6">
-                        <PathIcon Data="{StaticResource IconAdd}" Width="13" Height="13" />
-                        <TextBlock Text="新建规则" Classes="LabelMd" />
-                      </StackPanel>
-                    </Button>
+                    <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+                      <Button Classes="BtnSubtle" Content="测试沙盒"
+                              ToolTip.Tip="输入样例文本实时验证命中的规则与目标分组"
+                              Command="{Binding ToggleRuleSandboxCommand}" />
+                      <Button Classes="BtnSecondaryFilled"
+                              IsVisible="{Binding !IsAutoRuleEditorOpen}"
+                              Command="{Binding BeginCreateAutoRuleCommand}">
+                        <StackPanel Orientation="Horizontal" Spacing="6">
+                          <PathIcon Data="{StaticResource IconAdd}" Width="13" Height="13" />
+                          <TextBlock Text="新建规则" Classes="LabelMd" />
+                        </StackPanel>
+                      </Button>
+                    </StackPanel>
                   </Grid>
+
+                  <!-- Live Rule Test Sandbox (G-ENH-1) -->
+                  <Border IsVisible="{Binding IsRuleSandboxOpen}"
+                          Background="{DynamicResource SurfaceContainerLowBrush}"
+                          BorderBrush="{DynamicResource OutlineVariantBrush}"
+                          BorderThickness="1" CornerRadius="8" Padding="12">
+                    <StackPanel Spacing="8">
+                      <TextBlock Text="规则匹配测试沙盒（实时按优先级验证启用规则）" Classes="TitleMd" />
+                      <Grid ColumnDefinitions="*,200" ColumnSpacing="8">
+                        <TextBox Grid.Column="0" Classes="FluentInput"
+                                 PlaceholderText="粘贴样例剪贴板文本（如 JSON、docker 命令或 URL）..."
+                                 Text="{Binding RuleSandboxSampleText}"
+                                 AutomationProperties.Name="规则测试样例文本" />
+                        <TextBox Grid.Column="1" Classes="FluentInput"
+                                 PlaceholderText="来源进程名（可选）"
+                                 Text="{Binding RuleSandboxSourceApp}"
+                                 AutomationProperties.Name="规则测试来源进程名" />
+                      </Grid>
+                      <TextBlock Text="{Binding RuleSandboxResultText}" Classes="BodySm" TextWrapping="Wrap"
+                                 Foreground="{DynamicResource SuccessTextBrush}"
+                                 IsVisible="{Binding RuleSandboxHasMatch}" />
+                      <TextBlock Text="{Binding RuleSandboxResultText}" Classes="BodySm" TextWrapping="Wrap"
+                                 Foreground="{DynamicResource OnSurfaceVariantBrush}"
+                                 IsVisible="{Binding !RuleSandboxHasMatch}" />
+                    </StackPanel>
+                  </Border>
 
                   <!-- Inline Create / Edit Auto-Rule Form -->
                   <Border IsVisible="{Binding IsAutoRuleEditorOpen}"
@@ -325,7 +438,7 @@
                         <Border Margin="0,0,0,8" Padding="12,10" CornerRadius="6"
                                 Background="{DynamicResource SurfaceContainerLowBrush}"
                                 BorderBrush="{DynamicResource OutlineVariantBrush}" BorderThickness="1">
-                          <Grid ColumnDefinitions="*,Auto,Auto,Auto" ColumnSpacing="8">
+                          <Grid ColumnDefinitions="*,Auto,Auto,Auto,Auto,Auto" ColumnSpacing="6">
                             <StackPanel Grid.Column="0" Spacing="3" VerticalAlignment="Center">
                               <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
                                 <TextBlock Text="{Binding Name}" Classes="TitleMd" VerticalAlignment="Center" />
@@ -343,20 +456,32 @@
                               <TextBlock Text="{Binding ConditionDescription}" Classes="BodySm" TextWrapping="Wrap" />
                             </StackPanel>
 
-                            <Button Grid.Column="1" Classes="BtnSubtle" VerticalAlignment="Center"
+                            <Button Grid.Column="1" Classes="BtnIcon" Width="26" Height="26" VerticalAlignment="Center"
+                                    Content="↑" FontSize="12"
+                                    AutomationProperties.Name="提高规则优先级" ToolTip.Tip="上移优先级"
+                                    Command="{Binding $parent[Window].((vm:SettingsViewModel)DataContext).MoveAutoRuleUpCommand}"
+                                    CommandParameter="{Binding}" />
+
+                            <Button Grid.Column="2" Classes="BtnIcon" Width="26" Height="26" VerticalAlignment="Center"
+                                    Content="↓" FontSize="12"
+                                    AutomationProperties.Name="降低规则优先级" ToolTip.Tip="下移优先级"
+                                    Command="{Binding $parent[Window].((vm:SettingsViewModel)DataContext).MoveAutoRuleDownCommand}"
+                                    CommandParameter="{Binding}" />
+
+                            <Button Grid.Column="3" Classes="BtnSubtle" VerticalAlignment="Center"
                                     Content="{Binding StatusBadgeText}"
                                     ToolTip.Tip="点击切换启用/暂停状态"
                                     Command="{Binding $parent[Window].((vm:SettingsViewModel)DataContext).ToggleAutoRuleCommand}"
                                     CommandParameter="{Binding}" />
 
-                            <Button Grid.Column="2" Classes="BtnIcon" VerticalAlignment="Center"
+                            <Button Grid.Column="4" Classes="BtnIcon" VerticalAlignment="Center"
                                     AutomationProperties.Name="编辑规则" ToolTip.Tip="编辑此规则"
                                     Command="{Binding $parent[Window].((vm:SettingsViewModel)DataContext).BeginEditAutoRuleCommand}"
                                     CommandParameter="{Binding}">
                               <PathIcon Data="{StaticResource IconEdit}" Width="14" Height="14" />
                             </Button>
 
-                            <Button Grid.Column="3" Classes="BtnIcon" VerticalAlignment="Center"
+                            <Button Grid.Column="5" Classes="BtnIcon" VerticalAlignment="Center"
                                     AutomationProperties.Name="删除规则" ToolTip.Tip="删除此规则"
                                     Command="{Binding $parent[Window].((vm:SettingsViewModel)DataContext).DeleteAutoRuleCommand}"
                                     CommandParameter="{Binding}">
@@ -483,7 +608,7 @@
                   <Border BorderBrush="{DynamicResource OutlineVariantBrush}" BorderThickness="1" CornerRadius="6" Padding="12,10">
                     <Grid ColumnDefinitions="*,Auto" ColumnSpacing="10">
                       <StackPanel Spacing="2">
-                        <TextBlock Text="局域网同步 (Ditto Friends)" Classes="TitleMd" />
+                        <TextBlock Text="局域网端到端加密同步" Classes="TitleMd" />
                         <TextBlock Text="{Binding LanPeersSummaryText}" Classes="BodySm" TextWrapping="Wrap" />
                       </StackPanel>
                       <Button Grid.Column="1" Classes="BtnLinkSecondary" Content="前往配置 →" VerticalAlignment="Center"
@@ -955,7 +1080,7 @@
                   <Grid ColumnDefinitions="*,Auto">
                     <StackPanel Spacing="2">
                       <StackPanel Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
-                        <TextBlock Text="局域网端到端加密同步 (Ditto Friends)" Classes="HeadlineSm" VerticalAlignment="Center" />
+                        <TextBlock Text="局域网端到端加密同步" Classes="HeadlineSm" VerticalAlignment="Center" />
                         <Border CornerRadius="4" Padding="6,2" Background="{DynamicResource SurfaceContainerLowBrush}"
                                 BorderBrush="{DynamicResource OutlineVariantBrush}" BorderThickness="1" VerticalAlignment="Center">
                           <StackPanel Orientation="Horizontal" Spacing="5" VerticalAlignment="Center">

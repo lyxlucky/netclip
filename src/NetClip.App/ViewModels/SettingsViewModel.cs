@@ -21,6 +21,8 @@ public enum SettingsStatusSeverity
     Error = 3
 }
 
+public sealed record SettingsSearchEntry(string Title, string Subtitle, string TabKey, string TabLabel, string Keywords);
+
 /// <summary>
 /// Dedicated ViewModel for SettingsWindow covering all 6 left-navigation tabs:
 /// 03 General & Rules, 20 Hotkeys, Filters & Privacy, LAN Sync & Encryption, 05 Appearance, 06 Storage & Maintenance.
@@ -76,9 +78,91 @@ public sealed partial class SettingsViewModel : ObservableObject
 
     public string WindowHeaderTitle => ActiveTab switch
     {
-        "hotkeys" => "全局设置与规则中心 (快捷键与热键映射)",
-        _ => "全局设置与规则中心 (Ditto 完整配置)"
+        "general" => "全局设置 · 常规与规则",
+        "hotkeys" => "全局设置 · 快捷键与热键",
+        "privacy" => "全局设置 · 监听过滤与隐私",
+        "lan" => "全局设置 · 局域网同步与加密",
+        "appearance" => "全局设置 · 外观与快捷弹窗",
+        "storage" => "全局设置 · 存储配额与清理",
+        _ => "全局设置与规则中心"
     };
+
+    public string AppVersionLabel { get; } = AppVersionHelper.BuildSettingsHeaderVersionLabel();
+
+    // --- Cross-Tab Settings Command Search (G-ENH-3) ---
+    private static readonly SettingsSearchEntry[] AllSearchableSettings =
+    [
+        new("随 Windows 开机自启", "系统登录自动启动与路径自检", "general", "常规与规则", "开机 自启 startup launch windows"),
+        new("启动时静默最小化到托盘", "后台常驻与托盘最近 3 条剪辑", "general", "常规与规则", "托盘 最小化 tray minimized recent"),
+        new("自动去重并置顶相同复制", "重复内容合并更新与保留副本策略", "general", "常规与规则", "去重 置顶 deduplicate duplicate promote"),
+        new("托盘左键单击行为", "托盘面板 / 快捷粘贴 / 主工作台切换", "general", "常规与规则", "托盘 左键 click tray action"),
+        new("自动归组规则 (Auto-Rules)", "JSON / 正则 / URL / 来源应用自动分类与沙盒测试", "general", "常规与规则", "规则 自动归组 auto rule regex json url sandbox"),
+        new("全局热键与快捷键方案", "呼出快捷粘贴、主窗口、纯文本粘贴、暂停监听", "hotkeys", "快捷键与热键", "快捷键 热键 hotkey preset shortcut keycap"),
+        new("窗口内快捷键与单按数字键", "Ctrl+1..9、Shift+Enter、Space、Ctrl+M/P、Win 键", "hotkeys", "快捷键与热键", "窗口内 数字键 win key single digit merge pin"),
+        new("忽略敏感进程名单", "密码管理器与远程桌面自动屏蔽捕获", "privacy", "监听过滤与隐私", "隐私 忽略 进程 密码 1password keepass bitwarden privacy ignore"),
+        new("模拟粘贴与延迟设置", "自动粘贴、纯文本默认粘贴、焦点还原延迟 ms", "privacy", "监听过滤与隐私", "模拟粘贴 延迟 纯文本 paste delay plain text"),
+        new("按应用定制粘贴快捷键", "Windows Terminal / PuTTY / Alacritty 终端适配", "privacy", "监听过滤与隐私", "终端 粘贴规则 terminal putty alacritty shift+insert ctrl+shift+v"),
+        new("局域网端到端加密同步", "TCP 端口、共享密钥、短配对码、设备白名单", "lan", "局域网同步与加密", "局域网 同步 端口 加密 密钥 配对 防火墙 lan sync port key peer"),
+        new("主题模式与强调色", "浅色 / 深色 / 跟随系统、强调色与系统色同步", "appearance", "外观与快捷弹窗", "外观 主题 深色 浅色 强调色 颜色 theme dark light accent color"),
+        new("窗口材质与透明度", "Mica 云母、Acrylic 亚克力、纯色与透明滑块", "appearance", "外观与快捷弹窗", "材质 透明 mica acrylic solid opacity blur"),
+        new("字体与列表行距", "界面字体、等宽字体、字号与紧凑/标准/舒适密度", "appearance", "外观与快捷弹窗", "字体 字号 密度 font mono density"),
+        new("快捷弹窗弹出位置", "跟随光标 Caret / 鼠标 / 屏幕居中 / 记忆位置", "appearance", "外观与快捷弹窗", "位置 光标 弹出 气泡 caret cursor position hover"),
+        new("历史上限与自动过期", "最大条目数、过期天数、单条剪辑大小配额", "storage", "存储配额与清理", "存储 上限 过期 大小 配额 quota expire max size"),
+        new("数据库压缩、迁移与备份", "VACUUM、.ncbak 备份恢复、清空非置顶", "storage", "存储配额与清理", "数据库 压缩 迁移 备份 清理 vacuum backup ncbak sqlite"),
+        new("诊断与运行日志", "日志级别、结构化 .clef 日志、脱敏诊断包导出", "storage", "存储配额与清理", "日志 诊断 排障 log debug trace diagnostics")
+    ];
+
+    public ObservableCollection<SettingsSearchEntry> SettingsSearchResults { get; } = new();
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(IsSearchingSettings))]
+    [NotifyPropertyChangedFor(nameof(HasSettingsSearchResults))]
+    private string _settingsSearchQuery = string.Empty;
+
+    public bool IsSearchingSettings => !string.IsNullOrWhiteSpace(SettingsSearchQuery);
+    public bool HasSettingsSearchResults => SettingsSearchResults.Count > 0;
+
+    partial void OnSettingsSearchQueryChanged(string value)
+    {
+        SettingsSearchResults.Clear();
+        var q = value?.Trim();
+        if (string.IsNullOrWhiteSpace(q))
+        {
+            OnPropertyChanged(nameof(HasSettingsSearchResults));
+            return;
+        }
+
+        var tokens = q.Split(' ', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+        foreach (var entry in AllSearchableSettings)
+        {
+            var matchedAll = tokens.All(t =>
+                entry.Title.Contains(t, StringComparison.OrdinalIgnoreCase) ||
+                entry.Subtitle.Contains(t, StringComparison.OrdinalIgnoreCase) ||
+                entry.TabLabel.Contains(t, StringComparison.OrdinalIgnoreCase) ||
+                entry.Keywords.Contains(t, StringComparison.OrdinalIgnoreCase));
+            if (matchedAll)
+            {
+                SettingsSearchResults.Add(entry);
+            }
+        }
+
+        OnPropertyChanged(nameof(HasSettingsSearchResults));
+    }
+
+    [RelayCommand]
+    private void JumpToSearchResult(SettingsSearchEntry? entry)
+    {
+        if (entry is null) return;
+        SelectTab(entry.TabKey);
+        SettingsSearchQuery = string.Empty;
+        SetStatus($"已定位至「{entry.TabLabel} · {entry.Title}」", SettingsStatusSeverity.Info);
+    }
+
+    [RelayCommand]
+    private void ClearSettingsSearch()
+    {
+        SettingsSearchQuery = string.Empty;
+    }
 
     // --- Tab 1: General & Rules (Screen 03) ---
     [ObservableProperty] private bool _launchAtStartup;
@@ -205,6 +289,67 @@ public sealed partial class SettingsViewModel : ObservableObject
     }
 
     public bool HasAutoRulePatternError => !string.IsNullOrEmpty(AutoRulePatternValidationError);
+
+    // --- Auto-Rules Live Test Sandbox (G-ENH-1) ---
+    [ObservableProperty] private bool _isRuleSandboxOpen;
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(RuleSandboxResultText))]
+    [NotifyPropertyChangedFor(nameof(RuleSandboxHasMatch))]
+    private string _ruleSandboxSampleText = string.Empty;
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(RuleSandboxResultText))]
+    [NotifyPropertyChangedFor(nameof(RuleSandboxHasMatch))]
+    private string _ruleSandboxSourceApp = string.Empty;
+
+    public bool RuleSandboxHasMatch => EvaluateRuleSandbox() is not null;
+
+    public string RuleSandboxResultText
+    {
+        get
+        {
+            if (string.IsNullOrWhiteSpace(RuleSandboxSampleText) && string.IsNullOrWhiteSpace(RuleSandboxSourceApp))
+            {
+                return "输入一段样例文本（如 JSON、命令或 URL）及可选来源进程名，即可实时预览命中结果。";
+            }
+
+            var matched = EvaluateRuleSandbox();
+            return matched is not null
+                ? $"✓ 命中规则「{matched.Name}」（优先级 #{matched.Priority}）→ 自动归入分组「{matched.TargetGroupName}」"
+                : "未命中任何已启用的自动归组规则（将保留在默认全部历史中）。";
+        }
+    }
+
+    private AutoRule? EvaluateRuleSandbox()
+    {
+        if (AutoRules.Count == 0 ||
+            (string.IsNullOrWhiteSpace(RuleSandboxSampleText) && string.IsNullOrWhiteSpace(RuleSandboxSourceApp)))
+        {
+            return null;
+        }
+
+        var payload = new ClipboardPayload
+        {
+            ContentType = ClipboardContentType.Text,
+            TextContent = RuleSandboxSampleText,
+            SourceApp = string.IsNullOrWhiteSpace(RuleSandboxSourceApp) ? null : RuleSandboxSourceApp.Trim()
+        };
+        var kind = SemanticClassifier.Classify(ClipboardContentType.Text, payload.TextContent);
+        var enabledRules = AutoRules.Select(r => r.Model).Where(r => r.IsEnabled).OrderBy(r => r.Priority).ThenBy(r => r.Id).ToArray();
+        foreach (var rule in enabledRules)
+        {
+            if (SemanticClassifier.MatchAutoRule([rule], payload, kind) == rule.TargetGroupId)
+            {
+                return rule;
+            }
+        }
+
+        return null;
+    }
+
+    [RelayCommand]
+    private void ToggleRuleSandbox() => IsRuleSandboxOpen = !IsRuleSandboxOpen;
 
     // --- Tab 2: Hotkeys & Shortcuts (Screen 20/21) ---
     [ObservableProperty] private string _hotkeyPreset = "NetClip";
@@ -342,14 +487,20 @@ public sealed partial class SettingsViewModel : ObservableObject
     [ObservableProperty] private bool _lanRequirePairedPeerWhitelist;
     [ObservableProperty] private bool _lanHeartbeatEnabled = true;
     [ObservableProperty] private string _selectedPreferredLanHost = AutoDetectLanHostOption;
-    [ObservableProperty] private bool _isLanListenerRunning;
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(IsLanHealthyBadgeVisible))]
+    private bool _isLanListenerRunning;
     [ObservableProperty] private string _lanListenerStatusText = "未启动监听";
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(LanSharedKeyToggleLabel))]
     private bool _isLanSharedKeyVisible;
     public string LanSharedKeyToggleLabel => IsLanSharedKeyVisible ? "隐藏" : "显示";
-    [ObservableProperty] private LanSyncErrorState? _activeLanError;
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasActiveLanError))]
+    [NotifyPropertyChangedFor(nameof(IsLanHealthyBadgeVisible))]
+    private LanSyncErrorState? _activeLanError;
     public bool HasActiveLanError => ActiveLanError is not null;
+    public bool IsLanHealthyBadgeVisible => IsLanListenerRunning && !HasActiveLanError;
     public ObservableCollection<LanPeer> LanPeers { get; } = new();
     public ObservableCollection<string> AvailableLanHosts { get; } = new();
     public ObservableCollection<LanSyncTransferLogEntry> RecentLanTransferLogs { get; } = new();
@@ -484,6 +635,7 @@ public sealed partial class SettingsViewModel : ObservableObject
     public bool IsStatusError => StatusSeverity == SettingsStatusSeverity.Error;
 
     [ObservableProperty] private bool _confirmingClearUnpinned;
+    [ObservableProperty] private bool _isConfirmingResetAllDefaults;
     [ObservableProperty] private bool _hasUnsavedChanges;
     [ObservableProperty] private bool _isConfirmingDiscardChanges;
     [ObservableProperty]
@@ -573,7 +725,9 @@ public sealed partial class SettingsViewModel : ObservableObject
             nameof(IsLanSharedKeyVisible) or nameof(DatabaseSizeDisplay) or nameof(DatabaseCountSubtitle) or
             nameof(ImageCacheSizeDisplay) or nameof(ImageCacheCountSubtitle) or nameof(PinnedCountDisplay) or
             nameof(LogStorageSummaryDisplay) or nameof(LanListenerStatusText) or nameof(IsLanListenerRunning) or
-            nameof(ActiveLanError) or nameof(StartupState))
+            nameof(ActiveLanError) or nameof(StartupState) or nameof(SettingsSearchQuery) or
+            nameof(IsRuleSandboxOpen) or nameof(RuleSandboxSampleText) or nameof(RuleSandboxSourceApp) or
+            nameof(IsConfirmingResetAllDefaults))
         {
             return;
         }
@@ -682,6 +836,8 @@ public sealed partial class SettingsViewModel : ObservableObject
 
         OnPropertyChanged(nameof(AutoRulesSummaryText));
         OnPropertyChanged(nameof(HasAutoRules));
+        OnPropertyChanged(nameof(RuleSandboxResultText));
+        OnPropertyChanged(nameof(RuleSandboxHasMatch));
     }
 
     private void RefreshLogStorageSummary()
@@ -1230,7 +1386,78 @@ public sealed partial class SettingsViewModel : ObservableObject
         }
 
         await RefreshAutoRulesAsync();
-        StatusBannerText = $"已删除自动归组规则「{ruleVm.Name}」。";
+        SetStatus($"已删除自动归组规则「{ruleVm.Name}」。", SettingsStatusSeverity.Info);
+    }
+
+    [RelayCommand]
+    private async Task MoveAutoRuleUpAsync(AutoRuleViewModel? ruleVm)
+    {
+        if (ruleVm is null) return;
+        var index = AutoRules.IndexOf(ruleVm);
+        if (index <= 0) return;
+
+        await SwapAutoRulePriorityAsync(AutoRules[index].Model, AutoRules[index - 1].Model);
+    }
+
+    [RelayCommand]
+    private async Task MoveAutoRuleDownAsync(AutoRuleViewModel? ruleVm)
+    {
+        if (ruleVm is null) return;
+        var index = AutoRules.IndexOf(ruleVm);
+        if (index < 0 || index >= AutoRules.Count - 1) return;
+
+        await SwapAutoRulePriorityAsync(AutoRules[index].Model, AutoRules[index + 1].Model);
+    }
+
+    private async Task SwapAutoRulePriorityAsync(AutoRule a, AutoRule b)
+    {
+        var priorityA = a.Priority;
+        var priorityB = b.Priority;
+        if (priorityA == priorityB)
+        {
+            priorityA = (AutoRules.IndexOf(AutoRules.First(r => r.Id == a.Id)) + 1) * 10;
+            priorityB = (AutoRules.IndexOf(AutoRules.First(r => r.Id == b.Id)) + 1) * 10;
+        }
+
+        await _historyService.UpdateAutoRuleAsync(a with { Priority = priorityB });
+        await _historyService.UpdateAutoRuleAsync(b with { Priority = priorityA });
+        await RefreshAutoRulesAsync();
+        SetStatus($"已调整规则「{a.Name}」的匹配优先级。", SettingsStatusSeverity.Success);
+    }
+
+    // --- Reset All Settings to Defaults (G-ENH-4) ---
+
+    [RelayCommand]
+    private void BeginResetAllDefaults()
+    {
+        IsConfirmingResetAllDefaults = true;
+        SetStatus("将重置全部设置项为出厂默认（保留剪贴板历史、分组与配对设备），确认继续？", SettingsStatusSeverity.Warning);
+    }
+
+    [RelayCommand]
+    private void CancelResetAllDefaults()
+    {
+        IsConfirmingResetAllDefaults = false;
+        if (StatusSeverity == SettingsStatusSeverity.Warning)
+        {
+            SetStatus(string.Empty, SettingsStatusSeverity.Info);
+        }
+    }
+
+    [RelayCommand]
+    private void ConfirmResetAllDefaults()
+    {
+        IsConfirmingResetAllDefaults = false;
+        var cur = _historyService.CurrentSettings;
+        var reset = new AppSettings
+        {
+            LanSyncSharedKey = cur.LanSyncSharedKey,
+            LanDeviceId = cur.LanDeviceId,
+            HasCompletedOnboarding = cur.HasCompletedOnboarding
+        };
+        LoadFromSettings(reset, updateSavedSnapshot: false);
+        PreviewAppearanceLive();
+        SetStatus("已恢复全部默认配置到草稿（保留本机密钥与历史数据），点击「应用」或「保存并关闭」生效。", SettingsStatusSeverity.Success);
     }
 
     // --- Custom Per-App Paste Rules Commands (G-P0-1) ---

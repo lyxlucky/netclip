@@ -19,8 +19,8 @@ public sealed partial class AboutViewModel : ObservableObject
 
     public event EventHandler? RequestClose;
 
-    public string CurrentVersionLabel => $"v{_updateCheckService?.CurrentVersion ?? "1.0.0"}";
-    public string RuntimeSummary => ".NET 10 · Avalonia 12.1 · SQLite WAL/FTS5 (v7)";
+    public string CurrentVersionLabel => $"v{_updateCheckService?.CurrentVersion ?? AppVersionHelper.GetAppVersion()}";
+    public string RuntimeSummary => AppVersionHelper.BuildRuntimeSummary();
     public string DataDirectoryPath => _storagePaths?.DataDirectory ?? string.Empty;
     public string LogsDirectoryPath => _storagePaths?.LogsDirectory ?? string.Empty;
     public bool HasStoragePaths => _storagePaths is not null;

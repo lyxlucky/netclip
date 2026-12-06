@@ -396,6 +396,11 @@ public partial class App : Application
                 existingVm.SelectTabCommand.Execute(tabKey);
             }
 
+            if (_settingsWindow.WindowState == WindowState.Minimized)
+            {
+                _settingsWindow.WindowState = WindowState.Normal;
+            }
+
             _settingsWindow.Activate();
             return;
         }

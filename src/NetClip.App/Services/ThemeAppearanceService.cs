@@ -35,6 +35,14 @@ public static class ThemeAppearanceService
         if (existingIndex < 0)
         {
             TrackedWindows.Add(new TrackedWindowEntry(new WeakReference<Window>(window), allowBackdropMaterial));
+            EventHandler? onClosed = null;
+            onClosed = (_, _) =>
+            {
+                window.Closed -= onClosed;
+                UnregisterWindow(window);
+            };
+            window.Closed += onClosed;
+
             if (enableNativeRoundedShadow)
             {
                 void ApplyNativeChrome()
@@ -65,6 +73,21 @@ public static class ThemeAppearanceService
         else if (currentSettings is not null)
         {
             ApplyWindowMaterial(window, currentSettings, allowBackdropMaterial: true);
+        }
+    }
+
+    public static void UnregisterWindow(Window window)
+    {
+        TrackedWindows.RemoveAll(entry =>
+            !entry.WindowRef.TryGetTarget(out var w) || ReferenceEquals(w, window));
+    }
+
+    public static int TrackedWindowCount
+    {
+        get
+        {
+            TrackedWindows.RemoveAll(entry => !entry.WindowRef.TryGetTarget(out _));
+            return TrackedWindows.Count;
         }
     }
 

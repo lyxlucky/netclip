@@ -1,6 +1,9 @@
+using System.ComponentModel;
+using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Input;
 using Avalonia.Interactivity;
+using Avalonia.Media;
 using Avalonia.Platform.Storage;
 using Avalonia.VisualTree;
 using NetClip.App.Controls;
@@ -11,12 +14,21 @@ namespace NetClip.App.Views;
 
 public partial class SettingsWindow : Window
 {
+    private SettingsViewModel? _boundViewModel;
+
     public SettingsWindow()
     {
         InitializeComponent();
         BorderlessWindowResizeHelper.Attach(this);
         AddHandler(KeyDownEvent, OnSettingsKeyDownTunnel, RoutingStrategies.Tunnel);
         AddHandler(KeyDownEvent, OnSettingsKeyDownBubble, RoutingStrategies.Bubble);
+        PropertyChanged += (_, args) =>
+        {
+            if (args.Property == WindowStateProperty)
+            {
+                SyncMaximizedChrome();
+            }
+        };
     }
 
     public static bool ShouldHandleEscapeToClose(
@@ -29,9 +41,11 @@ public partial class SettingsWindow : Window
 
     public SettingsWindow(SettingsViewModel vm) : this()
     {
+        _boundViewModel = vm;
         DataContext = vm;
         Icon = AppIconFactory.CreateWindowIcon();
-        vm.RequestClose += (_, _) => Close();
+        vm.RequestClose += OnViewModelRequestClose;
+        vm.PropertyChanged += OnViewModelPropertyChanged;
         Opened += async (_, _) =>
         {
             try
@@ -40,16 +54,68 @@ public partial class SettingsWindow : Window
             }
             catch (Exception ex)
             {
-                vm.StatusBannerText = $"加载运行指标失败：{ex.Message}";
+                vm.SetStatus($"加载运行指标失败：{ex.Message}", SettingsStatusSeverity.Error);
             }
         };
     }
 
+    private void OnViewModelRequestClose(object? sender, EventArgs e) => Close();
+
+    private void OnViewModelPropertyChanged(object? sender, PropertyChangedEventArgs e)
+    {
+        if (e.PropertyName == nameof(SettingsViewModel.ActiveTab))
+        {
+            ResetContentScroll();
+        }
+    }
+
+    public void ResetContentScroll()
+    {
+        ContentScrollViewer.Offset = Vector.Zero;
+    }
+
     private void OnHeaderPointerPressed(object? sender, PointerPressedEventArgs e)
     {
-        if (e.GetCurrentPoint(this).Properties.IsLeftButtonPressed && e.Source is not Button)
+        if (!e.GetCurrentPoint(this).Properties.IsLeftButtonPressed)
         {
-            BeginMoveDrag(e);
+            return;
+        }
+
+        if (e.Source is Button || (e.Source as Visual)?.FindAncestorOfType<Button>() is not null)
+        {
+            return;
+        }
+
+        if (e.ClickCount == 2)
+        {
+            ToggleMaximizeRestore();
+            return;
+        }
+
+        BeginMoveDrag(e);
+    }
+
+    private void OnMaximizeRestoreClicked(object? sender, RoutedEventArgs e)
+    {
+        ToggleMaximizeRestore();
+    }
+
+    private void ToggleMaximizeRestore()
+    {
+        WindowState = WindowState == WindowState.Maximized
+            ? WindowState.Normal
+            : WindowState.Maximized;
+    }
+
+    private void SyncMaximizedChrome()
+    {
+        var isMax = WindowState == WindowState.Maximized;
+        SettingsShellBorder.CornerRadius = isMax ? new CornerRadius(0) : new CornerRadius(12);
+        SettingsShellBorder.BorderThickness = isMax ? new Thickness(0) : new Thickness(1);
+        var iconKey = isMax ? "IconFilterNone" : "IconCropSquare";
+        if (this.TryFindResource(iconKey, ActualThemeVariant, out var res) && res is Geometry geo)
+        {
+            MaximizeButtonIcon.Data = geo;
         }
     }
 
@@ -86,6 +152,15 @@ public partial class SettingsWindow : Window
         if (e.KeyModifiers == KeyModifiers.Control && e.Key == Key.S)
         {
             vm.ApplyOnlyCommand.Execute(null);
+            e.Handled = true;
+            return;
+        }
+
+        // Ctrl+K / Ctrl+F focus cross-tab settings search (G-ENH-3)
+        if (e.KeyModifiers == KeyModifiers.Control && e.Key is Key.K or Key.F)
+        {
+            SettingsSearchBox.Focus();
+            SettingsSearchBox.SelectAll();
             e.Handled = true;
             return;
         }
@@ -142,6 +217,12 @@ public partial class SettingsWindow : Window
 
     protected override void OnClosing(WindowClosingEventArgs e)
     {
+        if (_boundViewModel is not null)
+        {
+            _boundViewModel.RequestClose -= OnViewModelRequestClose;
+            _boundViewModel.PropertyChanged -= OnViewModelPropertyChanged;
+        }
+
         if (DataContext is SettingsViewModel vm)
         {
             vm.RevertLivePreviewIfUnsaved();

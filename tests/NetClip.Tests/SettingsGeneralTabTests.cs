@@ -468,6 +468,146 @@ public sealed class SettingsGeneralTabTests : IAsyncLifetime
         Assert.False(TrayWindowAnchorHelper.ShouldSuppressToggleAfterDeactivate(1000, 1350, TrayWindowAnchorHelper.TrayClickDeactivateDebounceMs));
     }
 
+    // --- Stage 3 (P2 & Enhancements) Tests ---
+
+    [Fact]
+    public async Task WindowHeaderTitle_MapsAllSixTabs_WithoutDittoWording_AndVersionLabelIsDynamic()
+    {
+        await using var lanSync = new LanSyncService(_peerRepo, _historyService, _imageStorage);
+        var vm = new SettingsViewModel(_historyService, lanSync, _dataTransfer, new StubStartupService(), _storagePaths);
+
+        var expectedTitles = new Dictionary<string, string>
+        {
+            ["general"] = "全局设置 · 常规与规则",
+            ["hotkeys"] = "全局设置 · 快捷键与热键",
+            ["privacy"] = "全局设置 · 监听过滤与隐私",
+            ["lan"] = "全局设置 · 局域网同步与加密",
+            ["appearance"] = "全局设置 · 外观与快捷弹窗",
+            ["storage"] = "全局设置 · 存储配额与清理"
+        };
+
+        foreach (var (tabKey, expectedTitle) in expectedTitles)
+        {
+            vm.SelectTabCommand.Execute(tabKey);
+            Assert.Equal(expectedTitle, vm.WindowHeaderTitle);
+            Assert.DoesNotContain("Ditto", vm.WindowHeaderTitle, StringComparison.OrdinalIgnoreCase);
+        }
+
+        Assert.StartsWith("v", vm.AppVersionLabel);
+        Assert.Contains("Avalonia", vm.AppVersionLabel);
+        Assert.Contains("12.", vm.AppVersionLabel);
+    }
+
+    [Fact]
+    public async Task SettingsWindow_SwitchTab_RaisesActiveTabChangeForScrollReset()
+    {
+        await using var lanSync = new LanSyncService(_peerRepo, _historyService, _imageStorage);
+        var vm = new SettingsViewModel(_historyService, lanSync, _dataTransfer, new StubStartupService(), _storagePaths);
+
+        var activeTabChanges = 0;
+        vm.PropertyChanged += (_, e) =>
+        {
+            if (e.PropertyName == nameof(SettingsViewModel.ActiveTab))
+            {
+                activeTabChanges++;
+            }
+        };
+
+        vm.SelectTabCommand.Execute("hotkeys");
+        vm.SelectTabCommand.Execute("storage");
+        vm.SelectTabCommand.Execute("general");
+
+        Assert.Equal(3, activeTabChanges);
+    }
+
+    [Fact]
+    public async Task AutoRules_SandboxMatchesLive_AndPriorityReorderSwapsOrder()
+    {
+        await using var lanSync = new LanSyncService(_peerRepo, _historyService, _imageStorage);
+        var vm = new SettingsViewModel(_historyService, lanSync, _dataTransfer, new StubStartupService(), _storagePaths);
+        await vm.RefreshDynamicMetricsAsync();
+
+        // Live Rule Test Sandbox matches seeded CLI rule
+        vm.RuleSandboxSampleText = "docker compose up -d";
+        vm.RuleSandboxSourceApp = "WindowsTerminal";
+        Assert.True(vm.RuleSandboxHasMatch);
+        Assert.Contains("常用部署命令", vm.RuleSandboxResultText);
+
+        // Unmatched text reports no match
+        vm.RuleSandboxSampleText = "just a plain note without triggers";
+        vm.RuleSandboxSourceApp = "Notepad";
+        Assert.False(vm.RuleSandboxHasMatch);
+
+        // Priority reorder swaps first two rules cleanly
+        var firstBefore = vm.AutoRules[0];
+        var secondBefore = vm.AutoRules[1];
+        await vm.MoveAutoRuleDownCommand.ExecuteAsync(firstBefore);
+
+        Assert.Equal(secondBefore.Id, vm.AutoRules[0].Id);
+        Assert.Equal(firstBefore.Id, vm.AutoRules[1].Id);
+
+        // Move back up restores original order
+        await vm.MoveAutoRuleUpCommand.ExecuteAsync(vm.AutoRules[1]);
+        Assert.Equal(firstBefore.Id, vm.AutoRules[0].Id);
+        Assert.Equal(secondBefore.Id, vm.AutoRules[1].Id);
+    }
+
+    [Fact]
+    public async Task SettingsSearch_FindsCrossTabItems_AndJumpsToTargetTab()
+    {
+        await using var lanSync = new LanSyncService(_peerRepo, _historyService, _imageStorage);
+        var vm = new SettingsViewModel(_historyService, lanSync, _dataTransfer, new StubStartupService(), _storagePaths);
+
+        vm.SettingsSearchQuery = "透明度";
+        Assert.True(vm.IsSearchingSettings);
+        Assert.True(vm.HasSettingsSearchResults);
+        var appearanceHit = Assert.Single(vm.SettingsSearchResults);
+        Assert.Equal("appearance", appearanceHit.TabKey);
+
+        vm.JumpToSearchResultCommand.Execute(appearanceHit);
+        Assert.Equal("appearance", vm.ActiveTab);
+        Assert.Equal(string.Empty, vm.SettingsSearchQuery);
+        Assert.False(vm.IsSearchingSettings);
+    }
+
+    [Fact]
+    public async Task ResetAllDefaults_RestoresFactorySettingsWhilePreservingLocalLanKeyAndDeviceId()
+    {
+        var originalKey = LanCryptoHelper.GenerateRandomSharedKey();
+        await _historyService.UpdateSettingsAsync(new AppSettings
+        {
+            ListFontSize = 18,
+            ThemeMode = AppThemeMode.Dark,
+            AutoDeduplicateAndPromote = false,
+            LanSyncSharedKey = originalKey,
+            LanDeviceId = "keep-this-device-id",
+            HasCompletedOnboarding = true
+        });
+
+        await using var lanSync = new LanSyncService(_peerRepo, _historyService, _imageStorage);
+        var vm = new SettingsViewModel(_historyService, lanSync, _dataTransfer, new StubStartupService(), _storagePaths);
+        Assert.Equal(18, vm.ListFontSize);
+        Assert.Equal(AppThemeMode.Dark, vm.ThemeMode);
+
+        vm.BeginResetAllDefaultsCommand.Execute(null);
+        Assert.True(vm.IsConfirmingResetAllDefaults);
+
+        vm.ConfirmResetAllDefaultsCommand.Execute(null);
+        Assert.False(vm.IsConfirmingResetAllDefaults);
+        Assert.Equal(13, vm.ListFontSize);
+        Assert.Equal(AppThemeMode.Light, vm.ThemeMode);
+        Assert.True(vm.AutoDeduplicateAndPromote);
+        Assert.Equal(originalKey, vm.LanSharedKey);
+        Assert.True(vm.HasUnsavedChanges);
+
+        await vm.ApplyOnlyCommand.ExecuteAsync(null);
+        var persisted = await _settingsRepo.LoadAsync();
+        Assert.Equal(13, persisted.ListFontSize);
+        Assert.Equal(originalKey, persisted.LanSyncSharedKey);
+        Assert.Equal("keep-this-device-id", persisted.LanDeviceId);
+        Assert.True(persisted.HasCompletedOnboarding);
+    }
+
     private sealed class TestClock(DateTimeOffset start) : TimeProvider
     {
         private DateTimeOffset _now = start;
