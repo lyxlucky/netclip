@@ -392,9 +392,9 @@ public partial class App : Application
 
     private Window? GetBestActiveOwner()
     {
-        if (_settingsWindow is { IsVisible: true }) return _settingsWindow;
-        if (_quickPasteWindow is { IsVisible: true }) return _quickPasteWindow;
-        if (_mainWindow is { IsVisible: true }) return _mainWindow;
+        if (_settingsWindow is { IsVisible: true, WindowState: not WindowState.Minimized }) return _settingsWindow;
+        if (_quickPasteWindow is { IsVisible: true, WindowState: not WindowState.Minimized }) return _quickPasteWindow;
+        if (_mainWindow is { IsVisible: true, WindowState: not WindowState.Minimized }) return _mainWindow;
         return null;
     }
 
@@ -418,9 +418,16 @@ public partial class App : Application
                 _settingsWindow.WindowState = WindowState.Normal;
             }
 
+            WindowPlacementHelper.EnsureWindowOnScreen(_settingsWindow, _foregroundWindowService);
+
             if (_settingsWindow.IsVisible && !FlickerFreeWindowPresenter.IsCloakRevealPending(_settingsWindow))
             {
                 _settingsWindow.Activate();
+                var settingsHandle = _settingsWindow.TryGetPlatformHandle()?.Handle ?? nint.Zero;
+                if (settingsHandle != nint.Zero)
+                {
+                    _foregroundWindowService?.BringWindowToFront(settingsHandle);
+                }
             }
             else if (!_settingsWindow.IsVisible)
             {
@@ -461,9 +468,11 @@ public partial class App : Application
         vm.RequestRestartApplication += (_, _) => RestartApplication();
         vm.StatusFeedback += (_, msg) => _mainViewModel?.NotifyStatus(msg);
 
+        var referenceWindow = GetBestActiveOwner();
         _settingsWindow = new SettingsWindow(vm);
         ThemeAppearanceService.RegisterWindow(_settingsWindow, _historyService.CurrentSettings);
         _settingsWindow.Closed += (_, _) => _settingsWindow = null;
+        WindowPlacementHelper.PrepareCenteredOnScreen(_settingsWindow, referenceWindow, _foregroundWindowService);
         FlickerFreeWindowPresenter.Show(_settingsWindow, _foregroundWindowService);
     }
 
@@ -476,6 +485,7 @@ public partial class App : Application
         ThemeAppearanceService.RegisterWindow(dialog, _historyService.CurrentSettings);
 
         var owner = GetBestActiveOwner();
+        WindowPlacementHelper.PrepareCenteredOnOwnerOrScreen(dialog, owner, _foregroundWindowService);
         if (owner is not null)
         {
             await FlickerFreeWindowPresenter.ShowDialogAsync<ClipboardEntry?>(dialog, owner, _foregroundWindowService);
@@ -506,6 +516,7 @@ public partial class App : Application
         var lightbox = new QuickPasteLightboxWindow(vm);
         ThemeAppearanceService.RegisterWindow(lightbox, _historyService.CurrentSettings);
         var owner = GetBestActiveOwner();
+        WindowPlacementHelper.PrepareCenteredOnOwnerOrScreen(lightbox, owner, _foregroundWindowService);
         if (owner is not null)
         {
             await FlickerFreeWindowPresenter.ShowDialogAsync(lightbox, owner, _foregroundWindowService);
@@ -529,6 +540,7 @@ public partial class App : Application
         var vm = new LanPeerPairingViewModel(_lanSyncService, effectiveKey, effectivePort, peerToEdit);
         var dialog = new LanPeerPairingDialog(vm);
         ThemeAppearanceService.RegisterWindow(dialog, s);
+        WindowPlacementHelper.PrepareCenteredOnOwnerOrScreen(dialog, owner, _foregroundWindowService);
 
         if (owner is not null)
         {
@@ -549,13 +561,26 @@ public partial class App : Application
     {
         if (_aboutDialog is not null)
         {
+            if (_aboutDialog.WindowState == WindowState.Minimized)
+            {
+                _aboutDialog.WindowState = WindowState.Normal;
+            }
+
+            WindowPlacementHelper.EnsureWindowOnScreen(_aboutDialog, _foregroundWindowService);
+
             if (_aboutDialog.IsVisible && !FlickerFreeWindowPresenter.IsCloakRevealPending(_aboutDialog))
             {
                 _aboutDialog.Activate();
+                var aboutHandle = _aboutDialog.TryGetPlatformHandle()?.Handle ?? nint.Zero;
+                if (aboutHandle != nint.Zero)
+                {
+                    _foregroundWindowService?.BringWindowToFront(aboutHandle);
+                }
             }
             return;
         }
 
+        var referenceWindow = GetBestActiveOwner();
         var vm = new AboutViewModel(_updateCheckService, _storagePaths);
         _aboutDialog = new AboutDialog(vm);
         if (_historyService is not null)
@@ -564,6 +589,7 @@ public partial class App : Application
         }
 
         _aboutDialog.Closed += (_, _) => _aboutDialog = null;
+        WindowPlacementHelper.PrepareCenteredOnScreen(_aboutDialog, referenceWindow, _foregroundWindowService);
         FlickerFreeWindowPresenter.Show(_aboutDialog, _foregroundWindowService);
     }
 
@@ -574,12 +600,14 @@ public partial class App : Application
             return;
         }
 
+        var referenceWindow = GetBestActiveOwner();
         var vm = new OnboardingViewModel(_historyService, _startupService, _lanSyncService, _dataTransferService, _updateCheckService);
         var win = new OnboardingWindow(vm);
         ThemeAppearanceService.RegisterWindow(win, _historyService.CurrentSettings);
 
         var tcs = new TaskCompletionSource<bool>();
         win.Closed += (_, _) => tcs.TrySetResult(win.MinimizeToTray);
+        WindowPlacementHelper.PrepareCenteredOnScreen(win, referenceWindow, _foregroundWindowService);
         FlickerFreeWindowPresenter.Show(win, _foregroundWindowService);
 
         var minimizeToTray = await tcs.Task;

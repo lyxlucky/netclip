@@ -450,7 +450,7 @@ public partial class TrayPopoverWindow : Window
             }
         }
 
-        return Screens.ScreenFromWindow(this) ?? Screens.Primary;
+        return Screens.ScreenFromWindow(this) ?? Screens.Primary ?? Screens.All.FirstOrDefault();
     }
 
     private void PositionNearTrayAndUpdateSubmenuSide()

@@ -115,18 +115,28 @@ public partial class MainWindow : Window
         if (isFirstShow)
         {
             _hasCompletedFirstRender = true;
+            WindowPlacementHelper.PrepareCenteredOnScreen(
+                this,
+                referenceWindow: null,
+                foregroundService: _foregroundWindowService,
+                fallbackTargetHwnd: previousForegroundHwnd);
             FlickerFreeWindowPresenter.Show(this, _foregroundWindowService);
             return;
-        }
-
-        if (!IsVisible)
-        {
-            Show();
         }
 
         if (WindowState == WindowState.Minimized)
         {
             WindowState = WindowState.Normal;
+        }
+
+        WindowPlacementHelper.EnsureWindowOnScreen(
+            this,
+            foregroundService: _foregroundWindowService,
+            fallbackTargetHwnd: previousForegroundHwnd);
+
+        if (!IsVisible)
+        {
+            Show();
         }
 
         Activate();

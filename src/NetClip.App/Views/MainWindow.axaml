@@ -12,6 +12,7 @@
         CanResize="True"
         Topmost="False"
         ShowInTaskbar="True"
+        WindowStartupLocation="CenterScreen"
         WindowDecorations="None"
         TransparencyLevelHint="Mica"
         Background="Transparent">

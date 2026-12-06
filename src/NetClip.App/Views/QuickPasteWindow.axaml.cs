@@ -114,7 +114,8 @@ public partial class QuickPasteWindow : Window
     private void PositionWindow(nint targetHwnd, bool triggeredFromTray)
     {
         var settings = _historyService?.CurrentSettings;
-        if (settings is null || Screens.Primary is null) return;
+        var primaryScreen = Screens.Primary ?? Screens.All.FirstOrDefault();
+        if (settings is null || primaryScreen is null) return;
 
         var mode = settings.WindowPositionMode;
         var caret = mode == NetClip.Core.Models.WindowPositionMode.AtCaret
@@ -125,7 +126,7 @@ public partial class QuickPasteWindow : Window
             ? _foregroundWindowService?.TryGetWindowCenterScreenPosition(targetHwnd)
             : null;
 
-        var targetScreen = Screens.Primary;
+        var targetScreen = primaryScreen;
         if (caret.HasValue)
         {
             targetScreen = Screens.ScreenFromPoint(new PixelPoint(caret.Value.X, caret.Value.Y)) ?? targetScreen;
@@ -139,10 +140,33 @@ public partial class QuickPasteWindow : Window
             targetScreen = Screens.ScreenFromPoint(new PixelPoint(cursor.Value.X, cursor.Value.Y)) ?? targetScreen;
         }
 
+        if (mode == NetClip.Core.Models.WindowPositionMode.RememberLast &&
+            settings.SavedQuickPasteX.HasValue && settings.SavedQuickPasteY.HasValue)
+        {
+            var savedPoint = new PixelPoint(settings.SavedQuickPasteX.Value, settings.SavedQuickPasteY.Value);
+            targetScreen = Screens.ScreenFromPoint(savedPoint) ?? targetScreen;
+        }
+
         var work = targetScreen.WorkingArea;
-        var scale = targetScreen.Scaling;
-        var pw = (int)(Width * scale);
-        var ph = (int)(Height * scale);
+        var scale = targetScreen.Scaling > 0.1 ? targetScreen.Scaling : 1.0;
+        var marginPx = (int)Math.Round(8 * scale);
+
+        var desiredW = !double.IsNaN(Width) && Width > 0 ? Width : (Bounds.Width > 1 ? Bounds.Width : 860);
+        var desiredH = !double.IsNaN(Height) && Height > 0 ? Height : (Bounds.Height > 1 ? Bounds.Height : 640);
+        var fitted = WindowPlacementHelper.ComputeCenteredPlacement(
+            work,
+            desiredW,
+            desiredH,
+            MinWidth,
+            MinHeight,
+            scale,
+            allowShrinkToFit: CanResize,
+            marginDip: 8);
+        if (Math.Abs(desiredW - fitted.WidthDip) > 0.5) Width = fitted.WidthDip;
+        if (Math.Abs(desiredH - fitted.HeightDip) > 0.5) Height = fitted.HeightDip;
+
+        var pw = (int)Math.Round(fitted.WidthDip * scale);
+        var ph = (int)Math.Round(fitted.HeightDip * scale);
 
         int x, y;
         if (mode == NetClip.Core.Models.WindowPositionMode.RememberLast &&
@@ -150,19 +174,32 @@ public partial class QuickPasteWindow : Window
         {
             x = settings.SavedQuickPasteX.Value;
             y = settings.SavedQuickPasteY.Value;
-            targetScreen = Screens.ScreenFromPoint(new PixelPoint(x, y)) ?? targetScreen;
-            work = targetScreen.WorkingArea;
         }
         else if (mode == NetClip.Core.Models.WindowPositionMode.AtCaret && caret.HasValue)
         {
             x = caret.Value.X;
-            y = caret.Value.Y + (int)(24 * scale);
-            if (y + ph > work.Bottom) y = caret.Value.Y - ph - (int)(8 * scale);
+            y = caret.Value.Y + (int)Math.Round(24 * scale);
+            if (y + ph > work.Bottom - marginPx)
+            {
+                var aboveY = caret.Value.Y - ph - (int)Math.Round(8 * scale);
+                if (aboveY >= work.Y + marginPx)
+                {
+                    y = aboveY;
+                }
+            }
         }
         else if (!triggeredFromTray && mode == NetClip.Core.Models.WindowPositionMode.AtCursor && cursor.HasValue)
         {
             x = cursor.Value.X - pw / 2;
-            y = cursor.Value.Y + (int)(16 * scale);
+            y = cursor.Value.Y + (int)Math.Round(16 * scale);
+            if (y + ph > work.Bottom - marginPx)
+            {
+                var aboveY = cursor.Value.Y - ph - (int)Math.Round(12 * scale);
+                if (aboveY >= work.Y + marginPx)
+                {
+                    y = aboveY;
+                }
+            }
         }
         else
         {
@@ -170,9 +207,7 @@ public partial class QuickPasteWindow : Window
             y = work.Y + (work.Height - ph) / 2;
         }
 
-        x = Math.Clamp(x, work.X + 8, Math.Max(work.X + 8, work.Right - pw - 8));
-        y = Math.Clamp(y, work.Y + 8, Math.Max(work.Y + 8, work.Bottom - ph - 8));
-        Position = new PixelPoint(x, y);
+        Position = WindowPlacementHelper.ClampToWorkingArea(x, y, pw, ph, work, marginPx);
     }
 
     private void PersistQuickPastePositionIfRemembered()
