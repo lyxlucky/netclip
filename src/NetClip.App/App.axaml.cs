@@ -407,7 +407,8 @@ public partial class App : Application
             _startupService,
             _storagePaths,
             _hotkeyService,
-            _mainViewModel?.ActiveHotkeyConflictCount ?? 0);
+            _mainViewModel?.ActiveHotkeyConflictCount ?? 0,
+            _loggingControl);
         vm.SelectTabCommand.Execute(tabKey);
         vm.RequestOpenLanPairing += (_, _) => _ = RunUiTaskSafelyAsync(async () =>
         {

@@ -6,6 +6,7 @@ using NetClip.Core.Abstractions;
 using NetClip.Core.Models;
 using NetClip.Core.Services;
 using NetClip.Infrastructure.Data;
+using NetClip.Infrastructure.Logging;
 using NetClip.Infrastructure.Sync;
 
 namespace NetClip.App.ViewModels;
@@ -21,6 +22,7 @@ public sealed partial class SettingsViewModel : ObservableObject
     private readonly IDataTransferService _dataTransferService;
     private readonly IStartupRegistrationService _startupService;
     private readonly IGlobalHotkeyService? _hotkeyService;
+    private readonly ILoggingControlService _loggingControl;
     private readonly ResolvedStoragePaths _storagePaths;
     private readonly int _activeHotkeyConflictCount;
 
@@ -301,6 +303,25 @@ public sealed partial class SettingsViewModel : ObservableObject
     [ObservableProperty] private string _statusBannerText = string.Empty;
     [ObservableProperty] private bool _confirmingClearUnpinned;
 
+    // --- Tab 6: Diagnostics & Logging ---
+    public IReadOnlyList<string> LogLevelOptions { get; } =
+    [
+        "仅警告 (Warning)",
+        "标准 (Information · 推荐)",
+        "调试 (Debug · 排障)",
+        "追踪 (Trace · 详尽)"
+    ];
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(IsDebugLogSelected))]
+    private int _selectedLogLevelIndex = (int)AppLogLevelOption.Information;
+
+    public bool IsDebugLogSelected => SelectedLogLevelIndex >= (int)AppLogLevelOption.Debug;
+
+    [ObservableProperty] private bool _autoRevertDebugLogAfter30Min = true;
+    [ObservableProperty] private bool _enableStructuredJsonLog;
+    [ObservableProperty] private string _logStorageSummaryDisplay = "logs/ · 0 个文件 · 0 B";
+
     public SettingsViewModel(
         IClipboardHistoryService historyService,
         ILanSyncService lanSyncService,
@@ -308,7 +329,8 @@ public sealed partial class SettingsViewModel : ObservableObject
         IStartupRegistrationService startupService,
         ResolvedStoragePaths storagePaths,
         IGlobalHotkeyService? hotkeyService = null,
-        int activeHotkeyConflictCount = 0)
+        int activeHotkeyConflictCount = 0,
+        ILoggingControlService? loggingControl = null)
     {
         _historyService = historyService;
         _lanSyncService = lanSyncService;
@@ -317,6 +339,7 @@ public sealed partial class SettingsViewModel : ObservableObject
         _storagePaths = storagePaths;
         _hotkeyService = hotkeyService;
         _activeHotkeyConflictCount = Math.Max(0, activeHotkeyConflictCount);
+        _loggingControl = loggingControl ?? NullLoggingControlService.Instance;
 
         LoadFromSettings(_historyService.CurrentSettings);
     }
@@ -358,6 +381,22 @@ public sealed partial class SettingsViewModel : ObservableObject
         ActiveLanError = _lanSyncService.LastError;
         OnPropertyChanged(nameof(HasActiveLanError));
         OnPropertyChanged(nameof(LanPeersSummaryText));
+        RefreshLogStorageSummary();
+    }
+
+    private void RefreshLogStorageSummary()
+    {
+        var summary = _loggingControl.GetLogStorageSummary();
+        if (string.IsNullOrWhiteSpace(summary.LogsDirectory) && !string.IsNullOrWhiteSpace(_storagePaths.LogsDirectory) && Directory.Exists(_storagePaths.LogsDirectory))
+        {
+            var files = Directory.GetFiles(_storagePaths.LogsDirectory, "netclip-*.*")
+                .Where(f => f.EndsWith(".log", StringComparison.OrdinalIgnoreCase) || f.EndsWith(".clef", StringComparison.OrdinalIgnoreCase))
+                .Select(f => new FileInfo(f))
+                .ToArray();
+            summary = new LogStorageSummary(_storagePaths.LogsDirectory, files.Length, files.Sum(f => f.Length));
+        }
+
+        LogStorageSummaryDisplay = $"logs/ · {summary.FileCount} 个文件 · 共 {ImageInspectionHelper.FormatBytes(summary.TotalBytes)}";
     }
 
     public void LoadFromSettings(AppSettings s)
@@ -443,6 +482,12 @@ public sealed partial class SettingsViewModel : ObservableObject
         MaxClipSizeMB = s.MaxClipSizeMB;
         AutoCompressLargeImages = s.AutoCompressLargeImages;
         DatabaseFilePath = _storagePaths.DatabasePath;
+
+        SelectedLogLevelIndex = Math.Clamp((int)s.LogLevel, 0, LogLevelOptions.Count - 1);
+        AutoRevertDebugLogAfter30Min = s.AutoRevertDebugLogAfter30Min;
+        EnableStructuredJsonLog = s.EnableStructuredJsonLog;
+        RefreshLogStorageSummary();
+
         UpdateHotkeySummary();
         }
         finally
@@ -1024,8 +1069,57 @@ public sealed partial class SettingsViewModel : ObservableObject
             MaxHistoryItems = Math.Clamp(MaxHistoryItems, 100, 100000),
             AutoExpireDays = Math.Clamp(AutoExpireDays, 0, 3650),
             MaxClipSizeMB = Math.Clamp(MaxClipSizeMB, AppSettings.MinMaxClipSizeMB, AppSettings.MaxAllowedClipSizeMB),
-            AutoCompressLargeImages = AutoCompressLargeImages
+            AutoCompressLargeImages = AutoCompressLargeImages,
+            LogLevel = (AppLogLevelOption)Math.Clamp(SelectedLogLevelIndex, 0, LogLevelOptions.Count - 1),
+            AutoRevertDebugLogAfter30Min = AutoRevertDebugLogAfter30Min,
+            EnableStructuredJsonLog = EnableStructuredJsonLog
         };
+    }
+
+    [RelayCommand]
+    private void OpenLogsDirectory()
+    {
+        var logsDir = !string.IsNullOrWhiteSpace(_loggingControl.LogsDirectory)
+            ? _loggingControl.LogsDirectory
+            : _storagePaths.LogsDirectory;
+        if (!string.IsNullOrWhiteSpace(logsDir))
+        {
+            Directory.CreateDirectory(logsDir);
+            if (!ShellFileHelper.OpenDirectory(logsDir, out var error) && !string.IsNullOrWhiteSpace(error))
+            {
+                StatusBannerText = error;
+            }
+        }
+    }
+
+    [RelayCommand]
+    private void CleanupHistoricalLogs()
+    {
+        var deleted = _loggingControl.CleanupHistoricalLogs();
+        RefreshLogStorageSummary();
+        StatusBannerText = deleted > 0
+            ? $"已清理 {deleted} 个历史日志文件（当前活跃日志已保留）"
+            : "当前无历史日志文件可清理";
+    }
+
+    public async Task ExportDiagnosticsBundleAsync(string outputZipPath)
+    {
+        var stats = await _historyService.GetStatsAsync();
+        var dbBytes = await _historyService.GetDatabaseSizeBytesAsync();
+        var peers = await _lanSyncService.GetPeersAsync();
+        var svc = new DiagnosticsBundleService(AppLoggerHub.CreateLogger<DiagnosticsBundleService>());
+        var result = await svc.ExportBundleAsync(
+            outputZipPath,
+            _storagePaths,
+            _historyService.CurrentSettings,
+            stats,
+            dbBytes,
+            _lanSyncService.IsRunning,
+            peers.Count,
+            _activeHotkeyConflictCount,
+            _loggingControl);
+        StatusBannerText = $"已导出脱敏诊断包（含 {result.IncludedLogFiles} 个日志，{ImageInspectionHelper.FormatBytes(result.BundleBytes)}）";
+        StatusFeedback?.Invoke(this, StatusBannerText);
     }
 
     [RelayCommand]
@@ -1034,6 +1128,10 @@ public sealed partial class SettingsViewModel : ObservableObject
         var updated = BuildSettingsDraft();
         _startupService.SetLaunchAtStartup(updated.LaunchAtStartup);
         await _historyService.UpdateSettingsAsync(updated);
+        _loggingControl.ApplySettings(
+            updated.LogLevel,
+            updated.AutoRevertDebugLogAfter30Min,
+            updated.EnableStructuredJsonLog);
         ThemeAppearanceService.ApplyAll(updated);
 
         if (updated.LanSyncEnabled)

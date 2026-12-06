@@ -1254,6 +1254,50 @@
                   </Grid>
                 </StackPanel>
               </Border>
+
+              <!-- Card 4: Diagnostics & Logging -->
+              <Border Classes="SectionCard">
+                <StackPanel Spacing="12">
+                  <Grid ColumnDefinitions="*,Auto">
+                    <TextBlock Grid.Column="0" Text="诊断与运行日志 (Diagnostics &amp; Logging)" Classes="HeadlineSm" />
+                    <TextBlock Grid.Column="1" Text="{Binding LogStorageSummaryDisplay}" Classes="BodySm"
+                               VerticalAlignment="Center" />
+                  </Grid>
+
+                  <Grid ColumnDefinitions="260,*" ColumnSpacing="14">
+                    <StackPanel Grid.Column="0" Spacing="4">
+                      <TextBlock Text="运行日志级别（保存后实时生效）" Classes="LabelMd" />
+                      <ComboBox ItemsSource="{Binding LogLevelOptions}"
+                                SelectedIndex="{Binding SelectedLogLevelIndex}"
+                                HorizontalAlignment="Stretch" />
+                    </StackPanel>
+
+                    <StackPanel Grid.Column="1" Spacing="6" VerticalAlignment="Center">
+                      <CheckBox Content="开启 Debug / Trace 后 30 分钟自动降回标准级别"
+                                IsChecked="{Binding AutoRevertDebugLogAfter30Min}" />
+                      <CheckBox Content="同步输出结构化 .clef 日志（用于高级排障分析）"
+                                IsChecked="{Binding EnableStructuredJsonLog}" />
+                    </StackPanel>
+                  </Grid>
+
+                  <Border IsVisible="{Binding IsDebugLogSelected}"
+                          Background="{DynamicResource SurfaceContainerLowBrush}"
+                          BorderBrush="{DynamicResource OutlineVariantBrush}" BorderThickness="1"
+                          CornerRadius="6" Padding="12,8">
+                    <TextBlock Text="调试日志模式仅记录脱敏元信息与耗时，绝不落盘剪贴板原文、OCR 文本、搜索词或局域网共享密钥。"
+                               Classes="BodySm" TextWrapping="Wrap" />
+                  </Border>
+
+                  <WrapPanel Orientation="Horizontal">
+                    <Button Classes="BtnSubtle" Margin="0,0,8,4" Content="打开日志目录"
+                            Command="{Binding OpenLogsDirectoryCommand}" />
+                    <Button Classes="BtnSecondaryFilled" Margin="0,0,8,4" Content="导出脱敏诊断包 (.zip)"
+                            Click="OnExportDiagnosticsBundleClicked" />
+                    <Button Classes="BtnSubtle" Margin="0,0,8,4" Content="清理历史日志"
+                            Command="{Binding CleanupHistoricalLogsCommand}" />
+                  </WrapPanel>
+                </StackPanel>
+              </Border>
             </StackPanel>
 
           </Panel>

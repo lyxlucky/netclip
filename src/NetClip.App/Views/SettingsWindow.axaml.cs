@@ -217,4 +217,29 @@ public partial class SettingsWindow : Window
             vm.StatusBannerText = $"迁移数据库路径失败：{ex.Message}";
         }
     }
+
+    private async void OnExportDiagnosticsBundleClicked(object? sender, RoutedEventArgs e)
+    {
+        if (DataContext is not SettingsViewModel vm) return;
+        try
+        {
+            var file = await StorageProvider.SaveFilePickerAsync(new FilePickerSaveOptions
+            {
+                Title = "导出 NetClip 脱敏诊断包 (.zip)",
+                SuggestedFileName = $"NetClip-Diagnostics-{DateTime.Now:yyyyMMdd-HHmmss}.zip",
+                DefaultExtension = "zip",
+                FileTypeChoices = [new FilePickerFileType("ZIP 诊断包") { Patterns = ["*.zip"] }]
+            });
+            var path = file?.TryGetLocalPath();
+            if (!string.IsNullOrWhiteSpace(path))
+            {
+                await vm.ExportDiagnosticsBundleAsync(path);
+            }
+        }
+        catch (Exception ex)
+        {
+            AppLoggerHub.CreateLogger<SettingsWindow>().ViewActionFailed(ex, nameof(SettingsWindow), "ExportDiagnosticsBundle");
+            vm.StatusBannerText = $"导出诊断包失败：{ex.Message}";
+        }
+    }
 }

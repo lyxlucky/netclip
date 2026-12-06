@@ -1,8 +1,10 @@
+using System.IO.Compression;
 using System.Net;
 using System.Text;
 using Avalonia.Logging;
 using Microsoft.Extensions.Logging;
 using NetClip.App.Services;
+using NetClip.App.ViewModels;
 using NetClip.Core.Abstractions;
 using NetClip.Core.Logging;
 using NetClip.Core.Models;
@@ -409,6 +411,114 @@ public sealed class LoggingAndDiagnosticsTests : IDisposable
         Assert.True(updateRes.Succeeded);
         Assert.True(updateRes.HasUpdate);
         Assert.Contains(provider.Records, r => r.EventId.Id == 8001);
+    }
+
+    [Fact]
+    public async Task Phase5_DiagnosticsBundleAndSettingsLoggingControl_ExportRedactedZipAndApplyRuntimeLevel()
+    {
+        const string secretPsk = "BUNDLE_SUPER_SECRET_PSK_2026_DO_NOT_LEAK";
+        const string secretDeviceId = "device-id-should-be-redacted";
+        var dataDir = Path.Combine(_tempDir, "phase5_data");
+        var logsDir = Path.Combine(dataDir, "logs");
+        var imagesDir = Path.Combine(dataDir, "images");
+        var dbPath = Path.Combine(dataDir, "netclip.db");
+        Directory.CreateDirectory(logsDir);
+        Directory.CreateDirectory(imagesDir);
+
+        var paths = new ResolvedStoragePaths(
+            IsPortableMode: false,
+            DataDirectory: dataDir,
+            DatabasePath: dbPath,
+            ImagesDirectory: imagesDir,
+            LogsDirectory: logsDir,
+            ConfiguredCustomDatabasePath: null);
+
+        var options = new NetClipLoggingBootstrapOptions(UseAsyncSink: false);
+        using var runtime = NetClipLoggingHost.Initialize(paths, options);
+        runtime.CreateLogger("Phase5Test").LogInformation("Baseline diagnostic entry");
+
+        // Seed a historical log file and a dummy DB/PNG to ensure DB/PNG are NEVER bundled
+        File.WriteAllText(Path.Combine(logsDir, "netclip-20261205.log"), "historical log line");
+        File.WriteAllText(dbPath, "SQLITE_DUMMY_CONTENT_NEVER_BUNDLE");
+        File.WriteAllBytes(Path.Combine(imagesDir, "deadbeef.png"), [0x89, 0x50, 0x4E, 0x47]);
+
+        var bundlePath = Path.Combine(_tempDir, "diagnostics.zip");
+        var provider = new InMemoryLoggerProvider();
+        var bundleSvc = new DiagnosticsBundleService(provider.CreateLogger<DiagnosticsBundleService>());
+        var settings = new AppSettings
+        {
+            LanSyncEnabled = true,
+            LanSyncSharedKey = secretPsk,
+            LanDeviceId = secretDeviceId,
+            IgnoredApps = ["1Password.exe", "MyCustomVault.exe"],
+            LogLevel = AppLogLevelOption.Debug,
+            EnableStructuredJsonLog = true
+        };
+
+        var result = await bundleSvc.ExportBundleAsync(
+            bundlePath,
+            paths,
+            settings,
+            new ClipboardStats(12, 8, 2, 2, 3, 2, 1, 1, 1, 1, 4096),
+            dbSizeBytes: 8192,
+            lanListenerRunning: true,
+            lanPeerCount: 2,
+            hotkeyConflictCount: 0,
+            loggingControl: runtime);
+
+        Assert.True(File.Exists(result.BundlePath));
+        Assert.True(result.IncludedLogFiles >= 1);
+        Assert.Contains(provider.Records, r => r.EventId.Id == 8020);
+
+        using (var zip = ZipFile.OpenRead(result.BundlePath))
+        {
+            var entryNames = zip.Entries.Select(e => e.FullName).ToArray();
+            Assert.Contains("environment.json", entryNames);
+            Assert.Contains("settings-redacted.json", entryNames);
+            Assert.Contains(entryNames, n => n.StartsWith("logs/netclip-", StringComparison.OrdinalIgnoreCase));
+            Assert.DoesNotContain(entryNames, n => n.EndsWith(".db", StringComparison.OrdinalIgnoreCase));
+            Assert.DoesNotContain(entryNames, n => n.EndsWith(".png", StringComparison.OrdinalIgnoreCase));
+
+            foreach (var entry in zip.Entries)
+            {
+                using var reader = new StreamReader(entry.Open());
+                var body = await reader.ReadToEndAsync();
+                Assert.DoesNotContain(secretPsk, body);
+                Assert.DoesNotContain(secretDeviceId, body);
+                Assert.DoesNotContain("MyCustomVault.exe", body);
+                Assert.DoesNotContain("SQLITE_DUMMY_CONTENT_NEVER_BUNDLE", body);
+            }
+        }
+
+        // Verify SettingsViewModel saves logging preferences and applies them live to runtime
+        var factory = new SqliteConnectionFactory(Path.Combine(_tempDir, "settings_vm.db"), pooling: false);
+        var repo = new SqliteClipboardRepository(factory);
+        var settingsRepo = new SqliteSettingsRepository(factory);
+        var peerRepo = new SqliteLanPeerRepository(factory);
+        var imgStorage = new LocalImageStorageService(Path.Combine(_tempDir, "svm_images"));
+        using var history = new ClipboardHistoryService(repo, settingsRepo, imgStorage, new StubGateway(), new StubForeground());
+        await history.InitializeAsync();
+        await using var lanSync = new LanSyncService(peerRepo, history, imgStorage);
+        var transfer = new DataTransferService(repo, imgStorage);
+
+        var vm = new SettingsViewModel(
+            history,
+            lanSync,
+            transfer,
+            new NoOpStartupRegistrationService(),
+            paths,
+            hotkeyService: null,
+            activeHotkeyConflictCount: 0,
+            loggingControl: runtime);
+
+        vm.SelectedLogLevelIndex = (int)AppLogLevelOption.Debug;
+        vm.EnableStructuredJsonLog = true;
+        vm.AutoRevertDebugLogAfter30Min = true;
+        await vm.SaveAndApplyCommand.ExecuteAsync(null);
+
+        Assert.Equal(AppLogLevelOption.Debug, history.CurrentSettings.LogLevel);
+        Assert.Equal(AppLogLevelOption.Debug, runtime.EffectiveLevel);
+        Assert.True(runtime.StructuredJsonLogEnabled);
     }
 
     private sealed class StubHttpHandler : HttpMessageHandler
