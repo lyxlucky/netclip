@@ -1,5 +1,4 @@
 using System.Buffers.Binary;
-using System.Runtime.InteropServices;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 using NetClip.Core.Abstractions;
@@ -19,45 +18,54 @@ public sealed class WindowsClipboardPrivacyInspector : IClipboardPrivacyInspecto
     public const string CanIncludeInHistoryFormatName = "CanIncludeInClipboardHistory";
     public const string ClipboardViewerIgnoreFormatName = "Clipboard Viewer Ignore";
 
+    private readonly IWindowsPrivacyNative _native;
     private readonly ILogger<WindowsClipboardPrivacyInspector> _logger;
     private readonly uint _excludeFromMonitorFormat;
     private readonly uint _canIncludeInHistoryFormat;
     private readonly uint _clipboardViewerIgnoreFormat;
 
     public WindowsClipboardPrivacyInspector(ILogger<WindowsClipboardPrivacyInspector>? logger = null)
+        : this(Win32PrivacyNative.Instance, logger)
     {
+    }
+
+    internal WindowsClipboardPrivacyInspector(
+        IWindowsPrivacyNative native,
+        ILogger<WindowsClipboardPrivacyInspector>? logger = null)
+    {
+        _native = native ?? throw new ArgumentNullException(nameof(native));
         _logger = logger ?? NullLogger<WindowsClipboardPrivacyInspector>.Instance;
-        if (OperatingSystem.IsWindows())
+        if (_native.IsWindows)
         {
-            _excludeFromMonitorFormat = Win32Api.RegisterClipboardFormatW(ExcludeFromMonitorFormatName);
-            _canIncludeInHistoryFormat = Win32Api.RegisterClipboardFormatW(CanIncludeInHistoryFormatName);
-            _clipboardViewerIgnoreFormat = Win32Api.RegisterClipboardFormatW(ClipboardViewerIgnoreFormatName);
+            _excludeFromMonitorFormat = _native.RegisterClipboardFormat(ExcludeFromMonitorFormatName);
+            _canIncludeInHistoryFormat = _native.RegisterClipboardFormat(CanIncludeInHistoryFormatName);
+            _clipboardViewerIgnoreFormat = _native.RegisterClipboardFormat(ClipboardViewerIgnoreFormatName);
         }
     }
 
     public bool ShouldIgnoreCurrentClipboard(out string? reason)
     {
         reason = null;
-        if (!OperatingSystem.IsWindows())
+        if (!_native.IsWindows)
         {
             return false;
         }
 
-        if (_excludeFromMonitorFormat != 0 && Win32Api.IsClipboardFormatAvailable(_excludeFromMonitorFormat))
+        if (_excludeFromMonitorFormat != 0 && _native.IsClipboardFormatAvailable(_excludeFromMonitorFormat))
         {
             reason = ExcludeFromMonitorFormatName;
             _logger.PrivacyInspectorBlocked(reason);
             return true;
         }
 
-        if (_clipboardViewerIgnoreFormat != 0 && Win32Api.IsClipboardFormatAvailable(_clipboardViewerIgnoreFormat))
+        if (_clipboardViewerIgnoreFormat != 0 && _native.IsClipboardFormatAvailable(_clipboardViewerIgnoreFormat))
         {
             reason = ClipboardViewerIgnoreFormatName;
             _logger.PrivacyInspectorBlocked(reason);
             return true;
         }
 
-        if (_canIncludeInHistoryFormat != 0 && Win32Api.IsClipboardFormatAvailable(_canIncludeInHistoryFormat))
+        if (_canIncludeInHistoryFormat != 0 && _native.IsClipboardFormatAvailable(_canIncludeInHistoryFormat))
         {
             if (IsCanIncludeInHistoryZero())
             {
@@ -102,51 +110,25 @@ public sealed class WindowsClipboardPrivacyInspector : IClipboardPrivacyInspecto
     {
         for (var attempt = 0; attempt < 4; attempt++)
         {
-            if (Win32Api.OpenClipboard(0))
+            if (_native.OpenClipboard(0))
             {
                 try
                 {
-                    var handle = Win32Api.GetClipboardData(_canIncludeInHistoryFormat);
-                    if (handle == 0)
+                    if (!_native.TryReadClipboardBytes(_canIncludeInHistoryFormat, 16, out var buffer))
                     {
-                        // Format was advertised as available but payload handle is null; fail closed.
+                        // Format was advertised as available but payload could not be read; fail closed.
                         return true;
                     }
 
-                    var size = (int)Math.Min((ulong)Win32Api.GlobalSize(handle), 16UL);
-                    if (size <= 0)
-                    {
-                        return true;
-                    }
-
-                    var ptr = Win32Api.GlobalLock(handle);
-                    if (ptr == 0)
-                    {
-                        return true;
-                    }
-
-                    try
-                    {
-                        Span<byte> buffer = stackalloc byte[size];
-                        for (var i = 0; i < size; i++)
-                        {
-                            buffer[i] = Marshal.ReadByte(ptr, i);
-                        }
-
-                        return IsCanIncludeInHistoryBlocked(buffer);
-                    }
-                    finally
-                    {
-                        Win32Api.GlobalUnlock(handle);
-                    }
+                    return IsCanIncludeInHistoryBlocked(buffer);
                 }
                 finally
                 {
-                    Win32Api.CloseClipboard();
+                    _native.CloseClipboard();
                 }
             }
 
-            Thread.Sleep(15 * (attempt + 1));
+            _native.Sleep(15 * (attempt + 1));
         }
 
         // Format is present on the clipboard, and we couldn't inspect it due to transient lock:

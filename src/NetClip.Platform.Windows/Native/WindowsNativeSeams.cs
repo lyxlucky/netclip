@@ -1,0 +1,522 @@
+using System.Diagnostics;
+using System.Runtime.InteropServices;
+
+namespace NetClip.Platform.Windows.Native;
+
+/// <summary>
+/// Thin internal seam over Win32 clipboard privacy calls so WindowsClipboardPrivacyInspector's
+/// fail-closed retry and format evaluation logic can be unit-tested without mutating host clipboard state.
+/// </summary>
+internal interface IWindowsPrivacyNative
+{
+    bool IsWindows { get; }
+    uint RegisterClipboardFormat(string formatName);
+    bool IsClipboardFormatAvailable(uint format);
+    bool OpenClipboard(nint hWndNewOwner);
+    bool CloseClipboard();
+    bool TryReadClipboardBytes(uint format, int maxBytes, out byte[] bytes);
+    void Sleep(int milliseconds);
+}
+
+internal sealed class Win32PrivacyNative : IWindowsPrivacyNative
+{
+    public static readonly Win32PrivacyNative Instance = new();
+
+    public bool IsWindows => OperatingSystem.IsWindows();
+
+    public uint RegisterClipboardFormat(string formatName) => Win32Api.RegisterClipboardFormatW(formatName);
+
+    public bool IsClipboardFormatAvailable(uint format) => Win32Api.IsClipboardFormatAvailable(format);
+
+    public bool OpenClipboard(nint hWndNewOwner) => Win32Api.OpenClipboard(hWndNewOwner);
+
+    public bool CloseClipboard() => Win32Api.CloseClipboard();
+
+    public bool TryReadClipboardBytes(uint format, int maxBytes, out byte[] bytes)
+    {
+        bytes = Array.Empty<byte>();
+        var handle = Win32Api.GetClipboardData(format);
+        if (handle == 0)
+        {
+            return false;
+        }
+
+        var size = (int)Math.Min((ulong)Win32Api.GlobalSize(handle), (ulong)maxBytes);
+        if (size <= 0)
+        {
+            return false;
+        }
+
+        var ptr = Win32Api.GlobalLock(handle);
+        if (ptr == 0)
+        {
+            return false;
+        }
+
+        try
+        {
+            var buf = new byte[size];
+            Marshal.Copy(ptr, buf, 0, size);
+            bytes = buf;
+            return true;
+        }
+        finally
+        {
+            Win32Api.GlobalUnlock(handle);
+        }
+    }
+
+    public void Sleep(int milliseconds) => Thread.Sleep(milliseconds);
+}
+
+/// <summary>
+/// Thin internal seam over Win32 atomic clipboard read/write syscalls so WindowsClipboardGateway's
+/// format priority, privacy/cloud-upload gating, rich format handling, sensitive-flag tagging,
+/// and sequence tracking can be verified deterministically without touching the host OS clipboard.
+/// </summary>
+internal interface IWindowsClipboardNative
+{
+    bool IsWindows { get; }
+    uint RegisterClipboardFormat(string formatName);
+    bool OpenClipboard(nint hWndNewOwner);
+    bool CloseClipboard();
+    bool EmptyClipboard();
+    bool IsClipboardFormatAvailable(uint format);
+    uint GetClipboardSequenceNumber();
+    bool TryReadInt32Format(uint format, out int value);
+    bool TryReadRawFormat(uint format, int maxBytes, out byte[] bytes);
+    string? TryReadUnicodeText(int maxBytes);
+    string[]? TryReadFileDropList(int maxFiles);
+    bool TrySetFormat(uint format, byte[] bytes);
+    void Sleep(int milliseconds);
+}
+
+internal sealed class Win32ClipboardNative : IWindowsClipboardNative
+{
+    public static readonly Win32ClipboardNative Instance = new();
+
+    public bool IsWindows => OperatingSystem.IsWindows();
+
+    public uint RegisterClipboardFormat(string formatName) => Win32Api.RegisterClipboardFormatW(formatName);
+
+    public bool OpenClipboard(nint hWndNewOwner) => Win32Api.OpenClipboard(hWndNewOwner);
+
+    public bool CloseClipboard() => Win32Api.CloseClipboard();
+
+    public bool EmptyClipboard() => Win32Api.EmptyClipboard();
+
+    public bool IsClipboardFormatAvailable(uint format) => Win32Api.IsClipboardFormatAvailable(format);
+
+    public uint GetClipboardSequenceNumber() => Win32Api.GetClipboardSequenceNumber();
+
+    public bool TryReadInt32Format(uint format, out int value)
+    {
+        value = 0;
+        var hData = Win32Api.GetClipboardData(format);
+        if (hData == 0) return false;
+
+        var size = (ulong)Win32Api.GlobalSize(hData);
+        if (size < 4) return false;
+
+        var ptr = Win32Api.GlobalLock(hData);
+        if (ptr == 0) return false;
+
+        try
+        {
+            value = Marshal.ReadInt32(ptr);
+            return true;
+        }
+        finally
+        {
+            Win32Api.GlobalUnlock(hData);
+        }
+    }
+
+    public bool TryReadRawFormat(uint format, int maxBytes, out byte[] bytes)
+    {
+        bytes = Array.Empty<byte>();
+        var hData = Win32Api.GetClipboardData(format);
+        if (hData == 0) return false;
+
+        var rawSize = (ulong)Win32Api.GlobalSize(hData);
+        if (rawSize == 0 || rawSize > (ulong)maxBytes) return false;
+
+        var ptr = Win32Api.GlobalLock(hData);
+        if (ptr == 0) return false;
+
+        try
+        {
+            var buf = new byte[(int)rawSize];
+            Marshal.Copy(ptr, buf, 0, buf.Length);
+            bytes = buf;
+            return true;
+        }
+        finally
+        {
+            Win32Api.GlobalUnlock(hData);
+        }
+    }
+
+    public string? TryReadUnicodeText(int maxBytes)
+    {
+        var hData = Win32Api.GetClipboardData(Win32Api.CF_UNICODETEXT);
+        if (hData == 0) return null;
+
+        var rawSize = (ulong)Win32Api.GlobalSize(hData);
+        if (rawSize == 0 || rawSize > (ulong)maxBytes) return null;
+
+        var ptr = Win32Api.GlobalLock(hData);
+        if (ptr == 0) return null;
+
+        try
+        {
+            return Marshal.PtrToStringUni(ptr);
+        }
+        finally
+        {
+            Win32Api.GlobalUnlock(hData);
+        }
+    }
+
+    public string[]? TryReadFileDropList(int maxFiles)
+    {
+        var hDrop = Win32Api.GetClipboardData(Win32Api.CF_HDROP);
+        if (hDrop == 0) return null;
+
+        var count = Win32Api.DragQueryFileW(hDrop, 0xFFFFFFFF, null, 0);
+        if (count == 0 || count > (uint)maxFiles) return null;
+
+        var paths = new List<string>((int)count);
+        var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        for (uint i = 0; i < count; i++)
+        {
+            var len = Win32Api.DragQueryFileW(hDrop, i, null, 0);
+            if (len == 0 || len > 32767) continue;
+
+            var buf = new char[len + 1];
+            var written = Win32Api.DragQueryFileW(hDrop, i, buf, (uint)buf.Length);
+            if (written > 0)
+            {
+                var path = new string(buf, 0, (int)written);
+                if (!string.IsNullOrWhiteSpace(path) && seen.Add(path))
+                {
+                    paths.Add(path);
+                }
+            }
+        }
+
+        return paths.Count > 0 ? paths.ToArray() : null;
+    }
+
+    public bool TrySetFormat(uint format, byte[] bytes)
+    {
+        var hMem = Win32Api.GlobalAlloc(Win32Api.GMEM_MOVEABLE, (nuint)bytes.Length);
+        if (hMem == 0) return false;
+
+        var ptr = Win32Api.GlobalLock(hMem);
+        if (ptr == 0)
+        {
+            Win32Api.GlobalFree(hMem);
+            return false;
+        }
+
+        try
+        {
+            Marshal.Copy(bytes, 0, ptr, bytes.Length);
+        }
+        finally
+        {
+            Win32Api.GlobalUnlock(hMem);
+        }
+
+        if (Win32Api.SetClipboardData(format, hMem) == 0)
+        {
+            Win32Api.GlobalFree(hMem);
+            return false;
+        }
+
+        return true;
+    }
+
+    public void Sleep(int milliseconds) => Thread.Sleep(milliseconds);
+}
+
+/// <summary>
+/// Thin internal seam over Win32 foreground window, UIPI elevation, caret, DWM, and SendInput calls.
+/// </summary>
+internal interface IForegroundWindowNative
+{
+    bool IsWindows { get; }
+    bool IsWindows11OrGreater { get; }
+    int CurrentProcessId { get; }
+    uint CurrentThreadId { get; }
+    long TickCount64 { get; }
+    bool IsCurrentProcessElevated();
+    nint GetForegroundWindow();
+    bool IsWindow(nint hwnd);
+    bool IsWindowVisible(nint hwnd);
+    bool IsIconic(nint hwnd);
+    uint GetWindowThreadProcessId(nint hwnd, out uint processId);
+    string? GetWindowClassName(nint hwnd);
+    string? TryGetProcessNameByPid(uint pid);
+    uint FindUwpChildProcessId(nint hostHwnd, uint hostPid);
+    bool TryIsProcessElevated(uint pid, out bool isElevated, out int lastError);
+    bool GetGuiThreadInfo(uint threadId, out Win32Api.GUITHREADINFO info);
+    bool ClientToScreen(nint hwnd, ref Win32Api.POINT point);
+    bool GetWindowRect(nint hwnd, out Win32Api.RECT rect);
+    bool GetCursorPos(out Win32Api.POINT point);
+    (int Left, int Top, int Width, int Height)? TryGetMsaaCaretLocation(nint hwnd);
+    bool ShowWindow(nint hwnd, int cmdShow);
+    nint GetWindowLongPtr(nint hwnd, int index);
+    bool SetWindowPos(nint hwnd, nint insertAfter, int x, int y, int cx, int cy, uint flags);
+    bool BringWindowToTop(nint hwnd);
+    bool AllowSetForegroundWindow(uint processId);
+    bool SetForegroundWindow(nint hwnd);
+    bool AttachThreadInput(uint idAttach, uint idAttachTo, bool attach);
+    short GetAsyncKeyState(int vKey);
+    uint MapVirtualKey(uint code, uint mapType);
+    uint SendInput(Win32Api.INPUT[] inputs, out int lastError);
+    int DwmSetWindowAttribute(nint hwnd, int attribute, int value);
+    int DwmFlush();
+    bool TryGetClientAreaAnimationsEnabled(out bool enabled);
+    Task DelayAsync(int milliseconds, CancellationToken ct);
+}
+
+internal sealed class Win32ForegroundWindowNative : IForegroundWindowNative
+{
+    public static readonly Win32ForegroundWindowNative Instance = new();
+
+    public bool IsWindows => OperatingSystem.IsWindows();
+    public bool IsWindows11OrGreater => OperatingSystem.IsWindowsVersionAtLeast(10, 0, 22000);
+    public int CurrentProcessId => Environment.ProcessId;
+    public uint CurrentThreadId => Win32Api.GetCurrentThreadId();
+    public long TickCount64 => Environment.TickCount64;
+
+    public bool IsCurrentProcessElevated()
+    {
+        if (!OperatingSystem.IsWindows())
+        {
+            return false;
+        }
+
+        try
+        {
+            using var current = Process.GetCurrentProcess();
+            return IsProcessHandleElevated(current.Handle);
+        }
+        catch
+        {
+            return false;
+        }
+    }
+
+    public nint GetForegroundWindow() => Win32Api.GetForegroundWindow();
+    public bool IsWindow(nint hwnd) => Win32Api.IsWindow(hwnd);
+    public bool IsWindowVisible(nint hwnd) => Win32Api.IsWindowVisible(hwnd);
+    public bool IsIconic(nint hwnd) => Win32Api.IsIconic(hwnd);
+
+    public uint GetWindowThreadProcessId(nint hwnd, out uint processId)
+        => Win32Api.GetWindowThreadProcessId(hwnd, out processId);
+
+    public string? GetWindowClassName(nint hwnd)
+    {
+        var buffer = new char[256];
+        var len = Win32Api.GetClassNameW(hwnd, buffer, buffer.Length);
+        return len > 0 ? new string(buffer, 0, len) : null;
+    }
+
+    public string? TryGetProcessNameByPid(uint pid)
+    {
+        var hProcess = Win32Api.OpenProcess(Win32Api.PROCESS_QUERY_LIMITED_INFORMATION, false, pid);
+        if (hProcess != 0)
+        {
+            try
+            {
+                var buffer = new char[1024];
+                var size = (uint)buffer.Length;
+                if (Win32Api.QueryFullProcessImageNameW(hProcess, 0, buffer, ref size) && size > 0)
+                {
+                    var fullPath = new string(buffer, 0, (int)size);
+                    var fileName = Path.GetFileNameWithoutExtension(fullPath);
+                    if (!string.IsNullOrWhiteSpace(fileName))
+                    {
+                        return fileName;
+                    }
+                }
+            }
+            finally
+            {
+                Win32Api.CloseHandle(hProcess);
+            }
+        }
+
+        try
+        {
+            using var process = Process.GetProcessById((int)pid);
+            return process.ProcessName;
+        }
+        catch
+        {
+            return null;
+        }
+    }
+
+    public uint FindUwpChildProcessId(nint hostHwnd, uint hostPid)
+    {
+        uint foundPid = 0;
+        Win32Api.EnumChildWindows(hostHwnd, (childHwnd, lParam) =>
+        {
+            _ = lParam;
+            _ = Win32Api.GetWindowThreadProcessId(childHwnd, out var childPid);
+            if (childPid != 0 && childPid != hostPid)
+            {
+                foundPid = childPid;
+                return false;
+            }
+
+            return true;
+        }, 0);
+        return foundPid;
+    }
+
+    public bool TryIsProcessElevated(uint pid, out bool isElevated, out int lastError)
+    {
+        isElevated = false;
+        lastError = 0;
+
+        var hProcess = Win32Api.OpenProcess(Win32Api.PROCESS_QUERY_LIMITED_INFORMATION, false, pid);
+        if (hProcess == 0)
+        {
+            lastError = Marshal.GetLastWin32Error();
+            return false;
+        }
+
+        try
+        {
+            isElevated = IsProcessHandleElevated(hProcess);
+            return true;
+        }
+        finally
+        {
+            Win32Api.CloseHandle(hProcess);
+        }
+    }
+
+    public bool GetGuiThreadInfo(uint threadId, out Win32Api.GUITHREADINFO info)
+    {
+        info = new Win32Api.GUITHREADINFO
+        {
+            cbSize = (uint)Marshal.SizeOf<Win32Api.GUITHREADINFO>()
+        };
+        return Win32Api.GetGUIThreadInfo(threadId, ref info);
+    }
+
+    public bool ClientToScreen(nint hwnd, ref Win32Api.POINT point) => Win32Api.ClientToScreen(hwnd, ref point);
+    public bool GetWindowRect(nint hwnd, out Win32Api.RECT rect) => Win32Api.GetWindowRect(hwnd, out rect);
+    public bool GetCursorPos(out Win32Api.POINT point) => Win32Api.GetCursorPos(out point);
+
+    public (int Left, int Top, int Width, int Height)? TryGetMsaaCaretLocation(nint hwnd)
+    {
+        if (!OperatingSystem.IsWindows())
+        {
+            return null;
+        }
+
+        var iidAccessible = new Guid("618736E0-3C3D-11CF-810C-00AA00389B71");
+        if (Win32Api.AccessibleObjectFromWindow(hwnd, Win32Api.OBJID_CARET, ref iidAccessible, out var obj) == 0 &&
+            obj is IAccessibleCaret acc)
+        {
+            try
+            {
+                acc.accLocation(out var left, out var top, out var width, out var height, 0);
+                return (left, top, width, height);
+            }
+            finally
+            {
+                Marshal.ReleaseComObject(obj);
+            }
+        }
+
+        return null;
+    }
+
+    public bool ShowWindow(nint hwnd, int cmdShow) => Win32Api.ShowWindow(hwnd, cmdShow);
+    public nint GetWindowLongPtr(nint hwnd, int index) => Win32Api.GetWindowLongPtr(hwnd, index);
+
+    public bool SetWindowPos(nint hwnd, nint insertAfter, int x, int y, int cx, int cy, uint flags)
+        => Win32Api.SetWindowPos(hwnd, insertAfter, x, y, cx, cy, flags);
+
+    public bool BringWindowToTop(nint hwnd) => Win32Api.BringWindowToTop(hwnd);
+    public bool AllowSetForegroundWindow(uint processId) => Win32Api.AllowSetForegroundWindow(processId);
+    public bool SetForegroundWindow(nint hwnd) => Win32Api.SetForegroundWindow(hwnd);
+    public bool AttachThreadInput(uint idAttach, uint idAttachTo, bool attach) => Win32Api.AttachThreadInput(idAttach, idAttachTo, attach);
+    public short GetAsyncKeyState(int vKey) => Win32Api.GetAsyncKeyState(vKey);
+    public uint MapVirtualKey(uint code, uint mapType) => Win32Api.MapVirtualKeyW(code, mapType);
+
+    public uint SendInput(Win32Api.INPUT[] inputs, out int lastError)
+    {
+        var sent = Win32Api.SendInput((uint)inputs.Length, inputs, Marshal.SizeOf<Win32Api.INPUT>());
+        lastError = sent != inputs.Length ? Marshal.GetLastWin32Error() : 0;
+        return sent;
+    }
+
+    public int DwmSetWindowAttribute(nint hwnd, int attribute, int value)
+        => Win32Api.DwmSetWindowAttribute(hwnd, attribute, ref value, sizeof(int));
+
+    public int DwmFlush() => Win32Api.DwmFlush();
+
+    public bool TryGetClientAreaAnimationsEnabled(out bool enabled)
+        => Win32Api.SystemParametersInfoW(Win32Api.SPI_GETCLIENTAREAANIMATION, 0, out enabled, 0);
+
+    public Task DelayAsync(int milliseconds, CancellationToken ct) => Task.Delay(milliseconds, ct);
+
+    private static bool IsProcessHandleElevated(nint processHandle)
+    {
+        if (!Win32Api.OpenProcessToken(processHandle, Win32Api.TOKEN_QUERY, out var tokenHandle))
+        {
+            return Marshal.GetLastWin32Error() == Win32Api.ERROR_ACCESS_DENIED;
+        }
+
+        try
+        {
+            if (Win32Api.GetTokenInformation(
+                    tokenHandle,
+                    Win32Api.TokenElevation,
+                    out var elevation,
+                    Marshal.SizeOf<Win32Api.TOKEN_ELEVATION>(),
+                    out _))
+            {
+                return elevation.TokenIsElevated != 0;
+            }
+
+            return false;
+        }
+        finally
+        {
+            Win32Api.CloseHandle(tokenHandle);
+        }
+    }
+
+    [ComImport]
+    [Guid("618736E0-3C3D-11CF-810C-00AA00389B71")]
+    [InterfaceType(ComInterfaceType.InterfaceIsDual)]
+    private interface IAccessibleCaret
+    {
+        [DispId(-5000)] object? accParent { get; }
+        [DispId(-5001)] int accChildCount { get; }
+        [DispId(-5002)] object? get_accChild(object varChild);
+        [DispId(-5003)] string? get_accName(object varChild);
+        [DispId(-5004)] string? get_accValue(object varChild);
+        [DispId(-5005)] string? get_accDescription(object varChild);
+        [DispId(-5006)] object? get_accRole(object varChild);
+        [DispId(-5007)] object? get_accState(object varChild);
+        [DispId(-5008)] string? get_accHelp(object varChild);
+        [DispId(-5009)] int get_accHelpTopic(out string pszHelpFile, object varChild);
+        [DispId(-5010)] string? get_accKeyboardShortcut(object varChild);
+        [DispId(-5011)] object? accFocus { get; }
+        [DispId(-5012)] object? accSelection { get; }
+        [DispId(-5013)] string? get_accDefaultAction(object varChild);
+        [DispId(-5014)] void accSelect(int flagsSelect, object varChild);
+        [DispId(-5015)] void accLocation(out int pxLeft, out int pyTop, out int pcxWidth, out int pcyHeight, object varChild);
+    }
+}

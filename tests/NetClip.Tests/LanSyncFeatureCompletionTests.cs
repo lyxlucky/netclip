@@ -8,6 +8,7 @@ using NetClip.Core.Services;
 using NetClip.Infrastructure.Data;
 using NetClip.Infrastructure.Storage;
 using NetClip.Infrastructure.Sync;
+using NetClip.TestKit.Traits;
 using Xunit;
 
 namespace NetClip.Tests;
@@ -17,6 +18,7 @@ namespace NetClip.Tests;
 /// peer editing & enable/disable, background heartbeat & offline retry queue with non-spammy backoff,
 /// sync policy filters, persistent DeviceId DHCP auto-roam, receiving AutoRules, and diagnostics.
 /// </summary>
+[Trait(TestCategories.Key, TestCategories.Integration)]
 public sealed class LanSyncFeatureCompletionTests : IAsyncLifetime
 {
     private readonly string _tempDir;

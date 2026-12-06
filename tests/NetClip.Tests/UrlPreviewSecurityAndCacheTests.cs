@@ -11,10 +11,13 @@ using NetClip.Infrastructure.Storage;
 using NetClip.Infrastructure.UrlPreview;
 using NetClip.Tests.TestHelpers;
 using SkiaSharp;
+using NetClip.TestKit.Traits;
 using Xunit;
 
 namespace NetClip.Tests;
 
+[Trait(TestCategories.Key, TestCategories.Security)]
+[Trait(TestCategories.Key, TestCategories.Integration)]
 public sealed class UrlPreviewSecurityAndCacheTests : IDisposable
 {
     private readonly string _tempDir;

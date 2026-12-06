@@ -1,10 +1,12 @@
 using System.Xml.Linq;
 using Avalonia;
 using NetClip.App.Services;
+using NetClip.TestKit.Traits;
 using Xunit;
 
 namespace NetClip.Tests;
 
+[Trait(TestCategories.Key, TestCategories.Unit)]
 public sealed class WindowPlacementHelperTests
 {
     [Fact]

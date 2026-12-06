@@ -14,10 +14,13 @@ using NetClip.Infrastructure.Logging;
 using NetClip.Infrastructure.Storage;
 using NetClip.Platform.Windows;
 using NSubstitute;
+using NetClip.TestKit.Traits;
 using Xunit;
 
 namespace NetClip.Tests;
 
+[Trait(TestCategories.Key, TestCategories.Integration)]
+[Trait(TestCategories.Key, TestCategories.Performance)]
 public sealed class P2PerformanceAndWin11Tests : IAsyncLifetime
 {
     private readonly string _tempDir;

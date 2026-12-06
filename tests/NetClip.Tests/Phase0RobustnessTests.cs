@@ -12,10 +12,13 @@ using NetClip.Infrastructure.Logging;
 using NetClip.Infrastructure.Storage;
 using NetClip.Platform.Windows;
 using NetClip.Tests.TestHelpers;
+using NetClip.TestKit.Traits;
 using Xunit;
 
 namespace NetClip.Tests;
 
+[Trait(TestCategories.Key, TestCategories.Integration)]
+[Trait(TestCategories.Key, TestCategories.Robustness)]
 public sealed class Phase0RobustnessTests : IAsyncLifetime
 {
     private readonly string _tempDir;

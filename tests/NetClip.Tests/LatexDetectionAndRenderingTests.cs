@@ -8,10 +8,12 @@ using NetClip.Infrastructure.Data;
 using NetClip.Infrastructure.Storage;
 using NetClip.Tests.TestHelpers;
 using SkiaSharp;
+using NetClip.TestKit.Traits;
 using Xunit;
 
 namespace NetClip.Tests;
 
+[Trait(TestCategories.Key, TestCategories.Unit)]
 public sealed class LatexDetectionAndRenderingTests
 {
     [Fact]

@@ -17,10 +17,12 @@ using NetClip.Infrastructure.Sync;
 using NetClip.Infrastructure.UrlPreview;
 using NetClip.Tests.TestHelpers;
 using NetClip.TestKit.Harness;
+using NetClip.TestKit.Traits;
 using Xunit;
 
 namespace NetClip.Tests;
 
+[Trait(TestCategories.Key, TestCategories.Integration)]
 public sealed class LatexAndUrlPreviewUiTests : IDisposable
 {
     private readonly string _tempDir;

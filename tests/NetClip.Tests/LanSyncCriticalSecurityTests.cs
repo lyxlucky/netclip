@@ -12,6 +12,7 @@ using NetClip.Core.Services;
 using NetClip.Infrastructure.Data;
 using NetClip.Infrastructure.Storage;
 using NetClip.Infrastructure.Sync;
+using NetClip.TestKit.Traits;
 using Xunit;
 
 namespace NetClip.Tests;
@@ -20,6 +21,8 @@ namespace NetClip.Tests;
 /// Regression tests verifying fixes for all 5 Critical LAN Sync & Encryption vulnerabilities
 /// identified in docs/lan-sync-encryption-audit-report.md (C1, C2, C3, C4, N1).
 /// </summary>
+[Trait(TestCategories.Key, TestCategories.Security)]
+[Trait(TestCategories.Key, TestCategories.Integration)]
 public sealed class LanSyncCriticalSecurityTests : IAsyncLifetime
 {
     private readonly string _tempDir;

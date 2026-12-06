@@ -9,10 +9,12 @@ using NetClip.Infrastructure.Data;
 using NetClip.Infrastructure.Storage;
 using NetClip.Infrastructure.Sync;
 using NetClip.Platform.Windows;
+using NetClip.TestKit.Traits;
 using Xunit;
 
 namespace NetClip.Tests;
 
+[Trait(TestCategories.Key, TestCategories.Integration)]
 public sealed class TrayStageT1Tests : IAsyncLifetime
 {
     private readonly string _tempDir;

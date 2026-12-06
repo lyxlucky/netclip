@@ -3,7 +3,6 @@ using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Controls.ApplicationLifetimes;
 using Avalonia.Markup.Xaml;
-using Avalonia.Media.Imaging;
 using Avalonia.Threading;
 using Microsoft.Data.Sqlite;
 using Microsoft.Extensions.DependencyInjection;
@@ -19,13 +18,6 @@ using NetClip.Core.Models;
 using NetClip.Core.Services;
 using NetClip.Infrastructure.Data;
 using NetClip.Infrastructure.Logging;
-using NetClip.Infrastructure.Ocr;
-using NetClip.Infrastructure.Storage;
-using NetClip.Infrastructure.Sync;
-using NetClip.Infrastructure.Updates;
-using NetClip.Infrastructure.UrlPreview;
-using NetClip.Platform.Windows;
-using Serilog;
 
 namespace NetClip.App;
 
@@ -53,6 +45,7 @@ public partial class App : Application
     private IOcrManagerService? _ocrManagerService;
     private IOcrService _ocrService = PluggablePlaceholderOcrService.Instance;
     private PasteExecutionCoordinator? _pasteCoordinator;
+    private GlobalHotkeyOrchestrator? _hotkeyOrchestrator;
 
     private MainWindow? _mainWindow;
     private QuickPasteWindow? _quickPasteWindow;
@@ -78,11 +71,6 @@ public partial class App : Application
     private UpdateCheckResult? _lastUpdateCheckResult;
     private ResolvedStoragePaths? _storagePaths;
 
-    private readonly SemaphoreSlim _hotkeySyncGate = new(1, 1);
-    private readonly object _hotkeyStateLock = new();
-    private GlobalHotkeySyncSnapshot _lastHotkeySnapshot = new(false, false, false, false);
-    private readonly Dictionary<string, HotkeyRegistrationResult> _lastHotkeyResults = new(StringComparer.Ordinal);
-    private readonly HashSet<string> _disabledHotkeyActions = new(StringComparer.Ordinal);
     private readonly CancellationTokenSource _shutdownCts = new();
     private int _restartInitiated;
     private int _shutdownCleanupCompleted;
@@ -116,7 +104,6 @@ public partial class App : Application
         _storagePaths = ResolvedStoragePaths ?? StoragePathResolver.Resolve();
         Directory.CreateDirectory(_storagePaths.DataDirectory);
 
-        var services = new ServiceCollection();
         var activeLoggingRuntime = LoggingRuntime;
         if (activeLoggingRuntime is null)
         {
@@ -124,107 +111,7 @@ public partial class App : Application
             activeLoggingRuntime = _ownedLoggingRuntime;
         }
 
-        services.AddSingleton<ILoggingControlService>(activeLoggingRuntime);
-        services.AddLogging(builder =>
-        {
-            builder.ClearProviders();
-            builder.SetMinimumLevel(LogLevel.Trace);
-            builder.AddSerilog(activeLoggingRuntime.RootSerilogLogger, dispose: false);
-        });
-
-        services.AddSingleton(_storagePaths);
-        services.AddSingleton(sp => new SqliteConnectionFactory(
-            _storagePaths.DatabasePath,
-            pooling: true,
-            logger: sp.GetRequiredService<ILogger<SqliteConnectionFactory>>()));
-        services.AddSingleton<IClipboardRepository, SqliteClipboardRepository>();
-        services.AddSingleton<ISettingsRepository, SqliteSettingsRepository>();
-        services.AddSingleton<ILanPeerRepository, SqliteLanPeerRepository>();
-        services.AddSingleton<IUrlPreviewRepository, SqliteUrlPreviewRepository>();
-        services.AddSingleton<IImageStorageService>(sp => new LocalImageStorageService(
-            _storagePaths.ImagesDirectory,
-            sp.GetRequiredService<ILogger<LocalImageStorageService>>()));
-        services.AddSingleton<IDataTransferService, DataTransferService>();
-        services.AddSingleton<GitHubUpdateCheckService>(sp => new GitHubUpdateCheckService(
-            logger: sp.GetRequiredService<ILogger<GitHubUpdateCheckService>>(),
-            updatesStagingDirectory: Path.Combine(_storagePaths.StoragePointerDirectory ?? _storagePaths.DataDirectory, "updates")));
-        services.AddSingleton<IAppUpdateService>(sp => sp.GetRequiredService<GitHubUpdateCheckService>());
-        services.AddSingleton<IUpdateCheckService>(sp => sp.GetRequiredService<GitHubUpdateCheckService>());
-        services.AddSingleton<ILatexRenderService, SkiaLatexRenderer>();
-        services.AddSingleton<AsyncLatexRenderCache>();
-
-        if (OperatingSystem.IsWindows())
-        {
-            services.AddSingleton<WindowsMediaOcrService>();
-            services.AddSingleton<ISecretProtector, WindowsDpapiSecretProtector>();
-            services.AddSingleton<WindowsMessageWindow>();
-            services.AddSingleton<WindowsClipboardGateway>(sp => new WindowsClipboardGateway(
-                sp.GetRequiredService<WindowsMessageWindow>(),
-                bmpToPngConverter: ConvertBmpBytesToPng,
-                pngToDibConverter: SkiaLatexRenderer.ConvertPngToDib,
-                logger: sp.GetRequiredService<ILogger<WindowsClipboardGateway>>()));
-            services.AddSingleton<IClipboardGateway>(sp => sp.GetRequiredService<WindowsClipboardGateway>());
-            services.AddSingleton<IClipboardMonitor>(sp => new WindowsClipboardMonitor(
-                sp.GetRequiredService<WindowsMessageWindow>(),
-                sp.GetRequiredService<WindowsClipboardGateway>().IsSelfWrittenSequence,
-                sp.GetRequiredService<ILogger<WindowsClipboardMonitor>>()));
-            services.AddSingleton<IClipboardPrivacyInspector, WindowsClipboardPrivacyInspector>();
-            services.AddSingleton<IRichClipboardFormatService, WindowsRichClipboardFormatService>();
-            services.AddSingleton<IGlobalHotkeyService, WindowsGlobalHotkeyService>();
-            services.AddSingleton<IForegroundWindowService>(sp =>
-                new WindowsForegroundWindowService(
-                    sp.GetRequiredService<WindowsMessageWindow>(),
-                    sp.GetRequiredService<ILogger<WindowsForegroundWindowService>>()));
-            services.AddSingleton<IStartupRegistrationService, WindowsStartupService>();
-        }
-        else
-        {
-            services.AddSingleton<ISecretProtector>(NullSecretProtector.Instance);
-            services.AddSingleton<AvaloniaClipboardGateway>();
-            services.AddSingleton<IClipboardGateway>(sp => sp.GetRequiredService<AvaloniaClipboardGateway>());
-            services.AddSingleton<IClipboardMonitor>(_ => new PollingClipboardMonitor());
-            services.AddSingleton<IClipboardPrivacyInspector>(NullClipboardPrivacyInspector.Instance);
-            services.AddSingleton<IRichClipboardFormatService>(NullRichClipboardFormatService.Instance);
-            services.AddSingleton<IGlobalHotkeyService, NoOpGlobalHotkeyService>();
-            services.AddSingleton<IForegroundWindowService, NoOpForegroundWindowService>();
-            services.AddSingleton<IStartupRegistrationService, NoOpStartupRegistrationService>();
-        }
-
-        services.AddSingleton<IClipboardHistoryService, ClipboardHistoryService>();
-        services.AddSingleton<IUrlPreviewService>(sp => new UrlPreviewService(
-            sp.GetRequiredService<IUrlPreviewRepository>(),
-            () => sp.GetRequiredService<IClipboardHistoryService>().CurrentSettings,
-            _storagePaths.UrlPreviewCacheDirectory,
-            sp.GetRequiredService<ILogger<UrlPreviewService>>()));
-        services.AddSingleton<HttpClient>(_ => new HttpClient(new SocketsHttpHandler
-        {
-            PooledConnectionLifetime = TimeSpan.FromMinutes(2),
-            AutomaticDecompression = System.Net.DecompressionMethods.All
-        })
-        {
-            Timeout = Timeout.InfiniteTimeSpan
-        });
-        services.AddSingleton<IOcrProvider>(sp => new BaiduOcrProvider(
-            sp.GetRequiredService<HttpClient>(),
-            logger: sp.GetRequiredService<ILogger<BaiduOcrProvider>>()));
-        services.AddSingleton<IOcrProvider>(sp => new TencentOcrProvider(
-            sp.GetRequiredService<HttpClient>(),
-            logger: sp.GetRequiredService<ILogger<TencentOcrProvider>>()));
-        services.AddSingleton<IOcrProvider>(sp => new AliyunOcrProvider(
-            sp.GetRequiredService<HttpClient>(),
-            logger: sp.GetRequiredService<ILogger<AliyunOcrProvider>>()));
-        services.AddSingleton<IOcrManagerService>(sp => new OcrRouterService(
-            () => sp.GetRequiredService<IClipboardHistoryService>().CurrentSettings,
-            OperatingSystem.IsWindows()
-                ? sp.GetRequiredService<WindowsMediaOcrService>()
-                : PluggablePlaceholderOcrService.Instance,
-            sp.GetServices<IOcrProvider>(),
-            sp.GetRequiredService<ILogger<OcrRouterService>>()));
-        services.AddSingleton<IOcrService>(sp => sp.GetRequiredService<IOcrManagerService>());
-        services.AddSingleton<ILanSyncService, LanSyncService>();
-        services.AddSingleton<PasteExecutionCoordinator>();
-
-        _serviceProvider = services.BuildServiceProvider();
+        _serviceProvider = AppCompositionRoot.BuildServiceProvider(_storagePaths, activeLoggingRuntime);
         AppLoggerHub.Configure(_serviceProvider.GetRequiredService<ILoggerFactory>());
 
         _loggingControl = _serviceProvider.GetRequiredService<ILoggingControlService>();
@@ -248,6 +135,7 @@ public partial class App : Application
         _ocrService = _ocrManagerService;
         _pasteCoordinator = _serviceProvider.GetRequiredService<PasteExecutionCoordinator>();
         _pasteCoordinator.BlockedByElevation += OnPasteBlockedByElevation;
+        _hotkeyOrchestrator = _serviceProvider.GetRequiredService<GlobalHotkeyOrchestrator>();
 
         Dispatcher.UIThread.UnhandledException += OnUiThreadUnhandledException;
 
@@ -327,18 +215,7 @@ public partial class App : Application
         vm.AttachFluentServices(_lanSyncService, _ocrService, _updateCheckService, _latexRenderService, _latexRenderCache, _urlPreviewService);
         WireViewModelEvents(_desktop, vm);
 
-        lock (_hotkeyStateLock)
-        {
-            foreach (var (actionId, regResult) in _lastHotkeyResults)
-            {
-                vm.ReportHotkeyRegistrationStatus(actionId, regResult);
-            }
-
-            foreach (var disabledAction in _disabledHotkeyActions)
-            {
-                vm.ReportHotkeyDisabled(disabledAction);
-            }
-        }
+        _hotkeyOrchestrator?.ReplayCachedStatus(vm.ReportHotkeyRegistrationStatus, vm.ReportHotkeyDisabled);
 
         _mainViewModel = vm;
         return vm;
@@ -482,72 +359,25 @@ public partial class App : Application
         trayVm.TrayVisualStateChanged += (_, _) => Dispatcher.UIThread.Post(SyncTrayIconAppearance);
     }
 
-    private async Task ExecuteHideAndPasteAsync(PasteActionRequestedEventArgs e, Action<string> notifyStatus)
+    private Task ExecuteHideAndPasteAsync(PasteActionRequestedEventArgs e, Action<string> notifyStatus)
     {
-        var isQuickPasteVisible = _quickPasteWindow?.IsVisible == true;
-        nint targetHwnd;
-        if (e.TargetWindowHandle.HasValue)
-        {
-            targetHwnd = e.TargetWindowHandle.Value;
-        }
-        else if (e.UseLastExternalForeground)
-        {
-            targetHwnd = _foregroundWindowService?.GetLastExternalForegroundWindow() ?? nint.Zero;
-        }
-        else if (isQuickPasteVisible)
-        {
-            targetHwnd = _quickPasteWindow!.CapturedTargetWindowHandle;
-        }
-        else if (_mainWindow?.IsVisible == true)
-        {
-            targetHwnd = _mainWindow.CapturedTargetWindowHandle;
-        }
-        else
-        {
-            targetHwnd = _foregroundWindowService?.GetLastExternalForegroundWindow() ?? nint.Zero;
-        }
+        var context = new PasteTargetContext(
+            IsQuickPasteVisible: _quickPasteWindow?.IsVisible == true,
+            QuickPasteCapturedHwnd: _quickPasteWindow?.CapturedTargetWindowHandle ?? nint.Zero,
+            IsQuickPasteAlwaysOpenLocked: _quickPasteViewModel?.IsAlwaysOpenLocked ?? false,
+            IsMainWindowVisible: _mainWindow?.IsVisible == true,
+            MainWindowCapturedHwnd: _mainWindow?.CapturedTargetWindowHandle ?? nint.Zero);
 
-        var autoHide = _historyService?.CurrentSettings.AutoHideQuickPasteAfterPaste ?? true;
-        if (isQuickPasteVisible && autoHide && !(_quickPasteViewModel?.IsAlwaysOpenLocked ?? false))
-        {
-            _quickPasteWindow!.Hide();
-        }
-
-        if (e.AutoPaste && targetHwnd != nint.Zero && _pasteCoordinator is not null)
-        {
-            if (!isQuickPasteVisible && _mainWindow?.IsVisible == true)
-            {
-                _mainWindow.Hide();
-            }
-
-            var result = await _pasteCoordinator.RestoreAndPasteToTargetAsync(targetHwnd, ct: _shutdownCts.Token);
-            if (!result.Succeeded && !result.BlockedByElevation)
-            {
-                notifyStatus(Loc.T(LKeys.App_Status_CopiedPressCtrlV));
-            }
-        }
-        else if (e.AutoPaste && targetHwnd == nint.Zero)
-        {
-            notifyStatus(Loc.T(LKeys.App_Status_CopiedNoExternalTarget));
-        }
-    }
-
-    private static (byte[] PngBytes, int Width, int Height)? ConvertBmpBytesToPng(byte[] bmpBytes)
-    {
-        try
-        {
-            using var src = new MemoryStream(bmpBytes, writable: false);
-            using var bitmap = new Bitmap(src);
-            using var dst = new MemoryStream();
-            bitmap.Save(dst, PngBitmapEncoderOptions.Default);
-            var png = dst.ToArray();
-            return png.Length > 0 ? (png, bitmap.PixelSize.Width, bitmap.PixelSize.Height) : null;
-        }
-        catch (Exception ex)
-        {
-            AppLoggerHub.CreateLogger<App>().BmpToPngConversionFailed(ex, bmpBytes.Length);
-            return null;
-        }
+        return AppSessionOrchestrator.ExecuteHideAndPasteAsync(
+            e,
+            context,
+            _historyService,
+            _foregroundWindowService,
+            _pasteCoordinator,
+            hideQuickPaste: () => _quickPasteWindow?.Hide(),
+            hideMainWindow: () => _mainWindow?.Hide(),
+            notifyStatus: notifyStatus,
+            ct: _shutdownCts.Token);
     }
 
     private Window? GetBestActiveOwner()
@@ -599,17 +429,8 @@ public partial class App : Application
             return;
         }
 
-        GlobalHotkeySyncSnapshot hotkeySnapshot;
-        lock (_hotkeyStateLock)
-        {
-            hotkeySnapshot = _lastHotkeySnapshot;
-        }
-
-        var activeConflictCount =
-            (hotkeySnapshot.PrimaryConflict ? 1 : 0) +
-            (hotkeySnapshot.WorkbenchConflict ? 1 : 0) +
-            (hotkeySnapshot.PlainTextConflict ? 1 : 0) +
-            (hotkeySnapshot.PauseCaptureConflict ? 1 : 0);
+        var hotkeySnapshot = _hotkeyOrchestrator?.GetSnapshot() ?? new GlobalHotkeySyncSnapshot(false, false, false, false);
+        var activeConflictCount = _hotkeyOrchestrator?.GetActiveConflictCount() ?? 0;
 
         var vm = new SettingsViewModel(
             _historyService,
@@ -806,26 +627,9 @@ public partial class App : Application
         var bootstrapSw = Stopwatch.GetTimestamp();
         try
         {
-            var historySw = Stopwatch.GetTimestamp();
-            await _historyService.InitializeAsync();
-            var historyInitMs = Stopwatch.GetElapsedTime(historySw).TotalMilliseconds;
-            var settings = _historyService.CurrentSettings;
-            Loc.ApplyLanguage(settings.Language);
-            _loggingControl?.ApplySettings(
-                settings.LogLevel,
-                settings.AutoRevertDebugLogAfter30Min,
-                settings.EnableStructuredJsonLog);
-            _loggingControl?.PruneExpiredLogs(settings.LogRetentionDays);
             if (_loggingControl is not null)
             {
                 _loggingControl.LoggingStateChanged += OnLoggingStateChangedForAutoRevert;
-            }
-
-            // Ensure a persistent DeviceId exists for DHCP auto-roam and reliable self-filtering
-            if (string.IsNullOrWhiteSpace(settings.LanDeviceId))
-            {
-                settings = settings with { LanDeviceId = Guid.NewGuid().ToString("N") };
-                await _historyService.UpdateSettingsAsync(settings);
             }
 
             if (_lanSyncService is not null && !_lanEventsAttached)
@@ -835,41 +639,23 @@ public partial class App : Application
                 _lanEventsAttached = true;
             }
 
-            double lanStartMs = 0;
-            if (settings.LanSyncEnabled && _lanSyncService is not null)
-            {
-                var lanSw = Stopwatch.GetTimestamp();
-                // Persist auto-generated shared key before starting listener so UI & daemon never diverge
-                if (string.IsNullOrWhiteSpace(settings.LanSyncSharedKey) ||
-                    settings.LanSyncSharedKey.Trim().Length < LanCryptoHelper.MinSharedKeyLength)
-                {
-                    settings = settings with { LanSyncSharedKey = LanCryptoHelper.GenerateRandomSharedKey() };
-                    await _historyService.UpdateSettingsAsync(settings);
-                }
-
-                await _lanSyncService.StartAsync(settings.LanSyncPort, settings.LanSyncSharedKey, settings.LanDeviceName);
-                lanStartMs = Stopwatch.GetElapsedTime(lanSw).TotalMilliseconds;
-            }
+            var coreInit = await AppSessionOrchestrator.InitializeCoreRuntimeAsync(
+                _historyService,
+                _loggingControl,
+                _lanSyncService,
+                StartMinimizedRequested,
+                _shutdownCts.Token);
+            var settings = coreInit.Settings;
+            var historyInitMs = coreInit.HistoryInitMs;
+            var lanStartMs = coreInit.LanStartMs;
 
             // Attach clipboard monitor & global hotkeys BEFORE showing Onboarding so capture and hotkeys work immediately
             _clipboardMonitor.ClipboardChanged += async (_, _) =>
-            {
-                using var captureScope = _logger is not null
-                    ? LogCorrelation.BeginCaptureScope(_logger, out _)
-                    : null;
-                try
-                {
-                    var captured = await _historyService.CaptureCurrentClipboardAsync();
-                    if (LanSyncService.ShouldBroadcastCapturedClip(captured, _historyService.CurrentSettings, _lanSyncService))
-                    {
-                        _ = _lanSyncService!.BroadcastClipAsync(captured!);
-                    }
-                }
-                catch (Exception ex)
-                {
-                    _logger?.ClipboardCaptureHandlerFailed(ex);
-                }
-            };
+                await AppSessionOrchestrator.HandleClipboardChangedAsync(
+                    _historyService,
+                    _lanSyncService,
+                    _logger,
+                    _shutdownCts.Token);
 
             _hotkeyService.NamedHotkeyPressed += OnNamedHotkeyPressed;
             var hotkeySw = Stopwatch.GetTimestamp();
@@ -878,14 +664,25 @@ public partial class App : Application
             var hotkeySyncMs = Stopwatch.GetElapsedTime(hotkeySw).TotalMilliseconds;
 
             _clipboardMonitor.Start();
-            _ = RunStartupOrphanImageCleanupAsync(_shutdownCts.Token);
-            _ = RunStartupUrlPreviewCacheMaintenanceAsync(_shutdownCts.Token);
-            _ = RunStartupUpdateMaintenanceAndCheckAsync(settings, _shutdownCts.Token);
+            _ = AppSessionOrchestrator.RunStartupOrphanImageCleanupAsync(
+                _historyService,
+                _logger,
+                TimeSpan.FromSeconds(4),
+                ct: _shutdownCts.Token);
+            _ = AppSessionOrchestrator.RunStartupUrlPreviewCacheMaintenanceAsync(
+                _urlPreviewService,
+                _logger,
+                TimeSpan.FromSeconds(15),
+                ct: _shutdownCts.Token);
+            _ = AppSessionOrchestrator.RunStartupUpdateMaintenanceAndCheckAsync(
+                _appUpdateService,
+                settings,
+                _logger,
+                TimeSpan.FromSeconds(6),
+                TimeSpan.FromSeconds(6),
+                ct: _shutdownCts.Token);
 
-            var shouldShowWorkbenchOnStartup =
-                settings.HasCompletedOnboarding &&
-                !StartMinimizedRequested &&
-                !settings.StartMinimizedToTray;
+            var shouldShowWorkbenchOnStartup = coreInit.ShouldShowWorkbenchOnStartup;
 
             if (shouldShowWorkbenchOnStartup)
             {
@@ -944,76 +741,7 @@ public partial class App : Application
             return;
         }
 
-        _ = Task.Run(async () =>
-        {
-            try
-            {
-                await _historyService.CopyToClipboardAsync(entry, countAsPaste: false, ct: _shutdownCts.Token).ConfigureAwait(false);
-            }
-            catch (Exception ex)
-            {
-                _logger?.LanAutoClipboardWriteFailed(entry.Id, ex.Message);
-            }
-        });
-    }
-
-    private async Task RunStartupOrphanImageCleanupAsync(CancellationToken ct)
-    {
-        if (_historyService is null) return;
-        try
-        {
-            await Task.Delay(TimeSpan.FromSeconds(4), ct).ConfigureAwait(false);
-            await _historyService.CleanupOrphanImagesAsync(ct).ConfigureAwait(false);
-        }
-        catch (OperationCanceledException)
-        {
-        }
-        catch (Exception ex)
-        {
-            _logger?.StartupOrphanCleanupError(ex.Message);
-        }
-    }
-
-    private async Task RunStartupUrlPreviewCacheMaintenanceAsync(CancellationToken ct)
-    {
-        if (_urlPreviewService is null) return;
-        try
-        {
-            await Task.Delay(TimeSpan.FromSeconds(15), ct).ConfigureAwait(false);
-            await _urlPreviewService.PruneCacheAsync(ct).ConfigureAwait(false);
-        }
-        catch (OperationCanceledException)
-        {
-        }
-        catch (Exception ex)
-        {
-            _logger?.StartupOrphanCleanupError($"UrlPreviewCacheMaintenance: {ex.Message}");
-        }
-    }
-
-    private async Task RunStartupUpdateMaintenanceAndCheckAsync(AppSettings settings, CancellationToken ct)
-    {
-        if (_appUpdateService is null) return;
-        try
-        {
-            await Task.Delay(TimeSpan.FromSeconds(6), ct).ConfigureAwait(false);
-            _appUpdateService.CleanupStaleUpdateDownloads();
-
-            if (!settings.HasCompletedOnboarding || !settings.AutoCheckUpdatesOnStartup)
-            {
-                return;
-            }
-
-            await Task.Delay(TimeSpan.FromSeconds(6), ct).ConfigureAwait(false);
-            await _appUpdateService.CheckForUpdatesAsync(ct).ConfigureAwait(false);
-        }
-        catch (OperationCanceledException)
-        {
-        }
-        catch (Exception ex)
-        {
-            _logger?.StartupUpdateCheckError(ex.Message);
-        }
+        _ = Task.Run(() => AppSessionOrchestrator.HandleLanClipReceivedAsync(entry, _historyService, _logger, _shutdownCts.Token));
     }
 
     private void OnUpdateCheckCompletedForTrayMenu(object? sender, UpdateCheckResult result)
@@ -1037,74 +765,58 @@ public partial class App : Application
             return;
         }
 
-        var result = _lastUpdateCheckResult;
-        _aboutMenuItem.Header = result is { Succeeded: true, HasUpdate: true } && !string.IsNullOrWhiteSpace(result.LatestVersion)
-            ? Loc.F(LKeys.Tray_Menu_AboutWithUpdate, result.LatestVersion)
-            : Loc.T(LKeys.Tray_Menu_About);
+        _aboutMenuItem.Header = AppSessionOrchestrator.BuildAboutMenuHeader(_lastUpdateCheckResult);
     }
 
     private void OnNamedHotkeyPressed(object? sender, HotkeyPressedEventArgs e)
     {
-        if (_foregroundWindowService is null) return;
-        var prevHwnd = _foregroundWindowService.CaptureForegroundWindow();
-        if (prevHwnd == nint.Zero)
-        {
-            prevHwnd = _foregroundWindowService.GetLastExternalForegroundWindow();
-        }
+        if (_hotkeyOrchestrator is null) return;
+        var decision = _hotkeyOrchestrator.ResolveNamedHotkeyDispatch(e);
 
-        var procName = _foregroundWindowService.GetProcessNameForWindow(prevHwnd);
-        _logger?.HotkeyActionDispatched(e.ActionId, procName ?? "(none)");
-
-        if (string.Equals(e.ActionId, HotkeyActionIds.QuickPaste, StringComparison.Ordinal))
+        switch (decision.Kind)
         {
-            Dispatcher.UIThread.Post(() =>
-            {
-                _trayPopoverWindow?.Hide();
-                if (_quickPasteWindow?.IsVisible == true)
+            case HotkeyDispatchKind.QuickPaste:
+                Dispatcher.UIThread.Post(() =>
                 {
-                    _quickPasteWindow.Hide();
-                }
-                else
+                    _trayPopoverWindow?.Hide();
+                    if (_quickPasteWindow?.IsVisible == true)
+                    {
+                        _quickPasteWindow.Hide();
+                    }
+                    else
+                    {
+                        EnsureQuickPasteWindow()?.ShowForQuickPaste(decision.TargetHwnd, decision.TargetProcessName);
+                    }
+                });
+                break;
+
+            case HotkeyDispatchKind.Workbench:
+                Dispatcher.UIThread.Post(() =>
                 {
-                    EnsureQuickPasteWindow()?.ShowForQuickPaste(prevHwnd, procName);
-                }
-            });
-            return;
-        }
+                    _trayPopoverWindow?.Hide();
+                    _quickPasteWindow?.Hide();
+                    if (_mainWindow?.IsVisible == true && _mainWindow.IsActive)
+                    {
+                        _mainWindow.Hide();
+                    }
+                    else
+                    {
+                        EnsureMainWindow()?.ShowWorkbench(decision.TargetHwnd);
+                    }
+                });
+                break;
 
-        if (string.Equals(e.ActionId, HotkeyActionIds.Workbench, StringComparison.Ordinal))
-        {
-            Dispatcher.UIThread.Post(() =>
-            {
-                _trayPopoverWindow?.Hide();
-                _quickPasteWindow?.Hide();
-                if (_mainWindow?.IsVisible == true && _mainWindow.IsActive)
-                {
-                    _mainWindow.Hide();
-                }
-                else
-                {
-                    EnsureMainWindow()?.ShowWorkbench(prevHwnd);
-                }
-            });
-            return;
-        }
+            case HotkeyDispatchKind.PlainTextPaste:
+                _ = _hotkeyOrchestrator.ExecutePlainTextGlobalPasteAsync(decision.TargetHwnd, _shutdownCts.Token);
+                break;
 
-        if (string.Equals(e.ActionId, HotkeyActionIds.PlainTextPaste, StringComparison.Ordinal))
-        {
-            _ = ExecutePlainTextGlobalPasteAsync(prevHwnd);
-            return;
-        }
+            case HotkeyDispatchKind.PauseCapture:
+                Dispatcher.UIThread.Post(() => _trayPopoverViewModel?.ToggleMonitoringCaptureCommand.Execute(null));
+                break;
 
-        if (string.Equals(e.ActionId, HotkeyActionIds.PauseCapture, StringComparison.Ordinal))
-        {
-            Dispatcher.UIThread.Post(() => _trayPopoverViewModel?.ToggleMonitoringCaptureCommand.Execute(null));
-            return;
-        }
-
-        if (HotkeyActionIds.TryParseClipId(e.ActionId, out var clipId))
-        {
-            _ = ExecuteDirectClipHotkeyPasteAsync(clipId, prevHwnd);
+            case HotkeyDispatchKind.DirectClip:
+                _ = _hotkeyOrchestrator.ExecuteDirectClipHotkeyPasteAsync(decision.ClipId, decision.TargetHwnd, _shutdownCts.Token);
+                break;
         }
     }
 
@@ -1124,88 +836,32 @@ public partial class App : Application
         e.Handled = true;
     }
 
-    private async Task RunUiTaskSafelyAsync(Func<Task> action, string context)
+    private Task RunUiTaskSafelyAsync(Func<Task> action, string context)
+        => AppSessionOrchestrator.RunUiTaskSafelyAsync(
+            action,
+            context,
+            _logger,
+            msg => Dispatcher.UIThread.Post(() => _mainViewModel?.NotifyStatus(msg)));
+
+    private Task<GlobalHotkeySyncSnapshot> SyncAllGlobalHotkeysAsync()
     {
-        try
+        if (_hotkeyOrchestrator is null || _shutdownCts.IsCancellationRequested)
         {
-            await action();
+            return Task.FromResult(new GlobalHotkeySyncSnapshot(false, false, false, false));
         }
-        catch (OperationCanceledException)
-        {
-            // Expected on shutdown or user cancellation
-        }
-        catch (Exception ex)
-        {
-            _logger?.UiActionFailed(ex, context);
-            Dispatcher.UIThread.Post(() => _mainViewModel?.NotifyStatus(Loc.F(LKeys.App_Status_ActionFailed, context, ex.Message)));
-        }
-    }
 
-    private async Task ExecutePlainTextGlobalPasteAsync(nint targetHwnd)
-    {
-        if (_clipboardGateway is null || _pasteCoordinator is null) return;
-        try
-        {
-            var payload = await _clipboardGateway.ReadAsync();
-            var plainText = payload?.ContentType == ClipboardContentType.Files
-                ? string.Join('\n', payload.FilePaths)
-                : payload?.TextContent;
-            if (!string.IsNullOrEmpty(plainText))
+        return _hotkeyOrchestrator.SyncAllGlobalHotkeysAsync(
+            onActionRegistered: (actionId, res) =>
+                Dispatcher.UIThread.Post(() => _mainViewModel?.ReportHotkeyRegistrationStatus(actionId, res)),
+            onActionDisabled: actionId =>
+                Dispatcher.UIThread.Post(() => _mainViewModel?.ReportHotkeyDisabled(actionId)),
+            onSnapshotUpdated: snapshot => Dispatcher.UIThread.Post(() =>
             {
-                await _pasteCoordinator.PasteTransientTextToTargetAsync(plainText, targetHwnd, allowAutoPaste: true);
-            }
-        }
-        catch (Exception ex)
-        {
-            _logger?.GlobalPlainTextPasteFailed(ex);
-        }
-    }
-
-    private async Task ExecuteDirectClipHotkeyPasteAsync(long clipId, nint targetHwnd)
-    {
-        if (_historyService is null || _pasteCoordinator is null) return;
-        try
-        {
-            var entry = await _historyService.GetByIdAsync(clipId);
-            if (entry is not null)
-            {
-                await _pasteCoordinator.PasteEntryToTargetAsync(entry, targetHwnd, allowAutoPaste: true);
-            }
-        }
-        catch (Exception ex)
-        {
-            _logger?.DirectClipHotkeyPasteFailed(ex, clipId);
-        }
-    }
-
-    private async Task<GlobalHotkeySyncSnapshot> SyncAllGlobalHotkeysAsync()
-    {
-        if (_hotkeyService is null || _historyService is null || _shutdownCts.IsCancellationRequested)
-        {
-            return new GlobalHotkeySyncSnapshot(false, false, false, false);
-        }
-
-        var acquired = false;
-        try
-        {
-            await _hotkeySyncGate.WaitAsync(_shutdownCts.Token);
-            acquired = true;
-            var s = _historyService.CurrentSettings;
-
-            var primaryConflict = RegisterOrUnregister(HotkeyActionIds.QuickPaste, s.HotkeyModifiers, s.HotkeyKey);
-            var workbenchConflict = RegisterOrUnregister(HotkeyActionIds.Workbench, s.WorkbenchHotkeyModifiers, s.WorkbenchHotkeyKey);
-            var plainTextConflict = RegisterOrUnregister(HotkeyActionIds.PlainTextPaste, s.PlainTextPasteHotkeyModifiers, s.PlainTextPasteHotkeyKey);
-            var pauseConflict = RegisterOrUnregister(HotkeyActionIds.PauseCapture, s.PauseCaptureHotkeyModifiers, s.PauseCaptureHotkeyKey);
-
-            var snapshot = new GlobalHotkeySyncSnapshot(primaryConflict, workbenchConflict, plainTextConflict, pauseConflict);
-            lock (_hotkeyStateLock)
-            {
-                _lastHotkeySnapshot = snapshot;
-            }
-
-            Dispatcher.UIThread.Post(() =>
-            {
-                SyncHotkeyConflictsToTray();
+                _trayPopoverViewModel?.UpdateHotkeyConflictState(
+                    snapshot.PrimaryConflict,
+                    snapshot.WorkbenchConflict,
+                    snapshot.PlainTextConflict,
+                    snapshot.PauseCaptureConflict);
                 if (_settingsWindow?.DataContext is SettingsViewModel settingsVm)
                 {
                     settingsVm.UpdateHotkeyConflictState(
@@ -1214,116 +870,18 @@ public partial class App : Application
                         snapshot.PlainTextConflict,
                         snapshot.PauseCaptureConflict);
                 }
-            });
-
-            return snapshot;
-        }
-        catch (OperationCanceledException)
-        {
-            return new GlobalHotkeySyncSnapshot(false, false, false, false);
-        }
-        catch (ObjectDisposedException)
-        {
-            return new GlobalHotkeySyncSnapshot(false, false, false, false);
-        }
-        finally
-        {
-            if (acquired)
-            {
-                try { _hotkeySyncGate.Release(); } catch (ObjectDisposedException) { }
-            }
-        }
+            }),
+            ct: _shutdownCts.Token);
     }
 
-    private bool RegisterOrUnregister(string actionId, HotkeyModifiers modifiers, string key)
+    private Task SyncPerClipHotkeysAsync()
     {
-        if (_hotkeyService is null) return false;
-
-        if (modifiers != HotkeyModifiers.None && !string.IsNullOrWhiteSpace(key))
+        if (_hotkeyOrchestrator is null || _shutdownCts.IsCancellationRequested)
         {
-            var res = _hotkeyService.RegisterNamed(actionId, modifiers, key);
-            var isConflict = !res.Success && _hotkeyService is not NoOpGlobalHotkeyService;
-            lock (_hotkeyStateLock)
-            {
-                _disabledHotkeyActions.Remove(actionId);
-                _lastHotkeyResults[actionId] = res;
-            }
-
-            Dispatcher.UIThread.Post(() =>
-            {
-                _mainViewModel?.ReportHotkeyRegistrationStatus(actionId, res);
-            });
-            return isConflict;
-        }
-        else
-        {
-            _hotkeyService.UnregisterNamed(actionId);
-            lock (_hotkeyStateLock)
-            {
-                _lastHotkeyResults.Remove(actionId);
-                _disabledHotkeyActions.Add(actionId);
-            }
-
-            Dispatcher.UIThread.Post(() =>
-            {
-                _mainViewModel?.ReportHotkeyDisabled(actionId);
-            });
-            return false;
-        }
-    }
-
-    private void SyncHotkeyConflictsToTray()
-    {
-        if (_trayPopoverViewModel is null)
-        {
-            return;
+            return Task.CompletedTask;
         }
 
-        GlobalHotkeySyncSnapshot snapshot;
-        lock (_hotkeyStateLock)
-        {
-            snapshot = _lastHotkeySnapshot;
-        }
-
-        _trayPopoverViewModel.UpdateHotkeyConflictState(
-            snapshot.PrimaryConflict,
-            snapshot.WorkbenchConflict,
-            snapshot.PlainTextConflict,
-            snapshot.PauseCaptureConflict);
-    }
-
-    private async Task SyncPerClipHotkeysAsync()
-    {
-        if (_hotkeyService is null || _historyService is null || _shutdownCts.IsCancellationRequested) return;
-
-        var acquired = false;
-        try
-        {
-            await _hotkeySyncGate.WaitAsync(_shutdownCts.Token);
-            acquired = true;
-            _hotkeyService.UnregisterByPrefix(HotkeyActionIds.ClipPrefix);
-            var boundEntries = await _historyService.GetEntriesWithHotkeysAsync(_shutdownCts.Token);
-            foreach (var entry in boundEntries)
-            {
-                if (HotkeyParser.TryParseGesture(entry.HotkeyGesture, out var mods, out var key))
-                {
-                    _ = _hotkeyService.RegisterNamed(HotkeyActionIds.ForClip(entry.Id), mods, key);
-                }
-            }
-        }
-        catch (OperationCanceledException)
-        {
-        }
-        catch (ObjectDisposedException)
-        {
-        }
-        finally
-        {
-            if (acquired)
-            {
-                try { _hotkeySyncGate.Release(); } catch (ObjectDisposedException) { }
-            }
-        }
+        return _hotkeyOrchestrator.SyncPerClipHotkeysAsync(_shutdownCts.Token);
     }
 
     private void ShowQuickPasteUsingLastExternalWindow(nint explicitHwnd = 0)
@@ -1339,21 +897,18 @@ public partial class App : Application
 
     private void HandleTrayLeftClick()
     {
-        var action = _historyService?.CurrentSettings.TrayLeftClickAction ?? TrayLeftClickAction.OpenTrayPopover;
-        switch (action)
+        var decision = AppSessionOrchestrator.ResolveTrayLeftClick(_historyService?.CurrentSettings, _foregroundWindowService);
+        switch (decision.Action)
         {
             case TrayLeftClickAction.OpenQuickPaste:
                 _trayPopoverWindow?.Hide();
-                var qpHwnd = _foregroundWindowService?.GetLastExternalForegroundWindow() ?? nint.Zero;
-                var qpApp = qpHwnd != nint.Zero ? _foregroundWindowService?.GetProcessNameForWindow(qpHwnd) : null;
-                EnsureQuickPasteWindow()?.ToggleFromTray(qpHwnd, qpApp);
+                EnsureQuickPasteWindow()?.ToggleFromTray(decision.TargetHwnd, decision.TargetProcessName);
                 break;
 
             case TrayLeftClickAction.OpenWorkbench:
                 _trayPopoverWindow?.Hide();
                 _quickPasteWindow?.Hide();
-                var prevHwnd = _foregroundWindowService?.GetLastExternalForegroundWindow() ?? nint.Zero;
-                EnsureMainWindow()?.ToggleFromTray(prevHwnd);
+                EnsureMainWindow()?.ToggleFromTray(decision.TargetHwnd);
                 break;
 
             default:
@@ -1376,11 +931,7 @@ public partial class App : Application
         }
 
         var onlinePeers = _trayPopoverViewModel?.OnlineLanPeerCount ?? _mainViewModel?.OnlineLanPeerCount ?? 0;
-        _broadcastLanMenuItem.Header = settings.LanSyncEnabled
-            ? (onlinePeers > 0
-                ? Loc.F(LKeys.Tray_Menu_BroadcastLanOnline, onlinePeers)
-                : Loc.T(LKeys.Tray_Menu_BroadcastLan))
-            : Loc.T(LKeys.Tray_Menu_BroadcastLanDisabled);
+        _broadcastLanMenuItem.Header = AppSessionOrchestrator.BuildLanBroadcastMenuHeader(settings, onlinePeers);
     }
 
     private void SetupTrayIcon(IClassicDesktopStyleApplicationLifetime desktop, WindowIcon icon)
@@ -1491,69 +1042,24 @@ public partial class App : Application
 
     private void RefreshTrayMenuLocalization(AppSettings settings)
     {
-        var pausedUntilUtc = _historyService?.CapturePausedUntilUtc;
-        var isTemporarilyPaused = pausedUntilUtc.HasValue;
-        var isActivelyListening = settings.CaptureEnabled && !isTemporarilyPaused;
+        var onlinePeers = _trayPopoverViewModel?.OnlineLanPeerCount ?? _mainViewModel?.OnlineLanPeerCount ?? 0;
+        var headers = AppSessionOrchestrator.BuildTrayMenuHeaders(
+            settings,
+            _historyService?.CapturePausedUntilUtc,
+            onlinePeers,
+            _lastUpdateCheckResult,
+            DateTimeOffset.UtcNow);
 
-        if (_openQuickMenuItem is not null)
-        {
-            _openQuickMenuItem.Header = settings.HasQuickPasteHotkey
-                ? Loc.F(LKeys.Tray_Menu_OpenQuickPasteWithHotkey, settings.FormatHotkeyDisplay())
-                : Loc.T(LKeys.Tray_Menu_OpenQuickPaste);
-        }
-
-        if (_openWorkbenchMenuItem is not null)
-        {
-            _openWorkbenchMenuItem.Header = AppSettings.HasHotkey(settings.WorkbenchHotkeyModifiers, settings.WorkbenchHotkeyKey)
-                ? Loc.F(LKeys.Tray_Menu_OpenWorkbenchWithHotkey, AppSettings.FormatHotkey(settings.WorkbenchHotkeyModifiers, settings.WorkbenchHotkeyKey))
-                : Loc.T(LKeys.Tray_Menu_OpenWorkbench);
-        }
-
-        if (_plainTextLatestMenuItem is not null)
-        {
-            _plainTextLatestMenuItem.Header = AppSettings.HasHotkey(settings.PlainTextPasteHotkeyModifiers, settings.PlainTextPasteHotkeyKey)
-                ? Loc.F(LKeys.Tray_Menu_PlainTextLatestWithHotkey, AppSettings.FormatHotkey(settings.PlainTextPasteHotkeyModifiers, settings.PlainTextPasteHotkeyKey))
-                : Loc.T(LKeys.Tray_Menu_PlainTextLatest);
-        }
-
-        UpdateTrayLanBroadcastMenuHeader(settings);
-
-        if (_openPopoverMenuItem is not null)
-        {
-            _openPopoverMenuItem.Header = Loc.T(LKeys.Tray_Menu_OpenPopover);
-        }
-
-        if (_togglePauseMenuItem is not null)
-        {
-            _togglePauseMenuItem.Header = isActivelyListening
-                ? Loc.T(LKeys.Tray_Menu_PauseCapture)
-                : Loc.T(LKeys.Tray_Menu_ResumeCapture);
-        }
-
-        if (_pause15MinMenuItem is not null)
-        {
-            if (isTemporarilyPaused && pausedUntilUtc.HasValue)
-            {
-                var remainingMin = Math.Max(1, (int)Math.Ceiling((pausedUntilUtc.Value - DateTimeOffset.UtcNow).TotalMinutes));
-                _pause15MinMenuItem.Header = Loc.F(LKeys.Tray_Menu_ExtendPause15Min, remainingMin);
-            }
-            else
-            {
-                _pause15MinMenuItem.Header = Loc.T(LKeys.Tray_Menu_Pause15Min);
-            }
-        }
-
-        if (_settingsMenuItem is not null)
-        {
-            _settingsMenuItem.Header = Loc.T(LKeys.Tray_Menu_Settings);
-        }
-
-        UpdateAboutTrayMenuHeader();
-
-        if (_exitMenuItem is not null)
-        {
-            _exitMenuItem.Header = Loc.T(LKeys.Tray_Menu_Exit);
-        }
+        if (_openQuickMenuItem is not null) _openQuickMenuItem.Header = headers.OpenQuickPasteHeader;
+        if (_openWorkbenchMenuItem is not null) _openWorkbenchMenuItem.Header = headers.OpenWorkbenchHeader;
+        if (_plainTextLatestMenuItem is not null) _plainTextLatestMenuItem.Header = headers.PlainTextLatestHeader;
+        if (_broadcastLanMenuItem is not null) _broadcastLanMenuItem.Header = headers.BroadcastLanHeader;
+        if (_openPopoverMenuItem is not null) _openPopoverMenuItem.Header = headers.OpenPopoverHeader;
+        if (_togglePauseMenuItem is not null) _togglePauseMenuItem.Header = headers.TogglePauseHeader;
+        if (_pause15MinMenuItem is not null) _pause15MinMenuItem.Header = headers.Pause15MinHeader;
+        if (_settingsMenuItem is not null) _settingsMenuItem.Header = headers.SettingsHeader;
+        if (_aboutMenuItem is not null) _aboutMenuItem.Header = headers.AboutHeader;
+        if (_exitMenuItem is not null) _exitMenuItem.Header = headers.ExitHeader;
 
         if (_trayIcon is not null)
         {
@@ -1685,104 +1191,70 @@ public partial class App : Application
         try { _loggingControl?.Flush(); } catch { }
     }
 
+    private void RestoreActiveHooksAndLanSync()
+    {
+        if (_lanSyncService is not null && !_lanEventsAttached)
+        {
+            _lanSyncService.ClipReceivedFromPeer += OnLanClipReceivedForAutoClipboard;
+            _lanSyncService.PeersChanged += OnLanPeersChangedForTrayMenu;
+            _lanEventsAttached = true;
+        }
+
+        if (_historyService?.CurrentSettings is { LanSyncEnabled: true } s && _lanSyncService is not null)
+        {
+            _ = _lanSyncService.StartAsync(s.LanSyncPort, s.LanSyncSharedKey, s.LanDeviceName);
+        }
+
+        _ = SyncAllGlobalHotkeysAsync();
+        _ = SyncPerClipHotkeysAsync();
+        _clipboardMonitor?.Start();
+    }
+
     private void RestartApplication()
     {
-        var exePath = Environment.ProcessPath;
-        if (!string.IsNullOrWhiteSpace(exePath) &&
-            !string.Equals(Path.GetFileName(exePath), "dotnet.exe", StringComparison.OrdinalIgnoreCase) &&
-            File.Exists(exePath) &&
-            ApplicationLifetime is IClassicDesktopStyleApplicationLifetime desktop)
-        {
-            if (Interlocked.Exchange(ref _restartInitiated, 1) != 0)
+        var desktop = ApplicationLifetime as IClassicDesktopStyleApplicationLifetime;
+        var outcome = AppSessionOrchestrator.ExecuteRestartFlow(
+            executablePath: Environment.ProcessPath,
+            currentProcessId: Environment.ProcessId,
+            isDesktopLifetimeAvailable: desktop is not null,
+            restartInitiatedFlag: ref _restartInitiated,
+            releaseResourcesBeforeSpawn: StopActiveHooksAndLanSync,
+            startReplacementProcess: startInfo =>
             {
-                return;
-            }
+                using var started = Process.Start(startInfo);
+                return started is not null;
+            },
+            releaseSingleInstanceAndShutdown: () =>
+            {
+                InstanceGuard?.Dispose();
+                InstanceGuard = null;
+                desktop?.Shutdown();
+            },
+            rollbackServices: _ => RestoreActiveHooksAndLanSync());
 
-            ProcessRestartHelper.ExecuteRestart(
-                releaseResourcesBeforeSpawn: StopActiveHooksAndLanSync,
-                startNewProcess: () =>
-                {
-                    var startInfo = ProcessRestartHelper.BuildRestartProcessStartInfo(exePath, Environment.ProcessId);
-                    using var started = Process.Start(startInfo);
-                    return started is not null;
-                },
-                releaseSingleInstanceAndShutdown: () =>
-                {
-                    // Release single-instance mutex only after the replacement process was launched,
-                    // then shut down cleanly so the child's --wait-pid handoff completes promptly.
-                    InstanceGuard?.Dispose();
-                    InstanceGuard = null;
-                    desktop.Shutdown();
-                },
-                onStartFailedRollback: ex =>
-                {
-                    Interlocked.Exchange(ref _restartInitiated, 0);
-                    if (_lanSyncService is not null && !_lanEventsAttached)
-                    {
-                        _lanSyncService.ClipReceivedFromPeer += OnLanClipReceivedForAutoClipboard;
-                        _lanSyncService.PeersChanged += OnLanPeersChangedForTrayMenu;
-                        _lanEventsAttached = true;
-                    }
-
-                    if (_historyService?.CurrentSettings is { LanSyncEnabled: true } s && _lanSyncService is not null)
-                    {
-                        _ = _lanSyncService.StartAsync(s.LanSyncPort, s.LanSyncSharedKey, s.LanDeviceName);
-                    }
-
-                    _ = SyncAllGlobalHotkeysAsync();
-                    _ = SyncPerClipHotkeysAsync();
-                    _clipboardMonitor?.Start();
-
-                    var errMsg = Loc.F(LKeys.App_Status_AutoRestartFailed, ex.Message);
-                    _mainViewModel?.NotifyStatus(errMsg);
-                    if (_settingsWindow?.DataContext is SettingsViewModel settingsVm)
-                    {
-                        settingsVm.SetStatus(errMsg, SettingsStatusSeverity.Error);
-                    }
-                });
-        }
-        else
+        if (!outcome.Started && !outcome.AlreadyInProgress && !string.IsNullOrWhiteSpace(outcome.ErrorMessage))
         {
-            var devMsg = Loc.T(LKeys.App_Status_DevModeManualRestart);
-            _mainViewModel?.NotifyStatus(devMsg);
+            _mainViewModel?.NotifyStatus(outcome.ErrorMessage);
             if (_settingsWindow?.DataContext is SettingsViewModel settingsVm)
             {
-                settingsVm.SetStatus(devMsg, SettingsStatusSeverity.Warning);
+                settingsVm.SetStatus(
+                    outcome.ErrorMessage,
+                    outcome.DevModeManualRestartRequired ? SettingsStatusSeverity.Warning : SettingsStatusSeverity.Error);
             }
         }
     }
 
     private bool TryLaunchDownloadedUpdateInstaller(string installerPath, out string? errorMessage)
     {
-        errorMessage = null;
-        if (_appUpdateService is null || ApplicationLifetime is not IClassicDesktopStyleApplicationLifetime desktop)
-        {
-            errorMessage = Loc.T(LKeys.App_Update_EnvUnsupported);
-            return false;
-        }
-
-        if (!_appUpdateService.TryCreateInstallerLaunchPlan(
-                installerPath,
-                Environment.ProcessId,
-                launchMinimizedAfterUpdate: false,
-                out var plan,
-                out var planError) || plan is null)
-        {
-            errorMessage = planError;
-            _logger?.LaunchUpdateInstallerFailed(null, LogCorrelation.FileNameOnly(installerPath), planError);
-            return false;
-        }
-
-        if (Interlocked.Exchange(ref _restartInitiated, 1) != 0)
-        {
-            errorMessage = Loc.T(LKeys.App_Update_RestartInProgress);
-            return false;
-        }
-
-        string? failureDetail = null;
-        var started = ProcessRestartHelper.ExecuteRestart(
+        var desktop = ApplicationLifetime as IClassicDesktopStyleApplicationLifetime;
+        return AppSessionOrchestrator.TryExecuteUpdateInstallerLaunch(
+            appUpdateService: _appUpdateService,
+            isDesktopLifetimeAvailable: desktop is not null,
+            installerPath: installerPath,
+            currentProcessId: Environment.ProcessId,
+            restartInitiatedFlag: ref _restartInitiated,
             releaseResourcesBeforeSpawn: StopActiveHooksAndLanSync,
-            startNewProcess: () =>
+            startInstallerProcess: plan =>
             {
                 var startInfo = new ProcessStartInfo
                 {
@@ -1796,36 +1268,13 @@ public partial class App : Application
             },
             releaseSingleInstanceAndShutdown: () =>
             {
-                _logger?.LaunchingUpdateInstaller(LogCorrelation.FileNameOnly(plan.ExecutablePath));
                 InstanceGuard?.Dispose();
                 InstanceGuard = null;
-                desktop.Shutdown();
+                desktop?.Shutdown();
             },
-            onStartFailedRollback: ex =>
-            {
-                Interlocked.Exchange(ref _restartInitiated, 0);
-                if (_lanSyncService is not null && !_lanEventsAttached)
-                {
-                    _lanSyncService.ClipReceivedFromPeer += OnLanClipReceivedForAutoClipboard;
-                    _lanSyncService.PeersChanged += OnLanPeersChangedForTrayMenu;
-                    _lanEventsAttached = true;
-                }
-
-                if (_historyService?.CurrentSettings is { LanSyncEnabled: true } s && _lanSyncService is not null)
-                {
-                    _ = _lanSyncService.StartAsync(s.LanSyncPort, s.LanSyncSharedKey, s.LanDeviceName);
-                }
-
-                _ = SyncAllGlobalHotkeysAsync();
-                _ = SyncPerClipHotkeysAsync();
-                _clipboardMonitor?.Start();
-
-                failureDetail = Loc.F(LKeys.App_Update_LaunchInstallerFailed, ex.Message);
-                _logger?.LaunchUpdateInstallerFailed(ex, LogCorrelation.FileNameOnly(plan.ExecutablePath), ex.Message);
-            });
-
-        errorMessage = failureDetail;
-        return started;
+            rollbackServices: RestoreActiveHooksAndLanSync,
+            logger: _logger,
+            out errorMessage);
     }
 
     private void OnShutdownRequested(object? sender, ShutdownRequestedEventArgs e)
@@ -1883,7 +1332,7 @@ public partial class App : Application
         try { _loggingControl?.Flush(); } catch { }
         _ownedLoggingRuntime?.Dispose();
         _ownedLoggingRuntime = null;
-        try { _hotkeySyncGate.Dispose(); } catch { }
+        try { _hotkeyOrchestrator?.Dispose(); } catch { }
         try { _shutdownCts.Dispose(); } catch { }
     }
 }

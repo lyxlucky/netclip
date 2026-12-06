@@ -10,6 +10,7 @@ using NetClip.Core.Services;
 using NetClip.Infrastructure.Data;
 using NetClip.Infrastructure.Storage;
 using NetClip.Infrastructure.Sync;
+using NetClip.TestKit.Traits;
 using Xunit;
 
 namespace NetClip.Tests;
@@ -18,6 +19,8 @@ namespace NetClip.Tests;
 /// Regression tests verifying fixes for all 6 High-severity LAN Sync & Encryption defects
 /// (C5, C6, N2, N3, N4, N5) documented in docs/lan-sync-encryption-audit-report.md.
 /// </summary>
+[Trait(TestCategories.Key, TestCategories.Security)]
+[Trait(TestCategories.Key, TestCategories.Integration)]
 public sealed class LanSyncHighSecurityAndReliabilityTests : IAsyncLifetime
 {
     private readonly string _tempDir;

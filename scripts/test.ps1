@@ -8,7 +8,7 @@ param(
     [ValidateSet('Debug', 'Release')]
     [string]$Configuration = 'Release',
 
-    [ValidateSet('All', 'Fast', 'Unit', 'Integration', 'Security', 'Property', 'Snapshot', 'Ui', 'Architecture', 'Robustness', 'Performance')]
+    [ValidateSet('All', 'Fast', 'Unit', 'Integration', 'Security', 'Property', 'Snapshot', 'Ui', 'Architecture', 'PlatformWindows', 'Robustness', 'Performance')]
     [string]$Category = 'All',
 
     [switch]$Coverage,
@@ -17,7 +17,15 @@ param(
 
     [double]$MinLineCoverage = 0,
 
+    [double]$MinBranchCoverage = 0,
+
     [double]$MinCoreCoverage = 0,
+
+    [double]$MinInfrastructureCoverage = 0,
+
+    [double]$MinPlatformWindowsCoverage = 0,
+
+    [double]$MinAppCoverage = 0,
 
     [string]$SummaryOutputPath = ''
 )
@@ -124,14 +132,20 @@ try {
     Write-Host "----------------------------------------------------------"
 
     $coreLine = 0.0
+    $infraLine = 0.0
+    $platformWindowsLine = 0.0
+    $appLine = 0.0
     $assemblies = @($summaryXml.CoverageReport.Coverage.Assembly)
     foreach ($asm in $assemblies) {
         $name = [string]$asm.name
         $linePct = [double]$asm.coverage
         $branchPct = if ($asm.branchcoverage -and $asm.branchcoverage -ne 'NaN') { [double]$asm.branchcoverage } else { 0.0 }
         Write-Host ("  {0,-28} Line: {1,6:F2}%   Branch: {2,6:F2}%" -f $name, $linePct, $branchPct)
-        if ($name -eq 'NetClip.Core') {
-            $coreLine = $linePct
+        switch ($name) {
+            'NetClip.Core'             { $coreLine = $linePct }
+            'NetClip.Infrastructure'   { $infraLine = $linePct }
+            'NetClip.Platform.Windows' { $platformWindowsLine = $linePct }
+            'NetClip'                  { $appLine = $linePct }
         }
     }
     Write-Host "==========================================================" -ForegroundColor Green
@@ -147,8 +161,24 @@ try {
         Write-Host "::error::Overall line coverage ($overallLine%) is below threshold ($MinLineCoverage%)." -ForegroundColor Red
         $gateFailed = $true
     }
+    if ($MinBranchCoverage -gt 0 -and $overallBranch -lt $MinBranchCoverage) {
+        Write-Host "::error::Overall branch coverage ($overallBranch%) is below threshold ($MinBranchCoverage%)." -ForegroundColor Red
+        $gateFailed = $true
+    }
     if ($MinCoreCoverage -gt 0 -and $coreLine -lt $MinCoreCoverage) {
         Write-Host "::error::NetClip.Core line coverage ($coreLine%) is below threshold ($MinCoreCoverage%)." -ForegroundColor Red
+        $gateFailed = $true
+    }
+    if ($MinInfrastructureCoverage -gt 0 -and $infraLine -lt $MinInfrastructureCoverage) {
+        Write-Host "::error::NetClip.Infrastructure line coverage ($infraLine%) is below threshold ($MinInfrastructureCoverage%)." -ForegroundColor Red
+        $gateFailed = $true
+    }
+    if ($MinPlatformWindowsCoverage -gt 0 -and $platformWindowsLine -lt $MinPlatformWindowsCoverage) {
+        Write-Host "::error::NetClip.Platform.Windows line coverage ($platformWindowsLine%) is below threshold ($MinPlatformWindowsCoverage%)." -ForegroundColor Red
+        $gateFailed = $true
+    }
+    if ($MinAppCoverage -gt 0 -and $appLine -lt $MinAppCoverage) {
+        Write-Host "::error::NetClip (App) line coverage ($appLine%) is below threshold ($MinAppCoverage%)." -ForegroundColor Red
         $gateFailed = $true
     }
 

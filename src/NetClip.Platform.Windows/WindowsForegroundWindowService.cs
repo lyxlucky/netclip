@@ -1,5 +1,3 @@
-using System.Diagnostics;
-using System.Runtime.InteropServices;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 using NetClip.Core.Abstractions;
@@ -37,8 +35,9 @@ public sealed class WindowsForegroundWindowService : IForegroundWindowService, I
         "explorer"
     };
 
-    private readonly int _currentProcessId = Environment.ProcessId;
-    private readonly bool _isCurrentProcessElevated = CheckCurrentProcessElevated();
+    private readonly IForegroundWindowNative _native;
+    private readonly int _currentProcessId;
+    private readonly bool _isCurrentProcessElevated;
     private readonly WindowsMessageWindow? _messageWindow;
     private readonly ILogger<WindowsForegroundWindowService> _logger;
     private Win32Api.WinEventDelegate? _winEventDelegate;
@@ -49,12 +48,23 @@ public sealed class WindowsForegroundWindowService : IForegroundWindowService, I
     public WindowsForegroundWindowService(
         WindowsMessageWindow? messageWindow = null,
         ILogger<WindowsForegroundWindowService>? logger = null)
+        : this(Win32ForegroundWindowNative.Instance, messageWindow, logger)
     {
+    }
+
+    internal WindowsForegroundWindowService(
+        IForegroundWindowNative native,
+        WindowsMessageWindow? messageWindow = null,
+        ILogger<WindowsForegroundWindowService>? logger = null)
+    {
+        _native = native ?? throw new ArgumentNullException(nameof(native));
+        _currentProcessId = _native.CurrentProcessId;
+        _isCurrentProcessElevated = _native.IsCurrentProcessElevated();
         _messageWindow = messageWindow;
         _logger = logger ?? NullLogger<WindowsForegroundWindowService>.Instance;
-        if (OperatingSystem.IsWindows())
+        if (_native.IsWindows)
         {
-            TryTrackCandidate(Win32Api.GetForegroundWindow());
+            TryTrackCandidate(_native.GetForegroundWindow());
             InstallForegroundHook();
             _logger.ForegroundServiceInitialized(_isCurrentProcessElevated, _foregroundWinEventHook != 0);
         }
@@ -128,18 +138,18 @@ public sealed class WindowsForegroundWindowService : IForegroundWindowService, I
 
     private bool IsValidExternalTargetWindow(nint hwnd)
     {
-        if (hwnd == 0 || !Win32Api.IsWindow(hwnd) || !Win32Api.IsWindowVisible(hwnd))
+        if (hwnd == 0 || !_native.IsWindow(hwnd) || !_native.IsWindowVisible(hwnd))
         {
             return false;
         }
 
-        _ = Win32Api.GetWindowThreadProcessId(hwnd, out var pid);
+        _ = _native.GetWindowThreadProcessId(hwnd, out var pid);
         if (pid == 0 || pid == (uint)_currentProcessId)
         {
             return false;
         }
 
-        var className = TryGetWindowClassName(hwnd);
+        var className = _native.GetWindowClassName(hwnd);
         if (string.IsNullOrWhiteSpace(className))
         {
             return true;
@@ -148,17 +158,10 @@ public sealed class WindowsForegroundWindowService : IForegroundWindowService, I
         string? procName = null;
         if (string.Equals(className, "Windows.UI.Core.CoreWindow", StringComparison.OrdinalIgnoreCase))
         {
-            procName = TryGetProcessNameByPid(pid);
+            procName = _native.TryGetProcessNameByPid(pid);
         }
 
         return !IsExcludedShellTarget(className, procName);
-    }
-
-    private static string? TryGetWindowClassName(nint hwnd)
-    {
-        var buffer = new char[256];
-        var len = Win32Api.GetClassNameW(hwnd, buffer, buffer.Length);
-        return len > 0 ? new string(buffer, 0, len) : null;
     }
 
     private void TryTrackCandidate(nint hwnd)
@@ -171,7 +174,7 @@ public sealed class WindowsForegroundWindowService : IForegroundWindowService, I
 
     public nint CaptureForegroundWindow()
     {
-        var hwnd = Win32Api.GetForegroundWindow();
+        var hwnd = _native.GetForegroundWindow();
         if (!IsValidExternalTargetWindow(hwnd))
         {
             return 0;
@@ -231,7 +234,7 @@ public sealed class WindowsForegroundWindowService : IForegroundWindowService, I
 
     public string? GetForegroundProcessName()
     {
-        var hwnd = Win32Api.GetForegroundWindow();
+        var hwnd = _native.GetForegroundWindow();
         return GetProcessNameForWindow(hwnd);
     }
 
@@ -242,20 +245,20 @@ public sealed class WindowsForegroundWindowService : IForegroundWindowService, I
             return null;
         }
 
-        _ = Win32Api.GetWindowThreadProcessId(windowHandle, out var pid);
+        _ = _native.GetWindowThreadProcessId(windowHandle, out var pid);
         if (pid == 0 || pid == (uint)_currentProcessId)
         {
             return null;
         }
 
-        var name = TryGetProcessNameByPid(pid);
+        var name = _native.TryGetProcessNameByPid(pid);
         if (string.Equals(name, "ApplicationFrameHost", StringComparison.OrdinalIgnoreCase))
         {
             // UWP / Windows 11 packaged apps host their real process in a child CoreWindow
-            var childPid = FindUwpChildProcessId(windowHandle, pid);
+            var childPid = _native.FindUwpChildProcessId(windowHandle, pid);
             if (childPid != 0)
             {
-                var childName = TryGetProcessNameByPid(childPid);
+                var childName = _native.TryGetProcessNameByPid(childPid);
                 if (!string.IsNullOrWhiteSpace(childName))
                 {
                     return childName;
@@ -266,86 +269,27 @@ public sealed class WindowsForegroundWindowService : IForegroundWindowService, I
         return name;
     }
 
-    private static string? TryGetProcessNameByPid(uint pid)
-    {
-        var hProcess = Win32Api.OpenProcess(Win32Api.PROCESS_QUERY_LIMITED_INFORMATION, false, pid);
-        if (hProcess != 0)
-        {
-            try
-            {
-                var buffer = new char[1024];
-                var size = (uint)buffer.Length;
-                if (Win32Api.QueryFullProcessImageNameW(hProcess, 0, buffer, ref size) && size > 0)
-                {
-                    var fullPath = new string(buffer, 0, (int)size);
-                    var fileName = Path.GetFileNameWithoutExtension(fullPath);
-                    if (!string.IsNullOrWhiteSpace(fileName))
-                    {
-                        return fileName;
-                    }
-                }
-            }
-            finally
-            {
-                Win32Api.CloseHandle(hProcess);
-            }
-        }
-
-        try
-        {
-            using var process = Process.GetProcessById((int)pid);
-            return process.ProcessName;
-        }
-        catch
-        {
-            return null;
-        }
-    }
-
-    private static uint FindUwpChildProcessId(nint hostHwnd, uint hostPid)
-    {
-        uint foundPid = 0;
-        Win32Api.EnumChildWindows(hostHwnd, (childHwnd, lParam) =>
-        {
-            _ = lParam;
-            _ = Win32Api.GetWindowThreadProcessId(childHwnd, out var childPid);
-            if (childPid != 0 && childPid != hostPid)
-            {
-                foundPid = childPid;
-                return false; // Stop enumeration
-            }
-
-            return true;
-        }, 0);
-        return foundPid;
-    }
-
     public ScreenPoint? TryGetCaretScreenPosition(nint targetWindowHandle)
     {
-        if (!OperatingSystem.IsWindows())
+        if (!_native.IsWindows)
         {
             return null;
         }
 
-        var hwnd = targetWindowHandle != 0 ? targetWindowHandle : Win32Api.GetForegroundWindow();
+        var hwnd = targetWindowHandle != 0 ? targetWindowHandle : _native.GetForegroundWindow();
         if (hwnd == 0)
         {
             return null;
         }
 
-        var threadId = Win32Api.GetWindowThreadProcessId(hwnd, out _);
+        var threadId = _native.GetWindowThreadProcessId(hwnd, out _);
         if (threadId == 0)
         {
             return null;
         }
 
         // 1. Fast Win32 GetGUIThreadInfo (classic Win32 Edit/RichEdit controls)
-        var guiInfo = new Win32Api.GUITHREADINFO
-        {
-            cbSize = (uint)Marshal.SizeOf<Win32Api.GUITHREADINFO>()
-        };
-
-        if (Win32Api.GetGUIThreadInfo(threadId, ref guiInfo))
+        if (_native.GetGuiThreadInfo(threadId, out var guiInfo))
         {
             if (guiInfo.hwndCaret != 0 &&
                 !(guiInfo.rcCaret.Left == 0 && guiInfo.rcCaret.Top == 0 &&
@@ -357,7 +301,7 @@ public sealed class WindowsForegroundWindowService : IForegroundWindowService, I
                     Y = guiInfo.rcCaret.Bottom
                 };
 
-                if (Win32Api.ClientToScreen(guiInfo.hwndCaret, ref pt))
+                if (_native.ClientToScreen(guiInfo.hwndCaret, ref pt))
                 {
                     return new ScreenPoint(pt.X, pt.Y);
                 }
@@ -377,12 +321,12 @@ public sealed class WindowsForegroundWindowService : IForegroundWindowService, I
 
     public ScreenPoint? TryGetWindowCenterScreenPosition(nint targetWindowHandle)
     {
-        if (!OperatingSystem.IsWindows() || targetWindowHandle == 0 || !Win32Api.IsWindow(targetWindowHandle))
+        if (!_native.IsWindows || targetWindowHandle == 0 || !_native.IsWindow(targetWindowHandle))
         {
             return null;
         }
 
-        if (!Win32Api.GetWindowRect(targetWindowHandle, out var rect))
+        if (!_native.GetWindowRect(targetWindowHandle, out var rect))
         {
             return null;
         }
@@ -399,28 +343,20 @@ public sealed class WindowsForegroundWindowService : IForegroundWindowService, I
 
     private ScreenPoint? TryGetMsaaCaretPosition(nint hwnd)
     {
-        if (!OperatingSystem.IsWindows())
+        if (!_native.IsWindows)
         {
             return null;
         }
 
         try
         {
-            var iidAccessible = new Guid("618736E0-3C3D-11CF-810C-00AA00389B71");
-            if (Win32Api.AccessibleObjectFromWindow(hwnd, Win32Api.OBJID_CARET, ref iidAccessible, out var obj) == 0 &&
-                obj is IAccessibleCaret acc)
+            var location = _native.TryGetMsaaCaretLocation(hwnd);
+            if (location.HasValue)
             {
-                try
+                var (left, top, _, height) = location.Value;
+                if ((left != 0 || top != 0) && height > 0 && height < 300)
                 {
-                    acc.accLocation(out var left, out var top, out var width, out var height, 0);
-                    if ((left != 0 || top != 0) && height > 0 && height < 300)
-                    {
-                        return new ScreenPoint(left, top + height);
-                    }
-                }
-                finally
-                {
-                    Marshal.ReleaseComObject(obj);
+                    return new ScreenPoint(left, top + height);
                 }
             }
         }
@@ -432,37 +368,14 @@ public sealed class WindowsForegroundWindowService : IForegroundWindowService, I
         return null;
     }
 
-    [ComImport]
-    [Guid("618736E0-3C3D-11CF-810C-00AA00389B71")]
-    [InterfaceType(ComInterfaceType.InterfaceIsDual)]
-    private interface IAccessibleCaret
-    {
-        [DispId(-5000)] object? accParent { get; }
-        [DispId(-5001)] int accChildCount { get; }
-        [DispId(-5002)] object? get_accChild(object varChild);
-        [DispId(-5003)] string? get_accName(object varChild);
-        [DispId(-5004)] string? get_accValue(object varChild);
-        [DispId(-5005)] string? get_accDescription(object varChild);
-        [DispId(-5006)] object? get_accRole(object varChild);
-        [DispId(-5007)] object? get_accState(object varChild);
-        [DispId(-5008)] string? get_accHelp(object varChild);
-        [DispId(-5009)] int get_accHelpTopic(out string pszHelpFile, object varChild);
-        [DispId(-5010)] string? get_accKeyboardShortcut(object varChild);
-        [DispId(-5011)] object? accFocus { get; }
-        [DispId(-5012)] object? accSelection { get; }
-        [DispId(-5013)] string? get_accDefaultAction(object varChild);
-        [DispId(-5014)] void accSelect(int flagsSelect, object varChild);
-        [DispId(-5015)] void accLocation(out int pxLeft, out int pyTop, out int pcxWidth, out int pcyHeight, object varChild);
-    }
-
     public ScreenPoint? TryGetCursorScreenPosition()
     {
-        if (!OperatingSystem.IsWindows())
+        if (!_native.IsWindows)
         {
             return null;
         }
 
-        return Win32Api.GetCursorPos(out var pt)
+        return _native.GetCursorPos(out var pt)
             ? new ScreenPoint(pt.X, pt.Y)
             : null;
     }
@@ -482,8 +395,8 @@ public sealed class WindowsForegroundWindowService : IForegroundWindowService, I
         inputs.Add(CreateKeyInput(Win32Api.VK_CONTROL, keyUp: true));
 
         var arr = inputs.ToArray();
-        Win32Api.SendInput((uint)arr.Length, arr, Marshal.SizeOf<Win32Api.INPUT>());
-        await Task.Delay(90, ct).ConfigureAwait(false);
+        _ = _native.SendInput(arr, out _);
+        await _native.DelayAsync(90, ct).ConfigureAwait(false);
     }
 
     public async Task RestoreAndPasteAsync(nint targetWindowHandle, CancellationToken ct = default)
@@ -498,7 +411,7 @@ public sealed class WindowsForegroundWindowService : IForegroundWindowService, I
         int delayMs = AppSettings.DefaultPasteDelayMs,
         CancellationToken ct = default)
     {
-        if (targetWindowHandle == 0 || !Win32Api.IsWindow(targetWindowHandle))
+        if (targetWindowHandle == 0 || !_native.IsWindow(targetWindowHandle))
         {
             return new PasteExecutionResult(
                 Succeeded: false,
@@ -508,7 +421,7 @@ public sealed class WindowsForegroundWindowService : IForegroundWindowService, I
         }
 
         var targetProcess = GetProcessNameForWindow(targetWindowHandle);
-        _ = Win32Api.GetWindowThreadProcessId(targetWindowHandle, out var targetPid);
+        _ = _native.GetWindowThreadProcessId(targetWindowHandle, out var targetPid);
 
         if (IsTargetBlockedByUipi(targetWindowHandle))
         {
@@ -520,20 +433,20 @@ public sealed class WindowsForegroundWindowService : IForegroundWindowService, I
                 UsedShortcut: shortcut);
         }
 
-        if (Win32Api.IsIconic(targetWindowHandle))
+        if (_native.IsIconic(targetWindowHandle))
         {
-            Win32Api.ShowWindow(targetWindowHandle, Win32Api.SW_RESTORE);
+            _native.ShowWindow(targetWindowHandle, Win32Api.SW_RESTORE);
         }
 
         TryRestoreForeground(targetWindowHandle, targetPid);
 
         // Wait up to safeDelay (polling in short slices) until the target window actually becomes foreground
         var safeDelay = Math.Clamp(delayMs, 20, 500);
-        var deadline = Environment.TickCount64 + safeDelay;
+        var deadline = _native.TickCount64 + safeDelay;
         var focusConfirmed = IsWindowForegroundOrSameProcess(targetWindowHandle, targetPid);
-        while (!focusConfirmed && Environment.TickCount64 < deadline)
+        while (!focusConfirmed && _native.TickCount64 < deadline)
         {
-            await Task.Delay(15, ct).ConfigureAwait(false);
+            await _native.DelayAsync(15, ct).ConfigureAwait(false);
             focusConfirmed = IsWindowForegroundOrSameProcess(targetWindowHandle, targetPid);
         }
 
@@ -541,7 +454,7 @@ public sealed class WindowsForegroundWindowService : IForegroundWindowService, I
         {
             // One final attempt before aborting so we never blind-paste into an unrelated window
             TryRestoreForeground(targetWindowHandle, targetPid);
-            await Task.Delay(25, ct).ConfigureAwait(false);
+            await _native.DelayAsync(25, ct).ConfigureAwait(false);
             focusConfirmed = IsWindowForegroundOrSameProcess(targetWindowHandle, targetPid);
             if (!focusConfirmed)
             {
@@ -556,7 +469,7 @@ public sealed class WindowsForegroundWindowService : IForegroundWindowService, I
         else
         {
             // Give the target window a brief settle window so it is ready to consume Ctrl+V
-            await Task.Delay(Math.Min(safeDelay, 35), ct).ConfigureAwait(false);
+            await _native.DelayAsync(Math.Min(safeDelay, 35), ct).ConfigureAwait(false);
         }
 
         var sent = SendPasteShortcut(shortcut);
@@ -569,19 +482,19 @@ public sealed class WindowsForegroundWindowService : IForegroundWindowService, I
 
     public void BringWindowToFront(nint windowHandle)
     {
-        if (windowHandle == 0 || !Win32Api.IsWindow(windowHandle))
+        if (windowHandle == 0 || !_native.IsWindow(windowHandle))
         {
             return;
         }
 
-        if (Win32Api.IsIconic(windowHandle))
+        if (_native.IsIconic(windowHandle))
         {
-            Win32Api.ShowWindow(windowHandle, Win32Api.SW_RESTORE);
+            _native.ShowWindow(windowHandle, Win32Api.SW_RESTORE);
         }
 
-        var wasTopMost = (Win32Api.GetWindowLongPtr(windowHandle, Win32Api.GWL_EXSTYLE) & Win32Api.WS_EX_TOPMOST) != 0;
+        var wasTopMost = (_native.GetWindowLongPtr(windowHandle, Win32Api.GWL_EXSTYLE) & Win32Api.WS_EX_TOPMOST) != 0;
 
-        Win32Api.SetWindowPos(
+        _native.SetWindowPos(
             windowHandle,
             Win32Api.HWND_TOPMOST,
             0, 0, 0, 0,
@@ -591,29 +504,28 @@ public sealed class WindowsForegroundWindowService : IForegroundWindowService, I
         // so they do not get permanently stuck Always-On-Top over other applications.
         if (!wasTopMost)
         {
-            Win32Api.SetWindowPos(
+            _native.SetWindowPos(
                 windowHandle,
                 Win32Api.HWND_NOTOPMOST,
                 0, 0, 0, 0,
                 Win32Api.SWP_NOMOVE | Win32Api.SWP_NOSIZE | Win32Api.SWP_NOACTIVATE);
         }
 
-        Win32Api.BringWindowToTop(windowHandle);
-        _ = Win32Api.GetWindowThreadProcessId(windowHandle, out var pid);
+        _native.BringWindowToTop(windowHandle);
+        _ = _native.GetWindowThreadProcessId(windowHandle, out var pid);
         TryRestoreForeground(windowHandle, pid);
     }
 
     public void TryEnableRoundedGlassWindow(nint windowHandle)
     {
-        if (windowHandle == 0 || !OperatingSystem.IsWindowsVersionAtLeast(10, 0, 22000))
+        if (windowHandle == 0 || !_native.IsWindows11OrGreater)
         {
             return;
         }
 
         try
         {
-            var preference = Win32Api.DWMWCP_ROUND;
-            _ = Win32Api.DwmSetWindowAttribute(windowHandle, Win32Api.DWMWA_WINDOW_CORNER_PREFERENCE, ref preference, sizeof(int));
+            _ = _native.DwmSetWindowAttribute(windowHandle, Win32Api.DWMWA_WINDOW_CORNER_PREFERENCE, Win32Api.DWMWCP_ROUND);
         }
         catch (Exception ex)
         {
@@ -623,7 +535,7 @@ public sealed class WindowsForegroundWindowService : IForegroundWindowService, I
 
     public void SetWindowCloaked(nint windowHandle, bool cloaked)
     {
-        if (windowHandle == 0 || !OperatingSystem.IsWindows())
+        if (windowHandle == 0 || !_native.IsWindows)
         {
             return;
         }
@@ -631,7 +543,7 @@ public sealed class WindowsForegroundWindowService : IForegroundWindowService, I
         try
         {
             var cloakValue = cloaked ? 1 : 0;
-            _ = Win32Api.DwmSetWindowAttribute(windowHandle, Win32Api.DWMWA_CLOAK, ref cloakValue, sizeof(int));
+            _ = _native.DwmSetWindowAttribute(windowHandle, Win32Api.DWMWA_CLOAK, cloakValue);
         }
         catch (Exception ex)
         {
@@ -641,14 +553,14 @@ public sealed class WindowsForegroundWindowService : IForegroundWindowService, I
 
     public void FlushDesktopComposition()
     {
-        if (!OperatingSystem.IsWindows())
+        if (!_native.IsWindows)
         {
             return;
         }
 
         try
         {
-            _ = Win32Api.DwmFlush();
+            _ = _native.DwmFlush();
         }
         catch
         {
@@ -658,14 +570,14 @@ public sealed class WindowsForegroundWindowService : IForegroundWindowService, I
 
     public bool IsAnimationsEnabled()
     {
-        if (!OperatingSystem.IsWindows())
+        if (!_native.IsWindows)
         {
             return true;
         }
 
         try
         {
-            return !Win32Api.SystemParametersInfoW(Win32Api.SPI_GETCLIENTAREAANIMATION, 0, out var enabled, 0) || enabled;
+            return !_native.TryGetClientAreaAnimationsEnabled(out var enabled) || enabled;
         }
         catch
         {
@@ -675,82 +587,29 @@ public sealed class WindowsForegroundWindowService : IForegroundWindowService, I
 
     private bool IsTargetBlockedByUipi(nint targetHwnd)
     {
-        if (!OperatingSystem.IsWindows() || _isCurrentProcessElevated)
+        if (!_native.IsWindows || _isCurrentProcessElevated)
         {
             return false;
         }
 
-        _ = Win32Api.GetWindowThreadProcessId(targetHwnd, out var pid);
+        _ = _native.GetWindowThreadProcessId(targetHwnd, out var pid);
         if (pid == 0 || pid == (uint)_currentProcessId)
         {
             return false;
         }
 
-        var hProcess = Win32Api.OpenProcess(Win32Api.PROCESS_QUERY_LIMITED_INFORMATION, false, pid);
-        if (hProcess == 0)
+        if (!_native.TryIsProcessElevated(pid, out var isElevated, out var lastError))
         {
             // ERROR_ACCESS_DENIED when querying a higher-integrity / elevated process
-            return Marshal.GetLastWin32Error() == Win32Api.ERROR_ACCESS_DENIED;
+            return lastError == Win32Api.ERROR_ACCESS_DENIED;
         }
 
-        try
-        {
-            return IsProcessHandleElevated(hProcess);
-        }
-        finally
-        {
-            Win32Api.CloseHandle(hProcess);
-        }
+        return isElevated;
     }
 
-    private static bool CheckCurrentProcessElevated()
+    private bool IsWindowForegroundOrSameProcess(nint targetHwnd, uint targetPid)
     {
-        if (!OperatingSystem.IsWindows())
-        {
-            return false;
-        }
-
-        try
-        {
-            using var current = Process.GetCurrentProcess();
-            return IsProcessHandleElevated(current.Handle);
-        }
-        catch
-        {
-            return false;
-        }
-    }
-
-    private static bool IsProcessHandleElevated(nint processHandle)
-    {
-        if (!Win32Api.OpenProcessToken(processHandle, Win32Api.TOKEN_QUERY, out var tokenHandle))
-        {
-            return Marshal.GetLastWin32Error() == Win32Api.ERROR_ACCESS_DENIED;
-        }
-
-        try
-        {
-            if (Win32Api.GetTokenInformation(
-                    tokenHandle,
-                    Win32Api.TokenElevation,
-                    out var elevation,
-                    Marshal.SizeOf<Win32Api.TOKEN_ELEVATION>(),
-                    out _))
-            {
-                return elevation.TokenIsElevated != 0;
-            }
-
-            return false;
-        }
-        finally
-        {
-            Win32Api.CloseHandle(tokenHandle);
-        }
-    }
-
-    private static bool IsWindowForegroundOrSameProcess(nint targetHwnd, uint targetPid)
-    {
-        var fg = Win32Api.GetForegroundWindow();
+        var fg = _native.GetForegroundWindow();
         if (fg == 0)
         {
             return false;
@@ -763,31 +622,31 @@ public sealed class WindowsForegroundWindowService : IForegroundWindowService, I
 
         if (targetPid != 0)
         {
-            _ = Win32Api.GetWindowThreadProcessId(fg, out var fgPid);
+            _ = _native.GetWindowThreadProcessId(fg, out var fgPid);
             return fgPid == targetPid;
         }
 
         return false;
     }
 
-    private static void TryRestoreForeground(nint targetHwnd, uint targetPid)
+    private void TryRestoreForeground(nint targetHwnd, uint targetPid)
     {
         if (targetPid != 0)
         {
-            Win32Api.AllowSetForegroundWindow(targetPid);
+            _native.AllowSetForegroundWindow(targetPid);
         }
 
-        if (Win32Api.SetForegroundWindow(targetHwnd))
+        if (_native.SetForegroundWindow(targetHwnd))
         {
             return;
         }
 
-        var currentThread = Win32Api.GetCurrentThreadId();
-        var foregroundHwnd = Win32Api.GetForegroundWindow();
+        var currentThread = _native.CurrentThreadId;
+        var foregroundHwnd = _native.GetForegroundWindow();
         var foregroundThread = foregroundHwnd != 0
-            ? Win32Api.GetWindowThreadProcessId(foregroundHwnd, out _)
+            ? _native.GetWindowThreadProcessId(foregroundHwnd, out _)
             : 0;
-        var targetThread = Win32Api.GetWindowThreadProcessId(targetHwnd, out _);
+        var targetThread = _native.GetWindowThreadProcessId(targetHwnd, out _);
 
         var attachedToFg = false;
         var attachedToTarget = false;
@@ -795,26 +654,26 @@ public sealed class WindowsForegroundWindowService : IForegroundWindowService, I
         {
             if (foregroundThread != 0 && foregroundThread != currentThread)
             {
-                attachedToFg = Win32Api.AttachThreadInput(currentThread, foregroundThread, true);
+                attachedToFg = _native.AttachThreadInput(currentThread, foregroundThread, true);
             }
 
             if (targetThread != 0 && targetThread != currentThread && targetThread != foregroundThread)
             {
-                attachedToTarget = Win32Api.AttachThreadInput(currentThread, targetThread, true);
+                attachedToTarget = _native.AttachThreadInput(currentThread, targetThread, true);
             }
 
-            Win32Api.SetForegroundWindow(targetHwnd);
+            _native.SetForegroundWindow(targetHwnd);
         }
         finally
         {
             if (attachedToTarget)
             {
-                Win32Api.AttachThreadInput(currentThread, targetThread, false);
+                _native.AttachThreadInput(currentThread, targetThread, false);
             }
 
             if (attachedToFg)
             {
-                Win32Api.AttachThreadInput(currentThread, foregroundThread, false);
+                _native.AttachThreadInput(currentThread, foregroundThread, false);
             }
         }
     }
@@ -871,18 +730,18 @@ public sealed class WindowsForegroundWindowService : IForegroundWindowService, I
         }
 
         var arr = inputs.ToArray();
-        var sent = Win32Api.SendInput((uint)arr.Length, arr, Marshal.SizeOf<Win32Api.INPUT>());
+        var sent = _native.SendInput(arr, out var lastError);
         if (sent != arr.Length)
         {
-            _logger.SendInputIncomplete(sent, arr.Length, shortcut.ToString(), Marshal.GetLastWin32Error());
+            _logger.SendInputIncomplete(sent, arr.Length, shortcut.ToString(), lastError);
         }
 
         return sent == arr.Length;
     }
 
-    private static bool IsKeyDown(ushort vk) => (Win32Api.GetAsyncKeyState(vk) & 0x8000) != 0;
+    private bool IsKeyDown(ushort vk) => (_native.GetAsyncKeyState(vk) & 0x8000) != 0;
 
-    private static void ReleaseIfPressed(List<Win32Api.INPUT> inputs, ushort vk, bool extended = false)
+    private void ReleaseIfPressed(List<Win32Api.INPUT> inputs, ushort vk, bool extended = false)
     {
         if (IsKeyDown(vk))
         {
@@ -890,7 +749,7 @@ public sealed class WindowsForegroundWindowService : IForegroundWindowService, I
         }
     }
 
-    private static Win32Api.INPUT CreateKeyInput(ushort vk, bool keyUp, bool extended = false)
+    private Win32Api.INPUT CreateKeyInput(ushort vk, bool keyUp, bool extended = false)
     {
         var flags = 0u;
         if (extended) flags |= Win32Api.KEYEVENTF_EXTENDEDKEY;
@@ -898,7 +757,7 @@ public sealed class WindowsForegroundWindowService : IForegroundWindowService, I
 
         var scanCode = vk == Win32Api.VK_MASK_DUMMY
             ? (ushort)0
-            : (ushort)Win32Api.MapVirtualKeyW(vk, Win32Api.MAPVK_VK_TO_VSC);
+            : (ushort)_native.MapVirtualKey(vk, Win32Api.MAPVK_VK_TO_VSC);
 
         return new Win32Api.INPUT
         {
