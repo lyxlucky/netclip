@@ -1,0 +1,161 @@
+<#
+.SYNOPSIS
+    NetClip layered test runner, Coverlet coverage aggregator, and quality gate script.
+    Compatible with both Windows PowerShell 5.1 and PowerShell 7+ (pwsh).
+#>
+[CmdletBinding()]
+param(
+    [ValidateSet('Debug', 'Release')]
+    [string]$Configuration = 'Release',
+
+    [ValidateSet('All', 'Fast', 'Unit', 'Integration', 'Security', 'Property', 'Snapshot', 'Ui', 'Architecture')]
+    [string]$Category = 'All',
+
+    [switch]$Coverage,
+
+    [switch]$NoBuild,
+
+    [double]$MinLineCoverage = 0,
+
+    [double]$MinCoreCoverage = 0,
+
+    [string]$SummaryOutputPath = ''
+)
+
+Set-StrictMode -Version Latest
+$ErrorActionPreference = 'Stop'
+
+$repoRoot = Split-Path -Parent $PSScriptRoot
+Push-Location $repoRoot
+try {
+    $resultsRoot = Join-Path $repoRoot 'TestResults'
+    $coverageRoot = Join-Path $repoRoot 'coverage'
+
+    if ($Coverage) {
+        # Clear stale coverage files so ReportGenerator only merges current run results
+        Get-ChildItem -Path (Join-Path $repoRoot 'tests') -Directory -Filter 'TestResults' -Recurse -ErrorAction SilentlyContinue |
+            Remove-Item -Recurse -Force -ErrorAction SilentlyContinue
+        if (Test-Path $resultsRoot) { Remove-Item -Recurse -Force $resultsRoot }
+        if (Test-Path $coverageRoot) { Remove-Item -Recurse -Force $coverageRoot }
+        New-Item -ItemType Directory -Force -Path $resultsRoot | Out-Null
+    }
+
+    if (-not $NoBuild) {
+        Write-Host "==> Building NetClip.sln ($Configuration, WarningsAsErrors=true)..." -ForegroundColor Cyan
+        dotnet build NetClip.sln --configuration $Configuration --no-restore -p:TreatWarningsAsErrors=true
+        if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+    }
+
+    $target = 'NetClip.sln'
+    $filter = ''
+    switch ($Category) {
+        'All'          { $target = 'NetClip.sln'; $filter = '' }
+        'Fast'         { $target = 'NetClip.sln'; $filter = 'Category=Unit|Category=Architecture' }
+        'Ui'           { $target = 'tests/NetClip.Tests.Ui/NetClip.Tests.Ui.csproj'; $filter = '' }
+        'Architecture' { $target = 'tests/NetClip.Tests.Architecture/NetClip.Tests.Architecture.csproj'; $filter = '' }
+        default        { $target = 'NetClip.sln'; $filter = "Category=$Category" }
+    }
+
+    $testArgs = @(
+        'test', $target,
+        '--configuration', $Configuration,
+        '--no-build',
+        '--verbosity', 'normal',
+        '--results-directory', $resultsRoot,
+        '--logger', 'trx'
+    )
+
+    if (-not [string]::IsNullOrWhiteSpace($filter)) {
+        $testArgs += @('--filter', $filter)
+    }
+
+    if ($Coverage) {
+        $testArgs += @(
+            '--settings', (Join-Path $repoRoot 'coverlet.runsettings'),
+            '--collect:XPlat Code Coverage'
+        )
+    }
+
+    Write-Host "==> Running tests: dotnet $($testArgs -join ' ')" -ForegroundColor Cyan
+    & dotnet @testArgs
+    if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+    if (-not $Coverage) {
+        Write-Host "==> Tests completed successfully." -ForegroundColor Green
+        exit 0
+    }
+
+    $allCobertura = @(Get-ChildItem -Path $resultsRoot -Filter 'coverage.cobertura.xml' -Recurse -File)
+    $coberturaFiles = @($allCobertura | Where-Object { $_.FullName -notmatch '[\\/]In[\\/]' })
+    if ($coberturaFiles.Count -eq 0) {
+        $coberturaFiles = $allCobertura
+    }
+    if ($coberturaFiles.Count -eq 0) {
+        Write-Error "No coverage.cobertura.xml files were produced under $resultsRoot."
+        exit 1
+    }
+
+    $reportDir = Join-Path $coverageRoot 'report'
+    $reportsArg = ($coberturaFiles | ForEach-Object { $_.FullName }) -join ';'
+    Write-Host "==> Aggregating $($coberturaFiles.Count) coverage file(s) with ReportGenerator..." -ForegroundColor Cyan
+
+    & dotnet tool run reportgenerator `
+        "-reports:$reportsArg" `
+        "-targetdir:$reportDir" `
+        "-reporttypes:HtmlInline_AzurePipelines;MarkdownSummaryGithub;XmlSummary;Cobertura" `
+        "-title:NetClip Coverage Report"
+    if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+    $summaryXmlPath = Join-Path $reportDir 'Summary.xml'
+    if (-not (Test-Path $summaryXmlPath)) {
+        Write-Error "ReportGenerator did not emit $summaryXmlPath."
+        exit 1
+    }
+
+    [xml]$summaryXml = Get-Content -Path $summaryXmlPath -Raw
+    $summaryNode = $summaryXml.CoverageReport.Summary
+    $overallLine = [double]$summaryNode.Linecoverage
+    $overallBranch = [double]$summaryNode.Branchcoverage
+
+    Write-Host ""
+    Write-Host "================ NetClip Coverage Summary ================" -ForegroundColor Green
+    Write-Host ("Overall Line Coverage:   {0:F2}% ({1}/{2})" -f $overallLine, $summaryNode.Coveredlines, $summaryNode.Coverablelines)
+    Write-Host ("Overall Branch Coverage: {0:F2}% ({1}/{2})" -f $overallBranch, $summaryNode.Coveredbranches, $summaryNode.Totalbranches)
+    Write-Host "----------------------------------------------------------"
+
+    $coreLine = 0.0
+    $assemblies = @($summaryXml.CoverageReport.Coverage.Assembly)
+    foreach ($asm in $assemblies) {
+        $name = [string]$asm.name
+        $linePct = [double]$asm.coverage
+        $branchPct = if ($asm.branchcoverage -and $asm.branchcoverage -ne 'NaN') { [double]$asm.branchcoverage } else { 0.0 }
+        Write-Host ("  {0,-28} Line: {1,6:F2}%   Branch: {2,6:F2}%" -f $name, $linePct, $branchPct)
+        if ($name -eq 'NetClip.Core') {
+            $coreLine = $linePct
+        }
+    }
+    Write-Host "==========================================================" -ForegroundColor Green
+    Write-Host "HTML report: $(Join-Path $reportDir 'index.html')"
+
+    $markdownPath = Join-Path $reportDir 'SummaryGithub.md'
+    if (-not [string]::IsNullOrWhiteSpace($SummaryOutputPath) -and (Test-Path $markdownPath)) {
+        Get-Content -Path $markdownPath -Raw | Out-File -FilePath $SummaryOutputPath -Append -Encoding utf8
+    }
+
+    $gateFailed = $false
+    if ($MinLineCoverage -gt 0 -and $overallLine -lt $MinLineCoverage) {
+        Write-Host "::error::Overall line coverage ($overallLine%) is below threshold ($MinLineCoverage%)." -ForegroundColor Red
+        $gateFailed = $true
+    }
+    if ($MinCoreCoverage -gt 0 -and $coreLine -lt $MinCoreCoverage) {
+        Write-Host "::error::NetClip.Core line coverage ($coreLine%) is below threshold ($MinCoreCoverage%)." -ForegroundColor Red
+        $gateFailed = $true
+    }
+
+    if ($gateFailed) {
+        exit 1
+    }
+}
+finally {
+    Pop-Location
+}

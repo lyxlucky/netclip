@@ -11,7 +11,7 @@ permissions:
 
 jobs:
   build-and-test:
-    name: Build, Audit & Test (Windows .NET 10)
+    name: Build, Audit, Test & Coverage Gate (Windows .NET 10)
     runs-on: windows-latest
 
     steps:
@@ -23,24 +23,35 @@ jobs:
         with:
           dotnet-version: '10.0.x'
 
-      - name: Restore dependencies
+      - name: Restore local dotnet tools (ReportGenerator)
+        run: dotnet tool restore
+
+      - name: Restore NuGet dependencies
         run: dotnet restore NetClip.sln
 
       - name: Audit vulnerable NuGet packages
         run: dotnet list NetClip.sln package --vulnerable --include-transitive
 
-      - name: Build solution (Release, WarningsAsErrors)
+      - name: Build solution (Release, WarningsAsErrors, incl. Benchmarks)
         run: dotnet build NetClip.sln --configuration Release --no-restore -p:TreatWarningsAsErrors=true
 
-      - name: Run xUnit tests with coverage
-        run: dotnet test NetClip.sln --configuration Release --no-build --verbosity normal --collect:"XPlat Code Coverage" --logger "trx;LogFileName=test-results.trx"
+      - name: Run layered tests, aggregate coverage & enforce gates
+        shell: pwsh
+        run: |
+          ./scripts/test.ps1 `
+            -Configuration Release `
+            -NoBuild `
+            -Coverage `
+            -MinLineCoverage 65 `
+            -MinCoreCoverage 82 `
+            -SummaryOutputPath $env:GITHUB_STEP_SUMMARY
 
-      - name: Upload test & coverage results
+      - name: Upload test results & coverage report
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: test-results
+          name: test-and-coverage-results
           path: |
-            **/TestResults/*.trx
-            **/TestResults/**/coverage.cobertura.xml
+            TestResults/**/*.trx
+            coverage/report/**
           if-no-files-found: ignore
