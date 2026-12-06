@@ -21,6 +21,7 @@ public partial class SettingsWindow : Window
     private DispatcherTimer? _statusAutoDismissTimer;
     private Border? _highlightedCard;
     private DispatcherTimer? _highlightTimer;
+    private string? _pendingInitialAnchorKey;
 
     public int InstantiatedTabCount => _tabViewCache.Count;
 
@@ -51,9 +52,31 @@ public partial class SettingsWindow : Window
         return !isRecordingHotkey && !hasOpenComboBoxDropDown && !alreadyHandled;
     }
 
-    public SettingsWindow(SettingsViewModel vm) : this()
+    public static (string TabKey, string? AnchorKey) ParseNavigationTarget(string? target)
+    {
+        if (string.IsNullOrWhiteSpace(target))
+        {
+            return ("general", null);
+        }
+
+        var trimmed = target.Trim();
+        var sepIdx = trimmed.IndexOf(':');
+        if (sepIdx < 0)
+        {
+            return (trimmed, null);
+        }
+
+        var tab = trimmed[..sepIdx].Trim();
+        var anchor = trimmed[(sepIdx + 1)..].Trim();
+        return (
+            string.IsNullOrEmpty(tab) ? "general" : tab,
+            string.IsNullOrEmpty(anchor) ? null : anchor);
+    }
+
+    public SettingsWindow(SettingsViewModel vm, string? initialAnchorKey = null) : this()
     {
         _boundViewModel = vm;
+        _pendingInitialAnchorKey = string.IsNullOrWhiteSpace(initialAnchorKey) ? null : initialAnchorKey.Trim();
         DataContext = vm;
         Icon = AppIconFactory.CreateWindowIcon();
         EnsureActiveTabContent(vm.ActiveTab);
@@ -62,6 +85,13 @@ public partial class SettingsWindow : Window
         vm.ScrollToAnchorRequested += OnScrollToAnchorRequested;
         Opened += (_, _) =>
         {
+            if (!string.IsNullOrWhiteSpace(_pendingInitialAnchorKey))
+            {
+                var anchorToScroll = _pendingInitialAnchorKey;
+                _pendingInitialAnchorKey = null;
+                OnScrollToAnchorRequested(this, anchorToScroll);
+            }
+
             // Defer live DB/network/registry metric refresh until after the initial layout & GPU frame commit
             // so opening SettingsWindow never stalls first-frame presentation.
             Dispatcher.UIThread.Post(async () =>

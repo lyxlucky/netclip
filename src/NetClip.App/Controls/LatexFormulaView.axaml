@@ -72,7 +72,8 @@
         <ctrl:SyntaxHighlightedTextBlock x:Name="FallbackSourceText"
                                          LanguageKind="Latex"
                                          FontFamily="{DynamicResource MonoFontFamily}"
-                                         FontSize="12"
+                                         FontSize="{DynamicResource DynamicMonoFontSize}"
+                                         LineHeight="{DynamicResource DynamicMonoLineHeight}"
                                          TextWrapping="Wrap" />
       </Border>
     </Panel>

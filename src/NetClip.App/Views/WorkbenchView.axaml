@@ -554,6 +554,7 @@
                                        ctrl:SearchHighlight.Query="{Binding $parent[UserControl].((vm:MainWindowViewModel)DataContext).EffectiveHighlightQuery}"
                                        ctrl:SearchHighlight.MatchMode="{Binding $parent[UserControl].((vm:MainWindowViewModel)DataContext).EffectiveHighlightMatchMode}"
                                        FontSize="{DynamicResource DynamicListFontSize}"
+                                       LineHeight="{DynamicResource DynamicListLineHeight}"
                                        FontWeight="SemiBold"
                                        TextTrimming="CharacterEllipsis"
                                        VerticalAlignment="Center"
@@ -571,15 +572,16 @@
                                    Classes="RowMetaText ClipSummary"
                                    Classes.mono="{Binding IsMonoPreview}"
                                    FontSize="{DynamicResource DynamicListSubFontSize}"
+                                   LineHeight="{DynamicResource DynamicListSubLineHeight}"
                                    Foreground="{DynamicResource OnSurfaceVariantBrush}"
                                    TextTrimming="CharacterEllipsis"
                                    MaxLines="1" />
 
                         <Grid ColumnDefinitions="*,Auto">
                           <TextBlock Grid.Column="0" Text="{Binding WorkbenchMetaLeft}"
-                                     Classes="BodySm RowMetaText" TextTrimming="CharacterEllipsis" />
+                                     Classes="ClipMeta RowMetaText" TextTrimming="CharacterEllipsis" />
                           <TextBlock Grid.Column="1" Text="{Binding WorkbenchMetaRight}"
-                                     Classes="BodySm RowMetaText" Margin="8,0,0,0" />
+                                     Classes="ClipMeta RowMetaText" Margin="8,0,0,0" />
                         </Grid>
                       </StackPanel>
                     </Grid>
@@ -900,7 +902,8 @@
                           <ctrl:SyntaxHighlightedTextBlock CodeText="{Binding SelectedEntry.FullText}"
                                                            LanguageKind="Latex"
                                                            FontFamily="{DynamicResource MonoFontFamily}"
-                                                           FontSize="12"
+                                                           FontSize="{DynamicResource DynamicMonoFontSize}"
+                                                           LineHeight="{DynamicResource DynamicMonoLineHeight}"
                                                            TextWrapping="Wrap" />
                         </ScrollViewer>
                       </Border>
@@ -925,9 +928,11 @@
                             <Panel Margin="0,0,0,6">
                               <SelectableTextBlock IsVisible="{Binding !IsFormula}"
                                                    Text="{Binding RawText}"
-                                                   Classes="BodyMd"
-                                                   TextWrapping="Wrap"
-                                                   LineHeight="20" />
+                                                   FontFamily="{DynamicResource AppFontFamily}"
+                                                   FontSize="{DynamicResource DynamicListFontSize}"
+                                                   LineHeight="{DynamicResource DynamicListLineHeight}"
+                                                   FontWeight="{DynamicResource DynamicListFontWeight}"
+                                                   TextWrapping="Wrap" />
                               <Border IsVisible="{Binding IsFormula}"
                                       CornerRadius="6"
                                       Padding="10,8"
@@ -977,8 +982,8 @@
                                 Padding="10,12,10,12">
                           <TextBlock Text="{Binding InspectorLineNumbersText}"
                                      FontFamily="{DynamicResource MonoFontFamily}"
-                                     FontSize="12"
-                                     LineHeight="18"
+                                     FontSize="{DynamicResource DynamicMonoFontSize}"
+                                     LineHeight="{DynamicResource DynamicMonoLineHeight}"
                                      TextAlignment="Right"
                                      Foreground="{DynamicResource OnSurfaceVariantBrush}" />
                         </Border>
@@ -989,8 +994,8 @@
                                                          IsDiffMode="{Binding IsInspectorDiffActive}"
                                                          IsSyntaxHighlightingEnabled="{Binding !IsInspectorTabHex}"
                                                          FontFamily="{DynamicResource MonoFontFamily}"
-                                                         FontSize="12"
-                                                         LineHeight="18"
+                                                         FontSize="{DynamicResource DynamicMonoFontSize}"
+                                                         LineHeight="{DynamicResource DynamicMonoLineHeight}"
                                                          TextWrapping="{Binding IsInspectorWordWrap, Converter={x:Static conv:ClipboardConverters.BoolToWrap}}" />
                       </Grid>
                     </ScrollViewer>
@@ -1200,6 +1205,7 @@
             <Grid Grid.Row="2" RowDefinitions="*,Auto,Auto,Auto" Margin="16" RowSpacing="10">
               <!-- Interactive Image Canvas with Checkerboard Alpha Backdrop + Full-Res Zoom + Drag-to-Pan -->
               <Border Grid.Row="0"
+                      Tag="InspectorImageZoomSurface"
                       CornerRadius="8"
                       Background="{DynamicResource CheckerboardBrush}"
                       BorderBrush="{DynamicResource OutlineVariantBrush}"

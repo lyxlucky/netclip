@@ -4,6 +4,8 @@ using Avalonia.Input;
 using Avalonia.Interactivity;
 using Avalonia.Platform.Storage;
 using Avalonia.Threading;
+using Avalonia.VisualTree;
+using NetClip.App.Controls;
 using NetClip.App.Services;
 using NetClip.App.ViewModels;
 using NetClip.Core.Abstractions;
@@ -29,6 +31,7 @@ public partial class MainWindow : Window
         InitializeComponent();
         BorderlessWindowResizeHelper.Attach(this);
         AddHandler(KeyDownEvent, OnWindowKeyDown, RoutingStrategies.Tunnel);
+        AddHandler(PointerWheelChangedEvent, OnWindowPointerWheelChanged, RoutingStrategies.Tunnel);
         PropertyChanged += (_, args) =>
         {
             if (args.Property == WindowStateProperty)
@@ -159,9 +162,69 @@ public partial class MainWindow : Window
         base.OnClosing(e);
     }
 
+    private void OnWindowPointerWheelChanged(object? sender, PointerWheelEventArgs e)
+    {
+        if (DataContext is not MainWindowViewModel vm)
+        {
+            return;
+        }
+
+        var mods = e.KeyModifiers & (KeyModifiers.Control | KeyModifiers.Alt | KeyModifiers.Meta);
+        if (mods != KeyModifiers.Control || Math.Abs(e.Delta.Y) <= 0.01)
+        {
+            return;
+        }
+
+        if (IsInsideDedicatedZoomSurface(e.Source as Visual))
+        {
+            return;
+        }
+
+        vm.AdjustTypographyZoom(e.Delta.Y > 0 ? +1 : -1);
+        e.Handled = true;
+    }
+
+    internal static bool IsInsideDedicatedZoomSurface(Visual? source)
+    {
+        if (source is null)
+        {
+            return false;
+        }
+
+        if (source is Image || source.FindAncestorOfType<Image>() is not null)
+        {
+            return true;
+        }
+
+        foreach (var visual in source.GetSelfAndVisualAncestors())
+        {
+            if (visual is Border b && string.Equals(b.Tag as string, "InspectorImageZoomSurface", StringComparison.Ordinal))
+            {
+                return true;
+            }
+
+            if (visual is ScrollViewer sv && string.Equals(sv.Name, "InspectorZoomScrollViewer", StringComparison.Ordinal))
+            {
+                return true;
+            }
+
+            if (visual is LatexFormulaView { CompactMode: false })
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
     private void OnWindowKeyDown(object? sender, KeyEventArgs e)
     {
         if (DataContext is not MainWindowViewModel vm) return;
+
+        if (QuickPasteWindow.TryHandleTypographyZoomKey(e, vm))
+        {
+            return;
+        }
 
         var isEditingText = e.Source is TextBox;
         var s = vm.CurrentSettingsSnapshot;

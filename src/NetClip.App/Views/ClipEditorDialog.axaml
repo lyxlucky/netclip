@@ -136,7 +136,7 @@
                          AcceptsReturn="True"
                          TextWrapping="Wrap"
                          FontFamily="{DynamicResource MonoFontFamily}"
-                         FontSize="12"
+                         FontSize="{DynamicResource DynamicMonoFontSize}"
                          BorderThickness="0"
                          Background="Transparent"
                          Padding="12"

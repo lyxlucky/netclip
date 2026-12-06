@@ -410,11 +410,13 @@ public partial class App : Application
             return;
         }
 
+        var (resolvedTab, resolvedAnchor) = SettingsWindow.ParseNavigationTarget(tabKey);
+
         if (_settingsWindow is not null)
         {
             if (_settingsWindow.DataContext is SettingsViewModel existingVm)
             {
-                existingVm.SelectTabCommand.Execute(tabKey);
+                existingVm.RequestNavigateToTabAndAnchor(resolvedTab, resolvedAnchor);
             }
 
             if (_settingsWindow.WindowState == WindowState.Minimized)
@@ -456,7 +458,7 @@ public partial class App : Application
             _mainViewModel?.PauseCaptureHotkeyHasConflict ?? false,
             _urlPreviewService,
             syncGlobalHotkeysAsync: () => SyncAllGlobalHotkeysAsync());
-        vm.SelectTabCommand.Execute(tabKey);
+        vm.SelectTabCommand.Execute(resolvedTab);
         vm.RequestOpenLanPairing += (_, _) => _ = RunUiTaskSafelyAsync(async () =>
         {
             var draft = vm.GetLanPairingDefaults();
@@ -473,7 +475,7 @@ public partial class App : Application
         vm.StatusFeedback += (_, msg) => _mainViewModel?.NotifyStatus(msg);
 
         var referenceWindow = GetBestActiveOwner();
-        _settingsWindow = new SettingsWindow(vm);
+        _settingsWindow = new SettingsWindow(vm, resolvedAnchor);
         ThemeAppearanceService.RegisterWindow(_settingsWindow, _historyService.CurrentSettings);
         _settingsWindow.Closed += (_, _) => _settingsWindow = null;
         WindowPlacementHelper.PrepareCenteredOnScreen(_settingsWindow, referenceWindow, _foregroundWindowService);
@@ -1228,6 +1230,10 @@ public partial class App : Application
             settings.AutoRevertDebugLogAfter30Min,
             settings.EnableStructuredJsonLog);
         ThemeAppearanceService.ApplyAll(settings);
+        if (_settingsWindow?.DataContext is SettingsViewModel openSettingsVm)
+        {
+            openSettingsVm.SyncFromExternalSettingsIfClean(settings);
+        }
 
         var pausedUntilUtc = _historyService?.CapturePausedUntilUtc;
         var isTemporarilyPaused = pausedUntilUtc.HasValue;
