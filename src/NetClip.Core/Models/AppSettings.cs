@@ -31,6 +31,13 @@ public enum ListRowDensity
     Comfortable = 2
 }
 
+public enum ListFontWeightPreset
+{
+    Regular = 0,
+    Medium = 1,
+    SemiBold = 2
+}
+
 public enum TrayLeftClickAction
 {
     OpenTrayPopover = 0,
@@ -50,6 +57,18 @@ public sealed record AppSettings
     public const int DefaultPasteDelayMs = 70;
     public const int DefaultLanSyncPort = 23443;
     public const string DefaultAccentColorHex = "#900708";
+    public const string DefaultUiFontFamily = "Reddit Sans + 微软雅黑 UI";
+    public const string DefaultMonoFontFamily = "Reddit Mono";
+    public const string DefaultCjkFallbackDisplay = "自动 (微软雅黑 UI)";
+    public const int MinListFontSize = 10;
+    public const int MaxListFontSize = 24;
+    public const int DefaultListFontSize = 13;
+    public const int MinMonoFontSize = 10;
+    public const int MaxMonoFontSize = 24;
+    public const int DefaultMonoFontSize = 12;
+    public const int MinQuickPasteSummaryMaxLines = 1;
+    public const int MaxQuickPasteSummaryMaxLines = 3;
+    public const int DefaultQuickPasteSummaryMaxLines = 1;
 
     // Storage & Quotas (Screen 06)
     public int MaxHistoryItems { get; init; } = 5000;
@@ -98,10 +117,14 @@ public sealed record AppSettings
     public WindowBackdropMaterial WindowMaterial { get; init; } = WindowBackdropMaterial.Mica;
     public string BlurIntensity { get; init; } = "Mica";
     public int WindowOpacityPercent { get; init; } = 92;
-    public string UiFontFamily { get; init; } = "Reddit Sans + 微软雅黑 UI";
-    public string MonoFontFamily { get; init; } = "Reddit Mono";
-    public int ListFontSize { get; init; } = 13;
+    public string UiFontFamily { get; init; } = DefaultUiFontFamily;
+    public string CjkFallbackFontFamily { get; init; } = string.Empty;
+    public string MonoFontFamily { get; init; } = DefaultMonoFontFamily;
+    public int ListFontSize { get; init; } = DefaultListFontSize;
+    public int MonoFontSize { get; init; } = DefaultMonoFontSize;
+    public ListFontWeightPreset ListFontWeight { get; init; } = ListFontWeightPreset.Regular;
     public ListRowDensity RowDensity { get; init; } = ListRowDensity.Standard;
+    public int QuickPasteSummaryMaxLines { get; init; } = DefaultQuickPasteSummaryMaxLines;
 
     // Window Position & Persisted Geometry (Screen 05)
     public WindowPositionMode WindowPositionMode { get; init; } = WindowPositionMode.AtCaret;

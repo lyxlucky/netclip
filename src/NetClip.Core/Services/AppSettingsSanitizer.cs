@@ -52,9 +52,16 @@ public static partial class AppSettingsSanitizer
             BlurIntensity = string.IsNullOrWhiteSpace(settings.BlurIntensity) ? defaults.BlurIntensity : settings.BlurIntensity.Trim(),
             WindowOpacityPercent = Math.Clamp(settings.WindowOpacityPercent, 60, 100),
             UiFontFamily = string.IsNullOrWhiteSpace(settings.UiFontFamily) ? defaults.UiFontFamily : settings.UiFontFamily.Trim(),
+            CjkFallbackFontFamily = NormalizeCjkFallbackFontFamily(settings.CjkFallbackFontFamily),
             MonoFontFamily = string.IsNullOrWhiteSpace(settings.MonoFontFamily) ? defaults.MonoFontFamily : settings.MonoFontFamily.Trim(),
-            ListFontSize = Math.Clamp(settings.ListFontSize, 11, 18),
+            ListFontSize = Math.Clamp(settings.ListFontSize, AppSettings.MinListFontSize, AppSettings.MaxListFontSize),
+            MonoFontSize = Math.Clamp(settings.MonoFontSize, AppSettings.MinMonoFontSize, AppSettings.MaxMonoFontSize),
+            ListFontWeight = Enum.IsDefined(settings.ListFontWeight) ? settings.ListFontWeight : defaults.ListFontWeight,
             RowDensity = Enum.IsDefined(settings.RowDensity) ? settings.RowDensity : defaults.RowDensity,
+            QuickPasteSummaryMaxLines = Math.Clamp(
+                settings.QuickPasteSummaryMaxLines,
+                AppSettings.MinQuickPasteSummaryMaxLines,
+                AppSettings.MaxQuickPasteSummaryMaxLines),
             WindowPositionMode = Enum.IsDefined(settings.WindowPositionMode) ? settings.WindowPositionMode : defaults.WindowPositionMode,
             IgnoredApps = (settings.IgnoredApps ?? Array.Empty<string>())
                 .Where(a => !string.IsNullOrWhiteSpace(a))
@@ -153,6 +160,23 @@ public static partial class AppSettingsSanitizer
             SavedWorkbenchWidth = null,
             SavedWorkbenchHeight = null
         };
+    }
+
+    private static string NormalizeCjkFallbackFontFamily(string? raw)
+    {
+        if (string.IsNullOrWhiteSpace(raw))
+        {
+            return string.Empty;
+        }
+
+        var trimmed = raw.Trim();
+        if (string.Equals(trimmed, AppSettings.DefaultCjkFallbackDisplay, StringComparison.OrdinalIgnoreCase) ||
+            string.Equals(trimmed, "自动", StringComparison.OrdinalIgnoreCase))
+        {
+            return string.Empty;
+        }
+
+        return trimmed;
     }
 
     private static string NormalizeAccentHex(string? hex, string fallback)
