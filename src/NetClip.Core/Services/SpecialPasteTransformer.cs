@@ -28,7 +28,8 @@ public enum SpecialPasteTransform
     ExpandTemplate = 19,
     WrapLatexInline = 20,
     WrapLatexDisplay = 21,
-    StripLatexDelimiters = 22
+    StripLatexDelimiters = 22,
+    CleanUrlTrackingParams = 23
 }
 
 /// <summary>
@@ -74,6 +75,7 @@ public static partial class SpecialPasteTransformer
         SpecialPasteTransform.WrapLatexInline => "包裹为行内公式 ($...$)",
         SpecialPasteTransform.WrapLatexDisplay => "包裹为块级公式 ($$...$$)",
         SpecialPasteTransform.StripLatexDelimiters => "剥离 LaTeX 定界符",
+        SpecialPasteTransform.CleanUrlTrackingParams => "清理 URL 追踪参数 (纯净链接)",
         _ => transform.ToString()
     };
 
@@ -118,6 +120,7 @@ public static partial class SpecialPasteTransformer
             SpecialPasteTransform.WrapLatexInline => LatexNormalizer.WrapInline(text),
             SpecialPasteTransform.WrapLatexDisplay => LatexNormalizer.WrapDisplay(text),
             SpecialPasteTransform.StripLatexDelimiters => LatexNormalizer.StripDelimiters(text),
+            SpecialPasteTransform.CleanUrlTrackingParams => UrlCanonicalizer.StripTrackingParameters(text),
             _ => text
         };
     }

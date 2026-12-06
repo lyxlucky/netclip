@@ -20,6 +20,7 @@ using NetClip.Infrastructure.Logging;
 using NetClip.Infrastructure.Storage;
 using NetClip.Infrastructure.Sync;
 using NetClip.Infrastructure.Updates;
+using NetClip.Infrastructure.UrlPreview;
 using NetClip.Platform.Windows;
 using Serilog;
 
@@ -42,6 +43,7 @@ public partial class App : Application
     private IUpdateCheckService? _updateCheckService;
     private ILatexRenderService? _latexRenderService;
     private AsyncLatexRenderCache? _latexRenderCache;
+    private IUrlPreviewService? _urlPreviewService;
     private IOcrService _ocrService = PluggablePlaceholderOcrService.Instance;
     private PasteExecutionCoordinator? _pasteCoordinator;
 
@@ -117,6 +119,7 @@ public partial class App : Application
         services.AddSingleton<IClipboardRepository, SqliteClipboardRepository>();
         services.AddSingleton<ISettingsRepository, SqliteSettingsRepository>();
         services.AddSingleton<ILanPeerRepository, SqliteLanPeerRepository>();
+        services.AddSingleton<IUrlPreviewRepository, SqliteUrlPreviewRepository>();
         services.AddSingleton<IImageStorageService>(sp => new LocalImageStorageService(
             _storagePaths.ImagesDirectory,
             sp.GetRequiredService<ILogger<LocalImageStorageService>>()));
@@ -165,6 +168,11 @@ public partial class App : Application
         }
 
         services.AddSingleton<IClipboardHistoryService, ClipboardHistoryService>();
+        services.AddSingleton<IUrlPreviewService>(sp => new UrlPreviewService(
+            sp.GetRequiredService<IUrlPreviewRepository>(),
+            () => sp.GetRequiredService<IClipboardHistoryService>().CurrentSettings,
+            _storagePaths.UrlPreviewCacheDirectory,
+            sp.GetRequiredService<ILogger<UrlPreviewService>>()));
         services.AddSingleton<ILanSyncService, LanSyncService>();
         services.AddSingleton<PasteExecutionCoordinator>();
         services.AddSingleton<MainWindowViewModel>(sp => new MainWindowViewModel(
@@ -193,6 +201,7 @@ public partial class App : Application
         _updateCheckService = _serviceProvider.GetRequiredService<IUpdateCheckService>();
         _latexRenderService = _serviceProvider.GetRequiredService<ILatexRenderService>();
         _latexRenderCache = _serviceProvider.GetRequiredService<AsyncLatexRenderCache>();
+        _urlPreviewService = _serviceProvider.GetRequiredService<IUrlPreviewService>();
         AsyncLatexRenderCache.ConfigureShared(_latexRenderCache);
         _ocrService = _serviceProvider.GetRequiredService<IOcrService>();
         _pasteCoordinator = _serviceProvider.GetRequiredService<PasteExecutionCoordinator>();
@@ -637,6 +646,7 @@ public partial class App : Application
 
             _clipboardMonitor.Start();
             _ = RunStartupOrphanImageCleanupAsync(_shutdownCts.Token);
+            _ = RunStartupUrlPreviewCacheMaintenanceAsync(_shutdownCts.Token);
 
             var shouldShowWorkbenchOnStartup =
                 settings.HasCompletedOnboarding &&
@@ -723,6 +733,23 @@ public partial class App : Application
         catch (Exception ex)
         {
             _logger?.StartupOrphanCleanupError(ex.Message);
+        }
+    }
+
+    private async Task RunStartupUrlPreviewCacheMaintenanceAsync(CancellationToken ct)
+    {
+        if (_urlPreviewService is null) return;
+        try
+        {
+            await Task.Delay(TimeSpan.FromSeconds(15), ct).ConfigureAwait(false);
+            await _urlPreviewService.PruneCacheAsync(ct).ConfigureAwait(false);
+        }
+        catch (OperationCanceledException)
+        {
+        }
+        catch (Exception ex)
+        {
+            _logger?.StartupOrphanCleanupError($"UrlPreviewCacheMaintenance: {ex.Message}");
         }
     }
 

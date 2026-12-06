@@ -17,6 +17,9 @@ public sealed partial class ClipboardEntryViewModel : ObservableObject, IDisposa
     private bool _thumbnailRequested;
     private bool _fullImageRequested;
     private LatexDetectionResult? _latexDetection;
+    private ParsedUrlDetails? _parsedUrl;
+    private bool _parsedUrlComputed;
+    private IReadOnlyList<ParsedUrlDetails>? _extractedUrls;
     private bool _disposed;
 
     [ObservableProperty]
@@ -155,6 +158,27 @@ public sealed partial class ClipboardEntryViewModel : ObservableObject, IDisposa
     public bool HasDetectedColor => !string.IsNullOrEmpty(DetectedColorHex);
     public string? DetectedUrl { get; }
     public bool HasOpenableUrl => !string.IsNullOrEmpty(DetectedUrl);
+    public ParsedUrlDetails? ParsedUrl
+    {
+        get
+        {
+            if (!_parsedUrlComputed)
+            {
+                _parsedUrlComputed = true;
+                if (!string.IsNullOrEmpty(DetectedUrl) && UrlCanonicalizer.TryParse(DetectedUrl, out var parsed))
+                {
+                    _parsedUrl = parsed;
+                }
+            }
+
+            return _parsedUrl;
+        }
+    }
+    public IReadOnlyList<ParsedUrlDetails> ExtractedUrls => _extractedUrls ??=
+        IsText && !HasOpenableUrl
+            ? UrlExtractionHelper.ExtractUrls(FullText)
+            : Array.Empty<ParsedUrlDetails>();
+    public bool HasExtractedUrls => ExtractedUrls.Count > 0;
     public bool IsPinned => Model.IsPinned;
     public bool HasRichFormats => Model.HasRichFormats;
     public string RichFormatBadgeLabel
@@ -404,24 +428,9 @@ public sealed partial class ClipboardEntryViewModel : ObservableObject, IDisposa
 
     public static string? TryDetectOpenableUrl(string? text)
     {
-        if (string.IsNullOrWhiteSpace(text) || text.Length > 2048)
-        {
-            return null;
-        }
-
-        var trimmed = text.Trim();
-        if (trimmed.IndexOfAny(['\r', '\n', ' ', '\t']) >= 0)
-        {
-            return null;
-        }
-
-        if (Uri.TryCreate(trimmed, UriKind.Absolute, out var uri) &&
-            (uri.Scheme == Uri.UriSchemeHttps || uri.Scheme == Uri.UriSchemeHttp))
-        {
-            return uri.AbsoluteUri;
-        }
-
-        return null;
+        return UrlCanonicalizer.TryParse(text, out var details) && details is not null
+            ? details.OriginalUrl
+            : null;
     }
 
     public void Dispose()
