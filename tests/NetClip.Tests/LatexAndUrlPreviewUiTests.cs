@@ -182,7 +182,7 @@ public sealed class LatexAndUrlPreviewUiTests : IDisposable
         {
             await using var verCmd = conn.CreateCommand();
             verCmd.CommandText = "PRAGMA user_version;";
-            Assert.Equal(10L, (long)(await verCmd.ExecuteScalarAsync())!);
+            Assert.Equal((long)SchemaMigrator.LatestSchemaVersion, (long)(await verCmd.ExecuteScalarAsync())!);
 
             await using var tblCmd = conn.CreateCommand();
             tblCmd.CommandText = "SELECT name FROM sqlite_master WHERE type='table' AND name='url_previews';";

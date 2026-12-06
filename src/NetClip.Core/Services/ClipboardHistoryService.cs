@@ -41,6 +41,9 @@ public sealed class ClipboardHistoryService : IClipboardHistoryService, IDisposa
     private readonly object _deferredImageLock = new();
     private readonly Dictionary<string, (Guid Token, ITimer Timer)> _deferredImageDeletes = new(StringComparer.OrdinalIgnoreCase);
 
+    private readonly object _statsGate = new();
+    private Task<ClipboardStats>? _inFlightStatsTask;
+
     private bool _disposed;
 
     public ClipboardHistoryService(
@@ -343,7 +346,35 @@ public sealed class ClipboardHistoryService : IClipboardHistoryService, IDisposa
         => _repository.GetFormatsAsync(entryId, ct);
 
     public Task<ClipboardStats> GetStatsAsync(CancellationToken ct = default)
-        => _repository.GetStatsAsync(ct);
+    {
+        Task<ClipboardStats> sharedTask;
+        lock (_statsGate)
+        {
+            if (_inFlightStatsTask is null || _inFlightStatsTask.IsCompleted)
+            {
+                _inFlightStatsTask = ExecuteSharedStatsQueryAsync();
+            }
+
+            sharedTask = _inFlightStatsTask;
+        }
+
+        return ct.CanBeCanceled ? sharedTask.WaitAsync(ct) : sharedTask;
+    }
+
+    private async Task<ClipboardStats> ExecuteSharedStatsQueryAsync()
+    {
+        try
+        {
+            return await _repository.GetStatsAsync(CancellationToken.None).ConfigureAwait(false);
+        }
+        finally
+        {
+            lock (_statsGate)
+            {
+                _inFlightStatsTask = null;
+            }
+        }
+    }
 
     public async Task<bool> CopyToClipboardAsync(
         ClipboardEntry entry,

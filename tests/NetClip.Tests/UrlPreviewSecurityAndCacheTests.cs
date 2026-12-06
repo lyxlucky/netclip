@@ -553,7 +553,7 @@ public sealed class UrlPreviewSecurityAndCacheTests : IDisposable
             await using var verCmd = conn.CreateCommand();
             verCmd.CommandText = "PRAGMA user_version;";
             var version = Convert.ToInt32(await verCmd.ExecuteScalarAsync());
-            Assert.Equal(10, version);
+            Assert.Equal(SchemaMigrator.LatestSchemaVersion, version);
 
             await using var tblCmd = conn.CreateCommand();
             tblCmd.CommandText = "SELECT COUNT(*) FROM sqlite_master WHERE type='table' AND name='url_previews';";

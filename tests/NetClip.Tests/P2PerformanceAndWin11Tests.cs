@@ -13,6 +13,7 @@ using NetClip.Infrastructure.Data;
 using NetClip.Infrastructure.Logging;
 using NetClip.Infrastructure.Storage;
 using NetClip.Platform.Windows;
+using NSubstitute;
 using Xunit;
 
 namespace NetClip.Tests;
@@ -129,8 +130,141 @@ public sealed class P2PerformanceAndWin11Tests : IAsyncLifetime
         Assert.Contains("idx_entries_created_at", indexes);
         Assert.Contains("idx_entries_most_pasted", indexes);
         Assert.Contains("idx_auto_rules_group", indexes);
+        Assert.Contains("idx_entries_stats_cover", indexes);
 
         await _repo.VacuumAsync();
+    }
+
+    [Fact]
+    public async Task SchemaMigrator_V11_StatsQueryUsesCoveringIndex_AndUpgradesFromV10()
+    {
+        Assert.True(SchemaMigrator.LatestSchemaVersion >= 11);
+
+        var dbPath = Path.Combine(_tempDir, "v11_stats_cover.db");
+        var factory = new SqliteConnectionFactory(dbPath, pooling: false);
+        var repo = new SqliteClipboardRepository(factory);
+        await repo.InitializeAsync();
+
+        var now = DateTimeOffset.UtcNow;
+        await repo.UpsertAsync(new ClipboardEntry
+        {
+            ContentType = ClipboardContentType.Text,
+            SemanticKind = SemanticClipKind.Code,
+            ContentHash = ContentHashHelper.ComputeTextHash("var x = 1;"),
+            TextContent = "var x = 1;",
+            PreviewText = "var x = 1;",
+            ByteSize = 10,
+            IsPinned = true,
+            CreatedAtUtc = now,
+            LastUsedAtUtc = now
+        });
+
+        // Verify SQLite chooses the covering index for the GetStatsAsync aggregation query
+        await using (var conn = await factory.CreateOpenConnectionAsync())
+        {
+            var planLines = new List<string>();
+            await using (var planCmd = conn.CreateCommand())
+            {
+                planCmd.CommandText = """
+                    EXPLAIN QUERY PLAN
+                    SELECT
+                        COUNT(*),
+                        COALESCE(SUM(CASE WHEN content_type = 0 THEN 1 ELSE 0 END), 0),
+                        COALESCE(SUM(CASE WHEN content_type = 1 THEN 1 ELSE 0 END), 0),
+                        COALESCE(SUM(CASE WHEN content_type = 2 THEN 1 ELSE 0 END), 0),
+                        COALESCE(SUM(CASE WHEN is_pinned = 1 THEN 1 ELSE 0 END), 0),
+                        COALESCE(SUM(CASE WHEN semantic_kind IN (1, 2) THEN 1 ELSE 0 END), 0),
+                        COALESCE(SUM(CASE WHEN semantic_kind = 3 THEN 1 ELSE 0 END), 0),
+                        COALESCE(SUM(CASE WHEN semantic_kind IN (0, 4, 6, 7) THEN 1 ELSE 0 END), 0),
+                        COALESCE(SUM(CASE WHEN created_at_utc >= @today_start THEN 1 ELSE 0 END), 0),
+                        COALESCE(SUM(CASE WHEN is_from_lan = 1 THEN 1 ELSE 0 END), 0),
+                        COALESCE(SUM(CASE WHEN content_type = 1 THEN byte_size ELSE 0 END), 0),
+                        COALESCE(SUM(CASE WHEN semantic_kind = 4 THEN 1 ELSE 0 END), 0),
+                        COALESCE(SUM(CASE WHEN semantic_kind = 7 THEN 1 ELSE 0 END), 0)
+                    FROM clipboard_entries;
+                    """;
+                planCmd.Parameters.AddWithValue("@today_start", now.AddHours(-1).ToString("O"));
+
+                await using var reader = await planCmd.ExecuteReaderAsync();
+                while (await reader.ReadAsync())
+                {
+                    planLines.Add(reader.GetString(3));
+                }
+            }
+
+            Assert.Contains(planLines, line =>
+                line.Contains("COVERING INDEX", StringComparison.OrdinalIgnoreCase) &&
+                line.Contains("idx_entries_stats_cover", StringComparison.OrdinalIgnoreCase));
+
+            // Simulate legacy v10 DB upgrade -> v11
+            await using (var downgradeCmd = conn.CreateCommand())
+            {
+                downgradeCmd.CommandText = """
+                    DROP INDEX IF EXISTS idx_entries_stats_cover;
+                    PRAGMA user_version = 10;
+                    """;
+                await downgradeCmd.ExecuteNonQueryAsync();
+            }
+
+            await SchemaMigrator.MigrateAsync(conn);
+
+            await using var verCmd = conn.CreateCommand();
+            verCmd.CommandText = "PRAGMA user_version;";
+            Assert.Equal((long)SchemaMigrator.LatestSchemaVersion, (long)(await verCmd.ExecuteScalarAsync())!);
+
+            await using var idxCmd = conn.CreateCommand();
+            idxCmd.CommandText = "SELECT COUNT(*) FROM sqlite_master WHERE type='index' AND name='idx_entries_stats_cover';";
+            Assert.Equal(1L, Convert.ToInt64(await idxCmd.ExecuteScalarAsync()));
+        }
+
+        var stats = await repo.GetStatsAsync();
+        Assert.Equal(1, stats.TotalCount);
+        Assert.Equal(1, stats.PinnedCount);
+        Assert.Equal(1, stats.CodeJsonCount);
+    }
+
+    [Fact]
+    public async Task ClipboardHistoryService_GetStatsAsync_CoalescesConcurrentCallsWithoutPoisoningOnCancel()
+    {
+        var gate = new TaskCompletionSource<ClipboardStats>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var callCount = 0;
+        var expected = new ClipboardStats(TotalCount: 42, TextCount: 40, ImageCount: 2, FilesCount: 0, PinnedCount: 3);
+
+        var mockRepo = NSubstitute.Substitute.For<IClipboardRepository>();
+        mockRepo.GetStatsAsync(NSubstitute.Arg.Any<CancellationToken>())
+            .Returns(_ =>
+            {
+                var n = Interlocked.Increment(ref callCount);
+                return n == 1 ? gate.Task : Task.FromResult(expected with { TotalCount = 43 });
+            });
+        var mockSettings = NSubstitute.Substitute.For<ISettingsRepository>();
+        var mockImg = NSubstitute.Substitute.For<IImageStorageService>();
+        var mockGw = NSubstitute.Substitute.For<IClipboardGateway>();
+        var mockFg = NSubstitute.Substitute.For<IForegroundWindowService>();
+
+        using var svc = new ClipboardHistoryService(mockRepo, mockSettings, mockImg, mockGw, mockFg);
+
+        using var cancelCts = new CancellationTokenSource();
+        var t1 = svc.GetStatsAsync();
+        var t2 = svc.GetStatsAsync();
+        var tCanceled = svc.GetStatsAsync(cancelCts.Token);
+        var t3 = svc.GetStatsAsync();
+
+        // Cancel one waiter while shared DB query is still in flight
+        cancelCts.Cancel();
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => tCanceled);
+
+        // Complete the single underlying query
+        gate.SetResult(expected);
+        var results = await Task.WhenAll(t1, t2, t3);
+
+        Assert.Equal(1, Volatile.Read(ref callCount));
+        Assert.All(results, r => Assert.Equal(42, r.TotalCount));
+
+        // Subsequent call after completion executes fresh (zero stale caching)
+        var fresh = await svc.GetStatsAsync();
+        Assert.Equal(2, Volatile.Read(ref callCount));
+        Assert.Equal(43, fresh.TotalCount);
     }
 
     [Fact]

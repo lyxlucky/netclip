@@ -9,7 +9,7 @@ namespace NetClip.Infrastructure.Data;
 public static class SchemaMigrator
 {
     public const int FtsMaxIndexedChars = 65536;
-    public const int LatestSchemaVersion = 10;
+    public const int LatestSchemaVersion = 11;
 
     public static async Task MigrateAsync(
         SqliteConnection connection,
@@ -105,6 +105,13 @@ public static class SchemaMigrator
                     var stepSw = Stopwatch.GetTimestamp();
                     await ApplyVersion10Async(connection, tx, ct).ConfigureAwait(false);
                     log.SchemaMigrationStepApplied(10, Stopwatch.GetElapsedTime(stepSw).TotalMilliseconds);
+                }
+
+                if (currentVersion < 11)
+                {
+                    var stepSw = Stopwatch.GetTimestamp();
+                    await ApplyVersion11Async(connection, tx, ct).ConfigureAwait(false);
+                    log.SchemaMigrationStepApplied(11, Stopwatch.GetElapsedTime(stepSw).TotalMilliseconds);
                 }
 
                 await SetUserVersionAsync(connection, tx, LatestSchemaVersion, ct).ConfigureAwait(false);
@@ -645,6 +652,19 @@ public static class SchemaMigrator
 
             CREATE INDEX IF NOT EXISTS idx_url_previews_last_accessed
                 ON url_previews (last_accessed_at_utc);
+            """;
+        await cmd.ExecuteNonQueryAsync(ct).ConfigureAwait(false);
+    }
+
+    private static async Task ApplyVersion11Async(SqliteConnection connection, SqliteTransaction tx, CancellationToken ct)
+    {
+        // Covering index for GetStatsAsync() so SQLite aggregates all 13 stats counters via an
+        // index-only scan (~450 KB for 10k rows) instead of scanning full inline text_content pages.
+        await using var cmd = connection.CreateCommand();
+        cmd.Transaction = tx;
+        cmd.CommandText = """
+            CREATE INDEX IF NOT EXISTS idx_entries_stats_cover
+                ON clipboard_entries (content_type, semantic_kind, is_pinned, is_from_lan, byte_size, created_at_utc);
             """;
         await cmd.ExecuteNonQueryAsync(ct).ConfigureAwait(false);
     }
