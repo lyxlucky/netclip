@@ -10,6 +10,22 @@ public partial class SettingsStorageTabView : UserControl
         InitializeComponent();
     }
 
+    private async void OnBrowseDbFileClicked(object? sender, RoutedEventArgs e)
+    {
+        if (TopLevel.GetTopLevel(this) is SettingsWindow window)
+        {
+            await window.TriggerBrowseDbFilePickerAsync();
+        }
+    }
+
+    private async void OnBrowseDbFolderClicked(object? sender, RoutedEventArgs e)
+    {
+        if (TopLevel.GetTopLevel(this) is SettingsWindow window)
+        {
+            await window.TriggerBrowseDbFolderPickerAsync();
+        }
+    }
+
     private async void OnMigrateDbPathClicked(object? sender, RoutedEventArgs e)
     {
         if (TopLevel.GetTopLevel(this) is SettingsWindow window)

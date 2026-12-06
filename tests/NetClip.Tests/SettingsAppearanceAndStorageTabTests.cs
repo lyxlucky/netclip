@@ -140,6 +140,246 @@ public sealed class SettingsAppearanceAndStorageTabTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task Tab6_CustomDatabasePath_ResolverValidation_SwitchWithoutOverwrite_AndCustomFilenameMigration()
+    {
+        var stdDir = Path.Combine(_tempDir, "isolated_std");
+        Directory.CreateDirectory(stdDir);
+
+        // 1. Parsing: directory, custom .db/.sqlite, quoted Explorer copy, and env var preservation
+        Assert.True(StoragePathResolver.TryResolveCustomDatabaseTarget(Path.Combine(_tempDir, "dir_only"), out var dirTarget, out _));
+        Assert.Equal(Path.Combine(_tempDir, "dir_only", "netclip.db"), dirTarget!.DatabasePath);
+        Assert.False(dirTarget.IsExplicitFilePath);
+
+        var quotedPath = $"\"{Path.Combine(_tempDir, "quoted_dir", "my_clips.sqlite")}\"";
+        Assert.True(StoragePathResolver.TryResolveCustomDatabaseTarget(quotedPath, out var fileTarget, out _));
+        Assert.Equal(Path.Combine(_tempDir, "quoted_dir", "my_clips.sqlite"), fileTarget!.DatabasePath);
+        Assert.True(fileTarget.IsExplicitFilePath);
+
+        var envTemplate = Path.Combine("%TEMP%", "NetClipCustomEnv_" + Guid.NewGuid().ToString("N"), "env_custom.db");
+        Assert.True(StoragePathResolver.TryResolveCustomDatabaseTarget(envTemplate, out var envTarget, out _));
+        Assert.True(envTarget!.UsesEnvironmentVariables);
+        Assert.Equal(envTemplate, envTarget.ConfiguredPointerValue);
+        Assert.DoesNotContain("%TEMP%", envTarget.DatabasePath, StringComparison.OrdinalIgnoreCase);
+
+        // 2. Reject invalid inputs: relative path, invalid chars, empty stem, non-db existing file
+        Assert.False(StoragePathResolver.TryResolveCustomDatabaseTarget("relative\\my.db", out _, out _));
+        Assert.False(StoragePathResolver.TryResolveCustomDatabaseTarget("C:\\bad|path\\x.db", out _, out _));
+        Assert.False(StoragePathResolver.TryResolveCustomDatabaseTarget(Path.Combine(_tempDir, ".db"), out _, out _));
+
+        var txtFile = Path.Combine(_tempDir, "not_a_db.txt");
+        await File.WriteAllTextAsync(txtFile, "plain text");
+        Assert.False(StoragePathResolver.TryResolveCustomDatabaseTarget(txtFile, out _, out _));
+
+        // 3. Reject corrupt/non-SQLite .db file on switch-only
+        var corruptDb = Path.Combine(_tempDir, "corrupt.db");
+        await File.WriteAllTextAsync(corruptDb, "NOT A VALID SQLITE DATABASE FILE HEADER");
+        var currentPaths = new ResolvedStoragePaths(
+            false, _tempDir, _factory.DatabasePath, _imageStorage.ImagesDirectory,
+            Path.Combine(_tempDir, "logs"), null, StoragePointerDirectory: stdDir);
+
+        var corruptSwitch = await StoragePathResolver.ConfigureCustomDatabasePathAsync(currentPaths, corruptDb, stdDir);
+        Assert.False(corruptSwitch.Succeeded);
+        Assert.Contains("SQLite", corruptSwitch.Message);
+
+        // 4. Switch to an existing valid SQLite DB preserves existing content untouched
+        var existingDir = Path.Combine(_tempDir, "existing_custom");
+        var existingDbPath = Path.Combine(existingDir, "team_shared.db");
+        var existingFactory = new SqliteConnectionFactory(existingDbPath, pooling: false);
+        var existingRepo = new SqliteClipboardRepository(existingFactory);
+        await existingRepo.InitializeAsync();
+        await existingRepo.UpsertAsync(new ClipboardEntry
+        {
+            ContentType = ClipboardContentType.Text,
+            ContentHash = ContentHashHelper.ComputeTextHash("Existing Custom Entry"),
+            TextContent = "Existing Custom Entry",
+            PreviewText = "Existing Custom Entry",
+            ByteSize = 21,
+            CreatedAtUtc = DateTimeOffset.UtcNow,
+            LastUsedAtUtc = DateTimeOffset.UtcNow
+        });
+
+        var switchRes = await StoragePathResolver.ConfigureCustomDatabasePathAsync(currentPaths, existingDbPath, stdDir);
+        Assert.True(switchRes.Succeeded, switchRes.Message);
+        Assert.True(switchRes.ExistingDatabaseDetected);
+        Assert.True(switchRes.RequiresRestart);
+        Assert.Equal(existingDbPath, switchRes.TargetDatabasePath);
+
+        // Existing DB entries must still be intact (never overwritten by switch-only)
+        var existingEntries = await existingRepo.QueryAsync(new ClipboardQuery { Limit = 10 });
+        Assert.Contains(existingEntries, e => e.TextContent == "Existing Custom Entry");
+
+        // Resolve() now resolves to the custom .db file
+        var resolvedCustom = StoragePathResolver.Resolve(appBaseDirectory: _tempDir, defaultDataDirectory: stdDir);
+        Assert.Equal(existingDbPath, resolvedCustom.DatabasePath);
+        Assert.Equal(Path.Combine(existingDir, "images"), resolvedCustom.ImagesDirectory);
+
+        // 5. Migrate current DB to a custom .sqlite filename (and verify stale WAL sidecar cleanup)
+        await _historyService.CreateManualTextClipAsync("Migrated Custom Entry");
+        var png = new byte[] { 0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A, 1, 2, 3, 4 };
+        var imgHash = ContentHashHelper.ComputeImageHash(png);
+        await _imageStorage.SavePngAsync(imgHash, png);
+
+        var migratedCustomFile = Path.Combine(_tempDir, "migrated_custom", "work_clips.sqlite");
+        Directory.CreateDirectory(Path.GetDirectoryName(migratedCustomFile)!);
+        var staleWal = migratedCustomFile + "-wal";
+        await File.WriteAllBytesAsync(staleWal, [1, 2, 3, 4]);
+
+        var migRes = await StoragePathResolver.MigrateStorageDataAsync(currentPaths, migratedCustomFile, stdDir);
+        Assert.True(migRes.Succeeded, migRes.Message);
+        Assert.Equal(migratedCustomFile, migRes.TargetDatabasePath);
+        Assert.Equal(1, migRes.CopiedImagesCount);
+        Assert.True(File.Exists(migratedCustomFile));
+        Assert.False(File.Exists(staleWal));
+        Assert.True(File.Exists(Path.Combine(_tempDir, "migrated_custom", "images", $"{imgHash}.png")));
+
+        var migratedRepo = new SqliteClipboardRepository(new SqliteConnectionFactory(migratedCustomFile, pooling: false));
+        var migratedItems = await migratedRepo.QueryAsync(new ClipboardQuery { Limit = 10 });
+        Assert.Contains(migratedItems, e => e.TextContent == "Migrated Custom Entry");
+
+        // 6. Migrate to a renamed .db inside the SAME directory succeeds without image self-copy failure
+        var renamedSameDir = Path.Combine(_tempDir, "renamed_local.db");
+        var sameDirMig = await StoragePathResolver.MigrateStorageDataAsync(currentPaths, renamedSameDir, stdDir);
+        Assert.True(sameDirMig.Succeeded, sameDirMig.Message);
+        Assert.Equal(0, sameDirMig.CopiedImagesCount);
+        Assert.True(File.Exists(renamedSameDir));
+    }
+
+    [Fact]
+    public async Task Tab6_SettingsViewModel_CustomDbPathFlow_OverwriteConfirm_SaveValidation_AndPendingRestore()
+    {
+        var stdDir = Path.Combine(_tempDir, "vm_std");
+        Directory.CreateDirectory(stdDir);
+        var defaultDbPath = Path.Combine(stdDir, "netclip.db");
+
+        // Create a real DB at the isolated default location so _storagePaths represents default mode
+        var defaultFactory = new SqliteConnectionFactory(defaultDbPath, pooling: false);
+        var defaultRepo = new SqliteClipboardRepository(defaultFactory);
+        var defaultSettingsRepo = new SqliteSettingsRepository(defaultFactory);
+        var defaultPeerRepo = new SqliteLanPeerRepository(defaultFactory);
+        var defaultImg = new LocalImageStorageService(Path.Combine(stdDir, "images"));
+        using var defaultHistory = new ClipboardHistoryService(
+            defaultRepo, defaultSettingsRepo, defaultImg, new StubGateway(), new StubForegroundService());
+        await defaultHistory.InitializeAsync();
+        await defaultHistory.CreateManualTextClipAsync("Default Mode Entry");
+        var defaultTransfer = new DataTransferService(defaultRepo, defaultImg);
+
+        var activeDefaultPaths = StoragePathResolver.Resolve(appBaseDirectory: _tempDir, defaultDataDirectory: stdDir);
+        Assert.Equal(defaultDbPath, activeDefaultPaths.DatabasePath);
+
+        await using var lanSync = new LanSyncService(defaultPeerRepo, defaultHistory, defaultImg);
+        using var vm = new SettingsViewModel(
+            defaultHistory, lanSync, defaultTransfer, new StubStartupService(), activeDefaultPaths);
+
+        Assert.True(vm.CanEditDatabasePath);
+        Assert.True(vm.IsUsingDefaultDatabasePath);
+        Assert.False(vm.IsUsingCustomDatabasePath);
+        Assert.False(vm.CanResetDatabasePathToDefault);
+        Assert.False(vm.HasDatabasePathInputChanges);
+        Assert.False(vm.CanApplyCustomDatabasePath);
+        Assert.Equal("迁移路径...", vm.MigrateDatabaseButtonLabel);
+
+        // 1. Invalid custom path sets inline error and blocks SaveAndApply (navigates to storage tab)
+        var closed = false;
+        vm.RequestClose += (_, _) => closed = true;
+        vm.SelectTabCommand.Execute("general");
+        vm.DatabaseFilePath = "relative\\bad.db";
+        Assert.True(vm.HasDatabasePathInputChanges);
+        Assert.True(vm.IsDatabasePathInvalid);
+        Assert.False(vm.CanApplyCustomDatabasePath);
+        Assert.True(vm.HasUnsavedChanges);
+
+        await vm.SaveAndApplyCommand.ExecuteAsync(null);
+        Assert.False(closed);
+        Assert.Equal("storage", vm.ActiveTab);
+        Assert.Equal(SettingsStatusSeverity.Error, vm.StatusSeverity);
+
+        // 2. Revert input clears dirty state & error
+        vm.RevertDatabasePathInputCommand.Execute(null);
+        Assert.Equal(defaultDbPath, vm.DatabaseFilePath);
+        Assert.False(vm.HasDatabasePathInputChanges);
+        Assert.False(vm.IsDatabasePathInvalid);
+        Assert.False(vm.HasUnsavedChanges);
+
+        // 3. Valid custom DB path applied via Save/Apply persists to storage.json & enables pending banner
+        var customDbViaApply = Path.Combine(_tempDir, "custom_via_apply", "my_custom.db");
+        vm.SetCustomDatabasePathDraft(customDbViaApply);
+        Assert.True(vm.HasDatabasePathInputChanges);
+        Assert.True(vm.CanApplyCustomDatabasePath);
+        Assert.Equal("迁移数据并切换", vm.MigrateDatabaseButtonLabel);
+
+        await vm.ApplyOnlyCommand.ExecuteAsync(null);
+        Assert.False(vm.HasDatabasePathInputChanges);
+        Assert.False(vm.HasUnsavedChanges);
+        Assert.True(vm.HasPendingDatabasePathChange);
+        Assert.Equal(customDbViaApply, vm.PendingDatabaseFilePath);
+        Assert.True(vm.CanResetDatabasePathToDefault);
+        Assert.True(vm.IsUsingCustomDatabasePath);
+
+        // 4. Reopening a fresh SettingsViewModel restores pending DB path change from storage.json
+        using var reopenedVm = new SettingsViewModel(
+            defaultHistory, lanSync, defaultTransfer, new StubStartupService(), activeDefaultPaths);
+        Assert.True(reopenedVm.HasPendingDatabasePathChange);
+        Assert.Equal(customDbViaApply, reopenedVm.PendingDatabaseFilePath);
+        Assert.Equal(customDbViaApply, reopenedVm.DatabaseFilePath);
+        Assert.True(reopenedVm.CanResetDatabasePathToDefault);
+
+        // 5. Resetting back to default when running on default cancels pending restart cleanly
+        reopenedVm.ResetDatabasePathToDefaultCommand.Execute(null);
+        Assert.False(reopenedVm.HasPendingDatabasePathChange);
+        Assert.Equal(defaultDbPath, reopenedVm.DatabaseFilePath);
+        Assert.False(reopenedVm.CanResetDatabasePathToDefault);
+        Assert.Null(StoragePathResolver.ReadConfiguredCustomDatabasePath(stdDir));
+
+        // 6. RequestMigrateCustomDatabasePathAsync onto an EXISTING DB requires inline overwrite confirm & supports Esc cancel
+        var existingTargetDb = Path.Combine(_tempDir, "existing_target", "other.db");
+        var otherFactory = new SqliteConnectionFactory(existingTargetDb, pooling: false);
+        var otherRepo = new SqliteClipboardRepository(otherFactory);
+        await otherRepo.InitializeAsync();
+        await otherRepo.UpsertAsync(new ClipboardEntry
+        {
+            ContentType = ClipboardContentType.Text,
+            ContentHash = ContentHashHelper.ComputeTextHash("Old Data Before Overwrite"),
+            TextContent = "Old Data Before Overwrite",
+            PreviewText = "Old Data Before Overwrite",
+            ByteSize = 25,
+            CreatedAtUtc = DateTimeOffset.UtcNow,
+            LastUsedAtUtc = DateTimeOffset.UtcNow
+        });
+
+        reopenedVm.DatabaseFilePath = existingTargetDb;
+        await reopenedVm.RequestMigrateCustomDatabasePathAsync();
+        Assert.True(reopenedVm.IsConfirmingOverwriteMigrateDb);
+        Assert.False(reopenedVm.HasPendingDatabasePathChange); // Not overwritten yet!
+
+        // Esc unwinds overwrite confirmation without migrating
+        Assert.True(reopenedVm.TryDismissTopTransientOverlay());
+        Assert.False(reopenedVm.IsConfirmingOverwriteMigrateDb);
+
+        // Trigger again & confirm -> migrates and overwrites target DB with defaultHistory content
+        await reopenedVm.RequestMigrateCustomDatabasePathAsync();
+        Assert.True(reopenedVm.IsConfirmingOverwriteMigrateDb);
+        await reopenedVm.ConfirmOverwriteMigrateDbCommand.ExecuteAsync(null);
+        Assert.False(reopenedVm.IsConfirmingOverwriteMigrateDb);
+        Assert.True(reopenedVm.HasPendingDatabasePathChange);
+        Assert.Equal(existingTargetDb, reopenedVm.PendingDatabaseFilePath);
+
+        var afterOverwrite = await otherRepo.QueryAsync(new ClipboardQuery { Limit = 10 });
+        Assert.Contains(afterOverwrite, e => e.TextContent == "Default Mode Entry");
+        Assert.DoesNotContain(afterOverwrite, e => e.TextContent == "Old Data Before Overwrite");
+
+        // 7. Portable mode locks all custom DB path controls
+        var portablePaths = new ResolvedStoragePaths(
+            true, _tempDir, defaultDbPath, Path.Combine(_tempDir, "images"),
+            Path.Combine(_tempDir, "logs"), null, StoragePointerDirectory: stdDir);
+        using var portableVm = new SettingsViewModel(
+            defaultHistory, lanSync, defaultTransfer, new StubStartupService(), portablePaths);
+        Assert.False(portableVm.CanEditDatabasePath);
+        Assert.False(portableVm.CanApplyCustomDatabasePath);
+        Assert.False(portableVm.CanMigrateDatabasePath);
+        Assert.False(portableVm.CanResetDatabasePathToDefault);
+    }
+
+    [Fact]
     public void StageS3_AllSixModularTabViews_PassWcagAccessibility_Wrapping_ComboBoxStyle_AndLazyHostAudit()
     {
         var repoRoot = LocateRepoRoot();
@@ -239,6 +479,12 @@ public sealed class SettingsAppearanceAndStorageTabTests : IAsyncLifetime
         Assert.Contains("ColumnDefinitions=\"*,*,*,*\"", tab6Text);
         Assert.Contains("IsMaintenanceBusy", tab6Text);
         Assert.Contains("ProgressBar", tab6Text);
+        Assert.Contains("card_storage_overview", tab6Text);
+        Assert.Contains("IsReadOnly=\"{Binding IsPortableMode}\"", tab6Text);
+        Assert.Contains("OnBrowseDbFileClicked", tab6Text);
+        Assert.Contains("OnBrowseDbFolderClicked", tab6Text);
+        Assert.Contains("ApplyCustomDatabasePathCommand", tab6Text);
+        Assert.Contains("IsConfirmingOverwriteMigrateDb", tab6Text);
     }
 
     private static string LocateRepoRoot()

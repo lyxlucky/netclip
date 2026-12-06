@@ -19,29 +19,96 @@ public sealed partial class SettingsViewModel
     [ObservableProperty] private string _urlPreviewCacheSizeDisplay = "0 B";
     [ObservableProperty] private string _urlPreviewCacheCountSubtitle = "0 条网页预览缓存";
     [ObservableProperty] private string _pinnedCountDisplay = "0 条";
+
+    private string _committedDatabaseFilePath = string.Empty;
+    private string? _committedConfiguredPointerValue;
+    private string? _pendingOverwriteMigrateTarget;
+
     [ObservableProperty] private string _databaseFilePath = string.Empty;
 
+    partial void OnDatabaseFilePathChanged(string value)
+    {
+        if (IsConfirmingOverwriteMigrateDb)
+        {
+            IsConfirmingOverwriteMigrateDb = false;
+            _pendingOverwriteMigrateTarget = null;
+        }
+
+        ReevaluateDatabasePathInputState();
+        if (!_suppressDirtyTracking)
+        {
+            RecomputeDirtyState();
+        }
+    }
+
     public bool IsPortableMode => _storagePaths.IsPortableMode;
+    public bool CanEditDatabasePath => !IsPortableMode && !IsMaintenanceBusy;
     public bool CanMigrateDatabasePath => !IsPortableMode && !IsMaintenanceBusy;
+    public string MigrateDatabaseButtonLabel => HasDatabasePathInputChanges ? "迁移数据并切换" : "迁移路径...";
     public string MigrateDatabaseTooltip => IsPortableMode
         ? "当前处于便携模式 (portable.flag)，数据目录固定跟随程序目录，不支持迁移。"
-        : "将 SQLite 数据库与图片缓存安全迁移至新目录（重启后生效）";
+        : HasDatabasePathInputChanges
+            ? "将当前 SQLite 数据库与图片缓存安全在线备份至上方自定义路径并切换（重启后生效）"
+            : "选择新目录或自定义 .db 路径，将当前数据库与图片缓存安全迁移至新位置（重启后生效）";
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(HasPendingDatabasePathChange))]
     [NotifyPropertyChangedFor(nameof(PendingDatabasePathBannerText))]
     [NotifyPropertyChangedFor(nameof(CanResetDatabasePathToDefault))]
+    [NotifyPropertyChangedFor(nameof(IsUsingCustomDatabasePath))]
+    [NotifyPropertyChangedFor(nameof(IsUsingDefaultDatabasePath))]
+    [NotifyPropertyChangedFor(nameof(StorageModeBadgeText))]
     private string? _pendingDatabaseFilePath;
 
     public bool HasPendingDatabasePathChange => !string.IsNullOrWhiteSpace(PendingDatabaseFilePath);
     public string PendingDatabasePathBannerText => HasPendingDatabasePathChange
-        ? $"新数据库路径已就绪：{PendingDatabaseFilePath}（重启 NetClip 后切换生效）"
+        ? $"新数据库路径已就绪：{PendingDatabaseFilePath}（当前会话仍运行于 {_storagePaths.DatabasePath}，重启 NetClip 后切换生效）"
         : string.Empty;
+
+    public bool IsUsingCustomDatabasePath =>
+        !IsPortableMode &&
+        (!StoragePathResolver.IsSamePath(GetEffectiveCommittedDatabasePath(), GetDefaultDatabasePath()) ||
+         !string.IsNullOrWhiteSpace(_committedConfiguredPointerValue));
+
+    public bool IsUsingDefaultDatabasePath => !IsPortableMode && !IsUsingCustomDatabasePath;
+
+    public string StorageModeBadgeText => IsPortableMode
+        ? "便携模式 (portable.flag)"
+        : IsUsingCustomDatabasePath
+            ? "自定义路径"
+            : "默认路径";
+
     public bool CanResetDatabasePathToDefault =>
         !IsPortableMode &&
-        (!string.IsNullOrWhiteSpace(_storagePaths.ConfiguredCustomDatabasePath) ||
-         (HasPendingDatabasePathChange &&
-          !string.Equals(PendingDatabaseFilePath, Path.Combine(SqliteConnectionFactory.GetDefaultDataDirectory(), "netclip.db"), StringComparison.OrdinalIgnoreCase)));
+        (!StoragePathResolver.IsSamePath(GetEffectiveCommittedDatabasePath(), GetDefaultDatabasePath()) ||
+         !string.IsNullOrWhiteSpace(_committedConfiguredPointerValue));
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(CanApplyCustomDatabasePath))]
+    [NotifyPropertyChangedFor(nameof(MigrateDatabaseButtonLabel))]
+    [NotifyPropertyChangedFor(nameof(MigrateDatabaseTooltip))]
+    private bool _hasDatabasePathInputChanges;
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(CanApplyCustomDatabasePath))]
+    private bool _isDatabasePathInvalid;
+
+    [ObservableProperty] private string _databasePathValidationError = string.Empty;
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasDatabasePathHint))]
+    private string _databasePathHintText = string.Empty;
+
+    public bool HasDatabasePathHint => !IsDatabasePathInvalid && !string.IsNullOrWhiteSpace(DatabasePathHintText);
+
+    public bool CanApplyCustomDatabasePath =>
+        !IsPortableMode &&
+        !IsMaintenanceBusy &&
+        HasDatabasePathInputChanges &&
+        !IsDatabasePathInvalid;
+
+    [ObservableProperty] private bool _isConfirmingOverwriteMigrateDb;
+    [ObservableProperty] private string _confirmOverwriteMigratePrompt = string.Empty;
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(MaxHistoryItemsInput))]
@@ -108,7 +175,9 @@ public sealed partial class SettingsViewModel
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(IsNotMaintenanceBusy))]
+    [NotifyPropertyChangedFor(nameof(CanEditDatabasePath))]
     [NotifyPropertyChangedFor(nameof(CanMigrateDatabasePath))]
+    [NotifyPropertyChangedFor(nameof(CanApplyCustomDatabasePath))]
     private bool _isMaintenanceBusy;
 
     public bool IsNotMaintenanceBusy => !IsMaintenanceBusy;
@@ -210,6 +279,159 @@ public sealed partial class SettingsViewModel
         OnPropertyChanged(nameof(LogLevelOverrideNoticeText));
     }
 
+    private string GetDefaultDatabasePath() =>
+        StoragePathResolver.GetDefaultDatabasePath(_storagePaths.StoragePointerDirectory);
+
+    private string GetEffectiveCommittedDatabasePath() =>
+        !string.IsNullOrWhiteSpace(_committedDatabaseFilePath)
+            ? _committedDatabaseFilePath
+            : !string.IsNullOrWhiteSpace(PendingDatabaseFilePath)
+                ? PendingDatabaseFilePath!
+                : _storagePaths.DatabasePath;
+
+    private void InitializeDatabasePathState()
+    {
+        var (pendingPath, pendingPointer) = StoragePathResolver.ReadPendingDatabasePathChange(_storagePaths);
+        PendingDatabaseFilePath = pendingPath;
+        _committedDatabaseFilePath = !string.IsNullOrWhiteSpace(pendingPath)
+            ? pendingPath
+            : _storagePaths.DatabasePath;
+        _committedConfiguredPointerValue = !string.IsNullOrWhiteSpace(pendingPath)
+            ? pendingPointer
+            : _storagePaths.ConfiguredCustomDatabasePath;
+
+        var prevSuppress = _suppressDirtyTracking;
+        _suppressDirtyTracking = true;
+        try
+        {
+            DatabaseFilePath = _committedDatabaseFilePath;
+        }
+        finally
+        {
+            _suppressDirtyTracking = prevSuppress;
+        }
+
+        ReevaluateDatabasePathInputState();
+        NotifyDatabasePathModeProperties();
+    }
+
+    private void NotifyDatabasePathModeProperties()
+    {
+        OnPropertyChanged(nameof(CanResetDatabasePathToDefault));
+        OnPropertyChanged(nameof(IsUsingCustomDatabasePath));
+        OnPropertyChanged(nameof(IsUsingDefaultDatabasePath));
+        OnPropertyChanged(nameof(StorageModeBadgeText));
+        OnPropertyChanged(nameof(HasDatabasePathHint));
+        OnPropertyChanged(nameof(MigrateDatabaseButtonLabel));
+        OnPropertyChanged(nameof(MigrateDatabaseTooltip));
+    }
+
+    private void ReevaluateDatabasePathInputState()
+    {
+        if (IsPortableMode)
+        {
+            HasDatabasePathInputChanges = false;
+            IsDatabasePathInvalid = false;
+            DatabasePathValidationError = string.Empty;
+            DatabasePathHintText = "便携模式已启用（程序目录存在 portable.flag），数据固定保存在便携 data\\ 目录下；删除该标记文件并重启后即可自定义路径。";
+            OnPropertyChanged(nameof(HasDatabasePathHint));
+            return;
+        }
+
+        var committedDb = GetEffectiveCommittedDatabasePath();
+        if (!StoragePathResolver.TryResolveCustomDatabaseTarget(DatabaseFilePath, out var target, out var resolveError) ||
+            target is null)
+        {
+            HasDatabasePathInputChanges = true;
+            IsDatabasePathInvalid = true;
+            DatabasePathValidationError = resolveError;
+            DatabasePathHintText = string.Empty;
+            OnPropertyChanged(nameof(HasDatabasePathHint));
+            return;
+        }
+
+        var root = Path.GetPathRoot(target.DataDirectory);
+        var isLocalDriveRoot = !string.IsNullOrWhiteSpace(root) &&
+                               root.Length >= 2 &&
+                               char.IsLetter(root[0]) &&
+                               root[1] == ':';
+        if (isLocalDriveRoot && !Directory.Exists(root))
+        {
+            HasDatabasePathInputChanges = true;
+            IsDatabasePathInvalid = true;
+            DatabasePathValidationError = $"磁盘驱动器 {root} 不存在或未就绪，请检查路径。";
+            DatabasePathHintText = string.Empty;
+            OnPropertyChanged(nameof(HasDatabasePathHint));
+            return;
+        }
+
+        var isSameAsCommitted = target.UsesEnvironmentVariables
+            ? string.Equals(target.RawInput, _committedConfiguredPointerValue, StringComparison.OrdinalIgnoreCase)
+            : StoragePathResolver.IsSamePath(target.DatabasePath, committedDb);
+
+        HasDatabasePathInputChanges = !isSameAsCommitted;
+
+        if (!isSameAsCommitted)
+        {
+            if (isLocalDriveRoot && File.Exists(target.DatabasePath))
+            {
+                if (!StoragePathResolver.ValidateExistingSqliteFile(target.DatabasePath, out var sqliteErr))
+                {
+                    IsDatabasePathInvalid = true;
+                    DatabasePathValidationError = sqliteErr;
+                    DatabasePathHintText = string.Empty;
+                    OnPropertyChanged(nameof(HasDatabasePathHint));
+                    return;
+                }
+
+                long existingBytes = 0;
+                try { existingBytes = new FileInfo(target.DatabasePath).Length; } catch { }
+
+                IsDatabasePathInvalid = false;
+                DatabasePathValidationError = string.Empty;
+                DatabasePathHintText = StoragePathResolver.IsSamePath(target.DatabasePath, _storagePaths.DatabasePath)
+                    ? "将取消待重启的路径变更，继续使用当前运行中的数据库。"
+                    : $"检测到已有 SQLite 数据库（{ImageInspectionHelper.FormatBytes(existingBytes)}）：{target.DatabasePath}。点「仅切换路径」可直接加载不覆盖；点「迁移数据并切换」将确认后覆盖目标文件。";
+                OnPropertyChanged(nameof(HasDatabasePathHint));
+                return;
+            }
+
+            IsDatabasePathInvalid = false;
+            DatabasePathValidationError = string.Empty;
+            DatabasePathHintText = StoragePathResolver.IsSamePath(target.DatabasePath, _storagePaths.DatabasePath)
+                ? "将取消待重启的路径变更，继续使用当前运行中的数据库。"
+                : $"目标位置尚无数据库：{target.DatabasePath}。推荐点「迁移数据并切换」保留当前历史与截图；点「仅切换路径」将在重启后新建空库。";
+            OnPropertyChanged(nameof(HasDatabasePathHint));
+            return;
+        }
+
+        IsDatabasePathInvalid = false;
+        DatabasePathValidationError = string.Empty;
+        DatabasePathHintText = !string.IsNullOrWhiteSpace(_committedConfiguredPointerValue) &&
+                               _committedConfiguredPointerValue.Contains('%', StringComparison.Ordinal)
+            ? $"当前环境变量模板：{_committedConfiguredPointerValue} · 图片缓存自动关联同级 images\\ 目录。"
+            : "支持直接输入或选择自定义 .db / .sqlite 文件路径、目录路径及环境变量（如 %OneDrive%\\NetClip\\netclip.db），图片缓存将自动关联同级 images\\ 目录。";
+        OnPropertyChanged(nameof(HasDatabasePathHint));
+    }
+
+    public void SetCustomDatabasePathDraft(string pickedPath)
+    {
+        if (IsPortableMode || string.IsNullOrWhiteSpace(pickedPath))
+        {
+            return;
+        }
+
+        DatabaseFilePath = pickedPath;
+        if (IsDatabasePathInvalid)
+        {
+            SetStatus(DatabasePathValidationError, SettingsStatusSeverity.Error);
+        }
+        else if (HasDatabasePathInputChanges)
+        {
+            SetStatus("已填入自定义数据库路径，请点击「迁移数据并切换」或「仅切换路径」（也可点底部「应用 / 保存并关闭」）。", SettingsStatusSeverity.Info);
+        }
+    }
+
     public async Task RefreshStorageKpiMetricsAsync()
     {
         var stats = await _historyService.GetStatsAsync();
@@ -219,9 +441,22 @@ public sealed partial class SettingsViewModel
         ImageCacheSizeDisplay = ImageInspectionHelper.FormatBytes(stats.ImageCacheBytes);
         ImageCacheCountSubtitle = $"{stats.ImageCount:N0} 张 PNG/DIB 截图";
         PinnedCountDisplay = $"{stats.PinnedCount:N0} 条";
-        DatabaseFilePath = !string.IsNullOrWhiteSpace(PendingDatabaseFilePath)
-            ? PendingDatabaseFilePath!
-            : _storagePaths.DatabasePath;
+        if (!HasDatabasePathInputChanges)
+        {
+            var prevSuppress = _suppressDirtyTracking;
+            _suppressDirtyTracking = true;
+            try
+            {
+                DatabaseFilePath = GetEffectiveCommittedDatabasePath();
+            }
+            finally
+            {
+                _suppressDirtyTracking = prevSuppress;
+            }
+
+            ReevaluateDatabasePathInputState();
+        }
+
         await RefreshUrlPreviewCacheStatsAsync();
     }
 
@@ -260,10 +495,21 @@ public sealed partial class SettingsViewModel
     [RelayCommand]
     private void OpenDatabaseFolder()
     {
-        var preferredPath = !string.IsNullOrWhiteSpace(DatabaseFilePath)
-            ? DatabaseFilePath
-            : _storagePaths.DatabasePath;
-        var dir = Path.GetDirectoryName(preferredPath);
+        string? dir = null;
+        if (!string.IsNullOrWhiteSpace(DatabaseFilePath) &&
+            StoragePathResolver.TryResolveCustomDatabaseTarget(DatabaseFilePath, out var target, out _) &&
+            target is not null &&
+            Directory.Exists(target.DataDirectory))
+        {
+            dir = target.DataDirectory;
+        }
+
+        if (string.IsNullOrWhiteSpace(dir))
+        {
+            var preferredPath = GetEffectiveCommittedDatabasePath();
+            dir = Path.GetDirectoryName(preferredPath);
+        }
+
         if (string.IsNullOrWhiteSpace(dir) || !Directory.Exists(dir))
         {
             dir = Path.GetDirectoryName(_storagePaths.DatabasePath);
@@ -279,6 +525,134 @@ public sealed partial class SettingsViewModel
     }
 
     [RelayCommand]
+    private void RevertDatabasePathInput()
+    {
+        IsConfirmingOverwriteMigrateDb = false;
+        _pendingOverwriteMigrateTarget = null;
+        var prevSuppress = _suppressDirtyTracking;
+        _suppressDirtyTracking = true;
+        try
+        {
+            DatabaseFilePath = GetEffectiveCommittedDatabasePath();
+        }
+        finally
+        {
+            _suppressDirtyTracking = prevSuppress;
+        }
+
+        ReevaluateDatabasePathInputState();
+        RecomputeDirtyState();
+        SetStatus("已撤销未应用的自定义数据库路径输入。", SettingsStatusSeverity.Info);
+    }
+
+    [RelayCommand]
+    private async Task ApplyCustomDatabasePathAsync()
+    {
+        if (IsMaintenanceBusy)
+        {
+            return;
+        }
+
+        await CommitCustomDatabasePathCoreAsync(DatabaseFilePath, emitStatusBanner: true);
+    }
+
+    internal async Task<CustomDatabasePathUpdateResult> CommitCustomDatabasePathCoreAsync(
+        string rawTargetPath,
+        bool emitStatusBanner)
+    {
+        if (IsPortableMode)
+        {
+            var portableRes = new CustomDatabasePathUpdateResult(
+                false,
+                _storagePaths.DatabasePath,
+                false,
+                false,
+                false,
+                "当前处于便携模式（portable.flag），不支持自定义数据库路径。");
+            if (emitStatusBanner)
+            {
+                SetStatus(portableRes.Message, SettingsStatusSeverity.Warning);
+            }
+
+            return portableRes;
+        }
+
+        IsConfirmingOverwriteMigrateDb = false;
+        _pendingOverwriteMigrateTarget = null;
+        IsMaintenanceBusy = true;
+        MaintenanceBusyMessage = "正在校验并保存自定义数据库路径...";
+        try
+        {
+            var configuredPointer = StoragePathResolver.TryResolveCustomDatabaseTarget(rawTargetPath, out var parsedTarget, out _) &&
+                                    parsedTarget is not null
+                ? parsedTarget.ConfiguredPointerValue
+                : rawTargetPath.Trim();
+
+            var result = await StoragePathResolver.ConfigureCustomDatabasePathAsync(
+                _storagePaths,
+                rawTargetPath,
+                _storagePaths.StoragePointerDirectory);
+
+            if (result.Succeeded)
+            {
+                PendingDatabaseFilePath = result.RequiresRestart ? result.TargetDatabasePath : null;
+                _committedDatabaseFilePath = result.TargetDatabasePath;
+                _committedConfiguredPointerValue = result.IsResetToDefault ? null : configuredPointer;
+
+                var prevSuppress = _suppressDirtyTracking;
+                _suppressDirtyTracking = true;
+                try
+                {
+                    DatabaseFilePath = result.TargetDatabasePath;
+                }
+                finally
+                {
+                    _suppressDirtyTracking = prevSuppress;
+                }
+
+                ReevaluateDatabasePathInputState();
+                NotifyDatabasePathModeProperties();
+                RecomputeDirtyState();
+
+                if (emitStatusBanner)
+                {
+                    SetStatus(result.Message, SettingsStatusSeverity.Success);
+                }
+            }
+            else
+            {
+                IsDatabasePathInvalid = true;
+                DatabasePathValidationError = result.Message;
+                OnPropertyChanged(nameof(HasDatabasePathHint));
+                if (emitStatusBanner)
+                {
+                    SetStatus(result.Message, SettingsStatusSeverity.Error);
+                }
+            }
+
+            return result;
+        }
+        catch (Exception ex)
+        {
+            var errMsg = $"设置自定义数据库路径失败：{ex.Message}";
+            IsDatabasePathInvalid = true;
+            DatabasePathValidationError = errMsg;
+            OnPropertyChanged(nameof(HasDatabasePathHint));
+            if (emitStatusBanner)
+            {
+                SetStatus(errMsg, SettingsStatusSeverity.Error);
+            }
+
+            return new CustomDatabasePathUpdateResult(false, _storagePaths.DatabasePath, false, false, false, errMsg);
+        }
+        finally
+        {
+            IsMaintenanceBusy = false;
+            MaintenanceBusyMessage = string.Empty;
+        }
+    }
+
+    [RelayCommand]
     private void ResetDatabasePathToDefault()
     {
         if (IsPortableMode)
@@ -287,11 +661,34 @@ public sealed partial class SettingsViewModel
             return;
         }
 
-        StoragePathResolver.SaveCustomDatabasePath(null);
-        var defaultDb = Path.Combine(SqliteConnectionFactory.GetDefaultDataDirectory(), "netclip.db");
-        PendingDatabaseFilePath = defaultDb;
-        DatabaseFilePath = defaultDb;
-        SetStatus($"已恢复默认数据库路径（{defaultDb}），重启 NetClip 后生效。", SettingsStatusSeverity.Success);
+        IsConfirmingOverwriteMigrateDb = false;
+        _pendingOverwriteMigrateTarget = null;
+        StoragePathResolver.SaveCustomDatabasePath(null, _storagePaths.StoragePointerDirectory);
+        var defaultDb = GetDefaultDatabasePath();
+        var requiresRestart = !StoragePathResolver.IsSamePath(defaultDb, _storagePaths.DatabasePath);
+        PendingDatabaseFilePath = requiresRestart ? defaultDb : null;
+        _committedDatabaseFilePath = defaultDb;
+        _committedConfiguredPointerValue = null;
+
+        var prevSuppress = _suppressDirtyTracking;
+        _suppressDirtyTracking = true;
+        try
+        {
+            DatabaseFilePath = defaultDb;
+        }
+        finally
+        {
+            _suppressDirtyTracking = prevSuppress;
+        }
+
+        ReevaluateDatabasePathInputState();
+        NotifyDatabasePathModeProperties();
+        RecomputeDirtyState();
+        SetStatus(
+            requiresRestart
+                ? $"已恢复默认数据库路径（{defaultDb}），重启 NetClip 后生效。"
+                : $"已恢复默认数据库路径（{defaultDb}，与当前运行路径一致，无需重启）。",
+            SettingsStatusSeverity.Success);
     }
 
     [RelayCommand]
@@ -383,6 +780,77 @@ public sealed partial class SettingsViewModel
         }
     }
 
+    public async Task RequestMigrateCustomDatabasePathAsync(string? targetPathOverride = null)
+    {
+        if (IsMaintenanceBusy)
+        {
+            return;
+        }
+
+        if (_storagePaths.IsPortableMode)
+        {
+            SetStatus("当前处于便携模式（portable.flag），不支持迁移数据库路径。", SettingsStatusSeverity.Warning);
+            return;
+        }
+
+        var rawTarget = !string.IsNullOrWhiteSpace(targetPathOverride)
+            ? targetPathOverride
+            : DatabaseFilePath;
+
+        if (!StoragePathResolver.TryResolveCustomDatabaseTarget(rawTarget, out var target, out var resolveError) ||
+            target is null)
+        {
+            IsDatabasePathInvalid = true;
+            DatabasePathValidationError = resolveError;
+            OnPropertyChanged(nameof(HasDatabasePathHint));
+            SetStatus(resolveError, SettingsStatusSeverity.Error);
+            return;
+        }
+
+        if (StoragePathResolver.IsSamePath(target.DatabasePath, _storagePaths.DatabasePath))
+        {
+            SetStatus("目标路径与当前数据库路径相同，无需迁移。", SettingsStatusSeverity.Warning);
+            return;
+        }
+
+        if (File.Exists(target.DatabasePath))
+        {
+            long existingBytes = 0;
+            try { existingBytes = new FileInfo(target.DatabasePath).Length; } catch { }
+            _pendingOverwriteMigrateTarget = rawTarget;
+            ConfirmOverwriteMigratePrompt =
+                $"目标位置已存在文件（{ImageInspectionHelper.FormatBytes(existingBytes)}）：{target.DatabasePath}。继续迁移将覆盖该文件；如仅需直接加载已有数据库，请点击「仅切换路径」。";
+            IsConfirmingOverwriteMigrateDb = true;
+            SetStatus("目标位置已存在数据库文件，请确认是否覆盖并迁移。", SettingsStatusSeverity.Warning);
+            return;
+        }
+
+        await MigrateDatabasePathAsync(rawTarget);
+    }
+
+    [RelayCommand]
+    private void CancelOverwriteMigrateDb()
+    {
+        IsConfirmingOverwriteMigrateDb = false;
+        _pendingOverwriteMigrateTarget = null;
+        if (StatusSeverity == SettingsStatusSeverity.Warning)
+        {
+            SetStatus(string.Empty, SettingsStatusSeverity.Info);
+        }
+    }
+
+    [RelayCommand]
+    private async Task ConfirmOverwriteMigrateDbAsync()
+    {
+        var target = _pendingOverwriteMigrateTarget;
+        IsConfirmingOverwriteMigrateDb = false;
+        _pendingOverwriteMigrateTarget = null;
+        if (!string.IsNullOrWhiteSpace(target))
+        {
+            await MigrateDatabasePathAsync(target);
+        }
+    }
+
     public async Task MigrateDatabasePathAsync(string targetFolder)
     {
         if (string.IsNullOrWhiteSpace(targetFolder) || IsMaintenanceBusy)
@@ -396,19 +864,53 @@ public sealed partial class SettingsViewModel
             return;
         }
 
+        IsConfirmingOverwriteMigrateDb = false;
+        _pendingOverwriteMigrateTarget = null;
         IsMaintenanceBusy = true;
         MaintenanceBusyMessage = "正在在线备份并迁移数据库与图片缓存...";
         try
         {
             SetStatus("正在备份并迁移数据库与图片缓存...", SettingsStatusSeverity.Info);
-            var result = await StoragePathResolver.MigrateStorageDataAsync(_storagePaths, targetFolder);
+            var parsedOk = StoragePathResolver.TryResolveCustomDatabaseTarget(targetFolder, out var parsedTarget, out _);
+            var result = await StoragePathResolver.MigrateStorageDataAsync(
+                _storagePaths,
+                targetFolder,
+                _storagePaths.StoragePointerDirectory);
             if (result.Succeeded)
             {
-                PendingDatabaseFilePath = result.TargetDatabasePath;
-                DatabaseFilePath = result.TargetDatabasePath;
+                var defaultDb = GetDefaultDatabasePath();
+                var isResetToDefault = parsedOk && parsedTarget is not null &&
+                                       !parsedTarget.UsesEnvironmentVariables &&
+                                       StoragePathResolver.IsSamePath(result.TargetDatabasePath, defaultDb);
+                PendingDatabaseFilePath = StoragePathResolver.IsSamePath(result.TargetDatabasePath, _storagePaths.DatabasePath)
+                    ? null
+                    : result.TargetDatabasePath;
+                _committedDatabaseFilePath = result.TargetDatabasePath;
+                _committedConfiguredPointerValue = isResetToDefault
+                    ? null
+                    : (parsedOk && parsedTarget is not null ? parsedTarget.ConfiguredPointerValue : result.TargetDatabasePath);
+
+                var prevSuppress = _suppressDirtyTracking;
+                _suppressDirtyTracking = true;
+                try
+                {
+                    DatabaseFilePath = result.TargetDatabasePath;
+                }
+                finally
+                {
+                    _suppressDirtyTracking = prevSuppress;
+                }
+
+                ReevaluateDatabasePathInputState();
+                NotifyDatabasePathModeProperties();
+                RecomputeDirtyState();
             }
 
             SetStatus(result.Message, result.Succeeded ? SettingsStatusSeverity.Success : SettingsStatusSeverity.Warning);
+        }
+        catch (Exception ex)
+        {
+            SetStatus($"迁移数据库路径失败：{ex.Message}", SettingsStatusSeverity.Error);
         }
         finally
         {

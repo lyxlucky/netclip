@@ -125,6 +125,7 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable
         new("字体与列表行距", "界面字体、等宽字体、字号与紧凑/标准/舒适密度", "appearance", "外观与快捷弹窗", "字体 字号 密度 font mono density", "card_appearance_typography"),
         new("快捷弹窗弹出位置", "跟随光标 Caret / 鼠标 / 屏幕居中 / 记忆位置", "appearance", "外观与快捷弹窗", "位置 光标 弹出 气泡 caret cursor position hover", "card_appearance_popup"),
         new("LaTeX 数学公式渲染", "公式预览、无定界符裸公式识别、字号、DPI 清晰度与透明底导出", "appearance", "外观与快捷弹窗", "latex 数学 公式 渲染 字号 dpi png transparent math formula", "card_appearance_latex"),
+        new("自定义 SQLite 数据库路径与迁移", "自定义 .db 文件路径、目录切换、在线迁移与恢复默认路径", "storage", "存储配额与清理", "自定义 数据库 路径 db sqlite custom path migrate 迁移 位置 存储目录 环境变量", "card_storage_overview"),
         new("历史上限与自动过期", "最大条目数、过期天数、单条剪辑大小配额", "storage", "存储配额与清理", "存储 上限 过期 大小 配额 quota expire max size", "card_storage_quotas"),
         new("URL 预览缓存配额与清理", "预览缓存有效期、空间上限 MB 与一键清空缓存", "storage", "存储配额与清理", "url 预览 缓存 清理 配额 ttl mb cache clear", "card_storage_quotas"),
         new("数据库压缩、迁移与备份", "VACUUM、.ncbak 备份恢复、清空非置顶", "storage", "存储配额与清理", "数据库 压缩 迁移 备份 清理 vacuum backup ncbak sqlite", "card_storage_maintenance"),
@@ -407,7 +408,8 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable
             return;
         }
 
-        var dirty = !AppSettingsSanitizer.AreEquivalent(BuildSettingsDraft(), _savedSnapshot);
+        var dirty = !AppSettingsSanitizer.AreEquivalent(BuildSettingsDraft(), _savedSnapshot) ||
+                    HasDatabasePathInputChanges;
         HasUnsavedChanges = dirty;
         if (!dirty && IsConfirmingDiscardChanges)
         {
@@ -575,7 +577,10 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable
             MaxClipSizeMB = sanitized.MaxClipSizeMB;
             UrlPreviewCacheTtlDays = sanitized.UrlPreviewCacheTtlDays;
             UrlPreviewMaxCacheMB = sanitized.UrlPreviewMaxCacheMB;
-            DatabaseFilePath = _storagePaths.DatabasePath;
+            if (updateSavedSnapshot)
+            {
+                InitializeDatabasePathState();
+            }
 
             SelectedLogLevelIndex = Math.Clamp((int)sanitized.LogLevel, 0, LogLevelOptions.Count - 1);
             LogRetentionDays = sanitized.LogRetentionDays;
@@ -612,6 +617,8 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable
         ActiveTab = tabKey;
         RecordingActionKey = null;
         ConfirmingClearUnpinned = false;
+        IsConfirmingOverwriteMigrateDb = false;
+        _pendingOverwriteMigrateTarget = null;
         ConfirmingRemoveLanPeer = null;
         IsConfirmingRegenerateSharedKey = false;
         if (StatusSeverity is SettingsStatusSeverity.Info or SettingsStatusSeverity.Success)
@@ -678,6 +685,12 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable
         if (ConfirmingClearUnpinned)
         {
             CancelClearUnpinned();
+            return true;
+        }
+
+        if (IsConfirmingOverwriteMigrateDb)
+        {
+            CancelOverwriteMigrateDb();
             return true;
         }
 
@@ -911,6 +924,25 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable
                 return;
             }
 
+            if (HasDatabasePathInputChanges && IsDatabasePathInvalid)
+            {
+                ActiveTab = "storage";
+                SetStatus($"无法保存自定义数据库路径：{DatabasePathValidationError}", SettingsStatusSeverity.Error);
+                return;
+            }
+
+            CustomDatabasePathUpdateResult? customDbPathResult = null;
+            if (HasDatabasePathInputChanges)
+            {
+                customDbPathResult = await CommitCustomDatabasePathCoreAsync(DatabaseFilePath, emitStatusBanner: false);
+                if (!customDbPathResult.Succeeded)
+                {
+                    ActiveTab = "storage";
+                    SetStatus($"无法保存自定义数据库路径：{customDbPathResult.Message}", SettingsStatusSeverity.Error);
+                    return;
+                }
+            }
+
             var prevSnapshot = _savedSnapshot;
             var prevPrimaryConflict = _primaryHotkeyConflict;
             var prevWorkbenchConflict = _workbenchHotkeyConflict;
@@ -1039,6 +1071,11 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable
             }
 
             var okMsg = closeAfterSave ? "设置已保存并立即应用" : "设置已应用并生效";
+            if (customDbPathResult is { Succeeded: true, RequiresRestart: true })
+            {
+                okMsg += "（自定义数据库路径将在重启 NetClip 后生效）";
+            }
+
             SetStatus(okMsg, SettingsStatusSeverity.Success);
             StatusFeedback?.Invoke(this, okMsg);
 

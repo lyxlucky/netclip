@@ -103,6 +103,10 @@ internal static partial class InfrastructureLogEvents
         Message = "Online storage migration failed (TargetDb={TargetDbPath}).")]
     public static partial void StorageMigrationFailed(this ILogger logger, Exception exception, string targetDbPath);
 
+    [LoggerMessage(EventId = 4044, Level = LogLevel.Information,
+        Message = "Configured custom SQLite database path (TargetDb={TargetDbPath}, IsDefaultReset={IsDefaultReset}).")]
+    public static partial void StorageCustomPathConfigured(this ILogger logger, string targetDbPath, bool isDefaultReset);
+
     // --- 4050-4059: LocalImageStorageService ---
     [LoggerMessage(EventId = 4050, Level = LogLevel.Warning,
         Message = "Rejected unsafe image storage path or hash (Reason={Reason}).")]

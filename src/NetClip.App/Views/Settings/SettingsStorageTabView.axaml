@@ -5,8 +5,8 @@
              x:DataType="vm:SettingsViewModel">
   <StackPanel Spacing="16">
 
-    <!-- Card 1: Balanced 4-Column Storage KPI Overview & DB Path ([TAB6-P2-1]) -->
-    <Border Classes="SectionCard">
+    <!-- Card 1: Balanced 4-Column Storage KPI Overview & Custom DB Path ([TAB6-P2-1]) -->
+    <Border Classes="SectionCard" Tag="card_storage_overview">
       <StackPanel Spacing="14">
         <TextBlock Text="SQLite 数据库位置与占用概览" Classes="HeadlineSm" />
 
@@ -50,31 +50,105 @@
         </Grid>
 
         <StackPanel Spacing="6">
-          <Grid ColumnDefinitions="*,Auto">
-            <TextBlock Text="本地数据库文件路径" Classes="LabelMd" VerticalAlignment="Center" />
-            <Border Grid.Column="1" IsVisible="{Binding IsPortableMode}"
-                    Background="{DynamicResource SecondaryContainerBrush}"
-                    CornerRadius="4" Padding="6,1" VerticalAlignment="Center">
-              <TextBlock Text="便携模式 (portable.flag)" Classes="MonoSm"
-                         Foreground="{DynamicResource OnSecondaryContainerBrush}" />
-            </Border>
+          <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+            <TextBlock Text="本地 SQLite 数据库文件路径（支持自定义 .db 路径）" Classes="LabelMd" VerticalAlignment="Center" />
+            <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+              <Border IsVisible="{Binding IsPortableMode}"
+                      Background="{DynamicResource SecondaryContainerBrush}"
+                      CornerRadius="4" Padding="6,1" VerticalAlignment="Center">
+                <TextBlock Text="{Binding StorageModeBadgeText}" Classes="MonoSm"
+                           Foreground="{DynamicResource OnSecondaryContainerBrush}" />
+              </Border>
+              <Border IsVisible="{Binding IsUsingCustomDatabasePath}"
+                      Background="{DynamicResource SecondaryContainerBrush}"
+                      CornerRadius="4" Padding="6,1" VerticalAlignment="Center">
+                <TextBlock Text="{Binding StorageModeBadgeText}" Classes="MonoSm"
+                           Foreground="{DynamicResource OnSecondaryContainerBrush}" />
+              </Border>
+              <Border IsVisible="{Binding IsUsingDefaultDatabasePath}"
+                      Background="{DynamicResource SurfaceContainerLowBrush}"
+                      BorderBrush="{DynamicResource OutlineVariantBrush}" BorderThickness="1"
+                      CornerRadius="4" Padding="6,1" VerticalAlignment="Center">
+                <TextBlock Text="默认路径" Classes="MonoSm"
+                           Foreground="{DynamicResource OnSurfaceVariantBrush}" />
+              </Border>
+            </StackPanel>
           </Grid>
-          <Grid ColumnDefinitions="*,Auto,Auto,Auto" ColumnSpacing="8">
-            <TextBox Grid.Column="0" Classes="FluentInput" IsReadOnly="True"
+
+          <!-- Tier 1: Editable Custom DB Path Input + File / Folder Browsers -->
+          <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="8">
+            <TextBox Grid.Column="0" Classes="FluentInput"
+                     IsReadOnly="{Binding IsPortableMode}"
+                     IsEnabled="{Binding IsNotMaintenanceBusy}"
                      FontFamily="{DynamicResource MonoFontFamily}"
+                     PlaceholderText="输入自定义 .db / .sqlite 路径、目录或环境变量（如 %OneDrive%\NetClip\netclip.db）"
                      AutomationProperties.Name="本地 SQLite 数据库文件路径"
                      Text="{Binding DatabaseFilePath}" />
-            <Button Grid.Column="1" Classes="BtnSubtle" Content="打开目录"
-                    Command="{Binding OpenDatabaseFolderCommand}" />
-            <Button Grid.Column="2" Classes="BtnSubtle" Content="恢复默认路径"
-                    IsVisible="{Binding CanResetDatabasePathToDefault}"
-                    IsEnabled="{Binding IsNotMaintenanceBusy}"
-                    Command="{Binding ResetDatabasePathToDefaultCommand}" />
-            <Button Grid.Column="3" Classes="BtnSecondaryFilled" Content="迁移路径"
+            <Button Grid.Column="1" Classes="BtnSubtle" Content="选择 .db 文件"
+                    IsEnabled="{Binding CanEditDatabasePath}"
+                    AutomationProperties.Name="浏览选择自定义数据库文件"
+                    ToolTip.Tip="选择已有 .db / .sqlite 数据库文件，或指定新的自定义 .db 文件保存位置"
+                    Click="OnBrowseDbFileClicked" />
+            <Button Grid.Column="2" Classes="BtnSubtle" Content="选择目录"
+                    IsEnabled="{Binding CanEditDatabasePath}"
+                    AutomationProperties.Name="浏览选择自定义数据库存放目录"
+                    ToolTip.Tip="选择自定义存放目录（自动在该目录下使用 netclip.db）"
+                    Click="OnBrowseDbFolderClicked" />
+          </Grid>
+
+          <!-- Inline Validation Error / Contextual Preview -->
+          <TextBlock Text="{Binding DatabasePathValidationError}"
+                     IsVisible="{Binding IsDatabasePathInvalid}"
+                     Classes="BodySm"
+                     Foreground="{DynamicResource ErrorBrush}"
+                     TextWrapping="Wrap" />
+          <TextBlock Text="{Binding DatabasePathHintText}"
+                     IsVisible="{Binding HasDatabasePathHint}"
+                     Classes="BodySm"
+                     TextWrapping="Wrap" />
+
+          <!-- Tier 2: Action Bar (Responsive WrapPanel for MinWidth=880) -->
+          <WrapPanel Orientation="Horizontal">
+            <Button Classes="BtnSecondaryFilled" Margin="0,2,8,0"
+                    Content="{Binding MigrateDatabaseButtonLabel}"
                     IsEnabled="{Binding CanMigrateDatabasePath}"
                     ToolTip.Tip="{Binding MigrateDatabaseTooltip}"
                     Click="OnMigrateDbPathClicked" />
-          </Grid>
+            <Button Classes="BtnSubtle" Margin="0,2,8,0" Content="仅切换路径"
+                    IsEnabled="{Binding CanApplyCustomDatabasePath}"
+                    ToolTip.Tip="保存上方自定义路径配置（不复制、不覆盖目标文件），适合直接加载已有 .db 数据库或在重启后新建空库"
+                    Command="{Binding ApplyCustomDatabasePathCommand}" />
+            <Button Classes="BtnSubtle" Margin="0,2,8,0" Content="打开目录"
+                    Command="{Binding OpenDatabaseFolderCommand}" />
+            <Button Classes="BtnSubtle" Margin="0,2,8,0" Content="恢复默认路径"
+                    IsVisible="{Binding CanResetDatabasePathToDefault}"
+                    IsEnabled="{Binding IsNotMaintenanceBusy}"
+                    Command="{Binding ResetDatabasePathToDefaultCommand}" />
+            <Button Classes="BtnTertiary" Margin="0,2,0,0" Content="撤销输入"
+                    IsVisible="{Binding HasDatabasePathInputChanges}"
+                    IsEnabled="{Binding IsNotMaintenanceBusy}"
+                    Command="{Binding RevertDatabasePathInputCommand}" />
+          </WrapPanel>
+
+          <!-- Inline Overwrite Confirmation when Migrating onto an Existing DB File -->
+          <Border IsVisible="{Binding IsConfirmingOverwriteMigrateDb}"
+                  Background="{DynamicResource ErrorContainerBrush}"
+                  BorderBrush="{DynamicResource ErrorBrush}" BorderThickness="1"
+                  CornerRadius="6" Padding="10,7" Margin="0,2,0,0">
+            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+              <TextBlock Grid.Column="0" Text="{Binding ConfirmOverwriteMigratePrompt}"
+                         Classes="BodySm" TextWrapping="Wrap" VerticalAlignment="Center"
+                         Foreground="{DynamicResource OnErrorContainerBrush}" />
+              <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+                <Button Classes="BtnTertiary" Content="取消" Padding="8,4"
+                        Command="{Binding CancelOverwriteMigrateDbCommand}" />
+                <Button Classes="BtnDestructive" Content="确认覆盖并迁移" Padding="10,4"
+                        IsEnabled="{Binding IsNotMaintenanceBusy}"
+                        Command="{Binding ConfirmOverwriteMigrateDbCommand}" />
+              </StackPanel>
+            </Grid>
+          </Border>
+
           <Border IsVisible="{Binding HasPendingDatabasePathChange}"
                   Background="{DynamicResource SecondaryContainerBrush}"
                   BorderBrush="{DynamicResource SecondaryBrush}" BorderThickness="1"

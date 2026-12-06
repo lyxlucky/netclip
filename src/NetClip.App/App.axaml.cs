@@ -1351,12 +1351,22 @@ public partial class App : Application
             }
             catch (Exception ex)
             {
-                _mainViewModel?.NotifyStatus($"自动重启失败：{ex.Message}，请手动重启 NetClip。");
+                var errMsg = $"自动重启失败：{ex.Message}，请手动重启 NetClip。";
+                _mainViewModel?.NotifyStatus(errMsg);
+                if (_settingsWindow?.DataContext is SettingsViewModel settingsVm)
+                {
+                    settingsVm.SetStatus(errMsg, SettingsStatusSeverity.Error);
+                }
             }
         }
         else
         {
-            _mainViewModel?.NotifyStatus("开发模式下请手动重启 NetClip 使新数据库路径生效。");
+            const string devMsg = "开发模式下请手动重启 NetClip 使新数据库路径生效。";
+            _mainViewModel?.NotifyStatus(devMsg);
+            if (_settingsWindow?.DataContext is SettingsViewModel settingsVm)
+            {
+                settingsVm.SetStatus(devMsg, SettingsStatusSeverity.Warning);
+            }
         }
     }
 

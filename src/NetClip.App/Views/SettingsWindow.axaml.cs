@@ -601,20 +601,119 @@ public partial class SettingsWindow : Window
         }
     }
 
+    private async Task<IStorageFolder?> TryGetSuggestedDatabaseFolderAsync(SettingsViewModel vm)
+    {
+        try
+        {
+            string? dir = null;
+            if (NetClip.Infrastructure.Data.StoragePathResolver.TryResolveCustomDatabaseTarget(vm.DatabaseFilePath, out var target, out _) &&
+                target is not null &&
+                Directory.Exists(target.DataDirectory))
+            {
+                dir = target.DataDirectory;
+            }
+
+            if (!string.IsNullOrWhiteSpace(dir))
+            {
+                return await StorageProvider.TryGetFolderFromPathAsync(dir);
+            }
+        }
+        catch
+        {
+        }
+
+        return null;
+    }
+
+    public async Task TriggerBrowseDbFilePickerAsync()
+    {
+        if (DataContext is not SettingsViewModel vm || !vm.CanEditDatabasePath) return;
+        try
+        {
+            var startFolder = await TryGetSuggestedDatabaseFolderAsync(vm);
+            var suggestedFileName = "netclip.db";
+            if (NetClip.Infrastructure.Data.StoragePathResolver.TryResolveCustomDatabaseTarget(vm.DatabaseFilePath, out var target, out _) &&
+                target is not null)
+            {
+                var candidate = Path.GetFileName(target.DatabasePath);
+                if (!string.IsNullOrWhiteSpace(candidate))
+                {
+                    suggestedFileName = candidate;
+                }
+            }
+
+            var file = await StorageProvider.SaveFilePickerAsync(new FilePickerSaveOptions
+            {
+                Title = "选择已有或新建自定义 SQLite 数据库文件 (.db)",
+                SuggestedFileName = suggestedFileName,
+                DefaultExtension = "db",
+                ShowOverwritePrompt = false,
+                SuggestedStartLocation = startFolder,
+                FileTypeChoices =
+                [
+                    new FilePickerFileType("SQLite 数据库") { Patterns = ["*.db", "*.sqlite", "*.sqlite3", "*.db3"] }
+                ]
+            });
+            var path = file?.TryGetLocalPath();
+            if (!string.IsNullOrWhiteSpace(path))
+            {
+                vm.SetCustomDatabasePathDraft(path);
+            }
+        }
+        catch (Exception ex)
+        {
+            AppLoggerHub.CreateLogger<SettingsWindow>().ViewActionFailed(ex, nameof(SettingsWindow), "BrowseCustomDatabaseFile");
+            vm.SetStatus($"选择自定义数据库文件失败：{ex.Message}", SettingsStatusSeverity.Error);
+        }
+    }
+
+    public async Task TriggerBrowseDbFolderPickerAsync()
+    {
+        if (DataContext is not SettingsViewModel vm || !vm.CanEditDatabasePath) return;
+        try
+        {
+            var startFolder = await TryGetSuggestedDatabaseFolderAsync(vm);
+            var folders = await StorageProvider.OpenFolderPickerAsync(new FolderPickerOpenOptions
+            {
+                Title = "选择自定义数据库存放目录",
+                AllowMultiple = false,
+                SuggestedStartLocation = startFolder
+            });
+            var dir = folders.FirstOrDefault()?.TryGetLocalPath();
+            if (!string.IsNullOrWhiteSpace(dir))
+            {
+                vm.SetCustomDatabasePathDraft(dir);
+            }
+        }
+        catch (Exception ex)
+        {
+            AppLoggerHub.CreateLogger<SettingsWindow>().ViewActionFailed(ex, nameof(SettingsWindow), "BrowseCustomDatabaseFolder");
+            vm.SetStatus($"选择自定义数据库目录失败：{ex.Message}", SettingsStatusSeverity.Error);
+        }
+    }
+
     public async Task TriggerMigrateDbPathPickerAsync()
     {
         if (DataContext is not SettingsViewModel vm) return;
         try
         {
+            if (vm.HasDatabasePathInputChanges)
+            {
+                await vm.RequestMigrateCustomDatabasePathAsync();
+                return;
+            }
+
+            var startFolder = await TryGetSuggestedDatabaseFolderAsync(vm);
             var folders = await StorageProvider.OpenFolderPickerAsync(new FolderPickerOpenOptions
             {
                 Title = "选择新的数据库存放目录",
-                AllowMultiple = false
+                AllowMultiple = false,
+                SuggestedStartLocation = startFolder
             });
             var dir = folders.FirstOrDefault()?.TryGetLocalPath();
             if (!string.IsNullOrWhiteSpace(dir))
             {
-                await vm.MigrateDatabasePathAsync(dir);
+                await vm.RequestMigrateCustomDatabasePathAsync(dir);
             }
         }
         catch (Exception ex)
