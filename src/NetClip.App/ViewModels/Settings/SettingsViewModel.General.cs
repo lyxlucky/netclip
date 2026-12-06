@@ -49,6 +49,7 @@ public sealed partial class SettingsViewModel
 
     [ObservableProperty] private bool _startMinimizedToTray;
     [ObservableProperty] private bool _showRecentClipsInTray = true;
+    [ObservableProperty] private bool _autoCheckUpdatesOnStartup = true;
     [ObservableProperty] private bool _autoDeduplicateAndPromote = true;
     [ObservableProperty] private int _selectedTrayLeftClickActionIndex;
 
@@ -215,6 +216,9 @@ public sealed partial class SettingsViewModel
 
         return null;
     }
+
+    [RelayCommand]
+    private void OpenAboutAndUpdates() => RequestOpenAbout?.Invoke(this, EventArgs.Empty);
 
     [RelayCommand]
     private void ToggleRuleSandbox() => IsRuleSandboxOpen = !IsRuleSandboxOpen;

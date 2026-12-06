@@ -74,6 +74,24 @@
         <Border Height="1" Background="{DynamicResource OutlineVariantBrush}" />
 
         <Border Classes="SettingToggleRow">
+          <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="12">
+            <StackPanel Grid.Column="0" Spacing="2" VerticalAlignment="Center">
+              <TextBlock Text="启动时自动检查新版本" Classes="TitleMd" />
+              <TextBlock Text="启动后在后台静默检查 GitHub Releases 更新并在托盘提示；通过安装包安装的版本支持 SHA-256 校验与一键覆盖升级。"
+                         Classes="BodySm" TextWrapping="Wrap" />
+            </StackPanel>
+            <Button Grid.Column="1" Classes="BtnLinkSecondary" Content="检查更新" VerticalAlignment="Center"
+                    ToolTip.Tip="打开关于与更新窗口立即检查或安装更新"
+                    Command="{Binding OpenAboutAndUpdatesCommand}" />
+            <ToggleSwitch Grid.Column="2" Classes="FluentSwitch" VerticalAlignment="Center"
+                          AutomationProperties.Name="启动时自动检查新版本"
+                          IsChecked="{Binding AutoCheckUpdatesOnStartup}" />
+          </Grid>
+        </Border>
+
+        <Border Height="1" Background="{DynamicResource OutlineVariantBrush}" />
+
+        <Border Classes="SettingToggleRow">
           <Grid ColumnDefinitions="*,Auto" ColumnSpacing="16">
             <StackPanel Spacing="2" VerticalAlignment="Center">
               <TextBlock Text="自动去重并置顶相同复制" Classes="TitleMd" />

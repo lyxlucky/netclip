@@ -19,7 +19,7 @@
   - **隐私优先双层 URL 链接预览器**：**L1 离线结构化拆解**（零网络请求即时解析域名/路径/查询参数、IDN 混淆域名告警、敏感参数自动掩码、一键剥离追踪参数复制纯净链接或 Markdown 链接）+ **L2 按需安全网页富媒体预览**（250ms 选中防抖、6 态状态机、8 层 SSRF/DNS Rebinding/私网 IP/敏感参数/SVG/像素炸弹防线、无状态无 Cookie 256 KB `</head>` 流式抓取与 Skia 重编码安全缩略图缓存）；
   - **PNG 截图检视器 & 大图灯箱**：内置 **Windows 10/11 原生 WinRT `Windows.Media.Ocr` 离线中英文识别**、真实可滚动缩放与 `Uniform` 精确坐标像素取色器；
   - **CF_HDROP 文件列表检视器**：后台异步路径有效性探测（带 UNC 路径超时保护）、Win/Unix/Quoted 路径一键转换与断链重定位。
-- **动态系统托盘菜单 & 6 页全局设置中心**：Light Fluent / Dark Mica / 跟随系统主题、表面画刷级半透明（文字 100% 清晰）、自定义强调色、全局与窗口内快捷键录制、冲突检测与实时版本检查（GitHub Releases）。
+- **动态系统托盘菜单 & 6 页全局设置中心**：Light Fluent / Dark Mica / 跟随系统主题、表面画刷级半透明（文字 100% 清晰）、自定义强调色、全局与窗口内快捷键录制、冲突检测与**应用内自动更新**（启动后台检查、HTTPS/GitHub 域名白名单、SHA-256 强制校验与 Inno Setup 静默覆盖升级重启；便携模式自动降级为打开 GitHub Releases 下载页）。
 
 ### 2. 生产力进阶工具
 - **23 种特殊粘贴转换**：大小写转换、驼峰命名、Trim/去空行/合单行、JSON/SQL 格式化、Base64 安全编解码、Posixify、URL Slug、ASCII 过滤、追加换行、GUID/时间戳生成，以及 **LaTeX 定界符包裹/剥离（`$...$` / `$$...$$` / 去定界符）与 URL 追踪参数一键清理**。
@@ -34,7 +34,7 @@
 
 ### 4. 安全、隐私与高性能持久化
 - **原生 Win32 剪贴板网关**：单锁原子化读取 `ExcludeClipboardContentFromMonitorProcessing` / `CanUploadToCloudClipboard` 隐私标记、`GetClipboardSequenceNumber()` 零开销自写回抑制、完整保留 PNG 透明通道与 Office 富文本载荷、UIPI 提权窗口粘贴检测提示。
-- **SQLite WAL + FTS5 (Schema v10)**：三元组中文毫秒级检索、高频复合索引、独立 `url_previews` 过期与 LRU 缓存表（不随 `.ncbak` / JSON 备份导出）、流式零 LOH SHA-256 去重、后台有界 LRU 异步位图与 LaTeX 渲染缓存、定时过期清理、`Ditto.db` 导入以及带 Zip Slip / Zip Bomb 防护的 `.ncbak` 备份迁移；全链路遵循 **Never-Log** 原则，严格脱敏剪贴板正文、LaTeX 源码、URL 路径/查询参数与网页标题。
+- **SQLite WAL + FTS5 (Schema v11)**：三元组中文毫秒级检索、高频复合与统计覆盖索引、独立 `url_previews` 过期与 LRU 缓存表（不随 `.ncbak` / JSON 备份导出）、流式零 LOH SHA-256 去重、后台有界 LRU 异步位图与 LaTeX 渲染缓存、定时过期清理、`Ditto.db` 导入以及带 Zip Slip / Zip Bomb 防护的 `.ncbak` 备份迁移；全链路遵循 **Never-Log** 原则，严格脱敏剪贴板正文、LaTeX 源码、URL 路径/查询参数与网页标题。
 
 ---
 
@@ -62,11 +62,15 @@ netclip/
 ├── Directory.Packages.props             # 中央包管理（CPM），统一锁定生产与测试依赖版本
 ├── coverlet.runsettings                 # Coverlet 覆盖率采集过滤规则
 ├── NetClip.sln
+├── installer/
+│   ├── NetClip.iss                      # Inno Setup 6 安装包脚本（默认当前用户免 UAC，支持静默自动升级与中文/英文）
+│   └── Languages/ChineseSimplified.isl  # Inno Setup 6 简体中文界面覆盖文件
 ├── scripts/
+│   ├── build-installer.ps1              # 本地一键构建自包含 Inno Setup 安装包与 SHA256SUMS.txt
 │   └── test.ps1                         # 分层测试执行 + Coverlet/ReportGenerator 覆盖率门禁脚本
 ├── src/
 │   ├── NetClip.Core/                    # 领域模型、流式哈希、LaTeX 检测/规范化、URL 规范化/隐私守卫、语法词法器、模板展开、Diff
-│   ├── NetClip.Infrastructure/          # SQLite WAL/FTS5 (v10)、URL 安全预览与缓存、LAN 3.0 加密同步、备份迁移、脱敏日志
+│   ├── NetClip.Infrastructure/          # SQLite WAL/FTS5 (v11)、URL 安全预览与缓存、LAN 3.0 加密同步、备份迁移、脱敏日志
 │   ├── NetClip.Platform.Windows/        # Win32 原生剪贴板网关、WinRT OCR、MSAA 光标跟随、DPAPI、热键、UWP 识别
 │   └── NetClip.App/                     # Avalonia 12 Fluent v2 多窗口 UI、Skia LaTeX 渲染与 LRU 缓存、6 态 URL 预览卡
 ├── tests/
@@ -121,6 +125,19 @@ dotnet publish src/NetClip.App/NetClip.App.csproj -c Release -r win-x64 `
   -p:DebugType=none -p:DebugSymbols=false `
   -o publish/win-x64-standalone
 ```
+
+### Windows 安装包（Inno Setup 6）
+
+需先在本机安装 [Inno Setup 6](https://jrsoftware.org/isdl.php)（例如 `winget install --id JRSoftware.InnoSetup -e`），随后执行：
+
+```powershell
+# 一键构建自包含版 Inno Setup 安装包（dist/NetClip-Setup-win-x64.exe）并生成 dist/SHA256SUMS.txt
+powershell -ExecutionPolicy Bypass -File scripts/build-installer.ps1 -Version 1.0.0
+```
+
+- 默认采用**当前用户安装**（`%LocalAppData%\Programs\NetClip`），无需 UAC 提权，可直接配合应用内自动更新完成 SHA-256 校验与静默覆盖升级；交互式安装时也可按需切换为「为所有用户安装」。
+- 卸载时自动清理 `HKCU\...\Run\NetClip` 开机自启项，并默认保留 `%LocalAppData%\NetClip` 剪贴板历史数据（交互式卸载会询问是否清除）。
+- 推送 `v*` Git Tag 时，[release.yml](.github/workflows/release.yml) 会自动构建并发布 `NetClip-Setup-win-x64.exe`、两个便携 `.zip` 及 `SHA256SUMS.txt`。
 
 ---
 

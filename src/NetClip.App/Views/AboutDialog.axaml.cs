@@ -19,6 +19,7 @@ public partial class AboutDialog : Window
         DataContext = vm;
         Icon = AppIconFactory.CreateWindowIcon();
         vm.RequestClose += (_, _) => Close();
+        Closed += (_, _) => vm.Dispose();
     }
 
     private void OnHeaderPointerPressed(object? sender, PointerPressedEventArgs e)

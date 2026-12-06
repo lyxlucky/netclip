@@ -71,6 +71,7 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable
     public event EventHandler? RequestOpenLanPairing;
     public event EventHandler<LanPeer>? RequestEditLanPeer;
     public event EventHandler? RequestRestartApplication;
+    public event EventHandler? RequestOpenAbout;
     public event EventHandler<string>? ScrollToAnchorRequested;
     public event EventHandler<AppSettings>? SettingsApplied;
     public event EventHandler<string>? StatusFeedback;
@@ -111,6 +112,7 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable
     [
         new("随 Windows 开机自启", "系统登录自动启动与路径自检", "general", "常规与规则", "开机 自启 startup launch windows", "card_general_startup"),
         new("启动时静默最小化到托盘", "后台常驻与托盘最近 3 条剪辑", "general", "常规与规则", "托盘 最小化 tray minimized recent", "card_general_startup"),
+        new("启动时自动检查新版本", "后台检查 GitHub Releases 更新并支持安装版一键自动升级", "general", "常规与规则", "自动更新 检查更新 升级 版本 update auto check release inno", "card_general_startup"),
         new("自动去重并置顶相同复制", "重复内容合并更新与保留副本策略", "general", "常规与规则", "去重 置顶 deduplicate duplicate promote", "card_general_startup"),
         new("托盘左键单击行为", "托盘面板 / 快捷粘贴 / 主工作台切换", "general", "常规与规则", "托盘 左键 click tray action", "card_general_startup"),
         new("自动归组规则 (Auto-Rules)", "JSON / 正则 / URL / 来源应用自动分类与沙盒测试", "general", "常规与规则", "规则 自动归组 auto rule regex json url sandbox", "card_general_rules"),
@@ -339,6 +341,7 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable
         nameof(LaunchAtStartup),
         nameof(StartMinimizedToTray),
         nameof(ShowRecentClipsInTray),
+        nameof(AutoCheckUpdatesOnStartup),
         nameof(AutoDeduplicateAndPromote),
         nameof(AutoPasteOnSelect),
         nameof(PasteAsPlainTextByDefault),
@@ -504,6 +507,7 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable
             };
             StartMinimizedToTray = sanitized.StartMinimizedToTray;
             ShowRecentClipsInTray = sanitized.ShowRecentClipsInTray;
+            AutoCheckUpdatesOnStartup = sanitized.AutoCheckUpdatesOnStartup;
             AutoDeduplicateAndPromote = sanitized.AutoDeduplicateAndPromote;
             AutoPasteOnSelect = sanitized.AutoPasteOnSelect;
             PasteAsPlainTextByDefault = sanitized.PasteAsPlainTextByDefault;
@@ -855,6 +859,7 @@ public sealed partial class SettingsViewModel : ObservableObject, IDisposable
             LaunchAtStartup = LaunchAtStartup,
             StartMinimizedToTray = StartMinimizedToTray,
             ShowRecentClipsInTray = ShowRecentClipsInTray,
+            AutoCheckUpdatesOnStartup = AutoCheckUpdatesOnStartup,
             AutoDeduplicateAndPromote = AutoDeduplicateAndPromote,
             AutoPasteOnSelect = AutoPasteOnSelect,
             PasteAsPlainTextByDefault = PasteAsPlainTextByDefault,

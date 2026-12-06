@@ -101,6 +101,50 @@ public static class SubstituteFactory
         return sub;
     }
 
+    public static IAppUpdateService CreateAppUpdateService(
+        string currentVersion = "1.0.0",
+        bool hasUpdate = false,
+        string? latestVersion = null,
+        UpdateInstallMode installMode = UpdateInstallMode.InnoUser,
+        bool includeInstallerAsset = true)
+    {
+        var resolvedLatest = latestVersion ?? currentVersion;
+        var installerAsset = hasUpdate && includeInstallerAsset
+            ? new UpdateAssetInfo(
+                FileName: "NetClip-Setup-win-x64.exe",
+                DownloadUrl: $"https://github.com/lyxlucky/netclip/releases/download/v{resolvedLatest}/NetClip-Setup-win-x64.exe",
+                SizeBytes: 42L * 1024 * 1024,
+                ExpectedSha256: new string('a', 64))
+            : null;
+
+        var checkResult = new UpdateCheckResult(
+            Succeeded: true,
+            HasUpdate: hasUpdate,
+            CurrentVersion: currentVersion,
+            LatestVersion: resolvedLatest,
+            ReleaseUrl: hasUpdate ? $"https://github.com/lyxlucky/netclip/releases/tag/v{resolvedLatest}" : null,
+            ReleaseNotes: hasUpdate ? "## What's New\n- Inno Setup auto-update" : null,
+            Message: hasUpdate ? $"发现新版本 v{resolvedLatest}（当前 v{currentVersion}）" : $"当前已是最新版本（v{currentVersion}）",
+            InstallerAsset: installerAsset,
+            ChecksumsUrl: hasUpdate ? $"https://github.com/lyxlucky/netclip/releases/download/v{resolvedLatest}/SHA256SUMS.txt" : null);
+
+        var capability = new UpdateInstallCapability(
+            Mode: installMode,
+            CanAutoInstall: installMode is UpdateInstallMode.InnoUser or UpdateInstallMode.InnoMachine,
+            RequiresElevation: installMode == UpdateInstallMode.InnoMachine,
+            InstallDirectory: @"C:\Users\Test\AppData\Local\Programs\NetClip",
+            Reason: installMode == UpdateInstallMode.InnoUser
+                ? "用户级安装版：支持应用内免提权一键静默自动更新。"
+                : "当前为便携版本。");
+
+        var sub = Substitute.For<IAppUpdateService>();
+        sub.CurrentVersion.Returns(currentVersion);
+        sub.LatestCheckResult.Returns(hasUpdate ? checkResult : null);
+        sub.GetInstallCapability().Returns(capability);
+        sub.CheckForUpdatesAsync(Arg.Any<CancellationToken>()).Returns(Task.FromResult(checkResult));
+        return sub;
+    }
+
     public static IUrlPreviewService CreateUrlPreviewService(UrlPreviewCacheStats? stats = null)
     {
         var sub = Substitute.For<IUrlPreviewService>();

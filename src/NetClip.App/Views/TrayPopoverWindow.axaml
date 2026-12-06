@@ -398,8 +398,17 @@
               <PathIcon Grid.Column="0" Data="{StaticResource IconInfo}" Width="15" Height="15"
                         Foreground="{DynamicResource OnSurfaceVariantBrush}" />
               <TextBlock Grid.Column="1" Text="关于 NetClip &amp; 检查更新" Classes="LabelMd" VerticalAlignment="Center" />
-              <TextBlock Grid.Column="2" Text="{Binding CurrentAppVersionLabel}" Classes="MonoSm"
-                         Foreground="{DynamicResource OnSurfaceVariantBrush}" VerticalAlignment="Center" />
+              <Panel Grid.Column="2" VerticalAlignment="Center">
+                <TextBlock Text="{Binding CurrentAppVersionLabel}" Classes="MonoSm"
+                           IsVisible="{Binding !HasAvailableUpdate}"
+                           Foreground="{DynamicResource OnSurfaceVariantBrush}" VerticalAlignment="Center" />
+                <Border IsVisible="{Binding HasAvailableUpdate}"
+                        Background="{DynamicResource SecondaryContainerBrush}"
+                        CornerRadius="4" Padding="6,1" VerticalAlignment="Center">
+                  <TextBlock Text="{Binding AvailableUpdateBadgeText}" Classes="MonoSm"
+                             Foreground="{DynamicResource OnSecondaryContainerBrush}" />
+                </Border>
+              </Panel>
             </Grid>
           </Button>
 

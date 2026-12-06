@@ -114,6 +114,7 @@ public sealed partial class TrayPopoverViewModel : ObservableObject, IDisposable
     private readonly IImageStorageService _imageStorage;
     private readonly ILanSyncService? _lanSyncService;
     private readonly IUpdateCheckService? _updateCheckService;
+    private readonly IAppUpdateService? _appUpdateService;
     private readonly Action<Action> _uiPost;
     private readonly TimeProvider _timeProvider;
 
@@ -154,6 +155,14 @@ public sealed partial class TrayPopoverViewModel : ObservableObject, IDisposable
     [ObservableProperty] private bool _pauseCaptureHotkeyHasConflict;
 
     [ObservableProperty] private LanSyncErrorState? _activeLanSyncError;
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasAvailableUpdate))]
+    [NotifyPropertyChangedFor(nameof(AvailableUpdateBadgeText))]
+    private string? _availableUpdateVersion;
+
+    public bool HasAvailableUpdate => !string.IsNullOrWhiteSpace(AvailableUpdateVersion);
+    public string AvailableUpdateBadgeText => HasAvailableUpdate ? $"有新版 {AvailableUpdateVersion}" : string.Empty;
 
     public bool IsActivelyListening => IsCaptureEnabled && !IsTemporarilyPaused;
     public bool IsShowingPauseCountdown => IsTemporarilyPaused && CapturePausedUntilUtc.HasValue;
@@ -247,6 +256,7 @@ public sealed partial class TrayPopoverViewModel : ObservableObject, IDisposable
         _imageStorage = imageStorage;
         _lanSyncService = lanSyncService;
         _updateCheckService = updateCheckService;
+        _appUpdateService = updateCheckService as IAppUpdateService;
         _uiPost = uiPost ?? (action => action());
         _timeProvider = timeProvider ?? TimeProvider.System;
 
@@ -256,6 +266,12 @@ public sealed partial class TrayPopoverViewModel : ObservableObject, IDisposable
         {
             _lanSyncService.PeersChanged += OnLanPeersChanged;
             _lanSyncService.SyncErrorOccurred += OnLanSyncErrorOccurred;
+        }
+
+        if (_appUpdateService is not null)
+        {
+            _appUpdateService.UpdateCheckCompleted += OnUpdateCheckCompleted;
+            ApplyUpdateCheckState(_appUpdateService.LatestCheckResult);
         }
 
         SyncFromSettings(_historyService.CurrentSettings);
@@ -729,6 +745,29 @@ public sealed partial class TrayPopoverViewModel : ObservableObject, IDisposable
         });
     }
 
+    private void OnUpdateCheckCompleted(object? sender, UpdateCheckResult result)
+    {
+        if (_disposed) return;
+        _uiPost(() =>
+        {
+            if (_disposed) return;
+            ApplyUpdateCheckState(result);
+        });
+    }
+
+    private void ApplyUpdateCheckState(UpdateCheckResult? result)
+    {
+        if (result is { Succeeded: true, HasUpdate: true } && !string.IsNullOrWhiteSpace(result.LatestVersion))
+        {
+            var latest = result.LatestVersion.Trim();
+            AvailableUpdateVersion = latest.StartsWith('v') || latest.StartsWith('V') ? latest : $"v{latest}";
+        }
+        else if (result is { Succeeded: true, HasUpdate: false })
+        {
+            AvailableUpdateVersion = null;
+        }
+    }
+
     private void OnClearConfirmExpired(object? state)
     {
         if (state is not Guid token) return;
@@ -759,6 +798,11 @@ public sealed partial class TrayPopoverViewModel : ObservableObject, IDisposable
         {
             _lanSyncService.PeersChanged -= OnLanPeersChanged;
             _lanSyncService.SyncErrorOccurred -= OnLanSyncErrorOccurred;
+        }
+
+        if (_appUpdateService is not null)
+        {
+            _appUpdateService.UpdateCheckCompleted -= OnUpdateCheckCompleted;
         }
 
         lock (_timerLock)

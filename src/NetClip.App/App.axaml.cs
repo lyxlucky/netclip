@@ -30,6 +30,8 @@ namespace NetClip.App;
 public partial class App : Application
 {
     private ServiceProvider? _serviceProvider;
+    private IClassicDesktopStyleApplicationLifetime? _desktop;
+    private WindowIcon? _appIcon;
     private NetClipLoggingRuntime? _ownedLoggingRuntime;
     private ILoggingControlService? _loggingControl;
     private ILogger<App>? _logger;
@@ -42,6 +44,7 @@ public partial class App : Application
     private IStartupRegistrationService? _startupService;
     private ILanSyncService? _lanSyncService;
     private IUpdateCheckService? _updateCheckService;
+    private IAppUpdateService? _appUpdateService;
     private ILatexRenderService? _latexRenderService;
     private AsyncLatexRenderCache? _latexRenderCache;
     private IUrlPreviewService? _urlPreviewService;
@@ -64,9 +67,14 @@ public partial class App : Application
     private NativeMenuItem? _broadcastLanMenuItem;
     private NativeMenuItem? _togglePauseMenuItem;
     private NativeMenuItem? _pause15MinMenuItem;
+    private NativeMenuItem? _aboutMenuItem;
     private ResolvedStoragePaths? _storagePaths;
 
     private readonly SemaphoreSlim _hotkeySyncGate = new(1, 1);
+    private readonly object _hotkeyStateLock = new();
+    private GlobalHotkeySyncSnapshot _lastHotkeySnapshot = new(false, false, false, false);
+    private readonly Dictionary<string, HotkeyRegistrationResult> _lastHotkeyResults = new(StringComparer.Ordinal);
+    private readonly HashSet<string> _disabledHotkeyActions = new(StringComparer.Ordinal);
     private readonly CancellationTokenSource _shutdownCts = new();
     private int _restartInitiated;
     private int _shutdownCleanupCompleted;
@@ -96,6 +104,7 @@ public partial class App : Application
 
     private void InitializeServices(IClassicDesktopStyleApplicationLifetime desktop)
     {
+        _desktop = desktop;
         _storagePaths = ResolvedStoragePaths ?? StoragePathResolver.Resolve();
         Directory.CreateDirectory(_storagePaths.DataDirectory);
 
@@ -128,8 +137,11 @@ public partial class App : Application
             _storagePaths.ImagesDirectory,
             sp.GetRequiredService<ILogger<LocalImageStorageService>>()));
         services.AddSingleton<IDataTransferService, DataTransferService>();
-        services.AddSingleton<IUpdateCheckService>(sp => new GitHubUpdateCheckService(
-            logger: sp.GetRequiredService<ILogger<GitHubUpdateCheckService>>()));
+        services.AddSingleton<GitHubUpdateCheckService>(sp => new GitHubUpdateCheckService(
+            logger: sp.GetRequiredService<ILogger<GitHubUpdateCheckService>>(),
+            updatesStagingDirectory: Path.Combine(_storagePaths.StoragePointerDirectory ?? _storagePaths.DataDirectory, "updates")));
+        services.AddSingleton<IAppUpdateService>(sp => sp.GetRequiredService<GitHubUpdateCheckService>());
+        services.AddSingleton<IUpdateCheckService>(sp => sp.GetRequiredService<GitHubUpdateCheckService>());
         services.AddSingleton<ILatexRenderService, SkiaLatexRenderer>();
         services.AddSingleton<AsyncLatexRenderCache>();
 
@@ -179,15 +191,6 @@ public partial class App : Application
             sp.GetRequiredService<ILogger<UrlPreviewService>>()));
         services.AddSingleton<ILanSyncService, LanSyncService>();
         services.AddSingleton<PasteExecutionCoordinator>();
-        services.AddSingleton<MainWindowViewModel>(sp => new MainWindowViewModel(
-            sp.GetRequiredService<IClipboardHistoryService>(),
-            sp.GetRequiredService<IImageStorageService>(),
-            sp.GetRequiredService<IGlobalHotkeyService>(),
-            sp.GetRequiredService<IStartupRegistrationService>(),
-            _storagePaths.DataDirectory,
-            uiPost: action => Dispatcher.UIThread.Post(action),
-            dataTransferService: sp.GetRequiredService<IDataTransferService>(),
-            storagePaths: _storagePaths));
 
         _serviceProvider = services.BuildServiceProvider();
         AppLoggerHub.Configure(_serviceProvider.GetRequiredService<ILoggerFactory>());
@@ -202,7 +205,9 @@ public partial class App : Application
         _dataTransferService = _serviceProvider.GetRequiredService<IDataTransferService>();
         _startupService = _serviceProvider.GetRequiredService<IStartupRegistrationService>();
         _lanSyncService = _serviceProvider.GetRequiredService<ILanSyncService>();
+        _appUpdateService = _serviceProvider.GetRequiredService<IAppUpdateService>();
         _updateCheckService = _serviceProvider.GetRequiredService<IUpdateCheckService>();
+        _appUpdateService.UpdateCheckCompleted += OnUpdateCheckCompletedForTrayMenu;
         _latexRenderService = _serviceProvider.GetRequiredService<ILatexRenderService>();
         _latexRenderCache = _serviceProvider.GetRequiredService<AsyncLatexRenderCache>();
         _urlPreviewService = _serviceProvider.GetRequiredService<IUrlPreviewService>();
@@ -213,25 +218,8 @@ public partial class App : Application
 
         Dispatcher.UIThread.UnhandledException += OnUiThreadUnhandledException;
 
-        _mainViewModel = _serviceProvider.GetRequiredService<MainWindowViewModel>();
-        _mainViewModel.IsFluentWindowMode = true;
-        _mainViewModel.AttachFluentServices(_lanSyncService, _ocrService, _updateCheckService, _latexRenderService, _latexRenderCache, _urlPreviewService);
-
-        // Dedicated QuickPaste ViewModel so Workbench & QuickPaste filters/search/selection never contaminate each other
-        _quickPasteViewModel = new MainWindowViewModel(
-            _historyService,
-            _serviceProvider.GetRequiredService<IImageStorageService>(),
-            _hotkeyService,
-            _startupService,
-            _storagePaths.DataDirectory,
-            uiPost: action => Dispatcher.UIThread.Post(action),
-            dataTransferService: _dataTransferService,
-            storagePaths: _storagePaths)
-        {
-            IsFluentWindowMode = true
-        };
-        _quickPasteViewModel.AttachFluentServices(_lanSyncService, _ocrService, _updateCheckService, _latexRenderService, _latexRenderCache, _urlPreviewService);
-
+        // Keep startup lightweight: only build the pure-C# TrayPopoverViewModel eagerly for native TrayIcon state,
+        // and lazily materialize MainWindow / QuickPasteWindow / TrayPopoverWindow (plus heavy ViewModels) on first use.
         _trayPopoverViewModel = new TrayPopoverViewModel(
             _historyService,
             _serviceProvider.GetRequiredService<IImageStorageService>(),
@@ -239,18 +227,8 @@ public partial class App : Application
             _updateCheckService,
             uiPost: action => Dispatcher.UIThread.Post(action));
 
-        var appIcon = AppIconFactory.CreateWindowIcon();
-        _mainWindow = new MainWindow(_mainViewModel, _foregroundWindowService, _dataTransferService) { Icon = appIcon };
-        _quickPasteWindow = new QuickPasteWindow(_quickPasteViewModel, _foregroundWindowService, _historyService) { Icon = appIcon };
-        _trayPopoverWindow = new TrayPopoverWindow(_trayPopoverViewModel, _foregroundWindowService) { Icon = appIcon };
-
+        _appIcon = AppIconFactory.CreateWindowIcon();
         ThemeAppearanceService.NativeRoundedShadowHook = hwnd => _foregroundWindowService?.TryEnableRoundedGlassWindow(hwnd);
-        ThemeAppearanceService.RegisterWindow(_mainWindow);
-        ThemeAppearanceService.RegisterWindow(_quickPasteWindow);
-        ThemeAppearanceService.RegisterWindow(_trayPopoverWindow, enableNativeRoundedShadow: false, allowBackdropMaterial: false);
-
-        WireViewModelEvents(desktop, _mainViewModel);
-        WireViewModelEvents(desktop, _quickPasteViewModel);
         WireTrayViewModelEvents(desktop, _trayPopoverViewModel);
 
         if (_clipboardGateway is AvaloniaClipboardGateway avaloniaGateway)
@@ -264,7 +242,7 @@ public partial class App : Application
                     if (win.Clipboard is not null) return win;
                 }
 
-                return _mainWindow;
+                return EnsureMainWindow();
             });
         }
 
@@ -275,15 +253,158 @@ public partial class App : Application
         };
         _historyService.HistoryChanged += (_, _) => _ = SyncPerClipHotkeysAsync();
 
-        SetupTrayIcon(desktop, appIcon);
+        SetupTrayIcon(desktop, _appIcon);
 
         if (InstanceGuard is not null)
         {
             InstanceGuard.ActivationRequested += (_, _) =>
-                Dispatcher.UIThread.Post(() => _mainWindow?.ShowWorkbench());
+                Dispatcher.UIThread.Post(() => EnsureMainWindow()?.ShowWorkbench());
         }
 
         _ = BootstrapAsync();
+    }
+
+    private MainWindowViewModel? EnsureMainViewModel()
+    {
+        if (_mainViewModel is not null)
+        {
+            return _mainViewModel;
+        }
+
+        if (_historyService is null || _serviceProvider is null || _hotkeyService is null ||
+            _startupService is null || _storagePaths is null || _desktop is null || _lanSyncService is null)
+        {
+            return null;
+        }
+
+        var vm = new MainWindowViewModel(
+            _historyService,
+            _serviceProvider.GetRequiredService<IImageStorageService>(),
+            _hotkeyService,
+            _startupService,
+            _storagePaths.DataDirectory,
+            uiPost: action => Dispatcher.UIThread.Post(action),
+            dataTransferService: _dataTransferService,
+            storagePaths: _storagePaths)
+        {
+            IsFluentWindowMode = true
+        };
+        vm.AttachFluentServices(_lanSyncService, _ocrService, _updateCheckService, _latexRenderService, _latexRenderCache, _urlPreviewService);
+        WireViewModelEvents(_desktop, vm);
+
+        lock (_hotkeyStateLock)
+        {
+            foreach (var (actionId, regResult) in _lastHotkeyResults)
+            {
+                vm.ReportHotkeyRegistrationStatus(actionId, regResult);
+            }
+
+            foreach (var disabledAction in _disabledHotkeyActions)
+            {
+                vm.ReportHotkeyDisabled(disabledAction);
+            }
+        }
+
+        _mainViewModel = vm;
+        return vm;
+    }
+
+    private MainWindow? EnsureMainWindow()
+    {
+        if (_mainWindow is not null)
+        {
+            return _mainWindow;
+        }
+
+        var vm = EnsureMainViewModel();
+        if (vm is null || _foregroundWindowService is null || _dataTransferService is null)
+        {
+            return null;
+        }
+
+        _mainWindow = new MainWindow(vm, _foregroundWindowService, _dataTransferService)
+        {
+            Icon = _appIcon ?? AppIconFactory.CreateWindowIcon()
+        };
+        ThemeAppearanceService.RegisterWindow(_mainWindow, _historyService?.CurrentSettings);
+        return _mainWindow;
+    }
+
+    private MainWindowViewModel? EnsureQuickPasteViewModel()
+    {
+        if (_quickPasteViewModel is not null)
+        {
+            return _quickPasteViewModel;
+        }
+
+        if (_historyService is null || _serviceProvider is null || _hotkeyService is null ||
+            _startupService is null || _storagePaths is null || _desktop is null || _lanSyncService is null)
+        {
+            return null;
+        }
+
+        // Dedicated QuickPaste ViewModel so Workbench & QuickPaste filters/search/selection never contaminate each other
+        var vm = new MainWindowViewModel(
+            _historyService,
+            _serviceProvider.GetRequiredService<IImageStorageService>(),
+            _hotkeyService,
+            _startupService,
+            _storagePaths.DataDirectory,
+            uiPost: action => Dispatcher.UIThread.Post(action),
+            dataTransferService: _dataTransferService,
+            storagePaths: _storagePaths)
+        {
+            IsFluentWindowMode = true
+        };
+        vm.AttachFluentServices(_lanSyncService, _ocrService, _updateCheckService, _latexRenderService, _latexRenderCache, _urlPreviewService);
+        WireViewModelEvents(_desktop, vm);
+        _quickPasteViewModel = vm;
+        return vm;
+    }
+
+    private QuickPasteWindow? EnsureQuickPasteWindow()
+    {
+        if (_quickPasteWindow is not null)
+        {
+            return _quickPasteWindow;
+        }
+
+        var vm = EnsureQuickPasteViewModel();
+        if (vm is null || _foregroundWindowService is null || _historyService is null)
+        {
+            return null;
+        }
+
+        _quickPasteWindow = new QuickPasteWindow(vm, _foregroundWindowService, _historyService)
+        {
+            Icon = _appIcon ?? AppIconFactory.CreateWindowIcon()
+        };
+        ThemeAppearanceService.RegisterWindow(_quickPasteWindow, _historyService.CurrentSettings);
+        return _quickPasteWindow;
+    }
+
+    private TrayPopoverWindow? EnsureTrayPopoverWindow()
+    {
+        if (_trayPopoverWindow is not null)
+        {
+            return _trayPopoverWindow;
+        }
+
+        if (_trayPopoverViewModel is null || _foregroundWindowService is null)
+        {
+            return null;
+        }
+
+        _trayPopoverWindow = new TrayPopoverWindow(_trayPopoverViewModel, _foregroundWindowService)
+        {
+            Icon = _appIcon ?? AppIconFactory.CreateWindowIcon()
+        };
+        ThemeAppearanceService.RegisterWindow(
+            _trayPopoverWindow,
+            _historyService?.CurrentSettings,
+            enableNativeRoundedShadow: false,
+            allowBackdropMaterial: false);
+        return _trayPopoverWindow;
     }
 
     private void WireViewModelEvents(IClassicDesktopStyleApplicationLifetime desktop, MainWindowViewModel vm)
@@ -293,7 +414,7 @@ public partial class App : Application
         vm.OpenWorkbenchWindowRequested += (_, _) =>
         {
             _quickPasteWindow?.Hide();
-            _mainWindow?.ShowWorkbench();
+            EnsureMainWindow()?.ShowWorkbench();
         };
 
         vm.OpenQuickPasteWindowRequested += (_, _) => ShowQuickPasteUsingLastExternalWindow();
@@ -315,7 +436,7 @@ public partial class App : Application
         {
             _quickPasteWindow?.Hide();
             var prevHwnd = _foregroundWindowService?.GetLastExternalForegroundWindow() ?? nint.Zero;
-            _mainWindow?.ShowWorkbench(prevHwnd);
+            EnsureMainWindow()?.ShowWorkbench(prevHwnd);
         };
         trayVm.OpenQuickPasteWindowRequested += (_, _) => ShowQuickPasteUsingLastExternalWindow();
         trayVm.OpenSettingsWindowRequested += (_, tabKey) => ShowSettingsWindow(tabKey ?? "general");
@@ -443,6 +564,18 @@ public partial class App : Application
             return;
         }
 
+        GlobalHotkeySyncSnapshot hotkeySnapshot;
+        lock (_hotkeyStateLock)
+        {
+            hotkeySnapshot = _lastHotkeySnapshot;
+        }
+
+        var activeConflictCount =
+            (hotkeySnapshot.PrimaryConflict ? 1 : 0) +
+            (hotkeySnapshot.WorkbenchConflict ? 1 : 0) +
+            (hotkeySnapshot.PlainTextConflict ? 1 : 0) +
+            (hotkeySnapshot.PauseCaptureConflict ? 1 : 0);
+
         var vm = new SettingsViewModel(
             _historyService,
             _lanSyncService,
@@ -450,12 +583,12 @@ public partial class App : Application
             _startupService,
             _storagePaths,
             _hotkeyService,
-            _mainViewModel?.ActiveHotkeyConflictCount ?? 0,
+            activeConflictCount,
             _loggingControl,
-            _mainViewModel?.PrimaryHotkeyHasConflict ?? false,
-            _mainViewModel?.WorkbenchHotkeyHasConflict ?? false,
-            _mainViewModel?.PlainTextHotkeyHasConflict ?? false,
-            _mainViewModel?.PauseCaptureHotkeyHasConflict ?? false,
+            hotkeySnapshot.PrimaryConflict,
+            hotkeySnapshot.WorkbenchConflict,
+            hotkeySnapshot.PlainTextConflict,
+            hotkeySnapshot.PauseCaptureConflict,
             _urlPreviewService,
             syncGlobalHotkeysAsync: () => SyncAllGlobalHotkeysAsync());
         vm.SelectTabCommand.Execute(resolvedTab);
@@ -472,6 +605,7 @@ public partial class App : Application
             await vm.RefreshDynamicMetricsAsync();
         }, "编辑局域网节点");
         vm.RequestRestartApplication += (_, _) => RestartApplication();
+        vm.RequestOpenAbout += (_, _) => ShowAboutDialog();
         vm.StatusFeedback += (_, msg) => _mainViewModel?.NotifyStatus(msg);
 
         var referenceWindow = GetBestActiveOwner();
@@ -508,15 +642,17 @@ public partial class App : Application
         var vm = new LightboxViewModel(entryVm, _ocrService, _historyService);
         vm.RequestPasteImage += (_, entry) =>
         {
-            if (_mainViewModel is not null)
+            var activeVm = _quickPasteWindow?.IsVisible == true ? _quickPasteViewModel : (_mainViewModel ?? EnsureMainViewModel());
+            if (activeVm is not null)
             {
-                _mainViewModel.SelectedEntry = entry;
-                _mainViewModel.PasteSelectedCommand.Execute(null);
+                activeVm.SelectedEntry = entry;
+                activeVm.PasteSelectedCommand.Execute(null);
             }
         };
         vm.RequestSaveAsPng += (_, entry) =>
         {
-            _mainViewModel?.RequestSaveImageAsCommand.Execute(entry);
+            var activeVm = _quickPasteWindow?.IsVisible == true ? _quickPasteViewModel : (_mainViewModel ?? EnsureMainViewModel());
+            activeVm?.RequestSaveImageAsCommand.Execute(entry);
         };
 
         var lightbox = new QuickPasteLightboxWindow(vm);
@@ -587,7 +723,7 @@ public partial class App : Application
         }
 
         var referenceWindow = GetBestActiveOwner();
-        var vm = new AboutViewModel(_updateCheckService, _storagePaths);
+        var vm = new AboutViewModel(_updateCheckService, _storagePaths, TryLaunchDownloadedUpdateInstaller);
         _aboutDialog = new AboutDialog(vm);
         if (_historyService is not null)
         {
@@ -619,7 +755,7 @@ public partial class App : Application
         var minimizeToTray = await tcs.Task;
         if (!minimizeToTray && !isManualOpen)
         {
-            _mainWindow?.ShowWorkbench();
+            EnsureMainWindow()?.ShowWorkbench();
         }
     }
 
@@ -706,18 +842,23 @@ public partial class App : Application
             _clipboardMonitor.Start();
             _ = RunStartupOrphanImageCleanupAsync(_shutdownCts.Token);
             _ = RunStartupUrlPreviewCacheMaintenanceAsync(_shutdownCts.Token);
+            _ = RunStartupUpdateMaintenanceAndCheckAsync(settings, _shutdownCts.Token);
 
             var shouldShowWorkbenchOnStartup =
                 settings.HasCompletedOnboarding &&
                 !StartMinimizedRequested &&
                 !settings.StartMinimizedToTray;
 
-            if (shouldShowWorkbenchOnStartup && _mainViewModel is not null)
+            if (shouldShowWorkbenchOnStartup)
             {
-                // Pre-warm SQLite history & LAN peer state BEFORE first Show() so the first rendered frame is already populated
-                _mainViewModel.ScreenMode = AppScreenMode.Workbench;
-                await _mainViewModel.RefreshAsync();
-                await _mainViewModel.RefreshLanPeersAsync();
+                var mainVm = await Dispatcher.UIThread.InvokeAsync(EnsureMainViewModel);
+                if (mainVm is not null)
+                {
+                    // Pre-warm SQLite history & LAN peer state BEFORE first Show() so the first rendered frame is already populated
+                    mainVm.ScreenMode = AppScreenMode.Workbench;
+                    await mainVm.RefreshAsync();
+                    await mainVm.RefreshLanPeersAsync();
+                }
             }
 
             await Dispatcher.UIThread.InvokeAsync(async () =>
@@ -739,7 +880,7 @@ public partial class App : Application
                 }
                 else
                 {
-                    _mainWindow?.ShowWorkbench(skipRefresh: true);
+                    EnsureMainWindow()?.ShowWorkbench(skipRefresh: true);
                 }
             });
 
@@ -812,6 +953,51 @@ public partial class App : Application
         }
     }
 
+    private async Task RunStartupUpdateMaintenanceAndCheckAsync(AppSettings settings, CancellationToken ct)
+    {
+        if (_appUpdateService is null) return;
+        try
+        {
+            await Task.Delay(TimeSpan.FromSeconds(6), ct).ConfigureAwait(false);
+            _appUpdateService.CleanupStaleUpdateDownloads();
+
+            if (!settings.HasCompletedOnboarding || !settings.AutoCheckUpdatesOnStartup)
+            {
+                return;
+            }
+
+            await Task.Delay(TimeSpan.FromSeconds(6), ct).ConfigureAwait(false);
+            await _appUpdateService.CheckForUpdatesAsync(ct).ConfigureAwait(false);
+        }
+        catch (OperationCanceledException)
+        {
+        }
+        catch (Exception ex)
+        {
+            _logger?.StartupUpdateCheckError(ex.Message);
+        }
+    }
+
+    private void OnUpdateCheckCompletedForTrayMenu(object? sender, UpdateCheckResult result)
+    {
+        if (_shutdownCts.IsCancellationRequested)
+        {
+            return;
+        }
+
+        Dispatcher.UIThread.Post(() =>
+        {
+            if (_aboutMenuItem is null)
+            {
+                return;
+            }
+
+            _aboutMenuItem.Header = result is { Succeeded: true, HasUpdate: true } && !string.IsNullOrWhiteSpace(result.LatestVersion)
+                ? $"关于 NetClip & 检查更新 (发现新版 v{result.LatestVersion})"
+                : "关于 NetClip & 检查更新";
+        });
+    }
+
     private void OnNamedHotkeyPressed(object? sender, HotkeyPressedEventArgs e)
     {
         if (_foregroundWindowService is null) return;
@@ -835,7 +1021,7 @@ public partial class App : Application
                 }
                 else
                 {
-                    _quickPasteWindow?.ShowForQuickPaste(prevHwnd, procName);
+                    EnsureQuickPasteWindow()?.ShowForQuickPaste(prevHwnd, procName);
                 }
             });
             return;
@@ -853,7 +1039,7 @@ public partial class App : Application
                 }
                 else
                 {
-                    _mainWindow?.ShowWorkbench(prevHwnd);
+                    EnsureMainWindow()?.ShowWorkbench(prevHwnd);
                 }
             });
             return;
@@ -867,7 +1053,7 @@ public partial class App : Application
 
         if (string.Equals(e.ActionId, HotkeyActionIds.PauseCapture, StringComparison.Ordinal))
         {
-            Dispatcher.UIThread.Post(() => _mainViewModel?.ToggleMonitoringCaptureCommand.Execute(null));
+            Dispatcher.UIThread.Post(() => _trayPopoverViewModel?.ToggleMonitoringCaptureCommand.Execute(null));
             return;
         }
 
@@ -967,6 +1153,11 @@ public partial class App : Application
             var pauseConflict = RegisterOrUnregister(HotkeyActionIds.PauseCapture, s.PauseCaptureHotkeyModifiers, s.PauseCaptureHotkeyKey);
 
             var snapshot = new GlobalHotkeySyncSnapshot(primaryConflict, workbenchConflict, plainTextConflict, pauseConflict);
+            lock (_hotkeyStateLock)
+            {
+                _lastHotkeySnapshot = snapshot;
+            }
+
             Dispatcher.UIThread.Post(() =>
             {
                 SyncHotkeyConflictsToTray();
@@ -1007,20 +1198,30 @@ public partial class App : Application
         {
             var res = _hotkeyService.RegisterNamed(actionId, modifiers, key);
             var isConflict = !res.Success && _hotkeyService is not NoOpGlobalHotkeyService;
+            lock (_hotkeyStateLock)
+            {
+                _disabledHotkeyActions.Remove(actionId);
+                _lastHotkeyResults[actionId] = res;
+            }
+
             Dispatcher.UIThread.Post(() =>
             {
                 _mainViewModel?.ReportHotkeyRegistrationStatus(actionId, res);
-                SyncHotkeyConflictsToTray();
             });
             return isConflict;
         }
         else
         {
             _hotkeyService.UnregisterNamed(actionId);
+            lock (_hotkeyStateLock)
+            {
+                _lastHotkeyResults.Remove(actionId);
+                _disabledHotkeyActions.Add(actionId);
+            }
+
             Dispatcher.UIThread.Post(() =>
             {
                 _mainViewModel?.ReportHotkeyDisabled(actionId);
-                SyncHotkeyConflictsToTray();
             });
             return false;
         }
@@ -1028,16 +1229,22 @@ public partial class App : Application
 
     private void SyncHotkeyConflictsToTray()
     {
-        if (_mainViewModel is null || _trayPopoverViewModel is null)
+        if (_trayPopoverViewModel is null)
         {
             return;
         }
 
+        GlobalHotkeySyncSnapshot snapshot;
+        lock (_hotkeyStateLock)
+        {
+            snapshot = _lastHotkeySnapshot;
+        }
+
         _trayPopoverViewModel.UpdateHotkeyConflictState(
-            _mainViewModel.PrimaryHotkeyHasConflict,
-            _mainViewModel.WorkbenchHotkeyHasConflict,
-            _mainViewModel.PlainTextHotkeyHasConflict,
-            _mainViewModel.PauseCaptureHotkeyHasConflict);
+            snapshot.PrimaryConflict,
+            snapshot.WorkbenchConflict,
+            snapshot.PlainTextConflict,
+            snapshot.PauseCaptureConflict);
     }
 
     private async Task SyncPerClipHotkeysAsync()
@@ -1082,7 +1289,7 @@ public partial class App : Application
         var appName = hwnd != nint.Zero
             ? _foregroundWindowService?.GetProcessNameForWindow(hwnd)
             : null;
-        _quickPasteWindow?.ShowForQuickPaste(hwnd, appName);
+        EnsureQuickPasteWindow()?.ShowForQuickPaste(hwnd, appName);
     }
 
     private void HandleTrayLeftClick()
@@ -1094,18 +1301,18 @@ public partial class App : Application
                 _trayPopoverWindow?.Hide();
                 var qpHwnd = _foregroundWindowService?.GetLastExternalForegroundWindow() ?? nint.Zero;
                 var qpApp = qpHwnd != nint.Zero ? _foregroundWindowService?.GetProcessNameForWindow(qpHwnd) : null;
-                _quickPasteWindow?.ToggleFromTray(qpHwnd, qpApp);
+                EnsureQuickPasteWindow()?.ToggleFromTray(qpHwnd, qpApp);
                 break;
 
             case TrayLeftClickAction.OpenWorkbench:
                 _trayPopoverWindow?.Hide();
                 _quickPasteWindow?.Hide();
                 var prevHwnd = _foregroundWindowService?.GetLastExternalForegroundWindow() ?? nint.Zero;
-                _mainWindow?.ToggleFromTray(prevHwnd);
+                EnsureMainWindow()?.ToggleFromTray(prevHwnd);
                 break;
 
             default:
-                _trayPopoverWindow?.ToggleNearTray();
+                EnsureTrayPopoverWindow()?.ToggleNearTray();
                 break;
         }
     }
@@ -1145,7 +1352,7 @@ public partial class App : Application
         {
             _trayPopoverWindow?.Hide();
             var prevHwnd = _foregroundWindowService?.GetLastExternalForegroundWindow() ?? nint.Zero;
-            _mainWindow?.ShowWorkbench(prevHwnd);
+            EnsureMainWindow()?.ShowWorkbench(prevHwnd);
         };
 
         _plainTextLatestMenuItem = new NativeMenuItem("纯文本粘贴最近一条 (Ctrl+Shift+V)");
@@ -1178,7 +1385,7 @@ public partial class App : Application
         };
 
         var openPopoverItem = new NativeMenuItem("打开托盘快捷状态面板");
-        openPopoverItem.Click += (_, _) => _trayPopoverWindow?.ToggleNearTray();
+        openPopoverItem.Click += (_, _) => EnsureTrayPopoverWindow()?.ToggleNearTray();
 
         _togglePauseMenuItem = new NativeMenuItem("暂停剪贴板监听");
         _togglePauseMenuItem.Click += (_, _) => _trayPopoverViewModel?.ToggleMonitoringCaptureCommand.Execute(null);
@@ -1189,8 +1396,8 @@ public partial class App : Application
         var settingsItem = new NativeMenuItem("全局设置与快捷键");
         settingsItem.Click += (_, _) => ShowSettingsWindow("general");
 
-        var aboutItem = new NativeMenuItem("关于 NetClip & 检查更新");
-        aboutItem.Click += (_, _) => ShowAboutDialog();
+        _aboutMenuItem = new NativeMenuItem("关于 NetClip & 检查更新");
+        _aboutMenuItem.Click += (_, _) => ShowAboutDialog();
 
         var exitItem = new NativeMenuItem("退出 NetClip");
         exitItem.Click += (_, _) => desktop.Shutdown();
@@ -1207,7 +1414,7 @@ public partial class App : Application
         menu.Items.Add(_pause15MinMenuItem);
         menu.Items.Add(new NativeMenuItemSeparator());
         menu.Items.Add(settingsItem);
-        menu.Items.Add(aboutItem);
+        menu.Items.Add(_aboutMenuItem);
         menu.Items.Add(new NativeMenuItemSeparator());
         menu.Items.Add(exitItem);
 
@@ -1443,6 +1650,82 @@ public partial class App : Application
         }
     }
 
+    private bool TryLaunchDownloadedUpdateInstaller(string installerPath, out string? errorMessage)
+    {
+        errorMessage = null;
+        if (_appUpdateService is null || ApplicationLifetime is not IClassicDesktopStyleApplicationLifetime desktop)
+        {
+            errorMessage = "当前运行环境不支持自动启动更新安装程序。";
+            return false;
+        }
+
+        if (!_appUpdateService.TryCreateInstallerLaunchPlan(
+                installerPath,
+                Environment.ProcessId,
+                launchMinimizedAfterUpdate: false,
+                out var plan,
+                out var planError) || plan is null)
+        {
+            errorMessage = planError;
+            _logger?.LaunchUpdateInstallerFailed(null, LogCorrelation.FileNameOnly(installerPath), planError);
+            return false;
+        }
+
+        if (Interlocked.Exchange(ref _restartInitiated, 1) != 0)
+        {
+            errorMessage = "正在执行更新或重启流程，请稍候。";
+            return false;
+        }
+
+        string? failureDetail = null;
+        var started = ProcessRestartHelper.ExecuteRestart(
+            releaseResourcesBeforeSpawn: StopActiveHooksAndLanSync,
+            startNewProcess: () =>
+            {
+                var startInfo = new ProcessStartInfo
+                {
+                    FileName = plan.ExecutablePath,
+                    Arguments = plan.ArgumentString,
+                    UseShellExecute = plan.UseShellExecute,
+                    WorkingDirectory = plan.WorkingDirectory
+                };
+                using var proc = Process.Start(startInfo);
+                return proc is not null;
+            },
+            releaseSingleInstanceAndShutdown: () =>
+            {
+                _logger?.LaunchingUpdateInstaller(LogCorrelation.FileNameOnly(plan.ExecutablePath));
+                InstanceGuard?.Dispose();
+                InstanceGuard = null;
+                desktop.Shutdown();
+            },
+            onStartFailedRollback: ex =>
+            {
+                Interlocked.Exchange(ref _restartInitiated, 0);
+                if (_lanSyncService is not null && !_lanEventsAttached)
+                {
+                    _lanSyncService.ClipReceivedFromPeer += OnLanClipReceivedForAutoClipboard;
+                    _lanSyncService.PeersChanged += OnLanPeersChangedForTrayMenu;
+                    _lanEventsAttached = true;
+                }
+
+                if (_historyService?.CurrentSettings is { LanSyncEnabled: true } s && _lanSyncService is not null)
+                {
+                    _ = _lanSyncService.StartAsync(s.LanSyncPort, s.LanSyncSharedKey, s.LanDeviceName);
+                }
+
+                _ = SyncAllGlobalHotkeysAsync();
+                _ = SyncPerClipHotkeysAsync();
+                _clipboardMonitor?.Start();
+
+                failureDetail = $"启动更新安装程序失败：{ex.Message}（如果刚才取消了权限确认，可再次点击安装按钮重试）。";
+                _logger?.LaunchUpdateInstallerFailed(ex, LogCorrelation.FileNameOnly(plan.ExecutablePath), ex.Message);
+            });
+
+        errorMessage = failureDetail;
+        return started;
+    }
+
     private void OnShutdownRequested(object? sender, ShutdownRequestedEventArgs e)
     {
         if (Interlocked.Exchange(ref _shutdownCleanupCompleted, 1) != 0)
@@ -1462,6 +1745,10 @@ public partial class App : Application
         {
             _pasteCoordinator.BlockedByElevation -= OnPasteBlockedByElevation;
         }
+        if (_appUpdateService is not null)
+        {
+            _appUpdateService.UpdateCheckCompleted -= OnUpdateCheckCompletedForTrayMenu;
+        }
 
         StopActiveHooksAndLanSync();
 
@@ -1479,6 +1766,7 @@ public partial class App : Application
 
         _trayPopoverViewModel?.Dispose();
         _quickPasteViewModel?.Dispose();
+        _mainViewModel?.Dispose();
 
         var sp = _serviceProvider;
         _serviceProvider = null;

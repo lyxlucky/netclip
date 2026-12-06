@@ -75,11 +75,34 @@ jobs:
           Remove-Item dist/win-x64-sc/*.pdb -Force -ErrorAction SilentlyContinue
           Compress-Archive -Path dist/win-x64-sc/* -DestinationPath dist/NetClip-win-x64-self-contained.zip -Force
 
+      - name: Build Inno Setup installer (win-x64 self-contained) & SHA256SUMS
+        shell: pwsh
+        run: |
+          $isccCandidates = @(
+            'C:\Program Files (x86)\Inno Setup 6\ISCC.exe',
+            'C:\Program Files\Inno Setup 6\ISCC.exe'
+          )
+          $iscc = $isccCandidates | Where-Object { Test-Path $_ } | Select-Object -First 1
+          if (-not $iscc) {
+            choco install innosetup -y --no-progress
+            $iscc = $isccCandidates | Where-Object { Test-Path $_ } | Select-Object -First 1
+          }
+          ./scripts/build-installer.ps1 `
+            -Version "${{ steps.ver.outputs.semver }}" `
+            -SkipPublish `
+            -PublishDir dist/win-x64-sc `
+            -OutputDir dist `
+            -OutputBaseFilename NetClip-Setup-win-x64 `
+            -IsccPath "$iscc"
+
       - name: Upload workflow artifacts
         uses: actions/upload-artifact@v4
         with:
           name: netclip-win-x64-packages
-          path: dist/*.zip
+          path: |
+            dist/*.zip
+            dist/*.exe
+            dist/SHA256SUMS.txt
 
       - name: Create GitHub Release
         if: startsWith(github.ref, 'refs/tags/') || github.event_name == 'workflow_dispatch'
@@ -89,5 +112,7 @@ jobs:
           name: NetClip ${{ github.event_name == 'workflow_dispatch' && inputs.tag || github.ref_name }}
           generate_release_notes: true
           files: |
+            dist/NetClip-Setup-win-x64.exe
             dist/NetClip-win-x64-net10.zip
             dist/NetClip-win-x64-self-contained.zip
+            dist/SHA256SUMS.txt

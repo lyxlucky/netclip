@@ -57,7 +57,7 @@ public sealed class DialogAndPopoverTests
             ws.HistoryService,
             ws.ImageStorage,
             SubstituteFactory.CreateLanSyncService(isRunning: true),
-            SubstituteFactory.CreateUpdateCheckService(),
+            SubstituteFactory.CreateAppUpdateService("1.0.0", hasUpdate: true, "1.3.0"),
             uiPost: action => Dispatcher.UIThread.Post(action),
             timeProvider: ws.TimeProvider);
         await vm.RefreshAsync();
@@ -68,6 +68,7 @@ public sealed class DialogAndPopoverTests
 
         try
         {
+            vm.HasAvailableUpdate.Should().BeTrue();
             popover.CaptureRenderedFrame().Should().NotBeNull();
         }
         finally
@@ -92,8 +93,9 @@ public sealed class DialogAndPopoverTests
         onboarding.Close();
         Dispatcher.UIThread.RunJobs();
 
-        // 2. AboutDialog
-        var aboutVm = new AboutViewModel(SubstituteFactory.CreateUpdateCheckService("1.0.0", hasUpdate: true, "1.3.0"));
+        // 2. AboutDialog (auto-install ready with release notes preview)
+        using var aboutVm = new AboutViewModel(SubstituteFactory.CreateAppUpdateService("1.0.0", hasUpdate: true, "1.3.0"));
+        aboutVm.CanAutoInstallUpdate.Should().BeTrue();
         var about = new AboutDialog(aboutVm);
         about.Show();
         Dispatcher.UIThread.RunJobs();

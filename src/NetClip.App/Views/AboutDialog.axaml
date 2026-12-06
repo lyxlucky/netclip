@@ -4,7 +4,7 @@
         x:Class="NetClip.App.Views.AboutDialog"
         x:DataType="vm:AboutViewModel"
         Title="关于 NetClip"
-        Width="540"
+        Width="560"
         SizeToContent="Height"
         CanResize="False"
         WindowStartupLocation="CenterScreen"
@@ -44,41 +44,106 @@
       <!-- Body -->
       <StackPanel Grid.Row="1" Margin="20,18" Spacing="14">
         <!-- Brand Card -->
-        <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="14">
+        <Grid ColumnDefinitions="Auto,*" ColumnSpacing="14">
           <Border Grid.Column="0" Width="48" Height="48" CornerRadius="8" ClipToBounds="True"
                   BorderBrush="{DynamicResource OutlineVariantBrush}" BorderThickness="1">
             <Image Source="avares://NetClip/Assets/netclip-logo.png" Stretch="UniformToFill" />
           </Border>
 
           <StackPanel Grid.Column="1" Spacing="3" VerticalAlignment="Center">
-            <StackPanel Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
-              <TextBlock Text="NetClip" Classes="HeadlineMd" VerticalAlignment="Center" />
-              <Border Background="{DynamicResource SecondaryContainerBrush}" CornerRadius="4" Padding="6,2" VerticalAlignment="Center">
+            <WrapPanel Orientation="Horizontal" VerticalAlignment="Center">
+              <TextBlock Text="NetClip" Classes="HeadlineMd" VerticalAlignment="Center" Margin="0,0,8,0" />
+              <Border Background="{DynamicResource SecondaryContainerBrush}" CornerRadius="4" Padding="6,2" VerticalAlignment="Center" Margin="0,0,6,0">
                 <TextBlock Text="{Binding CurrentVersionLabel}" Classes="MonoSm"
                            Foreground="{DynamicResource OnSecondaryContainerBrush}" />
               </Border>
-            </StackPanel>
+              <Border IsVisible="{Binding HasInstallModeBadge}"
+                      Background="{DynamicResource SurfaceContainerLowBrush}"
+                      BorderBrush="{DynamicResource OutlineVariantBrush}"
+                      BorderThickness="1"
+                      CornerRadius="4" Padding="6,2" VerticalAlignment="Center">
+                <TextBlock Text="{Binding InstallModeBadgeText}" Classes="MonoSm"
+                           Foreground="{DynamicResource OnSurfaceVariantBrush}" />
+              </Border>
+            </WrapPanel>
             <TextBlock Text="面向 Windows 11 开发者的本地优先剪贴板工作台" Classes="BodySm" />
             <TextBlock Text="{Binding RuntimeSummary}" Classes="MonoSm"
                        Foreground="{DynamicResource OnSurfaceVariantBrush}" />
           </StackPanel>
         </Grid>
 
-        <!-- Update Check Card -->
+        <!-- Update Check & In-App Auto-Update Card -->
         <Border Classes="SectionCard" Padding="14">
           <StackPanel Spacing="10">
             <Grid ColumnDefinitions="*,Auto">
-              <TextBlock Text="版本与更新检查" Classes="TitleMd" VerticalAlignment="Center" />
+              <TextBlock Text="版本与自动更新" Classes="TitleMd" VerticalAlignment="Center" />
               <Button Grid.Column="1" Classes="BtnSecondary"
                       Content="检查更新"
-                      IsEnabled="{Binding !IsCheckingUpdates}"
+                      IsEnabled="{Binding CanCheckForUpdates}"
                       Command="{Binding CheckForUpdatesCommand}" />
             </Grid>
 
             <TextBlock Text="{Binding UpdateStatusText}" Classes="BodySm" TextWrapping="Wrap" />
 
+            <!-- Optional Release Notes Preview -->
+            <Border IsVisible="{Binding HasReleaseNotes}"
+                    Background="{DynamicResource SurfaceContainerLowBrush}"
+                    BorderBrush="{DynamicResource OutlineVariantBrush}"
+                    BorderThickness="1"
+                    CornerRadius="6"
+                    Padding="10,8"
+                    MaxHeight="104">
+              <ScrollViewer VerticalScrollBarVisibility="Auto">
+                <TextBlock Text="{Binding ReleaseNotesPreview}" Classes="BodySm" TextWrapping="Wrap"
+                           Foreground="{DynamicResource OnSurfaceVariantBrush}" />
+              </ScrollViewer>
+            </Border>
+
+            <!-- Download & Verify Progress -->
+            <StackPanel Spacing="6" IsVisible="{Binding IsDownloadingUpdate}">
+              <ProgressBar Minimum="0"
+                           Maximum="100"
+                           Value="{Binding DownloadProgressPercent}"
+                           IsIndeterminate="{Binding IsDownloadProgressIndeterminate}"
+                           Height="6"
+                           CornerRadius="3"
+                           Foreground="{DynamicResource PrimaryBrush}" />
+              <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+                <TextBlock Grid.Column="0"
+                           Text="{Binding DownloadProgressText}"
+                           Classes="MonoSm"
+                           Foreground="{DynamicResource OnSurfaceVariantBrush}"
+                           VerticalAlignment="Center" />
+                <Button Grid.Column="1"
+                        Classes="BtnTertiary"
+                        Content="取消下载"
+                        Padding="10,3"
+                        IsEnabled="{Binding CanCancelDownload}"
+                        Command="{Binding CancelDownloadCommand}" />
+              </Grid>
+            </StackPanel>
+
+            <!-- Auto-Install Actions (Inno Setup installed mode) -->
+            <StackPanel Orientation="Horizontal" Spacing="8" IsVisible="{Binding CanAutoInstallUpdate}">
+              <Button Classes="BtnPrimary"
+                      IsEnabled="{Binding CanStartAutoInstall}"
+                      Command="{Binding DownloadAndInstallUpdateCommand}">
+                <StackPanel Orientation="Horizontal" Spacing="6">
+                  <PathIcon Data="{StaticResource IconDownload}" Width="14" Height="14"
+                            Foreground="{DynamicResource OnPrimaryBrush}" />
+                  <TextBlock Text="{Binding AutoInstallButtonText}" Classes="LabelMd"
+                             Foreground="{DynamicResource OnPrimaryBrush}" />
+                </StackPanel>
+              </Button>
+              <Button Classes="BtnSubtle"
+                      Content="查看发布页"
+                      IsVisible="{Binding ShowSecondaryManualDownloadLink}"
+                      Command="{Binding OpenLatestReleaseCommand}" />
+            </StackPanel>
+
+            <!-- Manual Release Page Fallback (Portable / Dev / Release without Setup exe) -->
             <Button Classes="BtnPrimary" HorizontalAlignment="Left"
-                    IsVisible="{Binding HasLatestReleaseUrl}"
+                    IsVisible="{Binding ShowPrimaryManualDownloadButton}"
                     Command="{Binding OpenLatestReleaseCommand}">
               <StackPanel Orientation="Horizontal" Spacing="6">
                 <PathIcon Data="{StaticResource IconDownload}" Width="14" Height="14"
@@ -87,6 +152,12 @@
                            Foreground="{DynamicResource OnPrimaryBrush}" />
               </StackPanel>
             </Button>
+
+            <TextBlock Text="{Binding InstallModeHintText}"
+                       IsVisible="{Binding ShowInstallModeHint}"
+                       Classes="BodySm"
+                       Foreground="{DynamicResource OnSurfaceVariantBrush}"
+                       TextWrapping="Wrap" />
           </StackPanel>
         </Border>
 

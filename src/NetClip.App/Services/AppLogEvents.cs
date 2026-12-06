@@ -60,6 +60,18 @@ internal static partial class AppLogEvents
         Message = "Error while stopping LAN sync during application shutdown.")]
     public static partial void ShutdownLanStopFailed(this ILogger logger, Exception exception);
 
+    [LoggerMessage(EventId = 1025, Level = LogLevel.Information,
+        Message = "Launching verified Inno Setup updater '{InstallerFileName}' and exiting for in-place upgrade.")]
+    public static partial void LaunchingUpdateInstaller(this ILogger logger, string installerFileName);
+
+    [LoggerMessage(EventId = 1026, Level = LogLevel.Warning,
+        Message = "Failed to launch update installer '{InstallerFileName}': {ErrorMessage}.")]
+    public static partial void LaunchUpdateInstallerFailed(this ILogger logger, Exception? exception, string installerFileName, string errorMessage);
+
+    [LoggerMessage(EventId = 1027, Level = LogLevel.Debug,
+        Message = "Background startup update check finished with error: {ErrorMessage}.")]
+    public static partial void StartupUpdateCheckError(this ILogger logger, string errorMessage);
+
     [LoggerMessage(EventId = 1030, Level = LogLevel.Debug,
         Message = "Dispatching global hotkey action '{ActionId}' (TargetProcess={TargetProcess}).")]
     public static partial void HotkeyActionDispatched(this ILogger logger, string actionId, string targetProcess);
