@@ -984,9 +984,69 @@
   <!-- Context-aware summary typography & conditional image eyedropper cursor -->
   <Style Selector="TextBlock.ClipSummary">
     <Setter Property="FontFamily" Value="{DynamicResource AppFontFamily}" />
+    <Setter Property="FontWeight" Value="{DynamicResource DynamicListFontWeight}" />
+    <Setter Property="LineHeight" Value="{DynamicResource DynamicListLineHeight}" />
   </Style>
   <Style Selector="TextBlock.ClipSummary.mono">
     <Setter Property="FontFamily" Value="{DynamicResource MonoFontFamily}" />
+  </Style>
+  <Style Selector="TextBlock.ClipMeta">
+    <Setter Property="FontFamily" Value="{DynamicResource AppFontFamily}" />
+    <Setter Property="FontSize" Value="{DynamicResource DynamicListSubFontSize}" />
+    <Setter Property="LineHeight" Value="{DynamicResource DynamicListSubLineHeight}" />
+    <Setter Property="Foreground" Value="{DynamicResource OnSurfaceVariantBrush}" />
+  </Style>
+  <Style Selector="TextBlock.QuickPreviewBody">
+    <Setter Property="FontFamily" Value="{DynamicResource AppFontFamily}" />
+    <Setter Property="FontSize" Value="{DynamicResource DynamicPreviewFontSize}" />
+    <Setter Property="LineHeight" Value="{DynamicResource DynamicPreviewLineHeight}" />
+    <Setter Property="Foreground" Value="{DynamicResource OnSurfaceBrush}" />
+  </Style>
+  <Style Selector="TextBlock.QuickPreviewBody.mono">
+    <Setter Property="FontFamily" Value="{DynamicResource MonoFontFamily}" />
+    <Setter Property="FontSize" Value="{DynamicResource DynamicMonoFontSize}" />
+    <Setter Property="LineHeight" Value="{DynamicResource DynamicMonoLineHeight}" />
+  </Style>
+
+  <!-- Font Catalog Status Badges (Auto / Bundled / Installed / Missing Warning) -->
+  <Style Selector="Border.FontBadge">
+    <Setter Property="Background" Value="{DynamicResource SurfaceContainerBrush}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource OutlineVariantBrush}" />
+    <Setter Property="BorderThickness" Value="1" />
+    <Setter Property="CornerRadius" Value="4" />
+    <Setter Property="Padding" Value="5,1" />
+    <Setter Property="VerticalAlignment" Value="Center" />
+  </Style>
+  <Style Selector="Border.FontBadge TextBlock">
+    <Setter Property="Foreground" Value="{DynamicResource OnSurfaceVariantBrush}" />
+  </Style>
+  <Style Selector="Border.FontBadge.auto">
+    <Setter Property="Background" Value="{DynamicResource TertiaryContainerBrush}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource TransparentSurfaceBrush}" />
+  </Style>
+  <Style Selector="Border.FontBadge.auto TextBlock">
+    <Setter Property="Foreground" Value="{DynamicResource OnTertiaryContainerBrush}" />
+  </Style>
+  <Style Selector="Border.FontBadge.bundled">
+    <Setter Property="Background" Value="{DynamicResource SecondaryContainerBrush}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource TransparentSurfaceBrush}" />
+  </Style>
+  <Style Selector="Border.FontBadge.bundled TextBlock">
+    <Setter Property="Foreground" Value="{DynamicResource OnSecondaryContainerBrush}" />
+  </Style>
+  <Style Selector="Border.FontBadge.installed">
+    <Setter Property="Background" Value="{DynamicResource SurfaceContainerHighBrush}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource OutlineVariantBrush}" />
+  </Style>
+  <Style Selector="Border.FontBadge.installed TextBlock">
+    <Setter Property="Foreground" Value="{DynamicResource SuccessTextBrush}" />
+  </Style>
+  <Style Selector="Border.FontBadge.missing">
+    <Setter Property="Background" Value="{DynamicResource ErrorContainerBrush}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource ErrorBrush}" />
+  </Style>
+  <Style Selector="Border.FontBadge.missing TextBlock">
+    <Setter Property="Foreground" Value="{DynamicResource OnErrorContainerBrush}" />
   </Style>
   <Style Selector="Image.EyedropperTarget">
     <Setter Property="Cursor" Value="Arrow" />

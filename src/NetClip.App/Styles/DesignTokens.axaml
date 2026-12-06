@@ -9,7 +9,17 @@
 
   <!-- Live Dynamic Typography & Density Tokens (updated by ThemeAppearanceService) -->
   <sys:Double x:Key="DynamicListFontSize">13</sys:Double>
+  <sys:Double x:Key="DynamicListLineHeight">18</sys:Double>
   <sys:Double x:Key="DynamicListSubFontSize">12</sys:Double>
+  <sys:Double x:Key="DynamicListSubLineHeight">17</sys:Double>
+  <sys:Double x:Key="DynamicPreviewFontSize">12</sys:Double>
+  <sys:Double x:Key="DynamicPreviewLineHeight">17</sys:Double>
+  <sys:Double x:Key="DynamicMonoFontSize">12</sys:Double>
+  <sys:Double x:Key="DynamicMonoLineHeight">18</sys:Double>
+  <FontWeight x:Key="DynamicListFontWeight">Normal</FontWeight>
+  <sys:Int32 x:Key="DynamicQuickPasteSummaryMaxLines">1</sys:Int32>
+  <TextWrapping x:Key="DynamicQuickPasteSummaryWrapping">NoWrap</TextWrapping>
+  <sys:Double x:Key="DynamicQuickPreviewBoxHeight">76</sys:Double>
   <Thickness x:Key="DynamicListRowPadding">16,8</Thickness>
   <Thickness x:Key="DynamicWorkbenchRowPadding">12,8</Thickness>
 

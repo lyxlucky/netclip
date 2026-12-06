@@ -21,6 +21,12 @@ public static class InWindowShortcutMatcher
         (Key.T, KeyModifiers.Alt, "锁定快捷弹窗常驻"),
         (Key.Space, KeyModifiers.Control, "锁定快捷弹窗常驻"),
         (Key.F3, KeyModifiers.None, "切换快速预览 / 大图灯箱"),
+        (Key.OemPlus, KeyModifiers.Control, "放大字体"),
+        (Key.Add, KeyModifiers.Control, "放大字体"),
+        (Key.OemMinus, KeyModifiers.Control, "缩小字体"),
+        (Key.Subtract, KeyModifiers.Control, "缩小字体"),
+        (Key.D0, KeyModifiers.Control, "重置默认字号"),
+        (Key.NumPad0, KeyModifiers.Control, "重置默认字号"),
         (Key.Enter, KeyModifiers.None, "粘贴当前选中项"),
         (Key.Escape, KeyModifiers.None, "关闭弹窗或退出当前状态"),
         (Key.Delete, KeyModifiers.None, "删除选中条目")
@@ -118,13 +124,33 @@ public static class InWindowShortcutMatcher
             return false;
         }
 
-        var parts = gesture.Split('+', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+        var trimmedGesture = gesture.Trim();
+        var trailingPlusKey = false;
+        if (trimmedGesture.Equals("+", StringComparison.Ordinal))
+        {
+            key = Key.OemPlus;
+            return true;
+        }
+
+        if (trimmedGesture.EndsWith("++", StringComparison.Ordinal) ||
+            trimmedGesture.EndsWith("+ +", StringComparison.Ordinal))
+        {
+            trailingPlusKey = true;
+            trimmedGesture = trimmedGesture[..^1].TrimEnd();
+            if (trimmedGesture.EndsWith('+'))
+            {
+                trimmedGesture = trimmedGesture[..^1].TrimEnd();
+            }
+        }
+
+        var parts = trimmedGesture.Split('+', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
         if (parts.Length == 0)
         {
             return false;
         }
 
-        for (var i = 0; i < parts.Length - 1; i++)
+        var modifierEndIndex = trailingPlusKey ? parts.Length : parts.Length - 1;
+        for (var i = 0; i < modifierEndIndex; i++)
         {
             switch (parts[i].ToUpperInvariant())
             {
@@ -136,11 +162,37 @@ public static class InWindowShortcutMatcher
             }
         }
 
+        if (trailingPlusKey)
+        {
+            key = Key.OemPlus;
+            return true;
+        }
+
         var rawKeyToken = parts[^1].Trim();
         if (rawKeyToken.Equals("ESC", StringComparison.OrdinalIgnoreCase) ||
             rawKeyToken.Equals("ESCAPE", StringComparison.OrdinalIgnoreCase))
         {
             key = Key.Escape;
+            return true;
+        }
+
+        if (rawKeyToken.Equals("ADD", StringComparison.OrdinalIgnoreCase) ||
+            rawKeyToken.Equals("NUMPADADD", StringComparison.OrdinalIgnoreCase))
+        {
+            key = Key.Add;
+            return true;
+        }
+
+        if (rawKeyToken.Equals("SUBTRACT", StringComparison.OrdinalIgnoreCase) ||
+            rawKeyToken.Equals("NUMPADSUBTRACT", StringComparison.OrdinalIgnoreCase))
+        {
+            key = Key.Subtract;
+            return true;
+        }
+
+        if (rawKeyToken.Equals("NUMPAD0", StringComparison.OrdinalIgnoreCase))
+        {
+            key = Key.NumPad0;
             return true;
         }
 

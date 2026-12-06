@@ -8,12 +8,28 @@ using NetClip.Platform.Windows;
 
 namespace NetClip.App.Services;
 
+public sealed record TypographyMetrics(
+    double ListFontSize,
+    double ListLineHeight,
+    double ListSubFontSize,
+    double ListSubLineHeight,
+    double PreviewFontSize,
+    double PreviewLineHeight,
+    double MonoFontSize,
+    double MonoLineHeight,
+    FontWeight ListFontWeight,
+    int QuickPasteSummaryMaxLines,
+    TextWrapping QuickPasteSummaryWrapping,
+    double QuickPreviewBoxHeight,
+    Thickness ListRowPadding,
+    Thickness WorkbenchRowPadding);
+
 /// <summary>
 /// Central live appearance engine implementing Screen 05/13:
 /// - Light Fluent / Dark Mica / Follow System theme switching
 /// - Dynamic Primary Accent Color (4 presets, custom HEX, or Windows DWM Accent sync)
 /// - Backdrop Material (Mica / Acrylic / Solid) & Opacity (60-100%)
-/// - UI & Monospace font family selection, List font size stepper, and Row density
+/// - UI, Headline, CJK Fallback & Monospace font stacks, adaptive line heights, weights, and row density
 /// </summary>
 public static class ThemeAppearanceService
 {
@@ -120,23 +136,8 @@ public static class ThemeAppearanceService
 
         ApplyAccentColor(app.Resources, effectiveHex);
 
-        // 3. Dynamic Font Families
-        app.Resources["AppFontFamily"] = ResolveUiFontFamily(settings.UiFontFamily);
-        app.Resources["MonoFontFamily"] = ResolveMonoFontFamily(settings.MonoFontFamily);
-
-        // 4. Dynamic List Font Size & Row Density
-        var listFontSize = Math.Clamp(settings.ListFontSize, 11, 18);
-        app.Resources["DynamicListFontSize"] = (double)listFontSize;
-        app.Resources["DynamicListSubFontSize"] = (double)Math.Max(10, listFontSize - 1);
-
-        var (qpPad, wbPad) = settings.RowDensity switch
-        {
-            ListRowDensity.Compact => (new Thickness(16, 4), new Thickness(12, 5)),
-            ListRowDensity.Comfortable => (new Thickness(16, 12), new Thickness(12, 12)),
-            _ => (new Thickness(16, 8), new Thickness(12, 8))
-        };
-        app.Resources["DynamicListRowPadding"] = qpPad;
-        app.Resources["DynamicWorkbenchRowPadding"] = wbPad;
+        // 3 & 4. Dynamic Font Families, Adaptive Line Heights, Weights, Density & Preview Sizing
+        ApplyTypographyResources(app.Resources, settings);
 
         // 5. Apply surface backdrop alpha (keeping Window.Opacity = 1.0 so text & icons stay razor-sharp!)
         ApplySurfaceOpacity(app.Resources, settings);
@@ -302,36 +303,291 @@ public static class ThemeAppearanceService
         }
     }
 
-    public static FontFamily ResolveUiFontFamily(string? selection)
+    public static TypographyMetrics ComputeTypographyMetrics(AppSettings settings)
     {
-        if (string.IsNullOrWhiteSpace(selection) ||
-            string.Equals(selection.Trim(), "Reddit Sans + 微软雅黑 UI", StringComparison.OrdinalIgnoreCase))
+        ArgumentNullException.ThrowIfNull(settings);
+
+        var listFontSize = (double)Math.Clamp(settings.ListFontSize, AppSettings.MinListFontSize, AppSettings.MaxListFontSize);
+        var listLineHeight = Math.Round(listFontSize * 1.42);
+        var subFontSize = Math.Max(AppSettings.MinListFontSize, listFontSize - 1);
+        var subLineHeight = Math.Round(subFontSize * 1.42);
+
+        var previewFontSize = Math.Clamp(listFontSize - 1, AppSettings.MinListFontSize, AppSettings.MaxListFontSize);
+        var previewLineHeight = Math.Round(previewFontSize * 1.45);
+
+        var monoFontSize = (double)Math.Clamp(settings.MonoFontSize, AppSettings.MinMonoFontSize, AppSettings.MaxMonoFontSize);
+        var monoLineHeight = Math.Round(monoFontSize * 1.50);
+
+        var listWeight = settings.ListFontWeight switch
         {
-            return new FontFamily("avares://NetClip/Assets/Fonts#Reddit Sans, Microsoft YaHei UI, Segoe UI, sans-serif");
+            ListFontWeightPreset.Medium => FontWeight.Medium,
+            ListFontWeightPreset.SemiBold => FontWeight.SemiBold,
+            _ => FontWeight.Normal
+        };
+
+        var summaryMaxLines = Math.Clamp(
+            settings.QuickPasteSummaryMaxLines,
+            AppSettings.MinQuickPasteSummaryMaxLines,
+            AppSettings.MaxQuickPasteSummaryMaxLines);
+        var summaryWrapping = summaryMaxLines > 1 ? TextWrapping.Wrap : TextWrapping.NoWrap;
+
+        var dominantPreviewLineHeight = Math.Max(previewLineHeight, monoLineHeight);
+        var quickPreviewBoxHeight = Math.Clamp(Math.Round(dominantPreviewLineHeight * 3.8 + 8.0), 76.0, 148.0);
+
+        var (qpPad, wbPad) = settings.RowDensity switch
+        {
+            ListRowDensity.Compact => (new Thickness(16, 4), new Thickness(12, 5)),
+            ListRowDensity.Comfortable => (new Thickness(16, 12), new Thickness(12, 12)),
+            _ => (new Thickness(16, 8), new Thickness(12, 8))
+        };
+
+        return new TypographyMetrics(
+            listFontSize,
+            listLineHeight,
+            subFontSize,
+            subLineHeight,
+            previewFontSize,
+            previewLineHeight,
+            monoFontSize,
+            monoLineHeight,
+            listWeight,
+            summaryMaxLines,
+            summaryWrapping,
+            quickPreviewBoxHeight,
+            qpPad,
+            wbPad);
+    }
+
+    public static void ApplyTypographyResources(IResourceDictionary resources, AppSettings settings)
+    {
+        ArgumentNullException.ThrowIfNull(resources);
+        ArgumentNullException.ThrowIfNull(settings);
+
+        var metrics = ComputeTypographyMetrics(settings);
+
+        resources["AppFontFamily"] = ResolveUiFontFamily(settings.UiFontFamily, settings.CjkFallbackFontFamily);
+        resources["HeadlineFontFamily"] = ResolveHeadlineFontFamily(settings.UiFontFamily, settings.CjkFallbackFontFamily);
+        resources["MonoFontFamily"] = ResolveMonoFontFamily(settings.MonoFontFamily, settings.CjkFallbackFontFamily);
+
+        resources["DynamicListFontSize"] = metrics.ListFontSize;
+        resources["DynamicListLineHeight"] = metrics.ListLineHeight;
+        resources["DynamicListSubFontSize"] = metrics.ListSubFontSize;
+        resources["DynamicListSubLineHeight"] = metrics.ListSubLineHeight;
+        resources["DynamicPreviewFontSize"] = metrics.PreviewFontSize;
+        resources["DynamicPreviewLineHeight"] = metrics.PreviewLineHeight;
+        resources["DynamicMonoFontSize"] = metrics.MonoFontSize;
+        resources["DynamicMonoLineHeight"] = metrics.MonoLineHeight;
+        resources["DynamicListFontWeight"] = metrics.ListFontWeight;
+        resources["DynamicQuickPasteSummaryMaxLines"] = metrics.QuickPasteSummaryMaxLines;
+        resources["DynamicQuickPasteSummaryWrapping"] = metrics.QuickPasteSummaryWrapping;
+        resources["DynamicQuickPreviewBoxHeight"] = metrics.QuickPreviewBoxHeight;
+        resources["DynamicListRowPadding"] = metrics.ListRowPadding;
+        resources["DynamicWorkbenchRowPadding"] = metrics.WorkbenchRowPadding;
+    }
+
+    public static FontFamily ResolveUiFontFamily(string? selection)
+        => ResolveUiFontFamily(selection, cjkFallback: null);
+
+    public static FontFamily ResolveUiFontFamily(string? selection, string? cjkFallback)
+    {
+        var cjkChain = ResolveCjkChain(cjkFallback);
+        var trimmed = selection?.Trim();
+        var tokens = new List<string>(8);
+
+        if (string.IsNullOrWhiteSpace(trimmed) ||
+            string.Equals(trimmed, AppSettings.DefaultUiFontFamily, StringComparison.OrdinalIgnoreCase))
+        {
+            tokens.Add("avares://NetClip/Assets/Fonts#Reddit Sans");
+            tokens.AddRange(cjkChain);
+            tokens.Add("Segoe UI");
+            tokens.Add("sans-serif");
+            return BuildSafeFontFamily(tokens, "avares://NetClip/Assets/Fonts#Reddit Sans, Microsoft YaHei UI, Segoe UI, sans-serif");
         }
 
-        return selection.Trim() switch
+        if (string.Equals(trimmed, FontCatalogService.BundledInterFontValue, StringComparison.OrdinalIgnoreCase))
         {
-            "Segoe UI Variable" => new FontFamily("Segoe UI Variable, Segoe UI, Microsoft YaHei UI, sans-serif"),
-            "Noto Sans SC 思源黑体" => new FontFamily("Noto Sans SC, Source Han Sans SC, Microsoft YaHei UI, sans-serif"),
-            var custom => new FontFamily($"{custom}, Microsoft YaHei UI, Segoe UI, sans-serif")
-        };
+            tokens.Add("fonts:Inter#Inter");
+            tokens.AddRange(cjkChain);
+            tokens.Add("Segoe UI");
+            tokens.Add("sans-serif");
+            return BuildSafeFontFamily(tokens, "fonts:Inter#Inter, Microsoft YaHei UI, Segoe UI, sans-serif");
+        }
+
+        if (string.Equals(trimmed, "Segoe UI Variable", StringComparison.OrdinalIgnoreCase))
+        {
+            tokens.Add("Segoe UI Variable");
+            tokens.Add("Segoe UI");
+            tokens.AddRange(cjkChain);
+            tokens.Add("sans-serif");
+            return BuildSafeFontFamily(tokens, "Segoe UI Variable, Segoe UI, Microsoft YaHei UI, sans-serif");
+        }
+
+        if (string.Equals(trimmed, "Noto Sans SC 思源黑体", StringComparison.OrdinalIgnoreCase))
+        {
+            tokens.Add("Noto Sans SC");
+            tokens.Add("Source Han Sans SC");
+            tokens.AddRange(cjkChain);
+            tokens.Add("Segoe UI");
+            tokens.Add("sans-serif");
+            return BuildSafeFontFamily(tokens, "Noto Sans SC, Source Han Sans SC, Microsoft YaHei UI, sans-serif");
+        }
+
+        var customTokens = ExtractSafeFontTokens(trimmed);
+        if (customTokens.Count == 0)
+        {
+            tokens.Add("avares://NetClip/Assets/Fonts#Reddit Sans");
+        }
+        else
+        {
+            tokens.AddRange(customTokens);
+        }
+
+        tokens.AddRange(cjkChain);
+        tokens.Add("Segoe UI");
+        tokens.Add("sans-serif");
+        return BuildSafeFontFamily(tokens, "avares://NetClip/Assets/Fonts#Reddit Sans, Microsoft YaHei UI, Segoe UI, sans-serif");
+    }
+
+    public static FontFamily ResolveHeadlineFontFamily(string? uiSelection, string? cjkFallback = null)
+    {
+        var trimmed = uiSelection?.Trim();
+        if (string.IsNullOrWhiteSpace(trimmed) ||
+            string.Equals(trimmed, AppSettings.DefaultUiFontFamily, StringComparison.OrdinalIgnoreCase))
+        {
+            var tokens = new List<string>(6)
+            {
+                "avares://NetClip/Assets/Fonts#Red Hat Display"
+            };
+            tokens.AddRange(ResolveCjkChain(cjkFallback));
+            tokens.Add("Segoe UI");
+            tokens.Add("sans-serif");
+            return BuildSafeFontFamily(tokens, "avares://NetClip/Assets/Fonts#Red Hat Display, Microsoft YaHei UI, Segoe UI, sans-serif");
+        }
+
+        return ResolveUiFontFamily(trimmed, cjkFallback);
     }
 
     public static FontFamily ResolveMonoFontFamily(string? selection)
+        => ResolveMonoFontFamily(selection, cjkFallback: null);
+
+    public static FontFamily ResolveMonoFontFamily(string? selection, string? cjkFallback)
     {
-        if (string.IsNullOrWhiteSpace(selection) ||
-            string.Equals(selection.Trim(), "Reddit Mono", StringComparison.OrdinalIgnoreCase))
+        var cjkChain = ResolveCjkChain(cjkFallback);
+        var trimmed = selection?.Trim();
+        var tokens = new List<string>(8);
+
+        if (string.IsNullOrWhiteSpace(trimmed) ||
+            string.Equals(trimmed, AppSettings.DefaultMonoFontFamily, StringComparison.OrdinalIgnoreCase))
         {
-            return new FontFamily("avares://NetClip/Assets/Fonts#Reddit Mono, Cascadia Code, Consolas, monospace");
+            tokens.Add("avares://NetClip/Assets/Fonts#Reddit Mono");
+            tokens.Add("Cascadia Code");
+            tokens.Add("Consolas");
+        }
+        else if (string.Equals(trimmed, "JetBrains Mono", StringComparison.OrdinalIgnoreCase))
+        {
+            tokens.Add("JetBrains Mono");
+            tokens.Add("Cascadia Code");
+            tokens.Add("Consolas");
+        }
+        else if (string.Equals(trimmed, "Cascadia Code", StringComparison.OrdinalIgnoreCase))
+        {
+            tokens.Add("Cascadia Code");
+            tokens.Add("Consolas");
+        }
+        else
+        {
+            var customTokens = ExtractSafeFontTokens(trimmed);
+            if (customTokens.Count == 0)
+            {
+                tokens.Add("avares://NetClip/Assets/Fonts#Reddit Mono");
+            }
+            else
+            {
+                tokens.AddRange(customTokens);
+            }
+
+            tokens.Add("Cascadia Code");
+            tokens.Add("Consolas");
         }
 
-        return selection.Trim() switch
+        tokens.AddRange(cjkChain);
+        tokens.Add("monospace");
+        return BuildSafeFontFamily(tokens, "avares://NetClip/Assets/Fonts#Reddit Mono, Cascadia Code, Consolas, Microsoft YaHei UI, monospace");
+    }
+
+    public static FontFamily ResolveCjkPreviewFontFamily(string? cjkFallback)
+    {
+        var tokens = new List<string>(6);
+        tokens.AddRange(ResolveCjkChain(cjkFallback));
+        tokens.Add("Segoe UI");
+        tokens.Add("sans-serif");
+        return BuildSafeFontFamily(tokens, "Microsoft YaHei UI, Segoe UI, sans-serif");
+    }
+
+    private static List<string> ResolveCjkChain(string? cjkFallback)
+    {
+        var chain = new List<string>(3);
+        var trimmed = cjkFallback?.Trim();
+        if (string.IsNullOrWhiteSpace(trimmed) ||
+            string.Equals(trimmed, AppSettings.DefaultCjkFallbackDisplay, StringComparison.OrdinalIgnoreCase) ||
+            string.Equals(trimmed, "自动", StringComparison.OrdinalIgnoreCase))
         {
-            "JetBrains Mono" => new FontFamily("JetBrains Mono, Cascadia Code, Consolas, monospace"),
-            "Cascadia Code" => new FontFamily("Cascadia Code, Consolas, monospace"),
-            var custom => new FontFamily($"{custom}, Cascadia Code, Consolas, monospace")
-        };
+            chain.Add("Microsoft YaHei UI");
+            return chain;
+        }
+
+        if (string.Equals(trimmed, "Noto Sans SC 思源黑体", StringComparison.OrdinalIgnoreCase))
+        {
+            chain.Add("Noto Sans SC");
+            chain.Add("Source Han Sans SC");
+            chain.Add("Microsoft YaHei UI");
+            return chain;
+        }
+
+        var safeTokens = ExtractSafeFontTokens(trimmed);
+        chain.AddRange(safeTokens);
+        chain.Add("Microsoft YaHei UI");
+        return chain;
+    }
+
+    private static List<string> ExtractSafeFontTokens(string raw)
+    {
+        var result = new List<string>(2);
+        foreach (var part in raw.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+        {
+            var cleaned = new string(part.Where(ch => !char.IsControl(ch) && ch != ';').ToArray()).Trim();
+            if (!string.IsNullOrWhiteSpace(cleaned))
+            {
+                result.Add(cleaned);
+            }
+        }
+
+        return result;
+    }
+
+    private static FontFamily BuildSafeFontFamily(IEnumerable<string> rawTokens, string fallbackSpec)
+    {
+        var deduped = new List<string>(8);
+        var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var token in rawTokens)
+        {
+            if (string.IsNullOrWhiteSpace(token)) continue;
+            var trimmed = token.Trim();
+            if (seen.Add(trimmed))
+            {
+                deduped.Add(trimmed);
+            }
+        }
+
+        var spec = deduped.Count > 0 ? string.Join(", ", deduped) : fallbackSpec;
+        try
+        {
+            return new FontFamily(spec);
+        }
+        catch
+        {
+            return new FontFamily(fallbackSpec);
+        }
     }
 
     private static Color Blend(Color a, Color b, double amountB)
