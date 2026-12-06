@@ -656,20 +656,35 @@ public static class StoragePathResolver
                     {
                         DataSource = currentDbFull,
                         Mode = SqliteOpenMode.ReadOnly,
-                        Pooling = false
+                        Pooling = false,
+                        DefaultTimeout = 10
                     };
                     var dstBuilder = new SqliteConnectionStringBuilder
                     {
                         DataSource = tempDbPath,
                         Mode = SqliteOpenMode.ReadWriteCreate,
-                        Pooling = false
+                        Pooling = false,
+                        DefaultTimeout = 10
                     };
 
-                    using var src = new SqliteConnection(srcBuilder.ToString());
-                    using var dst = new SqliteConnection(dstBuilder.ToString());
-                    src.Open();
-                    dst.Open();
-                    src.BackupDatabase(dst);
+                    const int maxAttempts = 4;
+                    for (var attempt = 1; ; attempt++)
+                    {
+                        ct.ThrowIfCancellationRequested();
+                        try
+                        {
+                            using var src = new SqliteConnection(srcBuilder.ToString());
+                            using var dst = new SqliteConnection(dstBuilder.ToString());
+                            src.Open();
+                            dst.Open();
+                            src.BackupDatabase(dst);
+                            break;
+                        }
+                        catch (SqliteException ex) when (attempt < maxAttempts && (ex.SqliteErrorCode is 5 or 6))
+                        {
+                            Thread.Sleep(150 * attempt);
+                        }
+                    }
                 }, ct).ConfigureAwait(false);
 
                 SqliteConnection.ClearAllPools();
