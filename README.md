@@ -59,14 +59,23 @@
 ```text
 netclip/
 ├── Directory.Build.props                # 统一 .NET 10 / Nullable / 确定性构建配置
+├── Directory.Packages.props             # 中央包管理（CPM），统一锁定生产与测试依赖版本
+├── coverlet.runsettings                 # Coverlet 覆盖率采集过滤规则
 ├── NetClip.sln
+├── scripts/
+│   └── test.ps1                         # 分层测试执行 + Coverlet/ReportGenerator 覆盖率门禁脚本
 ├── src/
 │   ├── NetClip.Core/                    # 领域模型、流式哈希、LaTeX 检测/规范化、URL 规范化/隐私守卫、语法词法器、模板展开、Diff
 │   ├── NetClip.Infrastructure/          # SQLite WAL/FTS5 (v10)、URL 安全预览与缓存、LAN 3.0 加密同步、备份迁移、脱敏日志
 │   ├── NetClip.Platform.Windows/        # Win32 原生剪贴板网关、WinRT OCR、MSAA 光标跟随、DPAPI、热键、UWP 识别
 │   └── NetClip.App/                     # Avalonia 12 Fluent v2 多窗口 UI、Skia LaTeX 渲染与 LRU 缓存、6 态 URL 预览卡
-└── tests/
-    └── NetClip.Tests/                   # 300+ xUnit 单元、安全对抗、迁移与 UI 端到端回归测试
+├── tests/
+│   ├── NetClip.TestKit/                 # 共享测试底座（Workspace Fixture、NSubstitute、FakeTimeProvider、Bogus Builders）
+│   ├── NetClip.Tests/                   # xUnit v3 单元、集成、并发压测、CsCheck 模糊测试与 Verify 快照测试
+│   ├── NetClip.Tests.Ui/                # Avalonia 12 Headless + Skia 真实渲染、拖拽与键盘交互测试
+│   └── NetClip.Tests.Architecture/      # NetArchTest 分层依赖、Never-Log 与工程规范守卫测试
+└── benchmarks/
+    └── NetClip.Benchmarks/              # BenchmarkDotNet 核心热路径性能与内存分配基准
 ```
 
 ---
@@ -83,8 +92,11 @@ netclip/
 # Release 编译（严格警告视为错误）
 dotnet build NetClip.sln --configuration Release -p:TreatWarningsAsErrors=true
 
-# 运行全量单元测试
+# 运行全量分层测试（600+ xUnit v3 / Avalonia Headless / 架构守卫 / 模糊与快照测试）
 dotnet test NetClip.sln --configuration Release --no-build --verbosity normal
+
+# 运行全量测试 + Coverlet/ReportGenerator 覆盖率报告 + CI 门禁校验
+powershell -ExecutionPolicy Bypass -File scripts/test.ps1 -Configuration Release -Coverage -MinLineCoverage 70 -MinCoreCoverage 85
 
 # 本地运行
 dotnet run --project src/NetClip.App/NetClip.App.csproj -c Release
