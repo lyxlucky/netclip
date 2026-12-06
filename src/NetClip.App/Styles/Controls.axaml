@@ -833,6 +833,23 @@
     <Setter Property="BorderBrush" Value="{DynamicResource PrimaryBrush}" />
     <Setter Property="BorderThickness" Value="2" />
   </Style>
+
+  <!-- Ensure all settings card descriptions wrap cleanly down to MinWidth=880 ([SET-P2-2]) -->
+  <Style Selector="Border.SectionCard TextBlock.BodySm">
+    <Setter Property="TextWrapping" Value="Wrap" />
+  </Style>
+
+  <!-- Full-row clickable toggle setting rows ([SET-P2-1]) -->
+  <Style Selector="Border.SettingToggleRow">
+    <Setter Property="Background" Value="Transparent" />
+    <Setter Property="CornerRadius" Value="6" />
+    <Setter Property="Padding" Value="4,3" />
+    <Setter Property="Margin" Value="-4,-3" />
+    <Setter Property="Cursor" Value="Hand" />
+  </Style>
+  <Style Selector="Border.SettingToggleRow:pointerover">
+    <Setter Property="Background" Value="{DynamicResource SurfaceContainerLowBrush}" />
+  </Style>
 </Styles>
 
 

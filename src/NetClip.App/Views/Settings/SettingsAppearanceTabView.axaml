@@ -1,0 +1,434 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:NetClip.App.ViewModels"
+             xmlns:controls="using:NetClip.App.Controls"
+             x:Class="NetClip.App.Views.Settings.SettingsAppearanceTabView"
+             x:DataType="vm:SettingsViewModel">
+  <StackPanel Spacing="16">
+
+    <!-- Card 1: Theme & Accent Color -->
+    <Border Classes="SectionCard" Tag="card_appearance_theme">
+      <StackPanel Spacing="14">
+        <TextBlock Text="主题模式与窗口强调色" Classes="HeadlineSm" />
+
+        <Grid ColumnDefinitions="*,*,*" ColumnSpacing="10">
+          <Button Grid.Column="0" Classes="ThemeCard" Classes.active="{Binding IsThemeSystem}"
+                  Padding="14,12" HorizontalAlignment="Stretch"
+                  AutomationProperties.Name="跟随系统主题"
+                  Command="{Binding SetThemeModeCommand}" CommandParameter="system">
+            <StackPanel Orientation="Horizontal" Spacing="8">
+              <PathIcon Data="{StaticResource IconContrast}" Width="20" Height="20" VerticalAlignment="Center" />
+              <StackPanel Spacing="2" VerticalAlignment="Center">
+                <TextBlock Text="跟随系统" Classes="LabelLg" />
+                <TextBlock Text="自动匹配 Win11 主题" Classes="BodySm" TextWrapping="Wrap" />
+              </StackPanel>
+            </StackPanel>
+          </Button>
+
+          <Button Grid.Column="1" Classes="ThemeCard" Classes.active="{Binding IsThemeLight}"
+                  Padding="14,12" HorizontalAlignment="Stretch"
+                  AutomationProperties.Name="浅色 Fluent 主题"
+                  Command="{Binding SetThemeModeCommand}" CommandParameter="light">
+            <StackPanel Orientation="Horizontal" Spacing="8">
+              <PathIcon Data="{StaticResource IconLightMode}" Width="20" Height="20" VerticalAlignment="Center" />
+              <StackPanel Spacing="2" VerticalAlignment="Center">
+                <TextBlock Text="浅色 Fluent" Classes="LabelLg" />
+                <TextBlock Text="高对比度浅色工作台" Classes="BodySm" TextWrapping="Wrap" />
+              </StackPanel>
+            </StackPanel>
+          </Button>
+
+          <Button Grid.Column="2" Classes="ThemeCard" Classes.active="{Binding IsThemeDark}"
+                  Padding="14,12" HorizontalAlignment="Stretch"
+                  AutomationProperties.Name="深色 Mica 主题"
+                  Command="{Binding SetThemeModeCommand}" CommandParameter="dark">
+            <StackPanel Orientation="Horizontal" Spacing="8">
+              <PathIcon Data="{StaticResource IconDarkMode}" Width="20" Height="20" VerticalAlignment="Center" />
+              <StackPanel Spacing="2" VerticalAlignment="Center">
+                <TextBlock Text="深色 Mica" Classes="LabelLg" />
+                <TextBlock Text="低眩光夜间编码模式" Classes="BodySm" TextWrapping="Wrap" />
+              </StackPanel>
+            </StackPanel>
+          </Button>
+        </Grid>
+
+        <StackPanel Spacing="8">
+          <Grid ColumnDefinitions="*,Auto">
+            <TextBlock Text="主题强调色 (Accent Color)" Classes="LabelMd" VerticalAlignment="Center" />
+            <Border Grid.Column="1" IsVisible="{Binding SyncWindowsAccentColor}"
+                    Background="{DynamicResource SecondaryContainerBrush}"
+                    CornerRadius="4" Padding="6,1" VerticalAlignment="Center">
+              <TextBlock Text="当前跟随 Windows 系统强调色" Classes="MonoSm"
+                         Foreground="{DynamicResource OnSecondaryContainerBrush}" />
+            </Border>
+          </Grid>
+
+          <!-- Single fixed 32x32 Accent Swatch buttons (zero shift, preserves focus) -->
+          <StackPanel Orientation="Horizontal" Spacing="8" VerticalAlignment="Center"
+                      Opacity="{Binding ManualAccentControlsOpacity}">
+            <Button Classes="AccentSwatch" Classes.active="{Binding IsAccentCrimson}"
+                    AutomationProperties.Name="深绯红强调色 (#900708)" ToolTip.Tip="深绯红 (#900708)"
+                    Command="{Binding SelectAccentPresetCommand}" CommandParameter="#900708">
+              <Border CornerRadius="999" Background="#900708" />
+            </Button>
+
+            <Button Classes="AccentSwatch" Classes.active="{Binding IsAccentSlate}"
+                    AutomationProperties.Name="石板蓝强调色 (#33628B)" ToolTip.Tip="石板蓝 (#33628B)"
+                    Command="{Binding SelectAccentPresetCommand}" CommandParameter="#33628B">
+              <Border CornerRadius="999" Background="#33628B" />
+            </Button>
+
+            <Button Classes="AccentSwatch" Classes.active="{Binding IsAccentOcean}"
+                    AutomationProperties.Name="深海蓝强调色 (#004978)" ToolTip.Tip="深海蓝 (#004978)"
+                    Command="{Binding SelectAccentPresetCommand}" CommandParameter="#004978">
+              <Border CornerRadius="999" Background="#004978" />
+            </Button>
+
+            <Button Classes="AccentSwatch" Classes.active="{Binding IsAccentForest}"
+                    AutomationProperties.Name="森林绿强调色 (#146C2E)" ToolTip.Tip="森林绿 (#146C2E)"
+                    Command="{Binding SelectAccentPresetCommand}" CommandParameter="#146C2E">
+              <Border CornerRadius="999" Background="#146C2E" />
+            </Button>
+
+            <TextBox Classes="FluentInput" Width="110" FontFamily="{DynamicResource MonoFontFamily}"
+                     AutomationProperties.Name="自定义主题强调色 HEX 值"
+                     Text="{Binding AccentColorHex}" />
+            <Button Classes="BtnSecondary" Content="应用" Command="{Binding ApplyCustomAccentColorCommand}" />
+          </StackPanel>
+
+          <TextBlock Text="{Binding AccentColorValidationError}"
+                     IsVisible="{Binding IsAccentHexInvalid}"
+                     Classes="BodySm" Foreground="{DynamicResource ErrorBrush}" TextWrapping="Wrap" />
+
+          <CheckBox IsChecked="{Binding SyncWindowsAccentColor}"
+                    AutomationProperties.Name="自动同步 Windows 系统强调色">
+            <TextBlock Text="自动同步 Windows 系统强调色（点击上方任意色板或自定义 HEX 将自动切回手动）" Classes="BodyMd" TextWrapping="Wrap" />
+          </CheckBox>
+        </StackPanel>
+      </StackPanel>
+    </Border>
+
+    <!-- Card 2: Backdrop Material & Opacity -->
+    <Border Classes="SectionCard" Tag="card_appearance_material">
+      <StackPanel Spacing="12">
+        <Grid ColumnDefinitions="*,Auto">
+          <TextBlock Text="窗口背景材质与不透明度" Classes="HeadlineSm" />
+          <TextBlock Grid.Column="1" Text="{Binding EffectiveOpacityDisplay}"
+                     Classes="MonoMd" Foreground="{DynamicResource SecondaryBrush}" />
+        </Grid>
+        <Grid ColumnDefinitions="*,*" ColumnSpacing="14">
+          <ComboBox Grid.Column="0" Classes="FluentCombo" HorizontalAlignment="Stretch"
+                    AutomationProperties.Name="窗口背景材质模式"
+                    ItemsSource="{Binding MaterialOptions}"
+                    SelectedIndex="{Binding WindowMaterialIndex}" />
+          <StackPanel Grid.Column="1" Spacing="2">
+            <Grid ColumnDefinitions="*,Auto">
+              <TextBlock Text="弹窗表面不透明度" Classes="LabelSm" />
+              <TextBlock Grid.Column="1" Text="纯色模式固定 100%" Classes="LabelSm"
+                         IsVisible="{Binding !IsOpacitySliderEnabled}" />
+            </Grid>
+            <Slider Minimum="60" Maximum="100"
+                    AutomationProperties.Name="弹窗表面不透明度百分比"
+                    IsEnabled="{Binding IsOpacitySliderEnabled}"
+                    Value="{Binding WindowOpacityPercent}" />
+          </StackPanel>
+        </Grid>
+      </StackPanel>
+    </Border>
+
+    <!-- Card 3: Typography, Density & Live Micro-Preview ([TAB5-P2-1]) -->
+    <Border Classes="SectionCard" Tag="card_appearance_typography">
+      <StackPanel Spacing="12">
+        <TextBlock Text="字体家族、字号与行密度" Classes="HeadlineSm" />
+        <Grid ColumnDefinitions="*,*" ColumnSpacing="14">
+          <StackPanel Grid.Column="0" Spacing="4">
+            <TextBlock Text="界面与正文字体" Classes="LabelMd" />
+            <ComboBox Classes="FluentCombo" HorizontalAlignment="Stretch"
+                      AutomationProperties.Name="界面与正文字体家族"
+                      ItemsSource="{Binding UiFontOptions}"
+                      SelectedItem="{Binding UiFontFamily}" />
+          </StackPanel>
+          <StackPanel Grid.Column="1" Spacing="4">
+            <TextBlock Text="代码与快捷键等宽字体" Classes="LabelMd" />
+            <ComboBox Classes="FluentCombo" HorizontalAlignment="Stretch"
+                      AutomationProperties.Name="代码与快捷键等宽字体家族"
+                      ItemsSource="{Binding MonoFontOptions}"
+                      SelectedItem="{Binding MonoFontFamily}" />
+          </StackPanel>
+        </Grid>
+
+        <Grid ColumnDefinitions="*,Auto" Margin="0,4,0,0">
+          <StackPanel Spacing="2">
+            <TextBlock Text="列表正文字号" Classes="TitleMd" />
+            <TextBlock Text="控制快捷弹窗与主列表文字大小（11 px – 18 px）" Classes="BodySm" TextWrapping="Wrap" />
+          </StackPanel>
+          <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+            <Button Classes="BtnSecondary" Content="-" Width="30"
+                    AutomationProperties.Name="减小列表字号" ToolTip.Tip="减小列表字号"
+                    IsEnabled="{Binding CanDecreaseListFontSize}"
+                    Command="{Binding DecreaseListFontSizeCommand}" />
+            <Border Classes="Keycap" MinWidth="58" Padding="10,4">
+              <TextBlock Text="{Binding ListFontSize, StringFormat={}{0} px}" Classes="MonoSm"
+                         HorizontalAlignment="Center" />
+            </Border>
+            <Button Classes="BtnSecondary" Content="+" Width="30"
+                    AutomationProperties.Name="增大列表字号" ToolTip.Tip="增大列表字号"
+                    IsEnabled="{Binding CanIncreaseListFontSize}"
+                    Command="{Binding IncreaseListFontSizeCommand}" />
+          </StackPanel>
+        </Grid>
+
+        <Grid ColumnDefinitions="*,Auto">
+          <StackPanel Spacing="2">
+            <TextBlock Text="列表行高密度" Classes="TitleMd" />
+            <TextBlock Text="单屏可容纳的剪辑条目数量" Classes="BodySm" TextWrapping="Wrap" />
+          </StackPanel>
+          <Border Grid.Column="1" Background="{DynamicResource SurfaceContainerBrush}"
+                  BorderBrush="{DynamicResource OutlineVariantBrush}" BorderThickness="1"
+                  CornerRadius="6" Padding="2">
+            <StackPanel Orientation="Horizontal" Spacing="2">
+              <Button Classes="TabBtn" Classes.active="{Binding IsDensityCompact}" Content="紧凑"
+                      AutomationProperties.Name="紧凑行高密度"
+                      Command="{Binding SetRowDensityCommand}" CommandParameter="compact" />
+              <Button Classes="TabBtn" Classes.active="{Binding IsDensityStandard}" Content="标准"
+                      AutomationProperties.Name="标准行高密度"
+                      Command="{Binding SetRowDensityCommand}" CommandParameter="standard" />
+              <Button Classes="TabBtn" Classes.active="{Binding IsDensityComfortable}" Content="宽松"
+                      AutomationProperties.Name="宽松行高密度"
+                      Command="{Binding SetRowDensityCommand}" CommandParameter="comfortable" />
+            </StackPanel>
+          </Border>
+        </Grid>
+
+        <!-- Live Appearance Micro-Preview Card ([TAB5-P2-1]) -->
+        <Border Background="{DynamicResource SurfaceContainerLowBrush}"
+                BorderBrush="{DynamicResource OutlineVariantBrush}"
+                BorderThickness="1" CornerRadius="8" Padding="12">
+          <StackPanel Spacing="8">
+            <Grid ColumnDefinitions="*,Auto">
+              <TextBlock Text="实时排版与外观微预览" Classes="LabelSm" Foreground="{DynamicResource OnSurfaceVariantBrush}" />
+              <TextBlock Grid.Column="1" Classes="MonoSm" Foreground="{DynamicResource SecondaryBrush}">
+                <Run Text="{Binding PreviewDensityLabel}" />
+                <Run Text=" · " />
+                <Run Text="{Binding ListFontSize}" />
+                <Run Text=" px" />
+              </TextBlock>
+            </Grid>
+
+            <!-- Sample Selected Text Clip Row -->
+            <Border Background="{DynamicResource PrimaryContainerBrush}"
+                    BorderBrush="{DynamicResource PrimaryBrush}" BorderThickness="1"
+                    CornerRadius="6" Padding="{Binding PreviewRowPadding}">
+              <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="8">
+                <Border Grid.Column="0" Width="3" CornerRadius="2" Background="{DynamicResource PrimaryBrush}" />
+                <StackPanel Grid.Column="1" Spacing="2">
+                  <TextBlock Text="NetClip 实时剪辑排版样本 — 支持中英混排与强调色高亮"
+                             FontFamily="{Binding PreviewUiFontFamily}"
+                             FontSize="{Binding PreviewListFontSize}"
+                             FontWeight="Medium"
+                             Foreground="{DynamicResource OnPrimaryContainerBrush}"
+                             TextTrimming="CharacterEllipsis" />
+                  <TextBlock Text="WindowsTerminal · 刚刚 · 文本"
+                             FontFamily="{Binding PreviewUiFontFamily}"
+                             FontSize="{Binding PreviewSubFontSize}"
+                             Foreground="{DynamicResource OnSurfaceVariantBrush}" />
+                </StackPanel>
+                <Border Grid.Column="2" CornerRadius="4" Padding="6,2" VerticalAlignment="Center"
+                        Background="{DynamicResource PrimaryBrush}">
+                  <TextBlock Text="Ctrl+1" Classes="MonoSm" Foreground="{DynamicResource OnPrimaryBrush}" />
+                </Border>
+              </Grid>
+            </Border>
+
+            <!-- Sample Monospace Code Clip Row -->
+            <Border Background="{DynamicResource SurfaceContainerLowestBrush}"
+                    BorderBrush="{DynamicResource OutlineVariantBrush}" BorderThickness="1"
+                    CornerRadius="6" Padding="{Binding PreviewRowPadding}">
+              <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+                <TextBlock Grid.Column="0" Text="dotnet test NetClip.sln --no-build --nologo"
+                           FontFamily="{Binding PreviewMonoFontFamily}"
+                           FontSize="{Binding PreviewSubFontSize}"
+                           Foreground="{DynamicResource OnSurfaceBrush}"
+                           TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
+                <Border Grid.Column="1" Classes="Keycap" VerticalAlignment="Center">
+                  <TextBlock Text="CODE" Classes="MonoSm" />
+                </Border>
+              </Grid>
+            </Border>
+          </StackPanel>
+        </Border>
+      </StackPanel>
+    </Border>
+
+    <!-- Card 4: Quick Paste Spawn & Behavior -->
+    <Border Classes="SectionCard" Tag="card_appearance_popup">
+      <StackPanel Spacing="12">
+        <TextBlock Text="快捷弹窗与其他常规设置" Classes="HeadlineSm" />
+        <Grid ColumnDefinitions="*,220">
+          <StackPanel Spacing="2">
+            <TextBlock Text="快捷粘贴弹窗呼出位置" Classes="TitleMd" />
+            <TextBlock Classes="BodySm" TextWrapping="Wrap">
+              <Run Text="按下 " />
+              <Run Text="{Binding QuickPasteHotkeySpaced}" />
+              <Run Text=" 时窗口在多显示器中的定位方式" />
+            </TextBlock>
+          </StackPanel>
+          <ComboBox Grid.Column="1" Classes="FluentCombo" HorizontalAlignment="Stretch"
+                    AutomationProperties.Name="快捷粘贴弹窗呼出位置"
+                    ItemsSource="{Binding SpawnPositionOptions}"
+                    SelectedIndex="{Binding WindowPositionIndex}" />
+        </Grid>
+
+        <Border Height="1" Background="{DynamicResource OutlineVariantBrush}" />
+
+        <Border Classes="SettingToggleRow">
+          <Grid ColumnDefinitions="*,Auto" ColumnSpacing="16">
+            <StackPanel Spacing="2">
+              <TextBlock Text="粘贴完成后自动隐藏快捷弹窗" Classes="TitleMd" />
+              <TextBlock Text="关闭此项可连续向目标编辑器粘贴多条剪辑内容，直到按 Esc 关闭。" Classes="BodySm" TextWrapping="Wrap" />
+            </StackPanel>
+            <ToggleSwitch Grid.Column="1" Classes="FluentSwitch"
+                          AutomationProperties.Name="粘贴完成后自动隐藏快捷弹窗"
+                          IsChecked="{Binding AutoHideQuickPasteAfterPaste}" />
+          </Grid>
+        </Border>
+
+        <Border Classes="SettingToggleRow">
+          <Grid ColumnDefinitions="*,Auto" ColumnSpacing="16">
+            <StackPanel Spacing="2">
+              <TextBlock Text="悬停条目时显示文本气泡预览" Classes="TitleMd" />
+              <TextBlock Text="鼠标悬停在快捷弹窗条目上时弹出完整文本气泡预览（延迟 250ms 触发）。" Classes="BodySm" TextWrapping="Wrap" />
+            </StackPanel>
+            <ToggleSwitch Grid.Column="1" Classes="FluentSwitch"
+                          AutomationProperties.Name="悬停条目时显示文本气泡预览"
+                          IsChecked="{Binding HoverBubblePreviewEnabled}" />
+          </Grid>
+        </Border>
+      </StackPanel>
+    </Border>
+
+    <!-- Card 5: LaTeX Math Formula Rendering & Export (Unified stepper + Live Formula Preview [TAB5-P2-1]) -->
+    <Border Classes="SectionCard" Tag="card_appearance_latex">
+      <StackPanel Spacing="12">
+        <StackPanel Orientation="Horizontal" Spacing="8">
+          <PathIcon Data="{StaticResource IconFunctions}" Width="16" Height="16"
+                    Foreground="{DynamicResource PrimaryBrush}" VerticalAlignment="Center" />
+          <TextBlock Text="LaTeX 数学公式渲染" Classes="HeadlineSm" VerticalAlignment="Center" />
+        </StackPanel>
+
+        <Border Classes="SettingToggleRow">
+          <Grid ColumnDefinitions="*,Auto" ColumnSpacing="16">
+            <StackPanel Spacing="2">
+              <TextBlock Text="启用 LaTeX 数学公式渲染预览" Classes="TitleMd" />
+              <TextBlock Text="在工作台检视器、快捷粘贴弹窗与剪辑编辑器中离线排版渲染数学公式（内置 Latin Modern Math 字体）。" Classes="BodySm" TextWrapping="Wrap" />
+            </StackPanel>
+            <ToggleSwitch Grid.Column="1" Classes="FluentSwitch"
+                          AutomationProperties.Name="启用 LaTeX 数学公式渲染预览"
+                          IsChecked="{Binding EnableLatexPreview}" />
+          </Grid>
+        </Border>
+
+        <Border IsVisible="{Binding !EnableLatexPreview}"
+                Background="{DynamicResource SurfaceContainerLowBrush}"
+                BorderBrush="{DynamicResource OutlineVariantBrush}" BorderThickness="1"
+                CornerRadius="6" Padding="10,6">
+          <TextBlock Text="LaTeX 公式渲染预览已关闭，以下公式识别与导出选项暂不生效。"
+                     Classes="BodySm" TextWrapping="Wrap" />
+        </Border>
+
+        <StackPanel Spacing="12" IsEnabled="{Binding EnableLatexPreview}" Opacity="{Binding LatexSubOptionsOpacity}">
+          <Border Classes="SettingToggleRow">
+            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="16">
+              <StackPanel Spacing="2">
+                <TextBlock Text="自动识别无 $...$ 定界符的纯数学表达式" Classes="TitleMd" />
+                <TextBlock Text="自动识别如 \frac{-b \pm \sqrt{b^2-4ac}}{2a} 等裸公式，同时防误判货币价格、路径与正则。" Classes="BodySm" TextWrapping="Wrap" />
+              </StackPanel>
+              <ToggleSwitch Grid.Column="1" Classes="FluentSwitch"
+                            AutomationProperties.Name="自动识别无定界符的纯数学表达式"
+                            IsChecked="{Binding AutoDetectBareLatex}" />
+            </Grid>
+          </Border>
+
+          <Border Height="1" Background="{DynamicResource OutlineVariantBrush}" />
+
+          <Grid ColumnDefinitions="*,Auto">
+            <StackPanel Spacing="2">
+              <TextBlock Text="检视器默认公式字号" Classes="TitleMd" />
+              <TextBlock Text="控制工作台与编辑器中 LaTeX 公式的基准排版字号（12 px – 36 px）。" Classes="BodySm" TextWrapping="Wrap" />
+            </StackPanel>
+            <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+              <Button Classes="BtnSecondary" Content="-" Width="30"
+                      AutomationProperties.Name="减小公式默认字号" ToolTip.Tip="减小公式字号"
+                      IsEnabled="{Binding CanDecreaseLatexFontSize}"
+                      Command="{Binding DecreaseLatexFontSizeCommand}" />
+              <Border Classes="Keycap" MinWidth="58" Padding="10,4">
+                <TextBlock Text="{Binding LatexDefaultFontSize, StringFormat={}{0} px}" Classes="MonoSm"
+                           HorizontalAlignment="Center" />
+              </Border>
+              <Button Classes="BtnSecondary" Content="+" Width="30"
+                      AutomationProperties.Name="增大公式默认字号" ToolTip.Tip="增大公式字号"
+                      IsEnabled="{Binding CanIncreaseLatexFontSize}"
+                      Command="{Binding IncreaseLatexFontSizeCommand}" />
+            </StackPanel>
+          </Grid>
+
+          <Grid ColumnDefinitions="*,Auto">
+            <StackPanel Spacing="2">
+              <TextBlock Text="复制 / 导出公式图片清晰度 (DPI)" Classes="TitleMd" />
+              <TextBlock Text="一键「复制为高清 PNG」或「另存 PNG」时的光栅化倍率。" Classes="BodySm" TextWrapping="Wrap" />
+            </StackPanel>
+            <Border Grid.Column="1" Background="{DynamicResource SurfaceContainerBrush}"
+                    BorderBrush="{DynamicResource OutlineVariantBrush}" BorderThickness="1"
+                    CornerRadius="6" Padding="2" VerticalAlignment="Center">
+              <StackPanel Orientation="Horizontal" Spacing="2">
+                <Button Classes="TabBtn" Classes.active="{Binding IsLatexDpi1x}" Content="1x"
+                        AutomationProperties.Name="导出 1x 清晰度"
+                        Command="{Binding SetLatexExportDpiCommand}" CommandParameter="1" />
+                <Button Classes="TabBtn" Classes.active="{Binding IsLatexDpi2x}" Content="2x 推荐"
+                        AutomationProperties.Name="导出 2x 清晰度"
+                        Command="{Binding SetLatexExportDpiCommand}" CommandParameter="2" />
+                <Button Classes="TabBtn" Classes.active="{Binding IsLatexDpi3x}" Content="3x"
+                        AutomationProperties.Name="导出 3x 清晰度"
+                        Command="{Binding SetLatexExportDpiCommand}" CommandParameter="3" />
+                <Button Classes="TabBtn" Classes.active="{Binding IsLatexDpi4x}" Content="4x"
+                        AutomationProperties.Name="导出 4x 清晰度"
+                        Command="{Binding SetLatexExportDpiCommand}" CommandParameter="4" />
+              </StackPanel>
+            </Border>
+          </Grid>
+
+          <Border Classes="SettingToggleRow">
+            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="16">
+              <StackPanel Spacing="2">
+                <TextBlock Text="复制 / 导出公式 PNG 时使用透明背景" Classes="TitleMd" />
+                <TextBlock Text="默认关闭（跟随当前主题纯色背景，便于直接贴入深/浅色聊天软件清晰阅读）。" Classes="BodySm" TextWrapping="Wrap" />
+              </StackPanel>
+              <ToggleSwitch Grid.Column="1" Classes="FluentSwitch"
+                            AutomationProperties.Name="导出公式 PNG 时使用透明背景"
+                            IsChecked="{Binding LatexExportTransparentBackground}" />
+            </Grid>
+          </Border>
+
+          <!-- Live LaTeX Formula Preview ([TAB5-P2-1]) -->
+          <Border Background="{DynamicResource SurfaceContainerLowBrush}"
+                  BorderBrush="{DynamicResource OutlineVariantBrush}"
+                  BorderThickness="1" CornerRadius="8" Padding="12,10">
+            <StackPanel Spacing="6">
+              <TextBlock Text="实时 LaTeX 公式样本预览（随字号与背景模式实时更新）" Classes="LabelSm"
+                         Foreground="{DynamicResource OnSurfaceVariantBrush}" />
+              <controls:LatexFormulaView LatexText="{Binding SampleLatexFormula}"
+                                         IsDisplayMode="True"
+                                         FontSizePx="{Binding PreviewLatexFontSize}"
+                                         BackgroundMode="{Binding PreviewLatexBackgroundMode}"
+                                         CompactMode="True"
+                                         MaxFormulaHeight="84"
+                                         DebounceMs="40"
+                                         RenderCache="{Binding PreviewLatexRenderCache}" />
+            </StackPanel>
+          </Border>
+        </StackPanel>
+      </StackPanel>
+    </Border>
+
+  </StackPanel>
+</UserControl>

@@ -10,15 +10,21 @@ using Avalonia.VisualTree;
 using NetClip.App.Controls;
 using NetClip.App.Services;
 using NetClip.App.ViewModels;
+using NetClip.App.Views.Settings;
 
 namespace NetClip.App.Views;
 
 public partial class SettingsWindow : Window
 {
+    private readonly Dictionary<string, Control> _tabViewCache = new(StringComparer.Ordinal);
     private SettingsViewModel? _boundViewModel;
     private DispatcherTimer? _statusAutoDismissTimer;
     private Border? _highlightedCard;
     private DispatcherTimer? _highlightTimer;
+
+    public int InstantiatedTabCount => _tabViewCache.Count;
+
+    public bool IsTabInstantiated(string tabKey) => _tabViewCache.ContainsKey(tabKey);
 
     public SettingsWindow()
     {
@@ -27,6 +33,7 @@ public partial class SettingsWindow : Window
         AddHandler(KeyDownEvent, OnSettingsKeyDownTunnel, RoutingStrategies.Tunnel);
         AddHandler(KeyDownEvent, OnSettingsKeyDownBubble, RoutingStrategies.Bubble);
         AddHandler(LostFocusEvent, OnControlLostFocusBubble, RoutingStrategies.Bubble);
+        AddHandler(PointerReleasedEvent, OnSettingToggleRowPointerReleased, RoutingStrategies.Bubble);
         PropertyChanged += (_, args) =>
         {
             if (args.Property == WindowStateProperty)
@@ -49,6 +56,7 @@ public partial class SettingsWindow : Window
         _boundViewModel = vm;
         DataContext = vm;
         Icon = AppIconFactory.CreateWindowIcon();
+        EnsureActiveTabContent(vm.ActiveTab);
         vm.RequestClose += OnViewModelRequestClose;
         vm.PropertyChanged += OnViewModelPropertyChanged;
         vm.ScrollToAnchorRequested += OnScrollToAnchorRequested;
@@ -75,12 +83,41 @@ public partial class SettingsWindow : Window
         };
     }
 
+    /// <summary>
+    /// Lazily instantiates and caches each of the 6 independent tab UserControls on first visit.
+    /// </summary>
+    public void EnsureActiveTabContent(string? tabKey)
+    {
+        var normalized = string.IsNullOrWhiteSpace(tabKey) ? "general" : tabKey;
+        if (!_tabViewCache.TryGetValue(normalized, out var view))
+        {
+            view = CreateTabView(normalized);
+            _tabViewCache[normalized] = view;
+        }
+
+        if (!ReferenceEquals(ActiveTabHost.Content, view))
+        {
+            ActiveTabHost.Content = view;
+        }
+    }
+
+    private static Control CreateTabView(string tabKey) => tabKey switch
+    {
+        "hotkeys" => new SettingsHotkeysTabView(),
+        "privacy" => new SettingsPrivacyTabView(),
+        "lan" => new SettingsLanSyncTabView(),
+        "appearance" => new SettingsAppearanceTabView(),
+        "storage" => new SettingsStorageTabView(),
+        _ => new SettingsGeneralTabView()
+    };
+
     private void OnViewModelRequestClose(object? sender, EventArgs e) => Close();
 
     private void OnViewModelPropertyChanged(object? sender, PropertyChangedEventArgs e)
     {
-        if (e.PropertyName == nameof(SettingsViewModel.ActiveTab))
+        if (e.PropertyName == nameof(SettingsViewModel.ActiveTab) && _boundViewModel is not null)
         {
+            EnsureActiveTabContent(_boundViewModel.ActiveTab);
             ResetContentScroll();
         }
         else if (e.PropertyName is nameof(SettingsViewModel.StatusBannerText) or nameof(SettingsViewModel.StatusSeverity))
@@ -125,6 +162,11 @@ public partial class SettingsWindow : Window
             return;
         }
 
+        if (_boundViewModel is not null)
+        {
+            EnsureActiveTabContent(_boundViewModel.ActiveTab);
+        }
+
         Dispatcher.UIThread.Post(() =>
         {
             var target = this.GetVisualDescendants()
@@ -158,6 +200,61 @@ public partial class SettingsWindow : Window
         _highlightTimer?.Stop();
         _highlightedCard?.Classes.Remove("search-highlight");
         _highlightedCard = null;
+    }
+
+    /// <summary>
+    /// Enables full-row click toggling on all SettingToggleRow borders ([SET-P2-1])
+    /// without interfering with direct clicks on buttons, inputs, or the ToggleSwitch itself.
+    /// </summary>
+    private void OnSettingToggleRowPointerReleased(object? sender, PointerReleasedEventArgs e)
+    {
+        if (e.Handled || e.InitialPressMouseButton != MouseButton.Left)
+        {
+            return;
+        }
+
+        if (e.Source is not Visual sourceVisual)
+        {
+            return;
+        }
+
+        if (sourceVisual is ToggleSwitch or Button or TextBox or ComboBox or NumericUpDown or Slider or CheckBox ||
+            sourceVisual.FindAncestorOfType<ToggleSwitch>() is not null ||
+            sourceVisual.FindAncestorOfType<Button>() is not null ||
+            sourceVisual.FindAncestorOfType<TextBox>() is not null ||
+            sourceVisual.FindAncestorOfType<ComboBox>() is not null ||
+            sourceVisual.FindAncestorOfType<NumericUpDown>() is not null ||
+            sourceVisual.FindAncestorOfType<Slider>() is not null ||
+            sourceVisual.FindAncestorOfType<CheckBox>() is not null)
+        {
+            return;
+        }
+
+        var toggleRow = sourceVisual as Border;
+        while (toggleRow is not null && !toggleRow.Classes.Contains("SettingToggleRow"))
+        {
+            toggleRow = toggleRow.FindAncestorOfType<Border>();
+        }
+
+        toggleRow ??= sourceVisual.GetVisualAncestors()
+            .OfType<Border>()
+            .FirstOrDefault(b => b.Classes.Contains("SettingToggleRow"));
+
+        if (toggleRow is null || !toggleRow.IsEffectivelyEnabled)
+        {
+            return;
+        }
+
+        var toggle = toggleRow.GetVisualDescendants()
+            .OfType<ToggleSwitch>()
+            .FirstOrDefault(t => t.IsEffectivelyVisible && t.IsEffectivelyEnabled);
+        if (toggle is null)
+        {
+            return;
+        }
+
+        toggle.IsChecked = !(toggle.IsChecked ?? false);
+        e.Handled = true;
     }
 
     private void OnControlLostFocusBubble(object? sender, RoutedEventArgs e)
@@ -320,7 +417,7 @@ public partial class SettingsWindow : Window
             return;
         }
 
-        // Ctrl+K / Ctrl+F focus cross-tab settings search (G-ENH-3)
+        // Ctrl+K / Ctrl+F focus cross-tab settings search
         if (e.KeyModifiers == KeyModifiers.Control && e.Key is Key.K or Key.F)
         {
             SettingsSearchBox.Focus();
@@ -329,7 +426,7 @@ public partial class SettingsWindow : Window
             return;
         }
 
-        // Ctrl+1..6 quick tab navigation (G-UX-2)
+        // Ctrl+1..6 quick tab navigation
         if (e.KeyModifiers == KeyModifiers.Control && e.Key is >= Key.D1 and <= Key.D6)
         {
             vm.SelectTabByIndex(e.Key - Key.D1);
@@ -337,7 +434,7 @@ public partial class SettingsWindow : Window
             return;
         }
 
-        // Ctrl+Tab / Ctrl+Shift+Tab cycle tabs (G-UX-2)
+        // Ctrl+Tab / Ctrl+Shift+Tab cycle tabs
         if (e.Key == Key.Tab && e.KeyModifiers.HasFlag(KeyModifiers.Control))
         {
             vm.SelectRelativeTab(e.KeyModifiers.HasFlag(KeyModifiers.Shift) ? -1 : 1);
@@ -345,7 +442,7 @@ public partial class SettingsWindow : Window
             return;
         }
 
-        // Up/Down arrow navigation inside left sidebar (G-UX-2)
+        // Up/Down arrow navigation inside left sidebar
         if (e.Key is Key.Up or Key.Down && NavSidebarPanel.IsKeyboardFocusWithin)
         {
             var navButtons = NavSidebarPanel.Children.OfType<Button>().ToList();
@@ -375,7 +472,7 @@ public partial class SettingsWindow : Window
             return;
         }
 
-        // Layered Esc unwind ([SET-P1-3]): search > inline editor / confirmations > cancel/close window
+        // Layered Esc unwind: search > inline editor / confirmations > cancel/close window
         if (vm.TryDismissTopTransientOverlay())
         {
             e.Handled = true;
@@ -406,7 +503,7 @@ public partial class SettingsWindow : Window
         base.OnClosing(e);
     }
 
-    private async void OnExportNcbakClicked(object? sender, RoutedEventArgs e)
+    public async Task TriggerExportNcbakPickerAsync()
     {
         if (DataContext is not SettingsViewModel vm) return;
         try
@@ -431,7 +528,7 @@ public partial class SettingsWindow : Window
         }
     }
 
-    private async void OnRestoreNcbakClicked(object? sender, RoutedEventArgs e)
+    public async Task TriggerRestoreNcbakPickerAsync()
     {
         if (DataContext is not SettingsViewModel vm) return;
         try
@@ -504,7 +601,7 @@ public partial class SettingsWindow : Window
         }
     }
 
-    private async void OnMigrateDbPathClicked(object? sender, RoutedEventArgs e)
+    public async Task TriggerMigrateDbPathPickerAsync()
     {
         if (DataContext is not SettingsViewModel vm) return;
         try
@@ -527,7 +624,7 @@ public partial class SettingsWindow : Window
         }
     }
 
-    private async void OnExportDiagnosticsBundleClicked(object? sender, RoutedEventArgs e)
+    public async Task TriggerExportDiagnosticsBundlePickerAsync()
     {
         if (DataContext is not SettingsViewModel vm) return;
         try
