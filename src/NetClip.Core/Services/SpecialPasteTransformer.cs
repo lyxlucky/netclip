@@ -160,20 +160,23 @@ public static partial class SpecialPasteTransformer
         @"\b(AND|OR)\b",
         RegexOptions.IgnoreCase | RegexOptions.CultureInvariant | RegexOptions.Compiled,
         TimeSpan.FromMilliseconds(250));
-    private static readonly Regex Base64CharsRegex = new(
-        @"^[A-Za-z0-9+/]*={0,2}$",
-        RegexOptions.Compiled,
-        TimeSpan.FromMilliseconds(250));
     private static readonly UTF8Encoding StrictUtf8 = new(encoderShouldEmitUTF8Identifier: false, throwOnInvalidBytes: true);
 
     public static string FormatSql(string input)
     {
         if (string.IsNullOrWhiteSpace(input)) return input;
-        var normalized = SqlWhitespaceRegex.Replace(input.Trim(), " ");
-        normalized = SqlClauseBreakRegex.Replace(normalized, m =>
-            "\n" + SqlWhitespaceRegex.Replace(m.Value.ToUpperInvariant(), " "));
-        normalized = SqlLogicBreakRegex.Replace(normalized, m => "\n  " + m.Value.ToUpperInvariant());
-        return normalized.Trim();
+        try
+        {
+            var normalized = SqlWhitespaceRegex.Replace(input.Trim(), " ");
+            normalized = SqlClauseBreakRegex.Replace(normalized, m =>
+                "\n" + SqlWhitespaceRegex.Replace(m.Value.ToUpperInvariant(), " "));
+            normalized = SqlLogicBreakRegex.Replace(normalized, m => "\n  " + m.Value.ToUpperInvariant());
+            return normalized.Trim();
+        }
+        catch (RegexMatchTimeoutException)
+        {
+            return input.Trim();
+        }
     }
 
     public static string RemoveEmptyLines(string input)
@@ -193,7 +196,7 @@ public static partial class SpecialPasteTransformer
         var looksLikeBase64 =
             trimmed.Length >= 4 &&
             trimmed.Length % 4 == 0 &&
-            Base64CharsRegex.IsMatch(trimmed) &&
+            IsValidBase64Charset(trimmed) &&
             (trimmed.EndsWith('=') ||
              (trimmed.Length >= 8 && HasBase64CharDiversity(trimmed)));
 
@@ -216,6 +219,34 @@ public static partial class SpecialPasteTransformer
         }
 
         return Convert.ToBase64String(Encoding.UTF8.GetBytes(input));
+    }
+
+    private static bool IsValidBase64Charset(string value)
+    {
+        var padStart = value.Length;
+        while (padStart > 0 && value[padStart - 1] == '=')
+        {
+            padStart--;
+        }
+
+        if (value.Length - padStart > 2)
+        {
+            return false;
+        }
+
+        for (var i = 0; i < padStart; i++)
+        {
+            var ch = value[i];
+            if (!((ch is >= 'A' and <= 'Z') ||
+                  (ch is >= 'a' and <= 'z') ||
+                  (ch is >= '0' and <= '9') ||
+                  ch is '+' or '/'))
+            {
+                return false;
+            }
+        }
+
+        return true;
     }
 
     private static bool HasBase64CharDiversity(string value)
@@ -341,7 +372,35 @@ public static partial class SpecialPasteTransformer
     private static string ToSlug(string input)
     {
         if (string.IsNullOrWhiteSpace(input)) return string.Empty;
-        var normalized = input.Normalize(NormalizationForm.FormKD);
+        string normalized;
+        try
+        {
+            normalized = input.Normalize(NormalizationForm.FormKD);
+        }
+        catch (ArgumentException)
+        {
+            // Input contains unpaired UTF-16 surrogates; strip invalid surrogates and retry safely
+            var sanitized = new StringBuilder(input.Length);
+            for (var i = 0; i < input.Length; i++)
+            {
+                var c = input[i];
+                if (char.IsHighSurrogate(c))
+                {
+                    if (i + 1 < input.Length && char.IsLowSurrogate(input[i + 1]))
+                    {
+                        sanitized.Append(c);
+                        sanitized.Append(input[++i]);
+                    }
+                }
+                else if (!char.IsLowSurrogate(c))
+                {
+                    sanitized.Append(c);
+                }
+            }
+
+            normalized = sanitized.ToString().Normalize(NormalizationForm.FormKD);
+        }
+
         var asciiBuilder = new StringBuilder(normalized.Length);
         foreach (var ch in normalized)
         {

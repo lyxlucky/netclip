@@ -688,12 +688,12 @@
               </Grid>
             </Border>
             <StackPanel Grid.Row="1" Margin="12,8" Spacing="4">
-              <TextBlock Text="{Binding ActiveLanSyncError.ErrorMessage}" Classes="BodySm" TextWrapping="Wrap" />
+              <TextBlock Text="{Binding LanErrorMessage}" Classes="BodySm" TextWrapping="Wrap" />
               <TextBlock Classes="MonoSm" Foreground="{DynamicResource ErrorBrush}">
                 <Run Text="{Binding LanErrorEndpointPrefix}" />
-                <Run Text="{Binding ActiveLanSyncError.Endpoint}" />
+                <Run Text="{Binding LanErrorEndpoint}" />
                 <Run Text=" · 状态: " />
-                <Run Text="{Binding ActiveLanSyncError.ErrorCode}" />
+                <Run Text="{Binding LanErrorCode}" />
               </TextBlock>
             </StackPanel>
             <StackPanel Grid.Row="2" Orientation="Horizontal" HorizontalAlignment="Right" Spacing="8" Margin="12,0,12,10">
@@ -829,7 +829,7 @@
                         <TextBlock Text="{Binding InspectorUrlSubHeader}" Classes="MonoSm"
                                    IsVisible="{Binding IsInspectorUrlPreviewVisible}"
                                    Foreground="{DynamicResource OnSurfaceVariantBrush}" VerticalAlignment="Center" />
-                        <TextBlock Text="{Binding SelectedEntry.InspectorCodeSubHeader}" Classes="MonoSm"
+                        <TextBlock Text="{Binding SelectedInspectorCodeSubHeader}" Classes="MonoSm"
                                    IsVisible="{Binding IsInspectorStandardCodeVisible}"
                                    Foreground="{DynamicResource OnSurfaceVariantBrush}" VerticalAlignment="Center" />
                         <TextBlock Text="{Binding InspectorDiffSummary}" Classes="MonoSm"
@@ -896,7 +896,7 @@
                               Background="{DynamicResource SurfaceContainerLowBrush}"
                               BorderBrush="{DynamicResource OutlineVariantBrush}" BorderThickness="1">
                         <ScrollViewer HorizontalScrollBarVisibility="Auto" MaxHeight="140">
-                          <ctrl:SyntaxHighlightedTextBlock CodeText="{Binding SelectedEntry.FullText}"
+                          <ctrl:SyntaxHighlightedTextBlock CodeText="{Binding SelectedFullText}"
                                                            LanguageKind="Latex"
                                                            FontFamily="{DynamicResource MonoFontFamily}"
                                                            FontSize="{DynamicResource DynamicMonoFontSize}"
@@ -1081,25 +1081,25 @@
                 <Grid ColumnDefinitions="*,*,*" RowDefinitions="Auto,Auto" RowSpacing="10" ColumnSpacing="10">
                   <StackPanel Grid.Row="0" Grid.Column="0" Spacing="2">
                     <TextBlock Text="来源进程" Classes="LabelSm" />
-                    <TextBlock Text="{Binding SelectedEntry.SourceApp}" Classes="MonoSm" TextTrimming="CharacterEllipsis" />
+                    <TextBlock Text="{Binding SelectedSourceApp}" Classes="MonoSm" TextTrimming="CharacterEllipsis" />
                   </StackPanel>
                   <StackPanel Grid.Row="0" Grid.Column="1" Spacing="2">
                     <TextBlock Text="捕获时间" Classes="LabelSm" />
-                    <TextBlock Text="{Binding SelectedEntry.ExactTimestampDisplay}" Classes="MonoSm" />
+                    <TextBlock Text="{Binding SelectedExactTimestampDisplay}" Classes="MonoSm" />
                   </StackPanel>
                   <StackPanel Grid.Row="0" Grid.Column="2" Spacing="2">
                     <TextBlock Text="体积 / 粘贴次数" Classes="LabelSm" />
-                    <TextBlock Text="{Binding SelectedEntry.SizeAndPasteCount}" Classes="MonoSm" />
+                    <TextBlock Text="{Binding SelectedSizeAndPasteCount}" Classes="MonoSm" />
                   </StackPanel>
 
                   <StackPanel Grid.Row="1" Grid.Column="0" Spacing="2">
                     <TextBlock Text="所属分组" Classes="LabelSm" />
-                    <TextBlock Text="{Binding SelectedEntry.GroupName, TargetNullValue=未分组}" Classes="BodySm"
+                    <TextBlock Text="{Binding SelectedGroupNameDisplay}" Classes="BodySm"
                                Foreground="{DynamicResource SecondaryBrush}" />
                   </StackPanel>
                   <StackPanel Grid.Row="1" Grid.Column="1" Grid.ColumnSpan="2" Spacing="2">
                     <TextBlock Text="SHA-256 校验摘要" Classes="LabelSm" />
-                    <TextBlock Text="{Binding SelectedEntry.Sha256Summary}" Classes="MonoSm" TextTrimming="CharacterEllipsis" />
+                    <TextBlock Text="{Binding SelectedSha256Summary}" Classes="MonoSm" TextTrimming="CharacterEllipsis" />
                   </StackPanel>
                 </Grid>
               </Border>
@@ -1145,7 +1145,7 @@
                   </Border>
                   <TextBlock Text="图片截图检视器" Classes="HeadlineSm" VerticalAlignment="Center" />
                 </StackPanel>
-                <TextBlock Grid.Column="1" Text="{Binding SelectedEntry.CharOrSizeLabel}" Classes="MonoSm"
+                <TextBlock Grid.Column="1" Text="{Binding SelectedCharOrSizeLabel}" Classes="MonoSm"
                            Foreground="{DynamicResource OnSurfaceVariantBrush}" VerticalAlignment="Center" />
               </Grid>
             </Border>
@@ -1212,7 +1212,7 @@
                 <Panel>
                   <!-- Fit-to-Canvas Mode -->
                   <Image x:Name="InspectorPreviewImage"
-                         Source="{Binding SelectedEntry.FullImage}"
+                         Source="{Binding SelectedFullImage}"
                          IsVisible="{Binding IsInspectorImageFit}"
                          Stretch="Uniform"
                          HorizontalAlignment="Center"
@@ -1294,7 +1294,7 @@
                 <Grid ColumnDefinitions="*,*,*,*" ColumnSpacing="8">
                   <StackPanel Grid.Column="0" Spacing="2">
                     <TextBlock Text="来源进程" Classes="LabelSm" />
-                    <TextBlock Text="{Binding SelectedEntry.SourceApp}" Classes="MonoSm" TextTrimming="CharacterEllipsis" />
+                    <TextBlock Text="{Binding SelectedSourceApp}" Classes="MonoSm" TextTrimming="CharacterEllipsis" />
                   </StackPanel>
                   <StackPanel Grid.Column="1" Spacing="2">
                     <TextBlock Text="色彩空间" Classes="LabelSm" />
@@ -1302,7 +1302,7 @@
                   </StackPanel>
                   <StackPanel Grid.Column="2" Spacing="2">
                     <TextBlock Text="捕获时间" Classes="LabelSm" />
-                    <TextBlock Text="{Binding SelectedEntry.TimeOnlyDisplay}" Classes="MonoSm" />
+                    <TextBlock Text="{Binding SelectedTimeOnlyDisplay}" Classes="MonoSm" />
                   </StackPanel>
                   <StackPanel Grid.Column="3" Spacing="2">
                     <TextBlock Text="存储格式" Classes="LabelSm" />
@@ -1447,7 +1447,7 @@
               <Grid ColumnDefinitions="*,Auto">
                 <TextBlock Grid.Column="0" VerticalAlignment="Center" Classes="BodySm">
                   <Run Text="来源: " />
-                  <Run Text="{Binding SelectedEntry.SourceApp}" />
+                  <Run Text="{Binding SelectedSourceApp}" />
                 </TextBlock>
                 <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8">
                   <Button Classes="BtnSecondary" Content="仅粘贴文件路径" Command="{Binding PasteFilePathsOnlyCommand}" />

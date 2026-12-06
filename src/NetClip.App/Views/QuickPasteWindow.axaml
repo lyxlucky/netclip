@@ -500,9 +500,9 @@
                     Background="{DynamicResource SurfaceContainerLowestBrush}"
                     BorderBrush="{DynamicResource OutlineVariantBrush}" BorderThickness="1">
               <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
-                <TextBlock Text="{Binding SelectedEntry.FullText}"
+                <TextBlock Text="{Binding SelectedFullText}"
                            Classes="QuickPreviewBody"
-                           Classes.mono="{Binding SelectedEntry.IsMonoPreview}"
+                           Classes.mono="{Binding SelectedIsMonoPreview}"
                            TextWrapping="Wrap" />
               </ScrollViewer>
             </Border>
@@ -593,7 +593,7 @@
             <Grid Grid.Row="0" ColumnDefinitions="*,Auto">
               <TextBlock Text="图片实时预览" Classes="LabelMd"
                          Foreground="{DynamicResource OnSurfaceVariantBrush}" />
-              <TextBlock Grid.Column="1" Text="{Binding SelectedEntry.CharOrSizeLabel}"
+              <TextBlock Grid.Column="1" Text="{Binding SelectedCharOrSizeLabel}"
                          Classes="MonoSm" Foreground="{DynamicResource OnSurfaceVariantBrush}" />
             </Grid>
             <Border Grid.Row="1" Height="76" CornerRadius="6" Padding="8,6"
@@ -603,12 +603,12 @@
                 <Border Grid.Column="0" Width="96" Height="58" CornerRadius="4" ClipToBounds="True"
                         VerticalAlignment="Center"
                         BorderBrush="{DynamicResource OutlineVariantBrush}" BorderThickness="1">
-                  <Image Source="{Binding SelectedEntry.Thumbnail}" Stretch="UniformToFill" />
+                  <Image Source="{Binding SelectedThumbnail}" Stretch="UniformToFill" />
                 </Border>
                 <StackPanel Grid.Column="1" Spacing="2" VerticalAlignment="Center">
-                  <TextBlock Text="{Binding SelectedEntry.WorkbenchDisplayTitle}" Classes="LabelMd"
+                  <TextBlock Text="{Binding SelectedWorkbenchDisplayTitle}" Classes="LabelMd"
                              TextTrimming="CharacterEllipsis" />
-                  <TextBlock Text="{Binding SelectedEntry.QuickPasteMetaLine}" Classes="BodySm"
+                  <TextBlock Text="{Binding SelectedQuickPasteMetaLine}" Classes="BodySm"
                              TextTrimming="CharacterEllipsis" />
                 </StackPanel>
                 <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">

@@ -186,6 +186,136 @@ public sealed class SqliteClipboardRepository : IClipboardRepository
         }
     }
 
+    internal async Task<int> ImportBatchAsync(
+        IReadOnlyList<(ClipboardEntry Entry, IReadOnlyList<ClipboardFormatData> Formats)> items,
+        CancellationToken ct = default)
+    {
+        if (items.Count == 0)
+        {
+            return 0;
+        }
+
+        await using var conn = await _connectionFactory.CreateOpenConnectionAsync(ct).ConfigureAwait(false);
+        await using var tx = (SqliteTransaction)await conn.BeginTransactionAsync(ct).ConfigureAwait(false);
+        try
+        {
+            await using var insertCmd = conn.CreateCommand();
+            insertCmd.Transaction = tx;
+            insertCmd.CommandText = """
+                INSERT INTO clipboard_entries (
+                    content_type, semantic_kind, content_hash, text_content, preview_text, alias,
+                    image_path, image_width, image_height, file_paths_json,
+                    byte_size, source_app, is_from_lan, origin_device_name, origin_device_ip,
+                    is_pinned, never_auto_delete, hotkey_gesture, paste_count, group_id, created_at_utc, last_used_at_utc
+                )
+                VALUES (
+                    @content_type, @semantic_kind, @content_hash, @text_content, @preview_text, @alias,
+                    @image_path, @image_width, @image_height, @file_paths_json,
+                    @byte_size, @source_app, @is_from_lan, @origin_device_name, @origin_device_ip,
+                    @is_pinned, @never_auto_delete, @hotkey_gesture, @paste_count, @group_id, @created_at_utc, @last_used_at_utc
+                )
+                RETURNING id;
+                """;
+
+            var pContentType = insertCmd.Parameters.Add("@content_type", SqliteType.Integer);
+            var pSemanticKind = insertCmd.Parameters.Add("@semantic_kind", SqliteType.Integer);
+            var pContentHash = insertCmd.Parameters.Add("@content_hash", SqliteType.Text);
+            var pTextContent = insertCmd.Parameters.Add("@text_content", SqliteType.Text);
+            var pPreviewText = insertCmd.Parameters.Add("@preview_text", SqliteType.Text);
+            var pAlias = insertCmd.Parameters.Add("@alias", SqliteType.Text);
+            var pImagePath = insertCmd.Parameters.Add("@image_path", SqliteType.Text);
+            var pImageWidth = insertCmd.Parameters.Add("@image_width", SqliteType.Integer);
+            var pImageHeight = insertCmd.Parameters.Add("@image_height", SqliteType.Integer);
+            var pFilePathsJson = insertCmd.Parameters.Add("@file_paths_json", SqliteType.Text);
+            var pByteSize = insertCmd.Parameters.Add("@byte_size", SqliteType.Integer);
+            var pSourceApp = insertCmd.Parameters.Add("@source_app", SqliteType.Text);
+            var pIsFromLan = insertCmd.Parameters.Add("@is_from_lan", SqliteType.Integer);
+            var pOriginDeviceName = insertCmd.Parameters.Add("@origin_device_name", SqliteType.Text);
+            var pOriginDeviceIp = insertCmd.Parameters.Add("@origin_device_ip", SqliteType.Text);
+            var pIsPinned = insertCmd.Parameters.Add("@is_pinned", SqliteType.Integer);
+            var pNeverAutoDelete = insertCmd.Parameters.Add("@never_auto_delete", SqliteType.Integer);
+            var pHotkeyGesture = insertCmd.Parameters.Add("@hotkey_gesture", SqliteType.Text);
+            var pPasteCount = insertCmd.Parameters.Add("@paste_count", SqliteType.Integer);
+            var pGroupId = insertCmd.Parameters.Add("@group_id", SqliteType.Integer);
+            var pCreatedAt = insertCmd.Parameters.Add("@created_at_utc", SqliteType.Text);
+            var pLastUsedAt = insertCmd.Parameters.Add("@last_used_at_utc", SqliteType.Text);
+
+            await using var fmtCmd = conn.CreateCommand();
+            fmtCmd.Transaction = tx;
+            fmtCmd.CommandText = """
+                INSERT INTO clipboard_formats (entry_id, format_name, data_blob)
+                VALUES (@entry_id, @format_name, @data_blob)
+                ON CONFLICT(entry_id, format_name) DO UPDATE SET
+                    data_blob = excluded.data_blob;
+                """;
+            var pFmtEntryId = fmtCmd.Parameters.Add("@entry_id", SqliteType.Integer);
+            var pFmtName = fmtCmd.Parameters.Add("@format_name", SqliteType.Text);
+            var pFmtBlob = fmtCmd.Parameters.Add("@data_blob", SqliteType.Blob);
+
+            var inserted = 0;
+            foreach (var (entry, formats) in items)
+            {
+                ct.ThrowIfCancellationRequested();
+                var filePathsJson = entry.FilePaths.Count > 0 ? JsonSerializer.Serialize(entry.FilePaths) : null;
+                pContentType.Value = (int)entry.ContentType;
+                pSemanticKind.Value = (int)entry.SemanticKind;
+                pContentHash.Value = entry.ContentHash;
+                pTextContent.Value = (object?)entry.TextContent ?? DBNull.Value;
+                pPreviewText.Value = entry.PreviewText;
+                pAlias.Value = (object?)entry.Alias ?? DBNull.Value;
+                pImagePath.Value = (object?)entry.ImagePath ?? DBNull.Value;
+                pImageWidth.Value = (object?)entry.ImageWidth ?? DBNull.Value;
+                pImageHeight.Value = (object?)entry.ImageHeight ?? DBNull.Value;
+                pFilePathsJson.Value = (object?)filePathsJson ?? DBNull.Value;
+                pByteSize.Value = entry.ByteSize;
+                pSourceApp.Value = (object?)entry.SourceApp ?? DBNull.Value;
+                pIsFromLan.Value = entry.IsFromLan ? 1 : 0;
+                pOriginDeviceName.Value = (object?)entry.OriginDeviceName ?? DBNull.Value;
+                pOriginDeviceIp.Value = (object?)entry.OriginDeviceIp ?? DBNull.Value;
+                pIsPinned.Value = entry.IsPinned ? 1 : 0;
+                pNeverAutoDelete.Value = entry.NeverAutoDelete ? 1 : 0;
+                pHotkeyGesture.Value = (object?)entry.HotkeyGesture ?? DBNull.Value;
+                pPasteCount.Value = entry.PasteCount;
+                pGroupId.Value = (object?)entry.GroupId ?? DBNull.Value;
+                pCreatedAt.Value = entry.CreatedAtUtc.ToString("O", CultureInfo.InvariantCulture);
+                pLastUsedAt.Value = entry.LastUsedAtUtc.ToString("O", CultureInfo.InvariantCulture);
+
+                var scalar = await insertCmd.ExecuteScalarAsync(ct).ConfigureAwait(false);
+                if (scalar is not long entryId)
+                {
+                    continue;
+                }
+
+                if (formats.Count > 0)
+                {
+                    foreach (var fmt in formats)
+                    {
+                        if (string.IsNullOrWhiteSpace(fmt.FormatName) || fmt.Data.Length == 0)
+                        {
+                            continue;
+                        }
+
+                        pFmtEntryId.Value = entryId;
+                        pFmtName.Value = fmt.FormatName;
+                        pFmtBlob.Value = fmt.Data;
+                        await fmtCmd.ExecuteNonQueryAsync(ct).ConfigureAwait(false);
+                    }
+                }
+
+                inserted++;
+            }
+
+            await tx.CommitAsync(ct).ConfigureAwait(false);
+            return inserted;
+        }
+        catch (Exception ex)
+        {
+            _logger.SqliteTransactionRolledBack(ex, "ImportBatch", items.Count);
+            await tx.RollbackAsync(CancellationToken.None).ConfigureAwait(false);
+            throw;
+        }
+    }
+
     public async Task<IReadOnlyList<ClipboardEntry>> QueryAsync(ClipboardQuery query, CancellationToken ct = default)
     {
         var sw = Stopwatch.GetTimestamp();
@@ -195,7 +325,8 @@ public sealed class SqliteClipboardRepository : IClipboardRepository
         var search = query.SearchText?.Trim();
         var hasSearch = !string.IsNullOrEmpty(search);
         var matchMode = query.MatchMode;
-        var useFts = hasSearch && !query.CaseSensitive && matchMode == SearchMatchMode.Contains && search!.Length >= 3;
+        var useFts = hasSearch && !query.CaseSensitive && matchMode == SearchMatchMode.Contains &&
+                     !search!.Contains('\0') && HasAtLeastThreeRunes(search!);
         var useRegex = hasSearch && (matchMode == SearchMatchMode.Regex || (matchMode == SearchMatchMode.Wildcard && query.CaseSensitive));
         var useCaseSensitiveFilter = hasSearch && !useRegex && query.CaseSensitive;
 
@@ -1646,7 +1777,14 @@ public sealed class SqliteClipboardRepository : IClipboardRepository
         IReadOnlyList<string> filePaths = Array.Empty<string>();
         if (!string.IsNullOrWhiteSpace(filePathsJson))
         {
-            filePaths = JsonSerializer.Deserialize<string[]>(filePathsJson) ?? Array.Empty<string>();
+            try
+            {
+                filePaths = JsonSerializer.Deserialize<string[]>(filePathsJson) ?? Array.Empty<string>();
+            }
+            catch (JsonException)
+            {
+                filePaths = Array.Empty<string>();
+            }
         }
 
         var formatsConcat = reader.IsDBNull(19) ? null : reader.GetString(19);
@@ -1669,8 +1807,8 @@ public sealed class SqliteClipboardRepository : IClipboardRepository
             ByteSize = reader.GetInt64(9),
             SourceApp = reader.IsDBNull(10) ? null : reader.GetString(10),
             IsPinned = reader.GetInt32(11) != 0,
-            CreatedAtUtc = DateTimeOffset.Parse(reader.GetString(12), CultureInfo.InvariantCulture, DateTimeStyles.RoundtripKind),
-            LastUsedAtUtc = DateTimeOffset.Parse(reader.GetString(13), CultureInfo.InvariantCulture, DateTimeStyles.RoundtripKind),
+            CreatedAtUtc = ParseIsoTimestampSafe(reader.IsDBNull(12) ? null : reader.GetString(12)),
+            LastUsedAtUtc = ParseIsoTimestampSafe(reader.IsDBNull(13) ? null : reader.GetString(13)),
             SemanticKind = (SemanticClipKind)reader.GetInt32(14),
             PasteCount = reader.GetInt32(15),
             GroupId = reader.IsDBNull(16) ? null : reader.GetInt64(16),
@@ -1684,9 +1822,35 @@ public sealed class SqliteClipboardRepository : IClipboardRepository
         };
     }
 
+    private static bool HasAtLeastThreeRunes(string input)
+    {
+        var count = 0;
+        foreach (var _ in input.EnumerateRunes())
+        {
+            if (++count >= 3)
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    private static DateTimeOffset ParseIsoTimestampSafe(string? raw)
+    {
+        if (!string.IsNullOrWhiteSpace(raw) &&
+            DateTimeOffset.TryParse(raw, CultureInfo.InvariantCulture, DateTimeStyles.RoundtripKind, out var parsed))
+        {
+            return parsed;
+        }
+
+        return DateTimeOffset.UtcNow;
+    }
+
     private static string EscapeFtsPhrase(string input)
     {
-        return "\"" + input.Replace("\"", "\"\"", StringComparison.Ordinal) + "\"";
+        var safe = input.Replace("\0", string.Empty, StringComparison.Ordinal);
+        return "\"" + safe.Replace("\"", "\"\"", StringComparison.Ordinal) + "\"";
     }
 
     private static string EscapeLike(string input)

@@ -327,8 +327,14 @@ public sealed partial class MainWindowViewModel
     [NotifyPropertyChangedFor(nameof(LanErrorEndpointPrefix))]
     [NotifyPropertyChangedFor(nameof(LanErrorSecondaryActionLabel))]
     [NotifyPropertyChangedFor(nameof(LanErrorPrimaryActionLabel))]
+    [NotifyPropertyChangedFor(nameof(LanErrorMessage))]
+    [NotifyPropertyChangedFor(nameof(LanErrorEndpoint))]
+    [NotifyPropertyChangedFor(nameof(LanErrorCode))]
     private LanSyncErrorState? _activeLanSyncError;
     public bool HasLanSyncError => ActiveLanSyncError is not null;
+    public string LanErrorMessage => ActiveLanSyncError?.ErrorMessage ?? string.Empty;
+    public string LanErrorEndpoint => ActiveLanSyncError?.Endpoint ?? string.Empty;
+    public string LanErrorCode => ActiveLanSyncError?.ErrorCode ?? string.Empty;
     public bool IsActiveLanErrorPortBind =>
         ActiveLanSyncError is not null &&
         (string.Equals(ActiveLanSyncError.ErrorCode, "PORT_BIND_FAILED", StringComparison.OrdinalIgnoreCase) ||
@@ -393,8 +399,76 @@ public sealed partial class MainWindowViewModel
         _ = RefreshLanPeersAsync();
     }
 
+    private ClipboardEntryViewModel? _observedSelectedEntry;
+
+    // --- Null-safe SelectedEntry projections (eliminates Avalonia.Binding null-chain warnings when SelectedEntry is null) ---
+    public string SelectedFullText => SelectedEntry?.FullText ?? string.Empty;
+    public bool SelectedIsMonoPreview => SelectedEntry?.IsMonoPreview ?? false;
+    public string SelectedCharOrSizeLabel => SelectedEntry?.CharOrSizeLabel ?? string.Empty;
+    public Avalonia.Media.Imaging.Bitmap? SelectedThumbnail => SelectedEntry?.Thumbnail;
+    public Avalonia.Media.Imaging.Bitmap? SelectedFullImage => SelectedEntry?.FullImage;
+    public string SelectedWorkbenchDisplayTitle => SelectedEntry?.WorkbenchDisplayTitle ?? string.Empty;
+    public string SelectedQuickPasteMetaLine => SelectedEntry?.QuickPasteMetaLine ?? string.Empty;
+    public string SelectedInspectorCodeSubHeader => SelectedEntry?.InspectorCodeSubHeader ?? string.Empty;
+    public string SelectedSourceApp => SelectedEntry?.SourceApp ?? string.Empty;
+    public string SelectedExactTimestampDisplay => SelectedEntry?.ExactTimestampDisplay ?? string.Empty;
+    public string SelectedSizeAndPasteCount => SelectedEntry?.SizeAndPasteCount ?? string.Empty;
+    public string SelectedGroupNameDisplay => SelectedEntry?.GroupName ?? "未分组";
+    public string SelectedSha256Summary => SelectedEntry?.Sha256Summary ?? string.Empty;
+    public string SelectedTimeOnlyDisplay => SelectedEntry?.TimeOnlyDisplay ?? string.Empty;
+
+    private void UpdateObservedSelectedEntry(ClipboardEntryViewModel? next)
+    {
+        if (!ReferenceEquals(_observedSelectedEntry, next))
+        {
+            if (_observedSelectedEntry is not null)
+            {
+                _observedSelectedEntry.PropertyChanged -= OnObservedSelectedEntryPropertyChanged;
+            }
+
+            _observedSelectedEntry = next;
+            if (_observedSelectedEntry is not null)
+            {
+                _observedSelectedEntry.PropertyChanged += OnObservedSelectedEntryPropertyChanged;
+            }
+        }
+
+        OnPropertyChanged(nameof(SelectedFullText));
+        OnPropertyChanged(nameof(SelectedIsMonoPreview));
+        OnPropertyChanged(nameof(SelectedCharOrSizeLabel));
+        OnPropertyChanged(nameof(SelectedThumbnail));
+        OnPropertyChanged(nameof(SelectedFullImage));
+        OnPropertyChanged(nameof(SelectedWorkbenchDisplayTitle));
+        OnPropertyChanged(nameof(SelectedQuickPasteMetaLine));
+        OnPropertyChanged(nameof(SelectedInspectorCodeSubHeader));
+        OnPropertyChanged(nameof(SelectedSourceApp));
+        OnPropertyChanged(nameof(SelectedExactTimestampDisplay));
+        OnPropertyChanged(nameof(SelectedSizeAndPasteCount));
+        OnPropertyChanged(nameof(SelectedGroupNameDisplay));
+        OnPropertyChanged(nameof(SelectedSha256Summary));
+        OnPropertyChanged(nameof(SelectedTimeOnlyDisplay));
+    }
+
+    private void OnObservedSelectedEntryPropertyChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e)
+    {
+        if (e.PropertyName == nameof(ClipboardEntryViewModel.Thumbnail))
+        {
+            OnPropertyChanged(nameof(SelectedThumbnail));
+        }
+        else if (e.PropertyName == nameof(ClipboardEntryViewModel.FullImage))
+        {
+            OnPropertyChanged(nameof(SelectedFullImage));
+        }
+    }
+
     private void DetachFluentServices()
     {
+        if (_observedSelectedEntry is not null)
+        {
+            _observedSelectedEntry.PropertyChanged -= OnObservedSelectedEntryPropertyChanged;
+            _observedSelectedEntry = null;
+        }
+
         if (_lanSyncService is null)
         {
             return;
@@ -509,6 +583,8 @@ public sealed partial class MainWindowViewModel
 
     private void SyncFluentInspectorForEntry(ClipboardEntryViewModel? entry)
     {
+        UpdateObservedSelectedEntry(entry);
+
         // Sync IsSelectedInList across entries
         foreach (var item in Entries)
         {

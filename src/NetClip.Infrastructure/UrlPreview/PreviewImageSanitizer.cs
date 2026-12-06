@@ -77,8 +77,10 @@ public static class PreviewImageSanitizer
             }
         }
 
-        // 3. Header-only dimension check BEFORE allocating full pixel buffer (blocks 100MP PNG bombs!)
-        if (detectedFormat == ImageMagicFormat.Png && decodePayload.Length >= 24 &&
+        // 3. Header-only dimension check BEFORE allocating full pixel buffer (blocks 100MP PNG bombs, including PNG-in-ICO!)
+        if (decodePayload.Length >= 24 &&
+            decodePayload[0] == 0x89 && decodePayload[1] == 0x50 &&
+            decodePayload[2] == 0x4E && decodePayload[3] == 0x47 &&
             decodePayload[12] == (byte)'I' && decodePayload[13] == (byte)'H' &&
             decodePayload[14] == (byte)'D' && decodePayload[15] == (byte)'R')
         {
@@ -256,7 +258,11 @@ public static class PreviewImageSanitizer
 
             var bytesInRes = BinaryPrimitives.ReadInt32LittleEndian(icoBytes.AsSpan(entryOffset + 8, 4));
             var imageOffset = BinaryPrimitives.ReadInt32LittleEndian(icoBytes.AsSpan(entryOffset + 12, 4));
-            if (bytesInRes < 8 || imageOffset < 6 || imageOffset + bytesInRes > icoBytes.Length)
+            if (bytesInRes < 8 ||
+                imageOffset < 6 ||
+                imageOffset >= icoBytes.Length ||
+                bytesInRes > icoBytes.Length ||
+                (long)imageOffset + bytesInRes > icoBytes.Length)
             {
                 continue;
             }

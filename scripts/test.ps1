@@ -8,7 +8,7 @@ param(
     [ValidateSet('Debug', 'Release')]
     [string]$Configuration = 'Release',
 
-    [ValidateSet('All', 'Fast', 'Unit', 'Integration', 'Security', 'Property', 'Snapshot', 'Ui', 'Architecture')]
+    [ValidateSet('All', 'Fast', 'Unit', 'Integration', 'Security', 'Property', 'Snapshot', 'Ui', 'Architecture', 'Robustness', 'Performance')]
     [string]$Category = 'All',
 
     [switch]$Coverage,

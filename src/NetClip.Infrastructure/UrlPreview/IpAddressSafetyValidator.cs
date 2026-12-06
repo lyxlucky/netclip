@@ -105,6 +105,13 @@ public static class IpAddressSafetyValidator
             return false;
         }
 
+        // 192.88.99.0/24 (Deprecated 6to4 Relay Anycast, RFC 7526)
+        if (b0 == 192 && b1 == 88 && b2 == 99)
+        {
+            blockedReason = "reserved_ipv4";
+            return false;
+        }
+
         // 192.168.0.0/16 (RFC 1918)
         if (b0 == 192 && b1 == 168)
         {
@@ -202,6 +209,27 @@ public static class IpAddressSafetyValidator
         if (first12Zero)
         {
             return ValidateIPv4([b[12], b[13], b[14], b[15]], out blockedReason);
+        }
+
+        // IPv4-translated IPv6 ::ffff:0:a.b.c.d/96 (RFC 2765) -> unwrap embedded IPv4
+        if (b[0] == 0 && b[1] == 0 && b[2] == 0 && b[3] == 0 &&
+            b[4] == 0 && b[5] == 0 && b[6] == 0 && b[7] == 0 &&
+            b[8] == 0xFF && b[9] == 0xFF && b[10] == 0 && b[11] == 0)
+        {
+            return ValidateIPv4([b[12], b[13], b[14], b[15]], out blockedReason);
+        }
+
+        // 6to4 tunneling 2002::/16 (RFC 3056) embeds an IPv4 address in bytes 2..5 -> unwrap and validate
+        if (b[0] == 0x20 && b[1] == 0x02)
+        {
+            return ValidateIPv4([b[2], b[3], b[4], b[5]], out blockedReason);
+        }
+
+        // Teredo tunneling 2001:0000::/32 (RFC 4380) -> block
+        if (b[0] == 0x20 && b[1] == 0x01 && b[2] == 0x00 && b[3] == 0x00)
+        {
+            blockedReason = "reserved_ipv6";
+            return false;
         }
 
         // 100::/64 (Discard-Only)

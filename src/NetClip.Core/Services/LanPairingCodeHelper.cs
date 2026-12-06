@@ -89,7 +89,8 @@ public static class LanPairingCodeHelper
             return false;
         }
 
-        var token = trimmed[Prefix.Length..].Replace('-', '+').Replace('_', '/');
+        var rawToken = trimmed[Prefix.Length..];
+        var token = rawToken.Replace('-', '+').Replace('_', '/');
         var pad = (4 - (token.Length % 4)) % 4;
         if (pad > 0)
         {
@@ -102,6 +103,16 @@ public static class LanPairingCodeHelper
             raw = Convert.FromBase64String(token);
         }
         catch (FormatException)
+        {
+            return false;
+        }
+
+        // Enforce canonical RFC 4648 §3.5 Base64Url encoding so non-zero trailing padding bits cannot slip past tampering checks
+        var canonical = Convert.ToBase64String(raw)
+            .TrimEnd('=')
+            .Replace('+', '-')
+            .Replace('/', '_');
+        if (!string.Equals(rawToken.TrimEnd('='), canonical, StringComparison.Ordinal))
         {
             return false;
         }

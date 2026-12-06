@@ -22,6 +22,10 @@ public sealed class SkiaLatexRenderer : ILatexRenderService
     public const int MaxBitmapWidth = 3840;
     public const int MaxBitmapHeight = 2160;
 
+    // CSharpMath.Rendering 0.5.1 shares a mutable global Typography.OpenFont Typeface across painters;
+    // serialize painter measure/draw calls to prevent concurrent dictionary/glyph-stream corruption.
+    private static readonly object CSharpMathRenderLock = new();
+
     private readonly ILogger<SkiaLatexRenderer> _logger;
 
     public SkiaLatexRenderer(ILogger<SkiaLatexRenderer>? logger = null)
@@ -77,103 +81,115 @@ public sealed class SkiaLatexRenderer : ILatexRenderService
             var hasBg = !string.IsNullOrWhiteSpace(options.BackgroundColorHex);
             var bgColor = hasBg ? ParseSkColor(options.BackgroundColorHex!, SKColors.Transparent) : SKColors.Transparent;
 
-            var painter = new SkiaMathPainter
+            int pixelW;
+            int pixelH;
+            SKImage snapshot;
+            lock (CSharpMathRenderLock)
             {
-                LaTeX = normalized,
-                FontSize = fontSize,
-                LineStyle = isDisplay ? LineStyle.Display : LineStyle.Text,
-                TextColor = fgColor,
-                DisplayErrorInline = false
-            };
+                ct.ThrowIfCancellationRequested();
 
-            if (!string.IsNullOrWhiteSpace(painter.ErrorMessage))
-            {
-                var elapsed = Stopwatch.GetElapsedTime(sw).TotalMilliseconds;
-                _logger.LatexRenderSyntaxFailed(formulaHash8, rawExpression.Length, SummarizeErrorForLog(painter.ErrorMessage));
-                return LatexRenderResult.Failure(painter.ErrorMessage, elapsed);
+                var painter = new SkiaMathPainter
+                {
+                    LaTeX = normalized,
+                    FontSize = fontSize,
+                    LineStyle = isDisplay ? LineStyle.Display : LineStyle.Text,
+                    TextColor = fgColor,
+                    DisplayErrorInline = false
+                };
+
+                if (!string.IsNullOrWhiteSpace(painter.ErrorMessage))
+                {
+                    var elapsed = Stopwatch.GetElapsedTime(sw).TotalMilliseconds;
+                    _logger.LatexRenderSyntaxFailed(formulaHash8, rawExpression.Length, SummarizeErrorForLog(painter.ErrorMessage));
+                    return LatexRenderResult.Failure(painter.ErrorMessage, elapsed);
+                }
+
+                ct.ThrowIfCancellationRequested();
+                var measure = painter.Measure();
+                if (!float.IsFinite(measure.Width) || !float.IsFinite(measure.Height) ||
+                    measure.Width <= 0f || measure.Height <= 0f)
+                {
+                    var elapsed = Stopwatch.GetElapsedTime(sw).TotalMilliseconds;
+                    var msg = string.IsNullOrWhiteSpace(painter.ErrorMessage)
+                        ? "公式排版尺寸为空，无法渲染。"
+                        : painter.ErrorMessage!;
+                    _logger.LatexRenderSyntaxFailed(formulaHash8, rawExpression.Length, SummarizeErrorForLog(msg));
+                    return LatexRenderResult.Failure(msg, elapsed);
+                }
+
+                // Add small safety margin for italic overhang / tall integral limits
+                var logicalW = MathF.Ceiling(measure.Width + padding * 2f + 4f);
+                var logicalH = MathF.Ceiling(measure.Height + padding * 2f + 4f);
+
+                var effectiveScale = dpiScale;
+                if (options.MaxWidthPixels > 0 && logicalW * effectiveScale > options.MaxWidthPixels)
+                {
+                    effectiveScale = MathF.Max(0.5f, options.MaxWidthPixels / logicalW);
+                }
+
+                if (logicalW * effectiveScale > MaxBitmapWidth)
+                {
+                    effectiveScale = MathF.Min(effectiveScale, MaxBitmapWidth / logicalW);
+                }
+
+                if (logicalH * effectiveScale > MaxBitmapHeight)
+                {
+                    effectiveScale = MathF.Min(effectiveScale, MaxBitmapHeight / logicalH);
+                }
+
+                pixelW = Math.Clamp((int)MathF.Ceiling(logicalW * effectiveScale), 4, MaxBitmapWidth);
+                pixelH = Math.Clamp((int)MathF.Ceiling(logicalH * effectiveScale), 4, MaxBitmapHeight);
+
+                painter.LogicalCanvasWidth = pixelW / effectiveScale;
+                painter.LogicalCanvasHeight = pixelH / effectiveScale;
+
+                var imageInfo = new SKImageInfo(pixelW, pixelH, SKColorType.Bgra8888, SKAlphaType.Premul);
+                using var surface = SKSurface.Create(imageInfo);
+                if (surface is null)
+                {
+                    return LatexRenderResult.Failure("无法创建 Skia 离屏画布。", Stopwatch.GetElapsedTime(sw).TotalMilliseconds);
+                }
+
+                var canvas = surface.Canvas;
+                canvas.Clear(bgColor);
+                canvas.Save();
+                canvas.Scale(effectiveScale, effectiveScale);
+                painter.Draw(canvas, TextAlignment.Center);
+                canvas.Restore();
+
+                snapshot = surface.Snapshot();
             }
 
             ct.ThrowIfCancellationRequested();
-            var measure = painter.Measure();
-            if (!float.IsFinite(measure.Width) || !float.IsFinite(measure.Height) ||
-                measure.Width <= 0f || measure.Height <= 0f)
+
+            using (snapshot)
+            using (var encoded = snapshot.Encode(SKEncodedImageFormat.Png, 100))
             {
-                var elapsed = Stopwatch.GetElapsedTime(sw).TotalMilliseconds;
-                var msg = string.IsNullOrWhiteSpace(painter.ErrorMessage)
-                    ? "公式排版尺寸为空，无法渲染。"
-                    : painter.ErrorMessage!;
-                _logger.LatexRenderSyntaxFailed(formulaHash8, rawExpression.Length, SummarizeErrorForLog(msg));
-                return LatexRenderResult.Failure(msg, elapsed);
+                if (encoded is null || encoded.Size == 0)
+                {
+                    return LatexRenderResult.Failure("PNG 编码失败。", Stopwatch.GetElapsedTime(sw).TotalMilliseconds);
+                }
+
+                var pngBytes = encoded.ToArray();
+                var elapsedMs = Stopwatch.GetElapsedTime(sw).TotalMilliseconds;
+
+                if (elapsedMs > AppLogEvents.SlowLatexRenderThresholdMs)
+                {
+                    _logger.LatexRenderSlow(formulaHash8, rawExpression.Length, elapsedMs);
+                }
+                else
+                {
+                    _logger.LatexRenderCompleted(formulaHash8, isDisplay, pixelW, pixelH, cacheHit: false, elapsedMs);
+                }
+
+                return new LatexRenderResult(
+                    Succeeded: true,
+                    PngBytes: pngBytes,
+                    PixelWidth: pixelW,
+                    PixelHeight: pixelH,
+                    ErrorMessage: null,
+                    ElapsedMs: elapsedMs);
             }
-
-            // Add small safety margin for italic overhang / tall integral limits
-            var logicalW = MathF.Ceiling(measure.Width + padding * 2f + 4f);
-            var logicalH = MathF.Ceiling(measure.Height + padding * 2f + 4f);
-
-            var effectiveScale = dpiScale;
-            if (options.MaxWidthPixels > 0 && logicalW * effectiveScale > options.MaxWidthPixels)
-            {
-                effectiveScale = MathF.Max(0.5f, options.MaxWidthPixels / logicalW);
-            }
-
-            if (logicalW * effectiveScale > MaxBitmapWidth)
-            {
-                effectiveScale = MathF.Min(effectiveScale, MaxBitmapWidth / logicalW);
-            }
-
-            if (logicalH * effectiveScale > MaxBitmapHeight)
-            {
-                effectiveScale = MathF.Min(effectiveScale, MaxBitmapHeight / logicalH);
-            }
-
-            var pixelW = Math.Clamp((int)MathF.Ceiling(logicalW * effectiveScale), 4, MaxBitmapWidth);
-            var pixelH = Math.Clamp((int)MathF.Ceiling(logicalH * effectiveScale), 4, MaxBitmapHeight);
-
-            painter.LogicalCanvasWidth = pixelW / effectiveScale;
-            painter.LogicalCanvasHeight = pixelH / effectiveScale;
-
-            var imageInfo = new SKImageInfo(pixelW, pixelH, SKColorType.Bgra8888, SKAlphaType.Premul);
-            using var surface = SKSurface.Create(imageInfo);
-            if (surface is null)
-            {
-                return LatexRenderResult.Failure("无法创建 Skia 离屏画布。", Stopwatch.GetElapsedTime(sw).TotalMilliseconds);
-            }
-
-            var canvas = surface.Canvas;
-            canvas.Clear(bgColor);
-            canvas.Save();
-            canvas.Scale(effectiveScale, effectiveScale);
-            painter.Draw(canvas, TextAlignment.Center);
-            canvas.Restore();
-
-            ct.ThrowIfCancellationRequested();
-
-            using var snapshot = surface.Snapshot();
-            using var encoded = snapshot.Encode(SKEncodedImageFormat.Png, 100);
-            if (encoded is null || encoded.Size == 0)
-            {
-                return LatexRenderResult.Failure("PNG 编码失败。", Stopwatch.GetElapsedTime(sw).TotalMilliseconds);
-            }
-
-            var pngBytes = encoded.ToArray();
-            var elapsedMs = Stopwatch.GetElapsedTime(sw).TotalMilliseconds;
-
-            if (elapsedMs > AppLogEvents.SlowLatexRenderThresholdMs)
-            {
-                _logger.LatexRenderSlow(formulaHash8, rawExpression.Length, elapsedMs);
-            }
-            else
-            {
-                _logger.LatexRenderCompleted(formulaHash8, isDisplay, pixelW, pixelH, cacheHit: false, elapsedMs);
-            }
-
-            return new LatexRenderResult(
-                Succeeded: true,
-                PngBytes: pngBytes,
-                PixelWidth: pixelW,
-                PixelHeight: pixelH,
-                ErrorMessage: null,
-                ElapsedMs: elapsedMs);
         }
         catch (OperationCanceledException)
         {
@@ -200,9 +216,25 @@ public sealed class SkiaLatexRenderer : ILatexRenderService
 
         try
         {
-            using var src = SKBitmap.Decode(pngBytes);
-            if (src is null || src.Width <= 0 || src.Height <= 0 ||
-                src.Width > MaxBitmapWidth || src.Height > MaxBitmapHeight)
+            // Inspect PNG/image header dimensions BEFORE allocating full pixel buffers (blocks pixel bombs)
+            using var headerStream = new MemoryStream(pngBytes, writable: false);
+            using var codec = SKCodec.Create(headerStream);
+            if (codec is null)
+            {
+                return null;
+            }
+
+            var codecInfo = codec.Info;
+            if (codecInfo.Width <= 0 || codecInfo.Height <= 0 ||
+                codecInfo.Width > MaxBitmapWidth || codecInfo.Height > MaxBitmapHeight)
+            {
+                return null;
+            }
+
+            var decodeInfo = new SKImageInfo(codecInfo.Width, codecInfo.Height, SKColorType.Bgra8888, SKAlphaType.Premul);
+            using var src = new SKBitmap(decodeInfo);
+            var decodeResult = codec.GetPixels(decodeInfo, src.GetPixels());
+            if (decodeResult is not (SKCodecResult.Success or SKCodecResult.IncompleteInput))
             {
                 return null;
             }

@@ -144,6 +144,7 @@ public static partial class LatexFormulaDetector
         var formulaCount = 0;
         var plainStart = 0;
         var pos = 0;
+        var scanState = new DelimiterScanState();
 
         while (pos < span.Length)
         {
@@ -166,7 +167,7 @@ public static partial class LatexFormulaDetector
                 }
             }
 
-            if (TryMatchExplicitFormula(span, pos, out var endPos, out var isDisplay, out var rawFormula, out var innerFormula))
+            if (TryMatchExplicitFormula(span, pos, ref scanState, out var endPos, out var isDisplay, out var rawFormula, out var innerFormula))
             {
                 if (formulaCount >= MaxEmbeddedFormulas)
                 {
@@ -274,9 +275,18 @@ public static partial class LatexFormulaDetector
         return LatexDetectionResult.Empty;
     }
 
+    private struct DelimiterScanState
+    {
+        public bool NoMoreDoubleDollar;
+        public bool NoMoreCloseBracket;
+        public bool NoMoreCloseParen;
+        public HashSet<string>? UnclosedEnvironments;
+    }
+
     private static bool TryMatchExplicitFormula(
         ReadOnlySpan<char> span,
         int pos,
+        ref DelimiterScanState scanState,
         out int endPos,
         out bool isDisplayMode,
         out string rawFormula,
@@ -292,6 +302,11 @@ public static partial class LatexFormulaDetector
         // 1. Block display $$ ... $$
         if (ch == '$' && pos + 1 < span.Length && span[pos + 1] == '$' && !IsEscaped(span, pos))
         {
+            if (scanState.NoMoreDoubleDollar)
+            {
+                return false;
+            }
+
             var search = pos + 2;
             while (search + 1 < span.Length)
             {
@@ -313,6 +328,7 @@ public static partial class LatexFormulaDetector
                 search++;
             }
 
+            scanState.NoMoreDoubleDollar = true;
             return false;
         }
 
@@ -324,18 +340,26 @@ public static partial class LatexFormulaDetector
             // \[ ... \]
             if (next == '[')
             {
-                var close = FindEscapedPair(span, pos + 2, '\\', ']');
-                if (close >= 0)
+                if (scanState.NoMoreCloseBracket)
                 {
-                    var innerSpan = span.Slice(pos + 2, close - (pos + 2)).Trim();
-                    if (!innerSpan.IsEmpty)
-                    {
-                        endPos = close + 2;
-                        isDisplayMode = true;
-                        rawFormula = span.Slice(pos, endPos - pos).ToString();
-                        innerFormula = innerSpan.ToString();
-                        return true;
-                    }
+                    return false;
+                }
+
+                var close = FindEscapedPair(span, pos + 2, '\\', ']');
+                if (close < 0)
+                {
+                    scanState.NoMoreCloseBracket = true;
+                    return false;
+                }
+
+                var innerSpan = span.Slice(pos + 2, close - (pos + 2)).Trim();
+                if (!innerSpan.IsEmpty)
+                {
+                    endPos = close + 2;
+                    isDisplayMode = true;
+                    rawFormula = span.Slice(pos, endPos - pos).ToString();
+                    innerFormula = innerSpan.ToString();
+                    return true;
                 }
 
                 return false;
@@ -344,18 +368,26 @@ public static partial class LatexFormulaDetector
             // \( ... \)
             if (next == '(')
             {
-                var close = FindEscapedPair(span, pos + 2, '\\', ')');
-                if (close >= 0)
+                if (scanState.NoMoreCloseParen)
                 {
-                    var innerSpan = span.Slice(pos + 2, close - (pos + 2)).Trim();
-                    if (!innerSpan.IsEmpty)
-                    {
-                        endPos = close + 2;
-                        isDisplayMode = false;
-                        rawFormula = span.Slice(pos, endPos - pos).ToString();
-                        innerFormula = innerSpan.ToString();
-                        return true;
-                    }
+                    return false;
+                }
+
+                var close = FindEscapedPair(span, pos + 2, '\\', ')');
+                if (close < 0)
+                {
+                    scanState.NoMoreCloseParen = true;
+                    return false;
+                }
+
+                var innerSpan = span.Slice(pos + 2, close - (pos + 2)).Trim();
+                if (!innerSpan.IsEmpty)
+                {
+                    endPos = close + 2;
+                    isDisplayMode = false;
+                    rawFormula = span.Slice(pos, endPos - pos).ToString();
+                    innerFormula = innerSpan.ToString();
+                    return true;
                 }
 
                 return false;
@@ -369,7 +401,8 @@ public static partial class LatexFormulaDetector
                 if (nameEnd > 0 && nameEnd <= 24)
                 {
                     var envName = span.Slice(nameStart, nameEnd).ToString();
-                    if (AllowedMathEnvironments.Contains(envName))
+                    if (AllowedMathEnvironments.Contains(envName) &&
+                        (scanState.UnclosedEnvironments is null || !scanState.UnclosedEnvironments.Contains(envName)))
                     {
                         var beginToken = $@"\begin{{{envName}}}";
                         var endToken = $@"\end{{{envName}}}";
@@ -382,6 +415,9 @@ public static partial class LatexFormulaDetector
                             innerFormula = rawFormula;
                             return true;
                         }
+
+                        scanState.UnclosedEnvironments ??= new HashSet<string>(StringComparer.Ordinal);
+                        scanState.UnclosedEnvironments.Add(envName);
                     }
                 }
 
@@ -522,7 +558,7 @@ public static partial class LatexFormulaDetector
     private static int ScoreBareFormula(string trimmed)
     {
         // --- Negative vetoes (any match => 0) ---
-        if (WindowsPathRegex().IsMatch(trimmed))
+        if (SafeRegexIsMatch(WindowsPathRegex(), trimmed))
         {
             return 0;
         }
@@ -547,7 +583,7 @@ public static partial class LatexFormulaDetector
         }
 
         // Strong code / SQL / XML / Shell signals
-        if (CodeVetoRegex().IsMatch(trimmed) ||
+        if (SafeRegexIsMatch(CodeVetoRegex(), trimmed) ||
             trimmed.Contains("#!/", StringComparison.Ordinal) ||
             trimmed.Contains("</", StringComparison.Ordinal))
         {
@@ -776,6 +812,18 @@ public static partial class LatexFormulaDetector
         }
 
         return -1;
+    }
+
+    private static bool SafeRegexIsMatch(Regex regex, string input)
+    {
+        try
+        {
+            return regex.IsMatch(input);
+        }
+        catch (RegexMatchTimeoutException)
+        {
+            return false;
+        }
     }
 
     [GeneratedRegex(@"(?:^|[\s""'(=])(?:[A-Za-z]:\\|\\\\[A-Za-z0-9._-]+\\)", RegexOptions.CultureInvariant, matchTimeoutMilliseconds: 80)]

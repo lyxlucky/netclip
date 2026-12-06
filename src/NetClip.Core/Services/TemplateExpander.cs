@@ -19,7 +19,21 @@ public static class TemplateExpander
         TimeSpan.FromMilliseconds(200));
 
     public static bool HasPlaceholders(string? text)
-        => !string.IsNullOrEmpty(text) && text.Contains("{{", StringComparison.Ordinal) && PlaceholderRegex.IsMatch(text);
+    {
+        if (string.IsNullOrEmpty(text) || !text.Contains("{{", StringComparison.Ordinal))
+        {
+            return false;
+        }
+
+        try
+        {
+            return PlaceholderRegex.IsMatch(text);
+        }
+        catch (RegexMatchTimeoutException)
+        {
+            return false;
+        }
+    }
 
     public static string Expand(
         string? template,
@@ -34,26 +48,33 @@ public static class TemplateExpander
 
         var now = (timeProvider ?? TimeProvider.System).GetLocalNow();
 
-        return PlaceholderRegex.Replace(template, match =>
+        try
         {
-            var key = match.Groups[1].Value.Trim().ToLowerInvariant();
-            var arg = match.Groups[2].Success ? match.Groups[2].Value.Trim() : null;
-
-            return key switch
+            return PlaceholderRegex.Replace(template, match =>
             {
-                "date" => FormatDateTimeSafe(now, string.IsNullOrWhiteSpace(arg) ? "yyyy-MM-dd" : arg),
-                "time" => FormatDateTimeSafe(now, string.IsNullOrWhiteSpace(arg) ? "HH:mm:ss" : arg),
-                "datetime" => FormatDateTimeSafe(now, string.IsNullOrWhiteSpace(arg) ? "yyyy-MM-dd HH:mm:ss" : arg),
-                "iso8601" => now.ToString("O", CultureInfo.InvariantCulture),
-                "unix" => now.ToUnixTimeSeconds().ToString(CultureInfo.InvariantCulture),
-                "uuid" or "guid" => FormatGuidSafe(guidFactory?.Invoke() ?? Guid.NewGuid(), arg),
-                "random" => GenerateRandomToken(arg),
-                "clipboard" => currentClipboardText ?? string.Empty,
-                "machine" => Environment.MachineName,
-                "user" => Environment.UserName,
-                _ => match.Value
-            };
-        });
+                var key = match.Groups[1].Value.Trim().ToLowerInvariant();
+                var arg = match.Groups[2].Success ? match.Groups[2].Value.Trim() : null;
+
+                return key switch
+                {
+                    "date" => FormatDateTimeSafe(now, string.IsNullOrWhiteSpace(arg) ? "yyyy-MM-dd" : arg),
+                    "time" => FormatDateTimeSafe(now, string.IsNullOrWhiteSpace(arg) ? "HH:mm:ss" : arg),
+                    "datetime" => FormatDateTimeSafe(now, string.IsNullOrWhiteSpace(arg) ? "yyyy-MM-dd HH:mm:ss" : arg),
+                    "iso8601" => now.ToString("O", CultureInfo.InvariantCulture),
+                    "unix" => now.ToUnixTimeSeconds().ToString(CultureInfo.InvariantCulture),
+                    "uuid" or "guid" => FormatGuidSafe(guidFactory?.Invoke() ?? Guid.NewGuid(), arg),
+                    "random" => GenerateRandomToken(arg),
+                    "clipboard" => currentClipboardText ?? string.Empty,
+                    "machine" => Environment.MachineName,
+                    "user" => Environment.UserName,
+                    _ => match.Value
+                };
+            });
+        }
+        catch (RegexMatchTimeoutException)
+        {
+            return template;
+        }
     }
 
     private static string FormatDateTimeSafe(DateTimeOffset now, string format)

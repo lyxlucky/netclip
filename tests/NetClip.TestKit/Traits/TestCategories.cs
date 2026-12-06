@@ -15,4 +15,6 @@ public static class TestCategories
     public const string Ui = "Ui";
     public const string Architecture = "Architecture";
     public const string PlatformWindows = "PlatformWindows";
+    public const string Robustness = "Robustness";
+    public const string Performance = "Performance";
 }

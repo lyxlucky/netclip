@@ -373,6 +373,13 @@ public sealed class DataTransferService : IDataTransferService
             return zipRes;
         }
 
+        var fileInfo = new FileInfo(filePath);
+        if (fileInfo.Length > MaxManifestBytes)
+        {
+            _logger.DataImportOversizedRejected(MaxManifestBytes, "json_manifest_exceeds_limit");
+            throw new InvalidDataException("导入的 JSON 备份文件体积超出允许上限（64 MB）。");
+        }
+
         var json = await File.ReadAllTextAsync(filePath, Encoding.UTF8, ct).ConfigureAwait(false);
         var manifest = JsonSerializer.Deserialize<ExportManifest>(json, JsonOptions)
                        ?? throw new InvalidDataException("无法解析 NetClip JSON 导出文件。");
@@ -470,6 +477,7 @@ public sealed class DataTransferService : IDataTransferService
 
         var importedEntries = 0;
         var skippedDuplicates = 0;
+        var pendingBatch = new List<(ClipboardEntry Entry, IReadOnlyList<ClipboardFormatData> Formats)>();
 
         await using var entryCmd = conn.CreateCommand();
         entryCmd.CommandText = selectSql;
@@ -505,8 +513,9 @@ public sealed class DataTransferService : IDataTransferService
                 continue;
             }
 
-            var createdAt = createdSec > 0 ? DateTimeOffset.FromUnixTimeSeconds(createdSec) : DateTimeOffset.UtcNow;
-            var lastUsedAt = usedSec > 0 ? DateTimeOffset.FromUnixTimeSeconds(usedSec) : createdAt;
+            var nowFallback = DateTimeOffset.UtcNow;
+            var createdAt = SafeFromUnixTimestamp(createdSec, nowFallback);
+            var lastUsedAt = SafeFromUnixTimestamp(usedSec, createdAt);
             long? mappedGroupId = dittoGroupIdMap.TryGetValue(parentId, out var gid) ? gid : null;
 
             var payload = new ClipboardPayload
@@ -531,14 +540,10 @@ public sealed class DataTransferService : IDataTransferService
                 LastUsedAtUtc = lastUsedAt
             };
 
-            var saved = await _repository.UpsertAsync(entry, ct).ConfigureAwait(false);
-            if (richFormats.Count > 0)
-            {
-                await _repository.SaveFormatsAsync(saved.Id, richFormats, ct).ConfigureAwait(false);
-            }
-
-            importedEntries++;
+            pendingBatch.Add((entry, richFormats));
         }
+
+        importedEntries = await PersistImportedBatchAsync(pendingBatch, ct).ConfigureAwait(false);
 
         _logger.DataImportCompleted("DittoDB", importedEntries, skippedDuplicates, importedGroups, 0, Stopwatch.GetElapsedTime(sw).TotalMilliseconds);
 
@@ -605,7 +610,9 @@ public sealed class DataTransferService : IDataTransferService
         var exportedEntries = new List<ExportEntryDto>(allEntries.Count);
         foreach (var e in allEntries)
         {
-            var formats = await _repository.GetFormatsAsync(e.Id, ct).ConfigureAwait(false);
+            IReadOnlyList<ClipboardFormatData> formats = e.AvailableFormats.Count > 0
+                ? await _repository.GetFormatsAsync(e.Id, ct).ConfigureAwait(false)
+                : Array.Empty<ClipboardFormatData>();
             exportedEntries.Add(ToExportEntryDto(e, formats));
         }
 
@@ -627,9 +634,10 @@ public sealed class DataTransferService : IDataTransferService
             .ToDictionary(g => g.Name, g => g.Id, StringComparer.OrdinalIgnoreCase);
         var importedGroups = 0;
 
-        foreach (var g in manifest.Groups)
+        var manifestGroups = manifest.Groups ?? Array.Empty<ExportGroupDto>();
+        foreach (var g in manifestGroups)
         {
-            if (string.IsNullOrWhiteSpace(g.Name) || existingGroups.ContainsKey(g.Name))
+            if (g is null || string.IsNullOrWhiteSpace(g.Name) || existingGroups.ContainsKey(g.Name))
             {
                 continue;
             }
@@ -645,13 +653,14 @@ public sealed class DataTransferService : IDataTransferService
         }
 
         var existingHashes = await LoadExistingHashesAsync(ct).ConfigureAwait(false);
-        var importedEntries = 0;
         var skippedDuplicates = 0;
         var importedImages = 0;
 
-        foreach (var dto in manifest.Entries)
+        var manifestEntries = manifest.Entries ?? [];
+        var pendingBatch = new List<(ClipboardEntry Entry, IReadOnlyList<ClipboardFormatData> Formats)>(manifestEntries.Count);
+        foreach (var dto in manifestEntries)
         {
-            if (string.IsNullOrWhiteSpace(dto.ContentHash))
+            if (dto is null || string.IsNullOrWhiteSpace(dto.ContentHash))
             {
                 continue;
             }
@@ -714,36 +723,63 @@ public sealed class DataTransferService : IDataTransferService
                 LastUsedAtUtc = dto.LastUsedAtUtc == default ? DateTimeOffset.UtcNow : dto.LastUsedAtUtc
             };
 
-            var saved = await _repository.UpsertAsync(entry, ct).ConfigureAwait(false);
+            IReadOnlyList<ClipboardFormatData> formats = Array.Empty<ClipboardFormatData>();
             if (dto.Formats is { Length: > 0 })
             {
-                var formats = new List<ClipboardFormatData>(dto.Formats.Length);
+                var parsedFormats = new List<ClipboardFormatData>(dto.Formats.Length);
                 foreach (var fmt in dto.Formats)
                 {
-                    if (string.IsNullOrWhiteSpace(fmt.FormatName) || string.IsNullOrWhiteSpace(fmt.Base64Data))
+                    if (fmt is null || string.IsNullOrWhiteSpace(fmt.FormatName) || string.IsNullOrWhiteSpace(fmt.Base64Data))
                     {
                         continue;
                     }
 
                     try
                     {
-                        formats.Add(new ClipboardFormatData(fmt.FormatName, Convert.FromBase64String(fmt.Base64Data)));
+                        parsedFormats.Add(new ClipboardFormatData(fmt.FormatName, Convert.FromBase64String(fmt.Base64Data)));
                     }
                     catch (FormatException)
                     {
                     }
                 }
 
-                if (formats.Count > 0)
-                {
-                    await _repository.SaveFormatsAsync(saved.Id, formats, ct).ConfigureAwait(false);
-                }
+                formats = parsedFormats;
             }
 
-            importedEntries++;
+            pendingBatch.Add((entry, formats));
         }
 
+        var importedEntries = await PersistImportedBatchAsync(pendingBatch, ct).ConfigureAwait(false);
         return new DataImportResult(importedEntries, skippedDuplicates, importedGroups, importedImages);
+    }
+
+    private async Task<int> PersistImportedBatchAsync(
+        IReadOnlyList<(ClipboardEntry Entry, IReadOnlyList<ClipboardFormatData> Formats)> batch,
+        CancellationToken ct)
+    {
+        if (batch.Count == 0)
+        {
+            return 0;
+        }
+
+        if (_repository is SqliteClipboardRepository sqliteRepo)
+        {
+            return await sqliteRepo.ImportBatchAsync(batch, ct).ConfigureAwait(false);
+        }
+
+        var count = 0;
+        foreach (var (entry, formats) in batch)
+        {
+            var saved = await _repository.UpsertAsync(entry, ct).ConfigureAwait(false);
+            if (formats.Count > 0)
+            {
+                await _repository.SaveFormatsAsync(saved.Id, formats, ct).ConfigureAwait(false);
+            }
+
+            count++;
+        }
+
+        return count;
     }
 
     private async Task<HashSet<string>> LoadExistingHashesAsync(CancellationToken ct)
@@ -841,6 +877,57 @@ public sealed class DataTransferService : IDataTransferService
         }
 
         return fullText;
+    }
+
+    private static DateTimeOffset SafeFromUnixTimestamp(long raw, DateTimeOffset fallback)
+    {
+        if (raw <= 0)
+        {
+            return fallback;
+        }
+
+        // Standard Unix seconds (up to year 9999 = 253402300799)
+        const long maxSeconds = 253_402_300_799L;
+        if (raw <= maxSeconds)
+        {
+            // Heuristic: values >= 10^11 are almost certainly Unix milliseconds rather than year 5138+
+            if (raw >= 100_000_000_000L)
+            {
+                try
+                {
+                    return DateTimeOffset.FromUnixTimeMilliseconds(raw);
+                }
+                catch (ArgumentOutOfRangeException)
+                {
+                    return fallback;
+                }
+            }
+
+            try
+            {
+                return DateTimeOffset.FromUnixTimeSeconds(raw);
+            }
+            catch (ArgumentOutOfRangeException)
+            {
+                return fallback;
+            }
+        }
+
+        // Larger values: try milliseconds if within valid range, otherwise safely fall back
+        const long maxMilliseconds = 253_402_300_799_999L;
+        if (raw <= maxMilliseconds)
+        {
+            try
+            {
+                return DateTimeOffset.FromUnixTimeMilliseconds(raw);
+            }
+            catch (ArgumentOutOfRangeException)
+            {
+                return fallback;
+            }
+        }
+
+        return fallback;
     }
 
     private static byte[] TrimTrailingNulls(byte[] bytes)
