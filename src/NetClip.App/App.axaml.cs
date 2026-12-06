@@ -8,6 +8,7 @@ using Avalonia.Threading;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using NetClip.App.Services;
+using NetClip.App.Services.Latex;
 using NetClip.App.ViewModels;
 using NetClip.App.Views;
 using NetClip.Core.Abstractions;
@@ -39,6 +40,8 @@ public partial class App : Application
     private IStartupRegistrationService? _startupService;
     private ILanSyncService? _lanSyncService;
     private IUpdateCheckService? _updateCheckService;
+    private ILatexRenderService? _latexRenderService;
+    private AsyncLatexRenderCache? _latexRenderCache;
     private IOcrService _ocrService = PluggablePlaceholderOcrService.Instance;
     private PasteExecutionCoordinator? _pasteCoordinator;
 
@@ -120,6 +123,8 @@ public partial class App : Application
         services.AddSingleton<IDataTransferService, DataTransferService>();
         services.AddSingleton<IUpdateCheckService>(sp => new GitHubUpdateCheckService(
             logger: sp.GetRequiredService<ILogger<GitHubUpdateCheckService>>()));
+        services.AddSingleton<ILatexRenderService, SkiaLatexRenderer>();
+        services.AddSingleton<AsyncLatexRenderCache>();
 
         if (OperatingSystem.IsWindows())
         {
@@ -129,7 +134,7 @@ public partial class App : Application
             services.AddSingleton<WindowsClipboardGateway>(sp => new WindowsClipboardGateway(
                 sp.GetRequiredService<WindowsMessageWindow>(),
                 bmpToPngConverter: ConvertBmpBytesToPng,
-                pngToDibConverter: null,
+                pngToDibConverter: SkiaLatexRenderer.ConvertPngToDib,
                 logger: sp.GetRequiredService<ILogger<WindowsClipboardGateway>>()));
             services.AddSingleton<IClipboardGateway>(sp => sp.GetRequiredService<WindowsClipboardGateway>());
             services.AddSingleton<IClipboardMonitor>(sp => new WindowsClipboardMonitor(
@@ -186,6 +191,9 @@ public partial class App : Application
         _startupService = _serviceProvider.GetRequiredService<IStartupRegistrationService>();
         _lanSyncService = _serviceProvider.GetRequiredService<ILanSyncService>();
         _updateCheckService = _serviceProvider.GetRequiredService<IUpdateCheckService>();
+        _latexRenderService = _serviceProvider.GetRequiredService<ILatexRenderService>();
+        _latexRenderCache = _serviceProvider.GetRequiredService<AsyncLatexRenderCache>();
+        AsyncLatexRenderCache.ConfigureShared(_latexRenderCache);
         _ocrService = _serviceProvider.GetRequiredService<IOcrService>();
         _pasteCoordinator = _serviceProvider.GetRequiredService<PasteExecutionCoordinator>();
         _pasteCoordinator.BlockedByElevation += OnPasteBlockedByElevation;
@@ -194,7 +202,7 @@ public partial class App : Application
 
         _mainViewModel = _serviceProvider.GetRequiredService<MainWindowViewModel>();
         _mainViewModel.IsFluentWindowMode = true;
-        _mainViewModel.AttachFluentServices(_lanSyncService, _ocrService, _updateCheckService);
+        _mainViewModel.AttachFluentServices(_lanSyncService, _ocrService, _updateCheckService, _latexRenderService, _latexRenderCache);
 
         // Dedicated QuickPaste ViewModel so Workbench & QuickPaste filters/search/selection never contaminate each other
         _quickPasteViewModel = new MainWindowViewModel(
@@ -209,7 +217,7 @@ public partial class App : Application
         {
             IsFluentWindowMode = true
         };
-        _quickPasteViewModel.AttachFluentServices(_lanSyncService, _ocrService, _updateCheckService);
+        _quickPasteViewModel.AttachFluentServices(_lanSyncService, _ocrService, _updateCheckService, _latexRenderService, _latexRenderCache);
 
         _trayPopoverViewModel = new TrayPopoverViewModel(
             _historyService,
@@ -442,7 +450,7 @@ public partial class App : Application
     {
         if (_historyService is null) return;
         var groups = await _historyService.GetGroupsAsync();
-        var vm = new ClipEditorViewModel(_historyService, groups, entryToEdit);
+        var vm = new ClipEditorViewModel(_historyService, groups, entryToEdit, _latexRenderCache);
         var dialog = new ClipEditorDialog(vm);
         ThemeAppearanceService.RegisterWindow(dialog, _historyService.CurrentSettings);
 

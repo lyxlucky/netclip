@@ -1,7 +1,13 @@
 using System.Diagnostics;
+using NetClip.App.Controls;
+using NetClip.App.Services.Latex;
+using NetClip.Core.Abstractions;
 using NetClip.Core.Models;
 using NetClip.Core.Services;
+using NetClip.Infrastructure.Data;
+using NetClip.Infrastructure.Storage;
 using NetClip.Tests.TestHelpers;
+using SkiaSharp;
 using Xunit;
 
 namespace NetClip.Tests;
@@ -232,5 +238,181 @@ public sealed class LatexDetectionAndRenderingTests
         Assert.True(res.HasLatex);
         Assert.Contains(provider.Records, r => r.EventId.Id == 3040);
         Assert.All(provider.Records, r => Assert.DoesNotContain("SECRET_VAR_991", r.Message));
+    }
+
+    [Fact]
+    public async Task Phase2_SkiaLatexRenderer_RendersValidPngWithActualInkPixels()
+    {
+        var provider = new InMemoryLoggerProvider();
+        var renderer = new SkiaLatexRenderer(provider.CreateLogger<SkiaLatexRenderer>());
+
+        const string formula = @"$$\int_0^\infty e^{-x^2} dx = \frac{\sqrt{\pi}}{2}$$";
+        var res = await renderer.RenderToPngAsync(
+            formula,
+            new LatexRenderOptions(FontSize: 20f, DpiScale: 2f, ForegroundColorHex: "#191C1D", BackgroundColorHex: "#FFFFFF"));
+
+        Assert.True(res.Succeeded, res.ErrorMessage);
+        Assert.NotNull(res.PngBytes);
+        Assert.True(res.PngBytes!.Length > 200);
+        Assert.True(res.PixelWidth >= 40 && res.PixelHeight >= 20);
+        // PNG magic bytes
+        Assert.Equal(new byte[] { 0x89, 0x50, 0x4E, 0x47 }, res.PngBytes.Take(4).ToArray());
+
+        // Decode with SkiaSharp and assert rendered ink pixels are present (not a blank canvas)
+        using var bmp = SKBitmap.Decode(res.PngBytes);
+        Assert.NotNull(bmp);
+        Assert.Equal(res.PixelWidth, bmp.Width);
+        Assert.Equal(res.PixelHeight, bmp.Height);
+        var darkInkPixels = 0;
+        for (var y = 0; y < bmp.Height; y++)
+        {
+            for (var x = 0; x < bmp.Width; x++)
+            {
+                var px = bmp.GetPixel(x, y);
+                if (px.Red < 120 && px.Green < 120 && px.Blue < 120)
+                {
+                    darkInkPixels++;
+                }
+            }
+        }
+
+        Assert.True(darkInkPixels > 50, $"Expected visible formula ink pixels, found {darkInkPixels}");
+        Assert.Contains(provider.Records, r => r.EventId.Id is 7070 or 7071);
+
+        // Verify CF_DIB conversion succeeds for Word/PowerPoint/WeChat paste compatibility
+        var dib = SkiaLatexRenderer.ConvertPngToDib(res.PngBytes);
+        Assert.NotNull(dib);
+        Assert.True(dib!.Length == 40 + res.PixelWidth * res.PixelHeight * 4);
+    }
+
+    [Fact]
+    public async Task TEX10_SkiaLatexRenderer_InvalidSyntaxAndOversizedFormulaDegradeGracefully()
+    {
+        var provider = new InMemoryLoggerProvider();
+        var renderer = new SkiaLatexRenderer(provider.CreateLogger<SkiaLatexRenderer>());
+
+        var unclosed = await renderer.RenderToPngAsync(@"\frac{1}{2", new LatexRenderOptions());
+        Assert.False(unclosed.Succeeded);
+        Assert.False(string.IsNullOrWhiteSpace(unclosed.ErrorMessage));
+
+        var unknownMacro = await renderer.RenderToPngAsync(@"\nonexistentmacrosecret{x}", new LatexRenderOptions());
+        Assert.False(unknownMacro.Succeeded);
+        Assert.False(string.IsNullOrWhiteSpace(unknownMacro.ErrorMessage));
+        Assert.Contains(provider.Records, r => r.EventId.Id == 7072);
+        Assert.All(provider.Records, r => Assert.DoesNotContain("nonexistentmacrosecret", r.Message));
+
+        var hugeFormula = new string('x', LatexFormulaDetector.MaxSingleFormulaChars + 10);
+        var hugeRes = await renderer.RenderToPngAsync(hugeFormula, new LatexRenderOptions());
+        Assert.False(hugeRes.Succeeded);
+        Assert.Contains("4,096", hugeRes.ErrorMessage!);
+
+        var deepNested = new string('{', 40) + "x" + new string('}', 40);
+        var nestedRes = await renderer.RenderToPngAsync(deepNested, new LatexRenderOptions());
+        Assert.False(nestedRes.Succeeded);
+    }
+
+    [Fact]
+    public async Task TEX12_ThemeColorAdaptationAndRenderCache_SeparateLightAndDarkSlots()
+    {
+        var renderer = new SkiaLatexRenderer();
+        var cache = new AsyncLatexRenderCache(renderer, maxEntries: 12);
+
+        var lightFg = LatexFormulaView.ResolveForegroundHex(LatexBackgroundMode.ThemeSurface, isDarkTheme: false);
+        var darkFg = LatexFormulaView.ResolveForegroundHex(LatexBackgroundMode.ThemeSurface, isDarkTheme: true);
+        Assert.Equal("#191C1D", lightFg);
+        Assert.Equal("#E1E3E4", darkFg);
+
+        var lightOpts = new LatexRenderOptions(FontSize: 18f, DpiScale: 2f, ForegroundColorHex: lightFg);
+        var darkOpts = new LatexRenderOptions(FontSize: 18f, DpiScale: 2f, ForegroundColorHex: darkFg);
+
+        var lightEntry = await cache.RenderAsync(@"E = mc^2", lightOpts);
+        var darkEntry = await cache.RenderAsync(@"E = mc^2", darkOpts);
+
+        Assert.True(lightEntry.Succeeded);
+        Assert.True(darkEntry.Succeeded);
+        Assert.Equal(2, cache.CachedCount);
+        Assert.NotEqual(lightEntry.PngBytes, darkEntry.PngBytes);
+
+        // Second render hits cache immediately
+        Assert.NotNull(cache.TryGetCached(@"E = mc^2", lightOpts));
+        Assert.NotNull(cache.TryGetCached(@"E = mc^2", darkOpts));
+
+        // Verify LRU cap eviction works cleanly
+        for (var i = 0; i < 16; i++)
+        {
+            var r = await cache.RenderAsync($@"x_{{{i}}} + {i}", lightOpts);
+            Assert.True(r.Succeeded);
+        }
+
+        Assert.True(cache.CachedCount <= 12);
+    }
+
+    [Fact]
+    public async Task Phase2_CopyTransientImageAsync_SuppressesSelfCaptureEcho()
+    {
+        var tempDir = Path.Combine(Path.GetTempPath(), $"NetClip_TransientImg_{Guid.NewGuid():N}");
+        Directory.CreateDirectory(tempDir);
+        try
+        {
+            var factory = new SqliteConnectionFactory(Path.Combine(tempDir, "test.db"), pooling: false);
+            var repo = new SqliteClipboardRepository(factory);
+            var settingsRepo = new SqliteSettingsRepository(factory);
+            var imgStorage = new LocalImageStorageService(Path.Combine(tempDir, "images"));
+            var gateway = new RecordingImageGateway();
+            using var history = new ClipboardHistoryService(repo, settingsRepo, imgStorage, gateway, new StubForegroundWindow());
+            await history.InitializeAsync();
+
+            var renderer = new SkiaLatexRenderer();
+            var rendered = await renderer.RenderToPngAsync(@"a^2 + b^2 = c^2", new LatexRenderOptions());
+            Assert.True(rendered.Succeeded);
+
+            var ok = await history.CopyTransientImageAsync(rendered.PngBytes!, rendered.PixelWidth, rendered.PixelHeight);
+            Assert.True(ok);
+            Assert.Equal(1, gateway.WriteCount);
+
+            // Simulate clipboard monitor reading back the exact same PNG we just wrote -> MUST be suppressed!
+            gateway.NextReadPayload = new ClipboardPayload
+            {
+                ContentType = ClipboardContentType.Image,
+                ImagePngBytes = rendered.PngBytes,
+                ImageWidth = rendered.PixelWidth,
+                ImageHeight = rendered.PixelHeight
+            };
+
+            var echoed = await history.CaptureCurrentClipboardAsync();
+            Assert.Null(echoed);
+
+            var stats = await history.GetStatsAsync();
+            Assert.Equal(0, stats.TotalCount);
+        }
+        finally
+        {
+            try { Directory.Delete(tempDir, recursive: true); } catch { }
+        }
+    }
+
+    private sealed class RecordingImageGateway : IClipboardGateway
+    {
+        public int WriteCount { get; private set; }
+        public ClipboardPayload? NextReadPayload { get; set; }
+
+        public Task<ClipboardPayload?> ReadAsync(CancellationToken ct = default)
+            => Task.FromResult(NextReadPayload);
+
+        public Task<bool> WriteAsync(ClipboardEntry entry, byte[]? imageBytes = null, CancellationToken ct = default)
+        {
+            WriteCount++;
+            return Task.FromResult(true);
+        }
+    }
+
+    private sealed class StubForegroundWindow : IForegroundWindowService
+    {
+        public nint CaptureForegroundWindow() => nint.Zero;
+        public string? GetForegroundProcessName() => "TestHost";
+        public string? GetProcessNameForWindow(nint windowHandle) => "TestHost";
+        public Task RestoreAndPasteAsync(nint targetWindowHandle, CancellationToken ct = default) => Task.CompletedTask;
+        public void BringWindowToFront(nint windowHandle) { }
+        public void TryEnableRoundedGlassWindow(nint windowHandle) { }
     }
 }

@@ -3,6 +3,7 @@ using Avalonia.Media.Imaging;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using NetClip.App.Services;
+using NetClip.App.Services.Latex;
 using NetClip.Core.Abstractions;
 using NetClip.Core.Models;
 using NetClip.Core.Services;
@@ -148,6 +149,12 @@ public sealed partial class MainWindowViewModel
     [NotifyPropertyChangedFor(nameof(IsInspectorTabFormats))]
     [NotifyPropertyChangedFor(nameof(InspectorMainCodeText))]
     [NotifyPropertyChangedFor(nameof(ShowInspectorLineGutter))]
+    [NotifyPropertyChangedFor(nameof(IsInspectorStandaloneLatexVisible))]
+    [NotifyPropertyChangedFor(nameof(IsInspectorEmbeddedLatexToggleVisible))]
+    [NotifyPropertyChangedFor(nameof(IsInspectorMixedLatexVisible))]
+    [NotifyPropertyChangedFor(nameof(IsInspectorLatexToolbarVisible))]
+    [NotifyPropertyChangedFor(nameof(IsInspectorUrlPreviewVisible))]
+    [NotifyPropertyChangedFor(nameof(IsInspectorStandardCodeVisible))]
     private string _inspectorTab = "preview"; // preview, source, hex, formats
 
     public bool IsInspectorTabPreview => InspectorTab == "preview";
@@ -168,6 +175,12 @@ public sealed partial class MainWindowViewModel
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(InspectorMainCodeText))]
     [NotifyPropertyChangedFor(nameof(ShowInspectorLineGutter))]
+    [NotifyPropertyChangedFor(nameof(IsInspectorStandaloneLatexVisible))]
+    [NotifyPropertyChangedFor(nameof(IsInspectorEmbeddedLatexToggleVisible))]
+    [NotifyPropertyChangedFor(nameof(IsInspectorMixedLatexVisible))]
+    [NotifyPropertyChangedFor(nameof(IsInspectorLatexToolbarVisible))]
+    [NotifyPropertyChangedFor(nameof(IsInspectorUrlPreviewVisible))]
+    [NotifyPropertyChangedFor(nameof(IsInspectorStandardCodeVisible))]
     private bool _isInspectorDiffActive;
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(InspectorMainCodeText))]
@@ -272,7 +285,9 @@ public sealed partial class MainWindowViewModel
     public void AttachFluentServices(
         ILanSyncService lanSyncService,
         IOcrService? ocrService = null,
-        IUpdateCheckService? updateCheckService = null)
+        IUpdateCheckService? updateCheckService = null,
+        ILatexRenderService? latexRenderService = null,
+        AsyncLatexRenderCache? latexRenderCache = null)
     {
         DetachFluentServices();
         _lanSyncService = lanSyncService;
@@ -285,6 +300,16 @@ public sealed partial class MainWindowViewModel
         {
             _updateCheckService = updateCheckService;
             OnPropertyChanged(nameof(CurrentAppVersionLabel));
+        }
+
+        if (latexRenderService is not null)
+        {
+            _latexRenderService = latexRenderService;
+        }
+
+        if (latexRenderCache is not null)
+        {
+            _latexRenderCache = latexRenderCache;
         }
 
         _lanSyncService.PeersChanged += OnLanPeersChanged;
@@ -442,6 +467,7 @@ public sealed partial class MainWindowViewModel
             InspectorRawSourceText = string.Empty;
             InspectorHexText = string.Empty;
             FormattedFilePathsPreview = string.Empty;
+            SyncLatexInspectorForEntry(null);
             NotifyFluentInspectorChanged();
             return;
         }
@@ -485,8 +511,12 @@ public sealed partial class MainWindowViewModel
             QuickPreviewImageEntry = Entries.FirstOrDefault(e => e.IsImage);
         }
 
+        SyncLatexInspectorForEntry(entry);
         NotifyFluentInspectorChanged();
     }
+
+    private partial bool IsInspectorUrlPreviewEnabledCore() => false;
+    private partial bool IsQuickPreviewUrlEnabledCore() => false;
 
     private void NotifyFluentInspectorChanged()
     {
@@ -503,6 +533,7 @@ public sealed partial class MainWindowViewModel
         OnPropertyChanged(nameof(ScaledInspectorImageHeight));
         OnPropertyChanged(nameof(SelectedEntrySemanticKind));
         OnPropertyChanged(nameof(IsSelectedEntryOpenableUrl));
+        NotifyLatexInspectorChanged();
     }
 
     private async Task InspectSelectedFilesAsync(ClipboardEntryViewModel entry, CancellationToken ct)

@@ -25,6 +25,8 @@ public interface IClipboardHistoryService
     Task<bool> CopyTransientTextAsync(string text, CancellationToken ct = default);
     Task<bool> CopySensitiveTransientTextAsync(string text, CancellationToken ct = default)
         => CopyTransientTextAsync(text, ct);
+    Task<bool> CopyTransientImageAsync(byte[] pngBytes, int width, int height, CancellationToken ct = default)
+        => Task.FromResult(false);
     Task<ClipboardEntry?> UpdateEntryContentAsync(long id, string newContent, CancellationToken ct = default);
     Task<ClipboardEntry?> CreateManualTextClipAsync(
         string textContent,

@@ -403,6 +403,37 @@ public sealed class ClipboardHistoryService : IClipboardHistoryService, IDisposa
     public Task<bool> CopySensitiveTransientTextAsync(string text, CancellationToken ct = default)
         => CopyTransientTextCoreAsync(text, isSensitive: true, ct);
 
+    public async Task<bool> CopyTransientImageAsync(byte[] pngBytes, int width, int height, CancellationToken ct = default)
+    {
+        if (pngBytes is null || pngBytes.Length == 0 || width <= 0 || height <= 0)
+        {
+            return false;
+        }
+
+        var hash = ContentHashHelper.ComputeImageHash(pngBytes);
+        var transient = new ClipboardEntry
+        {
+            ContentType = ClipboardContentType.Image,
+            SemanticKind = SemanticClipKind.Image,
+            ContentHash = hash,
+            PreviewText = $"LaTeX PNG ({width} × {height})",
+            ImageWidth = width,
+            ImageHeight = height,
+            ByteSize = pngBytes.Length,
+            AllowLanBroadcast = false
+        };
+
+        SuppressNextCapture(hash, ClipboardContentType.Image, DefaultSuppressionWindow);
+        var ok = await _clipboardGateway.WriteAsync(transient, pngBytes, null, asPlainText: false, ct).ConfigureAwait(false);
+        if (!ok)
+        {
+            ClearSuppression();
+            _logger.ClipboardWritebackFailed(0, ClipboardContentType.Image.ToString());
+        }
+
+        return ok;
+    }
+
     private async Task<bool> CopyTransientTextCoreAsync(string text, bool isSensitive, CancellationToken ct)
     {
         var hash = ContentHashHelper.ComputeTextHash(text);

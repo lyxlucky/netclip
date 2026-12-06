@@ -359,6 +359,10 @@
                           Content="纯文本" Command="{Binding SelectNavCommand}" CommandParameter="text" />
                   <Button Classes="ChipFilter" Classes.active="{Binding IsNavCode}" Margin="0,0,4,4" Padding="8,3"
                           Content="代码/JSON" Command="{Binding SelectNavCommand}" CommandParameter="code" />
+                  <Button Classes="ChipFilter" Classes.active="{Binding IsNavLatex}" Margin="0,0,4,4" Padding="8,3"
+                          Content="公式 LaTeX" Command="{Binding SelectNavCommand}" CommandParameter="latex" />
+                  <Button Classes="ChipFilter" Classes.active="{Binding IsNavLink}" Margin="0,0,4,4" Padding="8,3"
+                          Content="链接 URL" Command="{Binding SelectNavCommand}" CommandParameter="link" />
                   <Button Classes="ChipFilter" Classes.active="{Binding IsNavImage}" Margin="0,0,4,4" Padding="8,3"
                           Content="图片 PNG" Command="{Binding SelectNavCommand}" CommandParameter="image" />
                   <Button Classes="ChipFilter" Classes.active="{Binding IsNavFiles}" Margin="0,0,4,4" Padding="8,3"
@@ -740,6 +744,40 @@
                 </Border>
 
                 <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="6">
+                  <!-- Mixed-text embedded LaTeX toggle pill -->
+                  <Border IsVisible="{Binding IsInspectorEmbeddedLatexToggleVisible}"
+                          Background="{DynamicResource SurfaceContainerBrush}"
+                          BorderBrush="{DynamicResource OutlineVariantBrush}"
+                          BorderThickness="1" CornerRadius="6" Padding="2">
+                    <StackPanel Orientation="Horizontal" Spacing="2">
+                      <Button Classes="TabBtn" Classes.active="{Binding IsEmbeddedModeTextActive}" Padding="8,2"
+                              Content="纯文本" Command="{Binding SetEmbeddedLatexModeCommand}" CommandParameter="text" />
+                      <Button Classes="TabBtn" Classes.active="{Binding IsEmbeddedModeFormulaActive}" Padding="8,2"
+                              Content="{Binding InspectorEmbeddedLatexPillLabel}" Command="{Binding SetEmbeddedLatexModeCommand}" CommandParameter="formula" />
+                    </StackPanel>
+                  </Border>
+
+                  <!-- Standalone LaTeX zoom & Copy PNG actions -->
+                  <StackPanel Orientation="Horizontal" Spacing="4" IsVisible="{Binding IsInspectorStandaloneLatexVisible}">
+                    <Button Classes="BtnSecondary" Padding="6,4" ToolTip.Tip="缩小公式" Command="{Binding ZoomOutLatexCommand}">
+                      <PathIcon Data="{StaticResource IconZoomOut}" Width="13" Height="13" />
+                    </Button>
+                    <Button Classes="BtnSecondary" Padding="6,4" ToolTip.Tip="重置缩放 (100%)" Command="{Binding ResetLatexZoomCommand}">
+                      <TextBlock Text="{Binding InspectorLatexZoomLabel}" Classes="MonoSm" />
+                    </Button>
+                    <Button Classes="BtnSecondary" Padding="6,4" ToolTip.Tip="放大公式" Command="{Binding ZoomInLatexCommand}">
+                      <PathIcon Data="{StaticResource IconZoomIn}" Width="13" Height="13" />
+                    </Button>
+                    <Button Classes="BtnSecondary" Padding="8,4" ToolTip.Tip="将公式渲染为高清 PNG 复制到剪贴板"
+                            Command="{Binding CopySelectedLatexAsPngCommand}">
+                      <StackPanel Orientation="Horizontal" Spacing="4">
+                        <PathIcon Data="{StaticResource IconImage}" Width="13" Height="13"
+                                  Foreground="{DynamicResource PrimaryBrush}" />
+                        <TextBlock Text="复制 PNG" Classes="LabelSm" />
+                      </StackPanel>
+                    </Button>
+                  </StackPanel>
+
                   <Button Classes="BtnSecondary" Padding="8,4"
                           IsVisible="{Binding IsSelectedEntryOpenableUrl}"
                           ToolTip.Tip="在默认浏览器中打开此链接"
@@ -751,6 +789,7 @@
                     </StackPanel>
                   </Button>
                   <Button Classes="ChipFilter" Classes.active="{Binding IsInspectorWordWrap}"
+                          IsVisible="{Binding IsInspectorStandardCodeVisible}"
                           Padding="8,4" Command="{Binding ToggleInspectorWordWrapCommand}">
                     <StackPanel Orientation="Horizontal" Spacing="4">
                       <PathIcon Data="{StaticResource IconWrapText}" Width="13" Height="13" />
@@ -781,14 +820,34 @@
                           Padding="12,6">
                     <Grid ColumnDefinitions="*,Auto">
                       <StackPanel Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+                        <TextBlock Text="{Binding InspectorLatexSubHeader}" Classes="MonoSm"
+                                   IsVisible="{Binding IsInspectorStandaloneLatexVisible}"
+                                   Foreground="{DynamicResource OnSurfaceVariantBrush}" VerticalAlignment="Center" />
                         <TextBlock Text="{Binding SelectedEntry.InspectorCodeSubHeader}" Classes="MonoSm"
-                                   IsVisible="{Binding !IsInspectorDiffActive}"
+                                   IsVisible="{Binding IsInspectorStandardCodeVisible}"
                                    Foreground="{DynamicResource OnSurfaceVariantBrush}" VerticalAlignment="Center" />
                         <TextBlock Text="{Binding InspectorDiffSummary}" Classes="MonoSm"
                                    IsVisible="{Binding IsInspectorDiffActive}"
                                    Foreground="{DynamicResource SecondaryBrush}" VerticalAlignment="Center" />
                       </StackPanel>
-                      <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="4">
+
+                      <!-- Standalone LaTeX Background & Export Sub-Actions -->
+                      <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="4"
+                                  IsVisible="{Binding IsInspectorStandaloneLatexVisible}">
+                        <Button Classes="ChipFilter" Classes.active="{Binding IsLatexBgTheme}" Padding="7,2" FontSize="11"
+                                Content="跟随主题" Command="{Binding SetLatexBackgroundModeCommand}" CommandParameter="theme" />
+                        <Button Classes="ChipFilter" Classes.active="{Binding IsLatexBgLight}" Padding="7,2" FontSize="11"
+                                Content="白底" Command="{Binding SetLatexBackgroundModeCommand}" CommandParameter="light" />
+                        <Button Classes="ChipFilter" Classes.active="{Binding IsLatexBgTransparent}" Padding="7,2" FontSize="11"
+                                Content="透明" Command="{Binding SetLatexBackgroundModeCommand}" CommandParameter="transparent" />
+                        <Button Classes="BtnTertiary" Padding="8,2" Command="{Binding SaveSelectedLatexAsPngCommand}">
+                          <TextBlock Text="另存 PNG" Classes="LabelSm" Foreground="{DynamicResource SecondaryBrush}" />
+                        </Button>
+                      </StackPanel>
+
+                      <!-- Standard Code/Text Sub-Actions -->
+                      <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="4"
+                                  IsVisible="{Binding !IsInspectorStandaloneLatexVisible}">
                         <Button Classes="BtnTertiary" Padding="8,2" IsVisible="{Binding IsInspectorDiffActive}"
                                 Command="{Binding CloseInspectorDiffCommand}">
                           <TextBlock Text="返回原文" Classes="LabelSm" Foreground="{DynamicResource PrimaryBrush}" />
@@ -807,9 +866,93 @@
                     </Grid>
                   </Border>
 
+                  <!-- Standalone LaTeX Formula Preview (with collapsible highlighted TeX source) -->
+                  <Grid Grid.Row="1" RowDefinitions="Auto,*,Auto" IsVisible="{Binding IsInspectorStandaloneLatexVisible}" Margin="12">
+                    <Border Grid.Row="0" IsVisible="{Binding HasInspectorLatexGuardNotice}"
+                            Margin="0,0,0,8" Padding="10,6" CornerRadius="6"
+                            Background="{DynamicResource SurfaceContainerBrush}"
+                            BorderBrush="{DynamicResource WarningBrush}" BorderThickness="1">
+                      <TextBlock Text="{Binding InspectorLatexGuardNotice}" Classes="BodySm"
+                                 Foreground="{DynamicResource WarningBrush}" TextWrapping="Wrap" />
+                    </Border>
+
+                    <ctrl:LatexFormulaView Grid.Row="1"
+                                           LatexText="{Binding InspectorLatexExpression}"
+                                           IsDisplayMode="{Binding InspectorLatexIsDisplayMode}"
+                                           FontSizePx="{Binding InspectorLatexFontSize}"
+                                           ZoomFactor="{Binding InspectorLatexZoom, Mode=TwoWay}"
+                                           BackgroundMode="{Binding InspectorLatexBackgroundMode}"
+                                           RenderCache="{Binding EffectiveLatexRenderCache}" />
+
+                    <Expander Grid.Row="2" Header="原始 LaTeX 源码" Margin="0,10,0,0"
+                              IsExpanded="False" HorizontalAlignment="Stretch">
+                      <Border CornerRadius="6" Padding="10,8" Margin="0,4,0,0"
+                              Background="{DynamicResource SurfaceContainerLowBrush}"
+                              BorderBrush="{DynamicResource OutlineVariantBrush}" BorderThickness="1">
+                        <ScrollViewer HorizontalScrollBarVisibility="Auto" MaxHeight="140">
+                          <ctrl:SyntaxHighlightedTextBlock CodeText="{Binding SelectedEntry.FullText}"
+                                                           LanguageKind="Latex"
+                                                           FontFamily="{DynamicResource MonoFontFamily}"
+                                                           FontSize="12"
+                                                           TextWrapping="Wrap" />
+                        </ScrollViewer>
+                      </Border>
+                    </Expander>
+                  </Grid>
+
+                  <!-- Mixed-Text Embedded LaTeX Segments View -->
+                  <ScrollViewer Grid.Row="1" IsVisible="{Binding IsInspectorMixedLatexVisible}"
+                                VerticalScrollBarVisibility="Auto" Padding="12">
+                    <StackPanel Spacing="8">
+                      <Border IsVisible="{Binding HasInspectorLatexGuardNotice}"
+                              Padding="10,6" CornerRadius="6"
+                              Background="{DynamicResource SurfaceContainerBrush}"
+                              BorderBrush="{DynamicResource WarningBrush}" BorderThickness="1">
+                        <TextBlock Text="{Binding InspectorLatexGuardNotice}" Classes="BodySm"
+                                   Foreground="{DynamicResource WarningBrush}" TextWrapping="Wrap" />
+                      </Border>
+
+                      <ItemsControl ItemsSource="{Binding InspectorLatexSegments}">
+                        <ItemsControl.ItemTemplate>
+                          <DataTemplate x:DataType="vm:LatexSegmentItemViewModel">
+                            <Panel Margin="0,0,0,6">
+                              <SelectableTextBlock IsVisible="{Binding !IsFormula}"
+                                                   Text="{Binding RawText}"
+                                                   Classes="BodyMd"
+                                                   TextWrapping="Wrap"
+                                                   LineHeight="20" />
+                              <Border IsVisible="{Binding IsFormula}"
+                                      CornerRadius="6"
+                                      Padding="10,8"
+                                      Background="{DynamicResource SurfaceContainerLowBrush}"
+                                      BorderBrush="{DynamicResource OutlineVariantBrush}"
+                                      BorderThickness="1">
+                                <Grid RowDefinitions="*,Auto" RowSpacing="6">
+                                  <ctrl:LatexFormulaView Grid.Row="0"
+                                                         LatexText="{Binding NormalizedFormula}"
+                                                         IsDisplayMode="{Binding IsDisplayMode}"
+                                                         FontSizePx="17"
+                                                         MaxFormulaHeight="180" />
+                                  <StackPanel Grid.Row="1" Orientation="Horizontal" HorizontalAlignment="Right" Spacing="6">
+                                    <Button Classes="BtnTertiary" Padding="6,2" FontSize="11" Content="复制 TeX"
+                                            Command="{Binding $parent[UserControl].((vm:MainWindowViewModel)DataContext).CopyLatexSegmentSourceCommand}"
+                                            CommandParameter="{Binding}" />
+                                    <Button Classes="BtnSecondary" Padding="6,2" FontSize="11" Content="复制 PNG"
+                                            Command="{Binding $parent[UserControl].((vm:MainWindowViewModel)DataContext).CopyLatexSegmentPngCommand}"
+                                            CommandParameter="{Binding}" />
+                                  </StackPanel>
+                                </Grid>
+                              </Border>
+                            </Panel>
+                          </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                      </ItemsControl>
+                    </StackPanel>
+                  </ScrollViewer>
+
                   <!-- Preview / Source / Hex / Diff Syntax-Highlighted Area with Non-Selectable Line Gutter -->
                   <ScrollViewer Grid.Row="1"
-                                IsVisible="{Binding !IsInspectorTabFormats}"
+                                IsVisible="{Binding IsInspectorStandardCodeVisible}"
                                 HorizontalScrollBarVisibility="Auto"
                                 VerticalScrollBarVisibility="Auto"
                                 Padding="0">

@@ -1,0 +1,282 @@
+using System.Buffers.Binary;
+using System.Diagnostics;
+using CSharpMath.Atom;
+using CSharpMath.Rendering.FrontEnd;
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Abstractions;
+using NetClip.Core.Abstractions;
+using NetClip.Core.Logging;
+using NetClip.Core.Models;
+using NetClip.Core.Services;
+using SkiaSharp;
+
+namespace NetClip.App.Services.Latex;
+
+/// <summary>
+/// Offscreen SkiaSharp 3 LaTeX formula rasterizer backed by CSharpMath.Rendering (Latin Modern Math).
+/// Runs strictly on background threads, enforces safety bounds against TeX-bombs/OOM,
+/// and never logs raw formula content.
+/// </summary>
+public sealed class SkiaLatexRenderer : ILatexRenderService
+{
+    public const int MaxBitmapWidth = 3840;
+    public const int MaxBitmapHeight = 2160;
+
+    private readonly ILogger<SkiaLatexRenderer> _logger;
+
+    public SkiaLatexRenderer(ILogger<SkiaLatexRenderer>? logger = null)
+    {
+        _logger = logger ?? NullLogger<SkiaLatexRenderer>.Instance;
+    }
+
+    public Task<LatexRenderResult> RenderToPngAsync(
+        string latexExpression,
+        LatexRenderOptions options,
+        CancellationToken ct = default)
+    {
+        if (string.IsNullOrWhiteSpace(latexExpression))
+        {
+            return Task.FromResult(LatexRenderResult.Failure("公式内容为空。"));
+        }
+
+        if (latexExpression.Length > LatexFormulaDetector.MaxSingleFormulaChars)
+        {
+            return Task.FromResult(LatexRenderResult.Failure(
+                $"公式过长（> {LatexFormulaDetector.MaxSingleFormulaChars:N0} 字符），已切换为源码视图。"));
+        }
+
+        if (LatexFormulaDetector.ExceedsBraceNestingLimit(latexExpression.AsSpan()))
+        {
+            return Task.FromResult(LatexRenderResult.Failure(
+                $"公式花括号嵌套超过安全上限（{LatexFormulaDetector.MaxBraceNestingDepth} 层），已切换为源码视图。"));
+        }
+
+        return Task.Run(() => RenderCore(latexExpression, options, ct), ct);
+    }
+
+    private LatexRenderResult RenderCore(string rawExpression, LatexRenderOptions options, CancellationToken ct)
+    {
+        var sw = Stopwatch.GetTimestamp();
+        var formulaHash8 = LogCorrelation.Hash8(ContentHashHelper.ComputeTextHash(rawExpression));
+
+        try
+        {
+            ct.ThrowIfCancellationRequested();
+
+            var normalized = LatexNormalizer.NormalizeForRender(rawExpression, out var normalizedDisplay);
+            if (string.IsNullOrWhiteSpace(normalized))
+            {
+                return LatexRenderResult.Failure("规范化后的公式内容为空。", Stopwatch.GetElapsedTime(sw).TotalMilliseconds);
+            }
+
+            var isDisplay = options.IsDisplayMode || normalizedDisplay;
+            var fontSize = Math.Clamp(options.FontSize, 8f, 96f);
+            var dpiScale = Math.Clamp(options.DpiScale, 1f, 4f);
+            var padding = Math.Clamp(options.PaddingPixels, 0, 128);
+            var fgColor = ParseSkColor(options.ForegroundColorHex, new SKColor(0x19, 0x1C, 0x1D));
+            var hasBg = !string.IsNullOrWhiteSpace(options.BackgroundColorHex);
+            var bgColor = hasBg ? ParseSkColor(options.BackgroundColorHex!, SKColors.Transparent) : SKColors.Transparent;
+
+            var painter = new SkiaMathPainter
+            {
+                LaTeX = normalized,
+                FontSize = fontSize,
+                LineStyle = isDisplay ? LineStyle.Display : LineStyle.Text,
+                TextColor = fgColor,
+                DisplayErrorInline = false
+            };
+
+            if (!string.IsNullOrWhiteSpace(painter.ErrorMessage))
+            {
+                var elapsed = Stopwatch.GetElapsedTime(sw).TotalMilliseconds;
+                _logger.LatexRenderSyntaxFailed(formulaHash8, rawExpression.Length, SummarizeErrorForLog(painter.ErrorMessage));
+                return LatexRenderResult.Failure(painter.ErrorMessage, elapsed);
+            }
+
+            ct.ThrowIfCancellationRequested();
+            var measure = painter.Measure();
+            if (!float.IsFinite(measure.Width) || !float.IsFinite(measure.Height) ||
+                measure.Width <= 0f || measure.Height <= 0f)
+            {
+                var elapsed = Stopwatch.GetElapsedTime(sw).TotalMilliseconds;
+                var msg = string.IsNullOrWhiteSpace(painter.ErrorMessage)
+                    ? "公式排版尺寸为空，无法渲染。"
+                    : painter.ErrorMessage!;
+                _logger.LatexRenderSyntaxFailed(formulaHash8, rawExpression.Length, SummarizeErrorForLog(msg));
+                return LatexRenderResult.Failure(msg, elapsed);
+            }
+
+            // Add small safety margin for italic overhang / tall integral limits
+            var logicalW = MathF.Ceiling(measure.Width + padding * 2f + 4f);
+            var logicalH = MathF.Ceiling(measure.Height + padding * 2f + 4f);
+
+            var effectiveScale = dpiScale;
+            if (options.MaxWidthPixels > 0 && logicalW * effectiveScale > options.MaxWidthPixels)
+            {
+                effectiveScale = MathF.Max(0.5f, options.MaxWidthPixels / logicalW);
+            }
+
+            if (logicalW * effectiveScale > MaxBitmapWidth)
+            {
+                effectiveScale = MathF.Min(effectiveScale, MaxBitmapWidth / logicalW);
+            }
+
+            if (logicalH * effectiveScale > MaxBitmapHeight)
+            {
+                effectiveScale = MathF.Min(effectiveScale, MaxBitmapHeight / logicalH);
+            }
+
+            var pixelW = Math.Clamp((int)MathF.Ceiling(logicalW * effectiveScale), 4, MaxBitmapWidth);
+            var pixelH = Math.Clamp((int)MathF.Ceiling(logicalH * effectiveScale), 4, MaxBitmapHeight);
+
+            painter.LogicalCanvasWidth = pixelW / effectiveScale;
+            painter.LogicalCanvasHeight = pixelH / effectiveScale;
+
+            var imageInfo = new SKImageInfo(pixelW, pixelH, SKColorType.Bgra8888, SKAlphaType.Premul);
+            using var surface = SKSurface.Create(imageInfo);
+            if (surface is null)
+            {
+                return LatexRenderResult.Failure("无法创建 Skia 离屏画布。", Stopwatch.GetElapsedTime(sw).TotalMilliseconds);
+            }
+
+            var canvas = surface.Canvas;
+            canvas.Clear(bgColor);
+            canvas.Save();
+            canvas.Scale(effectiveScale, effectiveScale);
+            painter.Draw(canvas, TextAlignment.Center);
+            canvas.Restore();
+
+            ct.ThrowIfCancellationRequested();
+
+            using var snapshot = surface.Snapshot();
+            using var encoded = snapshot.Encode(SKEncodedImageFormat.Png, 100);
+            if (encoded is null || encoded.Size == 0)
+            {
+                return LatexRenderResult.Failure("PNG 编码失败。", Stopwatch.GetElapsedTime(sw).TotalMilliseconds);
+            }
+
+            var pngBytes = encoded.ToArray();
+            var elapsedMs = Stopwatch.GetElapsedTime(sw).TotalMilliseconds;
+
+            if (elapsedMs > AppLogEvents.SlowLatexRenderThresholdMs)
+            {
+                _logger.LatexRenderSlow(formulaHash8, rawExpression.Length, elapsedMs);
+            }
+            else
+            {
+                _logger.LatexRenderCompleted(formulaHash8, isDisplay, pixelW, pixelH, cacheHit: false, elapsedMs);
+            }
+
+            return new LatexRenderResult(
+                Succeeded: true,
+                PngBytes: pngBytes,
+                PixelWidth: pixelW,
+                PixelHeight: pixelH,
+                ErrorMessage: null,
+                ElapsedMs: elapsedMs);
+        }
+        catch (OperationCanceledException)
+        {
+            throw;
+        }
+        catch (Exception ex)
+        {
+            var elapsedMs = Stopwatch.GetElapsedTime(sw).TotalMilliseconds;
+            _logger.LatexRenderUnexpectedError(ex, formulaHash8, elapsedMs);
+            return LatexRenderResult.Failure($"公式渲染异常：{ex.Message}", elapsedMs);
+        }
+    }
+
+    /// <summary>
+    /// Converts a PNG image to a 32-bit bottom-up Windows CF_DIB payload (composited over white
+    /// when transparent) so pasted LaTeX PNGs work seamlessly in Word, PowerPoint, WeChat, QQ, and Feishu.
+    /// </summary>
+    public static byte[]? ConvertPngToDib(byte[] pngBytes)
+    {
+        if (pngBytes is null || pngBytes.Length == 0)
+        {
+            return null;
+        }
+
+        try
+        {
+            using var src = SKBitmap.Decode(pngBytes);
+            if (src is null || src.Width <= 0 || src.Height <= 0 ||
+                src.Width > MaxBitmapWidth || src.Height > MaxBitmapHeight)
+            {
+                return null;
+            }
+
+            var width = src.Width;
+            var height = src.Height;
+            var info = new SKImageInfo(width, height, SKColorType.Bgra8888, SKAlphaType.Opaque);
+            using var surface = SKSurface.Create(info);
+            if (surface is null)
+            {
+                return null;
+            }
+
+            // Composite onto clean white background for legacy CF_DIB consumers (PNG format still keeps transparency)
+            surface.Canvas.Clear(SKColors.White);
+            surface.Canvas.DrawBitmap(src, 0, 0);
+
+            using var flatBmp = new SKBitmap(info);
+            if (!surface.ReadPixels(info, flatBmp.GetPixels(), info.RowBytes, 0, 0))
+            {
+                return null;
+            }
+
+            const int headerSize = 40;
+            var stride = width * 4;
+            var pixelBytes = stride * height;
+            var dib = new byte[headerSize + pixelBytes];
+
+            BinaryPrimitives.WriteInt32LittleEndian(dib.AsSpan(0, 4), headerSize);
+            BinaryPrimitives.WriteInt32LittleEndian(dib.AsSpan(4, 4), width);
+            BinaryPrimitives.WriteInt32LittleEndian(dib.AsSpan(8, 4), height); // positive = bottom-up DIB
+            BinaryPrimitives.WriteInt16LittleEndian(dib.AsSpan(12, 2), 1);     // planes
+            BinaryPrimitives.WriteInt16LittleEndian(dib.AsSpan(14, 2), 32);    // bit count (BGRA32)
+            BinaryPrimitives.WriteInt32LittleEndian(dib.AsSpan(16, 4), 0);     // BI_RGB
+            BinaryPrimitives.WriteInt32LittleEndian(dib.AsSpan(20, 4), pixelBytes);
+
+            var srcBytes = flatBmp.Bytes;
+            for (var y = 0; y < height; y++)
+            {
+                var srcRowOffset = (height - 1 - y) * stride;
+                var dstRowOffset = headerSize + y * stride;
+                Buffer.BlockCopy(srcBytes, srcRowOffset, dib, dstRowOffset, stride);
+            }
+
+            return dib;
+        }
+        catch
+        {
+            return null;
+        }
+    }
+
+    internal static SKColor ParseSkColor(string? hex, SKColor fallback)
+    {
+        if (string.IsNullOrWhiteSpace(hex))
+        {
+            return fallback;
+        }
+
+        return SKColor.TryParse(hex.Trim(), out var parsed) ? parsed : fallback;
+    }
+
+    private static string SummarizeErrorForLog(string? error)
+    {
+        if (string.IsNullOrWhiteSpace(error))
+        {
+            return "parse_error";
+        }
+
+        // Only keep short error prefix without risking raw formula leakage
+        if (error.Contains("Invalid command", StringComparison.OrdinalIgnoreCase)) return "invalid_command";
+        if (error.Contains("Missing", StringComparison.OrdinalIgnoreCase)) return "missing_token";
+        if (error.Contains("Unexpected", StringComparison.OrdinalIgnoreCase)) return "unexpected_token";
+        if (error.Contains("delimiter", StringComparison.OrdinalIgnoreCase)) return "invalid_delimiter";
+        return "syntax_error";
+    }
+}

@@ -5,6 +5,7 @@ using CommunityToolkit.Mvvm.ComponentModel;
 using NetClip.App.Converters;
 using NetClip.App.Services;
 using NetClip.Core.Models;
+using NetClip.Core.Services;
 
 namespace NetClip.App.ViewModels;
 
@@ -15,6 +16,7 @@ public sealed partial class ClipboardEntryViewModel : ObservableObject, IDisposa
     private Bitmap? _fullImage;
     private bool _thumbnailRequested;
     private bool _fullImageRequested;
+    private LatexDetectionResult? _latexDetection;
     private bool _disposed;
 
     [ObservableProperty]
@@ -126,6 +128,28 @@ public sealed partial class ClipboardEntryViewModel : ObservableObject, IDisposa
     public bool IsCodeOrCli => Model.SemanticKind is SemanticClipKind.Json or SemanticClipKind.Code or SemanticClipKind.Cli;
     public bool IsLink => Model.SemanticKind == SemanticClipKind.Link;
     public bool IsLatex => Model.SemanticKind == SemanticClipKind.Latex;
+    public LatexDetectionResult LatexDetection => _latexDetection ??= IsText
+        ? LatexFormulaDetector.Analyze(FullText, autoDetectBareLatex: true)
+        : LatexDetectionResult.Empty;
+    public bool HasEmbeddedLatex => IsText && !IsLatex && LatexDetection.MatchKind == LatexMatchKind.EmbeddedInText;
+    public int EmbeddedLatexCount => HasEmbeddedLatex ? LatexDetection.FormulaCount : 0;
+    public bool HasAnyLatex => IsLatex || HasEmbeddedLatex;
+    public string PrimaryLatexExpression
+    {
+        get
+        {
+            var seg = LatexDetection.Segments.FirstOrDefault(s => s.IsFormula);
+            return seg?.NormalizedFormula ?? LatexNormalizer.StripDelimiters(FullText);
+        }
+    }
+    public bool IsPrimaryLatexDisplayMode
+    {
+        get
+        {
+            var seg = LatexDetection.Segments.FirstOrDefault(s => s.IsFormula);
+            return seg?.IsDisplayMode ?? true;
+        }
+    }
     public bool IsPlainTextBody => IsText && !IsCodeOrCli;
     public string? DetectedColorHex { get; }
     public bool HasDetectedColor => !string.IsNullOrEmpty(DetectedColorHex);

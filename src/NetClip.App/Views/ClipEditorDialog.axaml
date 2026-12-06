@@ -114,24 +114,59 @@
                             Command="{Binding RemoveEmptyLinesCommand}" />
                     <Button Classes="BtnSecondary" Content="Base64 编解码" Padding="8,3" FontSize="11"
                             Command="{Binding ToggleBase64Command}" />
+                    <Button Classes="ChipFilter" Classes.active="{Binding IsLatexPreviewVisible}"
+                            Content="公式预览" Padding="8,3" FontSize="11"
+                            ToolTip.Tip="开启/关闭实时 LaTeX 公式渲染预览"
+                            Command="{Binding ToggleLatexPreviewCommand}" />
+                    <Button Classes="BtnSecondary" Content="包裹 $$" Padding="8,3" FontSize="11"
+                            ToolTip.Tip="将当前内容包裹为块级公式 ($$...$$)"
+                            Command="{Binding WrapWithDisplayLatexCommand}" />
                   </StackPanel>
                   <TextBlock Grid.Column="1" Text="{Binding CharCountLabel}" Classes="MonoSm"
                              Foreground="{DynamicResource OnSurfaceVariantBrush}" VerticalAlignment="Center" />
                 </Grid>
               </Border>
 
-              <!-- Monospace TextArea -->
-              <TextBox Grid.Row="1"
-                       Text="{Binding ContentText}"
-                       IsReadOnly="{Binding !IsTextEditable}"
-                       AcceptsReturn="True"
-                       TextWrapping="Wrap"
-                       FontFamily="{DynamicResource MonoFontFamily}"
-                       FontSize="12"
-                       BorderThickness="0"
-                       Background="Transparent"
-                       Padding="12"
-                       VerticalContentAlignment="Top" />
+              <!-- Monospace TextArea + Optional Live LaTeX Formula Preview Split -->
+              <Grid Grid.Row="1" RowDefinitions="*,Auto,Auto">
+                <TextBox Grid.Row="0"
+                         Text="{Binding ContentText}"
+                         IsReadOnly="{Binding !IsTextEditable}"
+                         AcceptsReturn="True"
+                         TextWrapping="Wrap"
+                         FontFamily="{DynamicResource MonoFontFamily}"
+                         FontSize="12"
+                         BorderThickness="0"
+                         Background="Transparent"
+                         Padding="12"
+                         VerticalContentAlignment="Top" />
+
+                <GridSplitter Grid.Row="1"
+                              Height="4"
+                              IsVisible="{Binding IsLatexPreviewVisible}"
+                              Background="{DynamicResource OutlineVariantBrush}"
+                              ResizeDirection="Rows" />
+
+                <Border Grid.Row="2"
+                        IsVisible="{Binding IsLatexPreviewVisible}"
+                        MinHeight="110"
+                        MaxHeight="220"
+                        Padding="10,8"
+                        Background="{DynamicResource SurfaceContainerLowBrush}"
+                        BorderBrush="{DynamicResource OutlineVariantBrush}"
+                        BorderThickness="0,1,0,0">
+                  <Grid RowDefinitions="Auto,*" RowSpacing="4">
+                    <TextBlock Grid.Row="0" Text="LaTeX 实时预览 (250ms 防抖)" Classes="LabelSm"
+                               Foreground="{DynamicResource OnSurfaceVariantBrush}" />
+                    <controls:LatexFormulaView Grid.Row="1"
+                                               LatexText="{Binding EditorLatexExpression}"
+                                               IsDisplayMode="{Binding EditorLatexIsDisplayMode}"
+                                               FontSizePx="{Binding LatexFontSize}"
+                                               DebounceMs="250"
+                                               RenderCache="{Binding LatexRenderCache}" />
+                  </Grid>
+                </Border>
+              </Grid>
             </Grid>
           </Border>
         </Grid>

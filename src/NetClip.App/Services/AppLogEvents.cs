@@ -112,4 +112,27 @@ internal static partial class AppLogEvents
     [LoggerMessage(EventId = 7055, Level = LogLevel.Warning,
         Message = "Shell operation '{Operation}' failed: {ErrorMessage}.")]
     public static partial void ShellOperationFailed(this ILogger logger, Exception exception, string operation, string errorMessage);
+
+    // --- 7070-7079: LaTeX Offscreen Rendering & Export ---
+    public const double SlowLatexRenderThresholdMs = 80.0;
+
+    [LoggerMessage(EventId = 7070, Level = LogLevel.Debug,
+        Message = "LaTeX render completed (FormulaHash8={FormulaHash8}, DisplayMode={DisplayMode}, Size={PixelWidth}x{PixelHeight}, CacheHit={CacheHit}, ElapsedMs={ElapsedMs:F1}).")]
+    public static partial void LatexRenderCompleted(this ILogger logger, string formulaHash8, bool displayMode, int pixelWidth, int pixelHeight, bool cacheHit, double elapsedMs);
+
+    [LoggerMessage(EventId = 7071, Level = LogLevel.Warning,
+        Message = "Slow LaTeX render detected (FormulaHash8={FormulaHash8}, CharLength={CharLength}, ElapsedMs={ElapsedMs:F1}).")]
+    public static partial void LatexRenderSlow(this ILogger logger, string formulaHash8, int charLength, double elapsedMs);
+
+    [LoggerMessage(EventId = 7072, Level = LogLevel.Debug,
+        Message = "LaTeX syntax parse failed (FormulaHash8={FormulaHash8}, CharLength={CharLength}, ErrorSummary={ErrorSummary}).")]
+    public static partial void LatexRenderSyntaxFailed(this ILogger logger, string formulaHash8, int charLength, string errorSummary);
+
+    [LoggerMessage(EventId = 7073, Level = LogLevel.Warning,
+        Message = "Unexpected error during LaTeX render (FormulaHash8={FormulaHash8}, ElapsedMs={ElapsedMs:F1}).")]
+    public static partial void LatexRenderUnexpectedError(this ILogger logger, Exception exception, string formulaHash8, double elapsedMs);
+
+    [LoggerMessage(EventId = 7074, Level = LogLevel.Information,
+        Message = "Copied rendered LaTeX PNG to clipboard (Size={PixelWidth}x{PixelHeight}, Bytes={PngBytes}, DpiScale={DpiScale:F1}).")]
+    public static partial void LatexPngCopiedToClipboard(this ILogger logger, int pixelWidth, int pixelHeight, int pngBytes, float dpiScale);
 }

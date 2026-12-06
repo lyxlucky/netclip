@@ -2694,7 +2694,11 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
     }
 
     private void OnHistoryChanged(object? sender, EventArgs e) => _ = RefreshAsync();
-    private void OnSettingsChanged(object? sender, AppSettings settings) => _uiPost(() => SyncFromSettings(settings));
+    private void OnSettingsChanged(object? sender, AppSettings settings) => _uiPost(() =>
+    {
+        SyncFromSettings(settings);
+        NotifyLatexInspectorChanged();
+    });
 
     public void Dispose()
     {

@@ -28,6 +28,11 @@ public static class ClipboardContextMenuFactory
         items.Add(CreateFluentItem("立即粘贴", "Enter", "IconContentPaste", "PrimaryBrush", vm.PasteSelectedCommand, null, hasEntry));
         items.Add(CreateFluentItem("纯文本粘贴", plainShortcut, "IconTextFields", "SecondaryBrush", vm.CopyPlainSelectedCommand, null, hasEntry));
 
+        if (target is { HasAnyLatex: true })
+        {
+            items.Add(CreateFluentItem("复制为高清 PNG 图片", null, "IconImage", "PrimaryBrush", vm.CopySelectedLatexAsPngCommand, target, true));
+        }
+
         if (target is { HasOpenableUrl: true })
         {
             items.Add(CreateFluentItem("在默认浏览器中打开链接", null, "IconOpenInNew", "SecondaryBrush", vm.OpenSelectedUrlCommand, target, true));
@@ -181,10 +186,24 @@ public static class ClipboardContextMenuFactory
             }
         };
 
+        var formulaLinkSubmenu = new MenuItem
+        {
+            Header = BuildHeader("公式与链接整理", null, isDanger: false),
+            Icon = CreateIcon("IconFunctions", "SecondaryBrush"),
+            IsEnabled = isTextEntry,
+            ItemsSource = new object[]
+            {
+                CreateSpecialItem(vm, "包裹为行内公式 ($...$)", SpecialPasteTransform.WrapLatexInline, isTextEntry),
+                CreateSpecialItem(vm, "包裹为块级公式 ($$...$$)", SpecialPasteTransform.WrapLatexDisplay, isTextEntry),
+                CreateSpecialItem(vm, "剥离 LaTeX 定界符", SpecialPasteTransform.StripLatexDelimiters, isTextEntry)
+            }
+        };
+
         return
         [
             caseSubmenu,
             formatSubmenu,
+            formulaLinkSubmenu,
             pasteBoostSubmenu,
             dynamicSubmenu
         ];

@@ -1,0 +1,80 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:ctrl="using:NetClip.App.Controls"
+             x:Class="NetClip.App.Controls.LatexFormulaView">
+
+  <Grid RowDefinitions="Auto,*">
+    <!-- Compact Warning Banner on Syntax / Guard Error -->
+    <Border x:Name="ErrorBanner"
+            Grid.Row="0"
+            IsVisible="False"
+            Margin="0,0,0,6"
+            Padding="10,6"
+            CornerRadius="6"
+            Background="{DynamicResource SurfaceContainerBrush}"
+            BorderBrush="{DynamicResource WarningBrush}"
+            BorderThickness="1">
+      <Grid ColumnDefinitions="Auto,*" ColumnSpacing="8">
+        <PathIcon Grid.Column="0"
+                  Data="{StaticResource IconGppMaybe}"
+                  Width="14" Height="14"
+                  VerticalAlignment="Center"
+                  Foreground="{DynamicResource WarningBrush}" />
+        <TextBlock x:Name="ErrorMessageText"
+                   Grid.Column="1"
+                   Classes="BodySm"
+                   Foreground="{DynamicResource WarningBrush}"
+                   TextWrapping="Wrap"
+                   VerticalAlignment="Center" />
+      </Grid>
+    </Border>
+
+    <!-- Rendered Formula Canvas OR Fallback Highlighted TeX Source -->
+    <Panel Grid.Row="1">
+      <!-- Interactive Scrollable Formula Canvas (Workbench / Editor / Embedded Card) -->
+      <Border x:Name="FormulaSurfaceBorder"
+              CornerRadius="6"
+              ClipToBounds="True"
+              Background="Transparent">
+        <ScrollViewer x:Name="FormulaScrollViewer"
+                      HorizontalScrollBarVisibility="Auto"
+                      VerticalScrollBarVisibility="Auto">
+          <Grid HorizontalAlignment="Center" VerticalAlignment="Center" Margin="8">
+            <Image x:Name="FormulaImage"
+                   Stretch="Uniform"
+                   RenderOptions.BitmapInterpolationMode="HighQuality"
+                   HorizontalAlignment="Center"
+                   VerticalAlignment="Center" />
+          </Grid>
+        </ScrollViewer>
+      </Border>
+
+      <!-- Compact Single-Line Image Mode (QuickPaste 76px bottom strip) -->
+      <Grid x:Name="CompactHost"
+            IsVisible="False"
+            HorizontalAlignment="Stretch"
+            VerticalAlignment="Center">
+        <Image x:Name="CompactFormulaImage"
+               Stretch="Uniform"
+               RenderOptions.BitmapInterpolationMode="HighQuality"
+               HorizontalAlignment="Left"
+               VerticalAlignment="Center" />
+      </Grid>
+
+      <!-- Fallback Syntax-Highlighted TeX Source when render fails -->
+      <Border x:Name="FallbackSourceHost"
+              IsVisible="False"
+              CornerRadius="6"
+              Padding="10,8"
+              Background="{DynamicResource SurfaceContainerLowBrush}"
+              BorderBrush="{DynamicResource OutlineVariantBrush}"
+              BorderThickness="1">
+        <ctrl:SyntaxHighlightedTextBlock x:Name="FallbackSourceText"
+                                         LanguageKind="Latex"
+                                         FontFamily="{DynamicResource MonoFontFamily}"
+                                         FontSize="12"
+                                         TextWrapping="Wrap" />
+      </Border>
+    </Panel>
+  </Grid>
+</UserControl>

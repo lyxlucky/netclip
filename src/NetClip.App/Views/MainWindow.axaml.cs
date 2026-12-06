@@ -65,6 +65,7 @@ public partial class MainWindow : Window
         Icon = AppIconFactory.CreateWindowIcon();
 
         viewModel.SaveImageAsRequested += async (_, entry) => await HandleSaveImageAsAsync(entry);
+        viewModel.SaveLatexPngRequested += async (_, req) => await HandleSaveLatexPngAsync(req);
         viewModel.ExportSelectedRequested += async (_, ids) => await HandleExportSelectedAsync(ids);
         viewModel.RelocateBrokenFileRequested += async (_, _) => await HandleRelocateBrokenFileAsync();
     }
@@ -285,6 +286,43 @@ public partial class MainWindow : Window
             if (DataContext is MainWindowViewModel vm)
             {
                 vm.NotifyStatus($"保存图片失败：{ex.Message}");
+            }
+        }
+    }
+
+    private async Task HandleSaveLatexPngAsync(SaveLatexPngRequestEventArgs req)
+    {
+        try
+        {
+            if (DataContext is not MainWindowViewModel vm) return;
+            var rendered = await vm.RenderLatexForExportAsync(req.FormulaExpression, req.Options);
+            if (!rendered.Succeeded || rendered.PngBytes is null || rendered.PngBytes.Length == 0)
+            {
+                vm.NotifyStatus($"公式 PNG 导出失败：{rendered.ErrorMessage ?? "未知错误"}");
+                return;
+            }
+
+            var file = await StorageProvider.SaveFilePickerAsync(new FilePickerSaveOptions
+            {
+                Title = "另存为高清 LaTeX PNG 图片",
+                SuggestedFileName = $"NetClip_Formula_{DateTime.Now:yyyyMMdd_HHmmss}.png",
+                DefaultExtension = "png",
+                FileTypeChoices = [new FilePickerFileType("PNG 图片") { Patterns = ["*.png"] }]
+            });
+            if (file is null) return;
+            var dst = file.TryGetLocalPath();
+            if (!string.IsNullOrWhiteSpace(dst))
+            {
+                await File.WriteAllBytesAsync(dst, rendered.PngBytes);
+                vm.NotifyStatus($"已保存公式图片 ({rendered.PixelWidth} × {rendered.PixelHeight}) 至 {Path.GetFileName(dst)}");
+            }
+        }
+        catch (Exception ex)
+        {
+            AppLoggerHub.CreateLogger<MainWindow>().ViewActionFailed(ex, nameof(MainWindow), "SaveLatexPng");
+            if (DataContext is MainWindowViewModel vm)
+            {
+                vm.NotifyStatus($"保存公式图片失败：{ex.Message}");
             }
         }
     }
