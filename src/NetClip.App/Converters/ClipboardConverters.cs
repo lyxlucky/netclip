@@ -37,6 +37,7 @@ public static class ClipboardConverters
                 SemanticClipKind.Link => "IconLink",
                 SemanticClipKind.Image => "IconImage",
                 SemanticClipKind.Files => "IconFolder",
+                SemanticClipKind.Latex => "IconFunctions",
                 _ => "IconDescription"
             };
             return ResolveGeometry(key);
@@ -52,6 +53,7 @@ public static class ClipboardConverters
                 "description" => "IconDescription",
                 "link" => "IconLink",
                 "code" => "IconCode",
+                "functions" or "latex" => "IconFunctions",
                 _ => "IconFolder"
             };
             return ResolveGeometry(key);
@@ -89,6 +91,7 @@ public static class ClipboardConverters
         SemanticClipKind.Link => "网页链接",
         SemanticClipKind.Image => "图片资源",
         SemanticClipKind.Files => "文件列表",
+        SemanticClipKind.Latex => "LaTeX 公式",
         _ => "纯文本"
     };
 

@@ -48,12 +48,14 @@ public sealed class SqliteSettingsRepository : ISettingsRepository
                 loaded = loaded with { LanSyncSharedKey = _secretProtector.Unprotect(loaded.LanSyncSharedKey) };
             }
 
-            if (loaded.IgnoredApps is null || loaded.CustomPasteRules is null)
+            if (loaded.IgnoredApps is null || loaded.CustomPasteRules is null || loaded.UrlPreviewIgnoredDomains is null)
             {
+                var defaults = new AppSettings();
                 loaded = loaded with
                 {
-                    IgnoredApps = loaded.IgnoredApps ?? new AppSettings().IgnoredApps,
-                    CustomPasteRules = loaded.CustomPasteRules ?? new AppSettings().CustomPasteRules
+                    IgnoredApps = loaded.IgnoredApps ?? defaults.IgnoredApps,
+                    CustomPasteRules = loaded.CustomPasteRules ?? defaults.CustomPasteRules,
+                    UrlPreviewIgnoredDomains = loaded.UrlPreviewIgnoredDomains ?? defaults.UrlPreviewIgnoredDomains
                 };
             }
 

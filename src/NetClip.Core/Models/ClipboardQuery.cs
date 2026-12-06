@@ -45,4 +45,6 @@ public sealed record ClipboardStats(
     int TextLinkCount = 0,
     int TodayCount = 0,
     int LanReceivedCount = 0,
-    long ImageCacheBytes = 0);
+    long ImageCacheBytes = 0,
+    int LinkCount = 0,
+    int LatexCount = 0);

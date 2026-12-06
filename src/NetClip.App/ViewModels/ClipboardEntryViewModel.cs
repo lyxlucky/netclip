@@ -80,10 +80,10 @@ public sealed partial class ClipboardEntryViewModel : ObservableObject, IDisposa
     public string SizeAndPasteCount => $"{SizeLabel} · {PasteCount} 次";
     public int LineCount { get; }
     public string InspectorCodeSubHeader => $"{MimeLabel} · UTF-8 · {LineCount} 行";
-    public bool IsSecondaryFormatBadge => ShortFormatBadge is "PNG" or "SQL" or "CODE";
-    public bool IsTertiaryFormatBadge => ShortFormatBadge is "JSON" or "CMD" or "HDROP" or "同步";
-    public bool IsPrimaryFormatBadge => IsSelectedInList && ShortFormatBadge is "JSON" or "SQL";
-    public bool IsMonoPreview => IsCodeOrCli || ShortFormatBadge is "SQL" or "JSON" or "CMD" or "XAML" or "同步";
+    public bool IsSecondaryFormatBadge => ShortFormatBadge is "PNG" or "SQL" or "CODE" or "LaTeX";
+    public bool IsTertiaryFormatBadge => ShortFormatBadge is "JSON" or "CMD" or "HDROP" or "同步" or "URL";
+    public bool IsPrimaryFormatBadge => IsSelectedInList && ShortFormatBadge is "JSON" or "SQL" or "LaTeX";
+    public bool IsMonoPreview => IsCodeOrCli || IsLatex || ShortFormatBadge is "SQL" or "JSON" or "CMD" or "XAML" or "同步";
     public string LeadingIconKey => IsFromLan
         ? "IconLan"
         : (IsPinned
@@ -93,6 +93,8 @@ public sealed partial class ClipboardEntryViewModel : ObservableObject, IDisposa
                 SemanticClipKind.Json => "IconDataObject",
                 SemanticClipKind.Cli => "IconTerminal",
                 SemanticClipKind.Code => "IconCode",
+                SemanticClipKind.Link => "IconLink",
+                SemanticClipKind.Latex => "IconFunctions",
                 SemanticClipKind.Files => "IconFolder",
                 SemanticClipKind.Image => "IconImage",
                 _ => "IconDescription"
@@ -123,6 +125,7 @@ public sealed partial class ClipboardEntryViewModel : ObservableObject, IDisposa
     public bool IsFiles => Model.ContentType == ClipboardContentType.Files;
     public bool IsCodeOrCli => Model.SemanticKind is SemanticClipKind.Json or SemanticClipKind.Code or SemanticClipKind.Cli;
     public bool IsLink => Model.SemanticKind == SemanticClipKind.Link;
+    public bool IsLatex => Model.SemanticKind == SemanticClipKind.Latex;
     public bool IsPlainTextBody => IsText && !IsCodeOrCli;
     public string? DetectedColorHex { get; }
     public bool HasDetectedColor => !string.IsNullOrEmpty(DetectedColorHex);

@@ -78,6 +78,17 @@ public static class QueryPrefixParser
                     case "sync":
                         fromLan = true;
                         break;
+                    case "latex":
+                    case "math":
+                    case "formula":
+                    case "tex":
+                        semanticFilter = new[] { SemanticClipKind.Latex };
+                        break;
+                    case "url":
+                    case "link":
+                    case "web":
+                        semanticFilter = new[] { SemanticClipKind.Link };
+                        break;
                     default:
                         remaining.Add(token);
                         break;

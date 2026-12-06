@@ -138,6 +138,8 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
     [ObservableProperty] private int _cliCount;
     [ObservableProperty] private int _imageCount;
     [ObservableProperty] private int _textLinkCount;
+    [ObservableProperty] private int _linkCount;
+    [ObservableProperty] private int _latexCount;
     [ObservableProperty] private string _hotkeyHint = "Alt+V";
     [ObservableProperty] private string _targetAppName = string.Empty;
     [ObservableProperty] private bool _isCaptureEnabled = true;
@@ -263,6 +265,8 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
     public bool IsNavCli => ActiveNavKey == "cli";
     public bool IsNavImage => ActiveNavKey == "image";
     public bool IsNavText => ActiveNavKey == "text";
+    public bool IsNavLink => ActiveNavKey == "link";
+    public bool IsNavLatex => ActiveNavKey == "latex";
 
     // Filter chip active states
     public bool IsChipAll => QuickChipFilter == "all";
@@ -270,6 +274,8 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
     public bool IsChipCode => QuickChipFilter == "code";
     public bool IsChipCli => QuickChipFilter == "cli";
     public bool IsChipImage => QuickChipFilter == "image";
+    public bool IsChipLink => QuickChipFilter == "link";
+    public bool IsChipLatex => QuickChipFilter == "latex";
 
     public int SelectedCount => SelectedEntries.Count;
     public bool HasMultipleSelected => SelectedEntries.Count > 1;
@@ -816,6 +822,8 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
             CliCount = stats.CliCount;
             ImageCount = stats.ImageCount;
             TextLinkCount = stats.TextLinkCount;
+            LinkCount = stats.LinkCount;
+            LatexCount = stats.LatexCount;
 
             SelectedEntry = keepId.HasValue
                 ? Entries.FirstOrDefault(e => e.Id == keepId.Value) ?? Entries.FirstOrDefault()
@@ -938,6 +946,12 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
                 case "text":
                     contentType = ClipboardContentType.Text;
                     break;
+                case "link":
+                    semanticKinds = new[] { SemanticClipKind.Link };
+                    break;
+                case "latex":
+                    semanticKinds = new[] { SemanticClipKind.Latex };
+                    break;
             }
         }
 
@@ -951,6 +965,8 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
                 case "cli": semanticKinds = new[] { SemanticClipKind.Cli }; break;
                 case "image": contentType = ClipboardContentType.Image; break;
                 case "files": contentType = ClipboardContentType.Files; break;
+                case "link": semanticKinds = new[] { SemanticClipKind.Link }; break;
+                case "latex": semanticKinds = new[] { SemanticClipKind.Latex }; break;
             }
         }
 
@@ -1300,11 +1316,15 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         OnPropertyChanged(nameof(IsNavCli));
         OnPropertyChanged(nameof(IsNavImage));
         OnPropertyChanged(nameof(IsNavText));
+        OnPropertyChanged(nameof(IsNavLink));
+        OnPropertyChanged(nameof(IsNavLatex));
         OnPropertyChanged(nameof(IsChipAll));
         OnPropertyChanged(nameof(IsChipPinned));
         OnPropertyChanged(nameof(IsChipCode));
         OnPropertyChanged(nameof(IsChipCli));
         OnPropertyChanged(nameof(IsChipImage));
+        OnPropertyChanged(nameof(IsChipLink));
+        OnPropertyChanged(nameof(IsChipLatex));
         foreach (var g in Groups)
         {
             g.IsSelected = ActiveNavKey == $"group:{g.Id}";

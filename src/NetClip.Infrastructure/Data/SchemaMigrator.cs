@@ -9,7 +9,7 @@ namespace NetClip.Infrastructure.Data;
 public static class SchemaMigrator
 {
     public const int FtsMaxIndexedChars = 65536;
-    public const int LatestSchemaVersion = 9;
+    public const int LatestSchemaVersion = 10;
 
     public static async Task MigrateAsync(
         SqliteConnection connection,
@@ -98,6 +98,13 @@ public static class SchemaMigrator
                     var stepSw = Stopwatch.GetTimestamp();
                     await ApplyVersion9Async(connection, tx, ct).ConfigureAwait(false);
                     log.SchemaMigrationStepApplied(9, Stopwatch.GetElapsedTime(stepSw).TotalMilliseconds);
+                }
+
+                if (currentVersion < 10)
+                {
+                    var stepSw = Stopwatch.GetTimestamp();
+                    await ApplyVersion10Async(connection, tx, ct).ConfigureAwait(false);
+                    log.SchemaMigrationStepApplied(10, Stopwatch.GetElapsedTime(stepSw).TotalMilliseconds);
                 }
 
                 await SetUserVersionAsync(connection, tx, LatestSchemaVersion, ct).ConfigureAwait(false);
@@ -602,6 +609,42 @@ public static class SchemaMigrator
                     COALESCE(new.source_app, COALESCE(new.origin_device_name, ''))
                 );
             END;
+            """;
+        await cmd.ExecuteNonQueryAsync(ct).ConfigureAwait(false);
+    }
+
+    private static async Task ApplyVersion10Async(SqliteConnection connection, SqliteTransaction tx, CancellationToken ct)
+    {
+        await using var cmd = connection.CreateCommand();
+        cmd.Transaction = tx;
+        cmd.CommandText = """
+            CREATE TABLE IF NOT EXISTS url_previews (
+                url_hash             TEXT    PRIMARY KEY,
+                canonical_url        TEXT    NOT NULL,
+                final_url            TEXT    NULL,
+                host                 TEXT    NOT NULL,
+                status               INTEGER NOT NULL DEFAULT 0,
+                http_status_code     INTEGER NULL,
+                content_type         TEXT    NULL,
+                content_length       INTEGER NULL,
+                title                TEXT    NULL,
+                description          TEXT    NULL,
+                site_name            TEXT    NULL,
+                favicon_path         TEXT    NULL,
+                thumbnail_path       TEXT    NULL,
+                thumbnail_width      INTEGER NULL,
+                thumbnail_height     INTEGER NULL,
+                error_code           TEXT    NULL,
+                fetched_at_utc       TEXT    NOT NULL,
+                expires_at_utc       TEXT    NOT NULL,
+                last_accessed_at_utc TEXT    NOT NULL
+            );
+
+            CREATE INDEX IF NOT EXISTS idx_url_previews_expires
+                ON url_previews (expires_at_utc);
+
+            CREATE INDEX IF NOT EXISTS idx_url_previews_last_accessed
+                ON url_previews (last_accessed_at_utc);
             """;
         await cmd.ExecuteNonQueryAsync(ct).ConfigureAwait(false);
     }

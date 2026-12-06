@@ -84,7 +84,15 @@ public static partial class AppSettingsSanitizer
             LanPreferredBindHost = settings.LanPreferredBindHost?.Trim() ?? string.Empty,
             LanMaxAutoSyncSizeMB = Math.Clamp(settings.LanMaxAutoSyncSizeMB, 1, 64),
             LogLevel = Enum.IsDefined(settings.LogLevel) ? settings.LogLevel : defaults.LogLevel,
-            LogRetentionDays = Math.Clamp(settings.LogRetentionDays, 1, 365)
+            LogRetentionDays = Math.Clamp(settings.LogRetentionDays, 1, 365),
+            LatexDefaultFontSize = Math.Clamp(settings.LatexDefaultFontSize, 12, 36),
+            LatexExportDpiScale = Math.Clamp(settings.LatexExportDpiScale, 1, 4),
+            UrlPreviewFetchMode = Enum.IsDefined(settings.UrlPreviewFetchMode)
+                ? settings.UrlPreviewFetchMode
+                : defaults.UrlPreviewFetchMode,
+            UrlPreviewCacheTtlDays = Math.Clamp(settings.UrlPreviewCacheTtlDays, 1, 90),
+            UrlPreviewMaxCacheMB = Math.Clamp(settings.UrlPreviewMaxCacheMB, 10, 500),
+            UrlPreviewIgnoredDomains = SanitizeIgnoredPreviewDomains(settings.UrlPreviewIgnoredDomains)
         };
     }
 
@@ -96,8 +104,18 @@ public static partial class AppSettingsSanitizer
         var na = Sanitize(a);
         var nb = Sanitize(b);
 
-        var scalarA = na with { IgnoredApps = Array.Empty<string>(), CustomPasteRules = Array.Empty<AppPasteRule>() };
-        var scalarB = nb with { IgnoredApps = Array.Empty<string>(), CustomPasteRules = Array.Empty<AppPasteRule>() };
+        var scalarA = na with
+        {
+            IgnoredApps = Array.Empty<string>(),
+            CustomPasteRules = Array.Empty<AppPasteRule>(),
+            UrlPreviewIgnoredDomains = Array.Empty<string>()
+        };
+        var scalarB = nb with
+        {
+            IgnoredApps = Array.Empty<string>(),
+            CustomPasteRules = Array.Empty<AppPasteRule>(),
+            UrlPreviewIgnoredDomains = Array.Empty<string>()
+        };
         if (scalarA != scalarB)
         {
             return false;
@@ -111,6 +129,12 @@ public static partial class AppSettingsSanitizer
 
         if (na.CustomPasteRules.Count != nb.CustomPasteRules.Count ||
             !na.CustomPasteRules.SequenceEqual(nb.CustomPasteRules))
+        {
+            return false;
+        }
+
+        if (na.UrlPreviewIgnoredDomains.Count != nb.UrlPreviewIgnoredDomains.Count ||
+            !na.UrlPreviewIgnoredDomains.SequenceEqual(nb.UrlPreviewIgnoredDomains, StringComparer.OrdinalIgnoreCase))
         {
             return false;
         }
@@ -166,6 +190,69 @@ public static partial class AppSettingsSanitizer
         }
 
         return "NetClip";
+    }
+
+    public static string? NormalizeIgnoredPreviewDomain(string? raw)
+    {
+        if (string.IsNullOrWhiteSpace(raw))
+        {
+            return null;
+        }
+
+        var candidate = raw.Trim().ToLowerInvariant();
+        if (candidate.Length > 253)
+        {
+            return null;
+        }
+
+        var isWildcard = candidate.StartsWith("*.", StringComparison.Ordinal);
+        var domainPart = isWildcard ? candidate[2..] : candidate;
+
+        if (string.IsNullOrWhiteSpace(domainPart) ||
+            domainPart.Contains('*') ||
+            domainPart.StartsWith('.') ||
+            domainPart.EndsWith('.') ||
+            domainPart.Contains("..", StringComparison.Ordinal))
+        {
+            return null;
+        }
+
+        var labels = domainPart.Split('.');
+        foreach (var label in labels)
+        {
+            if (label.Length is 0 or > 63 ||
+                label.StartsWith('-') ||
+                label.EndsWith('-'))
+            {
+                return null;
+            }
+
+            foreach (var ch in label)
+            {
+                var isAsciiAlphaNum = (ch is >= 'a' and <= 'z') || (ch is >= '0' and <= '9') || ch == '-';
+                if (!isAsciiAlphaNum)
+                {
+                    return null;
+                }
+            }
+        }
+
+        return isWildcard ? "*." + domainPart : domainPart;
+    }
+
+    private static string[] SanitizeIgnoredPreviewDomains(IReadOnlyList<string>? domains)
+    {
+        if (domains is null || domains.Count == 0)
+        {
+            return Array.Empty<string>();
+        }
+
+        return domains
+            .Select(NormalizeIgnoredPreviewDomain)
+            .Where(d => !string.IsNullOrEmpty(d))
+            .Cast<string>()
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .ToArray();
     }
 
     [GeneratedRegex(@"^#([0-9A-F]{6}|[0-9A-F]{8})$", RegexOptions.CultureInvariant)]

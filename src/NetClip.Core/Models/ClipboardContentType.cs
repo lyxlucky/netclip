@@ -15,7 +15,8 @@ public enum SemanticClipKind
     Cli = 3,
     Link = 4,
     Image = 5,
-    Files = 6
+    Files = 6,
+    Latex = 7
 }
 
 public enum AppThemeMode

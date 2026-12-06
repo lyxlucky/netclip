@@ -136,6 +136,22 @@ public sealed record AppSettings
     public bool EnableStructuredJsonLog { get; init; } = false;
     public bool AutoRevertDebugLogAfter30Min { get; init; } = true;
 
+    // LaTeX Formula Preview & Export (Tab 5)
+    public bool EnableLatexPreview { get; init; } = true;
+    public bool AutoDetectBareLatex { get; init; } = true;
+    public int LatexDefaultFontSize { get; init; } = 18;
+    public int LatexExportDpiScale { get; init; } = 2;
+    public bool LatexExportTransparentBackground { get; init; } = false;
+
+    // URL Preview & Network Privacy (Tab 3 & Tab 6)
+    public UrlPreviewFetchMode UrlPreviewFetchMode { get; init; } = UrlPreviewFetchMode.OnSelect;
+    public bool UrlPreviewLoadImages { get; init; } = true;
+    public bool UrlPreviewSkipSensitiveUrls { get; init; } = true;
+    public bool UrlPreviewBlockPrivateNetworks { get; init; } = true;
+    public int UrlPreviewCacheTtlDays { get; init; } = 7;
+    public int UrlPreviewMaxCacheMB { get; init; } = 50;
+    public IReadOnlyList<string> UrlPreviewIgnoredDomains { get; init; } = DefaultIgnoredPreviewDomains;
+
     public long MaxClipSizeBytes => (long)Math.Clamp(MaxClipSizeMB, MinMaxClipSizeMB, MaxAllowedClipSizeMB) * 1024L * 1024L;
 
     public static IReadOnlyList<string> DefaultIgnoredApps { get; } = new[]
@@ -144,6 +160,8 @@ public sealed record AppSettings
         "KeePassXC.exe",
         "Bitwarden.exe"
     };
+
+    public static IReadOnlyList<string> DefaultIgnoredPreviewDomains { get; } = Array.Empty<string>();
 
     public static IReadOnlyList<AppPasteRule> DefaultCustomPasteRules { get; } = new[]
     {

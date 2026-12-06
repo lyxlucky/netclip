@@ -508,10 +508,12 @@ public sealed class SqliteClipboardRepository : IClipboardRepository
                 COALESCE(SUM(CASE WHEN is_pinned = 1 THEN 1 ELSE 0 END), 0),
                 COALESCE(SUM(CASE WHEN semantic_kind IN (1, 2) THEN 1 ELSE 0 END), 0),
                 COALESCE(SUM(CASE WHEN semantic_kind = 3 THEN 1 ELSE 0 END), 0),
-                COALESCE(SUM(CASE WHEN semantic_kind IN (0, 4, 6) THEN 1 ELSE 0 END), 0),
+                COALESCE(SUM(CASE WHEN semantic_kind IN (0, 4, 6, 7) THEN 1 ELSE 0 END), 0),
                 COALESCE(SUM(CASE WHEN created_at_utc >= @today_start THEN 1 ELSE 0 END), 0),
                 COALESCE(SUM(CASE WHEN is_from_lan = 1 THEN 1 ELSE 0 END), 0),
-                COALESCE(SUM(CASE WHEN content_type = 1 THEN byte_size ELSE 0 END), 0)
+                COALESCE(SUM(CASE WHEN content_type = 1 THEN byte_size ELSE 0 END), 0),
+                COALESCE(SUM(CASE WHEN semantic_kind = 4 THEN 1 ELSE 0 END), 0),
+                COALESCE(SUM(CASE WHEN semantic_kind = 7 THEN 1 ELSE 0 END), 0)
             FROM clipboard_entries;
             """;
         cmd.Parameters.AddWithValue("@today_start", todayStartUtc);
@@ -530,7 +532,9 @@ public sealed class SqliteClipboardRepository : IClipboardRepository
                 reader.GetInt32(7),
                 reader.GetInt32(8),
                 reader.GetInt32(9),
-                reader.GetInt64(10));
+                reader.GetInt64(10),
+                reader.GetInt32(11),
+                reader.GetInt32(12));
         }
 
         return new ClipboardStats(0, 0, 0, 0, 0);

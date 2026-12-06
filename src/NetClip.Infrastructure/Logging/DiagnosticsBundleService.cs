@@ -49,6 +49,8 @@ public sealed class DiagnosticsBundleService
         int lanPeerCount,
         int hotkeyConflictCount,
         ILoggingControlService? loggingControl = null,
+        int urlPreviewCacheEntries = 0,
+        long urlPreviewCacheBytes = 0,
         CancellationToken ct = default)
     {
         using var scope = LogCorrelation.BeginTransferScope(_logger, out _);
@@ -91,7 +93,11 @@ public sealed class DiagnosticsBundleService
                     EffectiveLogLevel = loggingControl?.EffectiveLevel.ToString() ?? currentSettings.LogLevel.ToString(),
                     LogLevelSource = loggingControl?.EffectiveLevelSource.ToString() ?? "Unknown",
                     StructuredJsonLogEnabled = loggingControl?.StructuredJsonLogEnabled ?? currentSettings.EnableStructuredJsonLog,
-                    DroppedLogEvents = loggingControl?.DroppedEventCount ?? 0
+                    DroppedLogEvents = loggingControl?.DroppedEventCount ?? 0,
+                    LatexPreviewEnabled = currentSettings.EnableLatexPreview,
+                    UrlPreviewFetchMode = currentSettings.UrlPreviewFetchMode.ToString(),
+                    UrlPreviewCacheEntries = urlPreviewCacheEntries,
+                    UrlPreviewCacheBytes = urlPreviewCacheBytes
                 };
                 WriteJsonEntry(archive, "environment.json", envSnapshot);
 
@@ -100,7 +106,8 @@ public sealed class DiagnosticsBundleService
                 {
                     LanSyncSharedKey = string.Empty,
                     LanDeviceId = string.IsNullOrWhiteSpace(currentSettings.LanDeviceId) ? string.Empty : "[REDACTED]",
-                    IgnoredApps = [$"({currentSettings.IgnoredApps.Count} configured ignored app rules redacted)"]
+                    IgnoredApps = [$"({currentSettings.IgnoredApps.Count} configured ignored app rules redacted)"],
+                    UrlPreviewIgnoredDomains = [$"({currentSettings.UrlPreviewIgnoredDomains.Count} configured ignored preview domain rules redacted)"]
                 };
                 WriteJsonEntry(archive, "settings-redacted.json", redactedSettings);
 

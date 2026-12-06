@@ -1491,6 +1491,10 @@ public sealed partial class MainWindowViewModel
         OnPropertyChanged(nameof(IsNavToday));
         OnPropertyChanged(nameof(IsNavLan));
         OnPropertyChanged(nameof(IsNavFiles));
+        OnPropertyChanged(nameof(IsNavLink));
+        OnPropertyChanged(nameof(IsNavLatex));
         OnPropertyChanged(nameof(IsChipFiles));
+        OnPropertyChanged(nameof(IsChipLink));
+        OnPropertyChanged(nameof(IsChipLatex));
     }
 }

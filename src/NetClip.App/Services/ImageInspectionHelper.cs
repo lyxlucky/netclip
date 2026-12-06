@@ -289,6 +289,7 @@ public static class ImageInspectionHelper
         if (entry.SemanticKind == SemanticClipKind.Cli) return "text/x-shellscript";
         if (entry.SemanticKind == SemanticClipKind.Code) return "text/x-source-code";
         if (entry.SemanticKind == SemanticClipKind.Link) return "text/uri-list";
+        if (entry.SemanticKind == SemanticClipKind.Latex) return "application/x-tex";
         return "text/plain";
     }
 
@@ -304,6 +305,7 @@ public static class ImageInspectionHelper
         if (entry.SemanticKind == SemanticClipKind.Cli) return "CMD";
         if (entry.SemanticKind == SemanticClipKind.Code) return "CODE";
         if (entry.SemanticKind == SemanticClipKind.Link) return "URL";
+        if (entry.SemanticKind == SemanticClipKind.Latex) return "LaTeX";
         return "TEXT";
     }
 

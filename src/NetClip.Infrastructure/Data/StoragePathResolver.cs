@@ -14,7 +14,8 @@ public sealed record ResolvedStoragePaths(
     string DatabasePath,
     string ImagesDirectory,
     string LogsDirectory,
-    string? ConfiguredCustomDatabasePath);
+    string? ConfiguredCustomDatabasePath,
+    string UrlPreviewCacheDirectory = "");
 
 public sealed record StorageMigrationResult(
     bool Succeeded,
@@ -57,7 +58,8 @@ public static class StoragePathResolver
                 DatabasePath: Path.Combine(portableDataDir, "netclip.db"),
                 ImagesDirectory: Path.Combine(portableDataDir, "images"),
                 LogsDirectory: Path.Combine(portableDataDir, "logs"),
-                ConfiguredCustomDatabasePath: null);
+                ConfiguredCustomDatabasePath: null,
+                UrlPreviewCacheDirectory: Path.Combine(portableDataDir, "cache", "url_previews"));
         }
 
         // 2. Custom DB path (with environment variable expansion + safe error fallback)
@@ -78,7 +80,8 @@ public static class StoragePathResolver
                     DatabasePath: dbPath,
                     ImagesDirectory: Path.Combine(customDataDir, "images"),
                     LogsDirectory: Path.Combine(stdDir, "logs"),
-                    ConfiguredCustomDatabasePath: rawCustom);
+                    ConfiguredCustomDatabasePath: rawCustom,
+                    UrlPreviewCacheDirectory: Path.Combine(customDataDir, "cache", "url_previews"));
             }
             catch (Exception ex)
             {
@@ -93,7 +96,8 @@ public static class StoragePathResolver
             DatabasePath: Path.Combine(stdDir, "netclip.db"),
             ImagesDirectory: Path.Combine(stdDir, "images"),
             LogsDirectory: Path.Combine(stdDir, "logs"),
-            ConfiguredCustomDatabasePath: null);
+            ConfiguredCustomDatabasePath: null,
+            UrlPreviewCacheDirectory: Path.Combine(stdDir, "cache", "url_previews"));
     }
 
     public static string ExpandPath(string rawPath)
@@ -209,6 +213,8 @@ public static class StoragePathResolver
         Directory.CreateDirectory(expandedTargetDir);
         var targetImagesDir = Path.Combine(expandedTargetDir, "images");
         Directory.CreateDirectory(targetImagesDir);
+        // Create clean empty URL preview cache directory (do not migrate transient preview thumbnails)
+        Directory.CreateDirectory(Path.Combine(expandedTargetDir, "cache", "url_previews"));
 
         long backupBytes = 0;
 
