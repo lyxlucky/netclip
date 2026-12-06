@@ -4,18 +4,24 @@
 [Ll]og/
 [Ll]ogs/
 publish/
+dist/
 artifacts/
 out/
+*.binlog
+*.log
+*.dmp
+*.tmp
 
-# User-specific files
+# User-specific & IDE files
 *.rsuser
 *.suo
 *.user
 *.userosscache
 *.sln.docstates
 *.userprefs
-
-# IDE folders
+*.DotSettings.user
+*.sln.iml
+_ReSharper*/
 .vs/
 .vscode/*
 !.vscode/settings.json
@@ -26,14 +32,21 @@ out/
 *.swp
 *~
 
-# Test results & coverage
+# Test results, coverage, snapshots & benchmarks
 TestResults/
 /coverage/
+coverage.cobertura.xml
+coverage.opencover.xml
+coverage.json
+coverage.info
+*.cobertura.xml
 *.trx
 *.coverage
 *.coveragexml
 *.received.*
+!*.verified.*
 BenchmarkDotNet.Artifacts/
+StrykerOutput/
 
 # NuGet & packages
 *.nupkg
@@ -42,12 +55,16 @@ packages/
 project.lock.json
 project.fragment.lock.json
 
-# SQLite runtime databases
+# NetClip runtime data & backups
 *.db
 *.db-wal
 *.db-shm
+*.db-journal
 *.sqlite
 *.sqlite3
+*.ncbak
+portable.flag
+storage.json
 
 # Local docs & UI reference drafts
 docs/
