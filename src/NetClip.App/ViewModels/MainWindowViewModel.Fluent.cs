@@ -22,6 +22,57 @@ public sealed partial class MainWindowViewModel
     private IUpdateCheckService? _updateCheckService;
     private WriteableBitmap? _eyedropperBitmap;
 
+    // --- QuickPaste & Workbench Live Typography Zoom + Aa Flyout State ---
+    private const int TypographySaveDebounceMs = 250;
+    private ITimer? _typographySaveTimer;
+    private long _typographySaveVersion;
+    private int? _pendingQuickListFontSize;
+    private int? _pendingQuickMonoFontSize;
+    private ListRowDensity? _pendingQuickRowDensity;
+    private int? _pendingQuickSummaryMaxLines;
+    private Task _lastTypographyPersistTask = Task.CompletedTask;
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(QuickListFontSizeLabel))]
+    [NotifyPropertyChangedFor(nameof(CanDecreaseQuickListFontSize))]
+    [NotifyPropertyChangedFor(nameof(CanIncreaseQuickListFontSize))]
+    private int _quickListFontSize = AppSettings.DefaultListFontSize;
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(QuickMonoFontSizeLabel))]
+    [NotifyPropertyChangedFor(nameof(CanDecreaseQuickMonoFontSize))]
+    [NotifyPropertyChangedFor(nameof(CanIncreaseQuickMonoFontSize))]
+    private int _quickMonoFontSize = AppSettings.DefaultMonoFontSize;
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(IsQuickDensityCompact))]
+    [NotifyPropertyChangedFor(nameof(IsQuickDensityStandard))]
+    [NotifyPropertyChangedFor(nameof(IsQuickDensityComfortable))]
+    private ListRowDensity _quickRowDensity = ListRowDensity.Standard;
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(IsQuickSummaryLines1))]
+    [NotifyPropertyChangedFor(nameof(IsQuickSummaryLines2))]
+    [NotifyPropertyChangedFor(nameof(IsQuickSummaryLines3))]
+    private int _quickSummaryMaxLines = AppSettings.DefaultQuickPasteSummaryMaxLines;
+
+    public string QuickListFontSizeLabel => $"{QuickListFontSize} px";
+    public string QuickMonoFontSizeLabel => $"{QuickMonoFontSize} px";
+    public bool CanDecreaseQuickListFontSize => QuickListFontSize > AppSettings.MinListFontSize;
+    public bool CanIncreaseQuickListFontSize => QuickListFontSize < AppSettings.MaxListFontSize;
+    public bool CanDecreaseQuickMonoFontSize => QuickMonoFontSize > AppSettings.MinMonoFontSize;
+    public bool CanIncreaseQuickMonoFontSize => QuickMonoFontSize < AppSettings.MaxMonoFontSize;
+    public bool IsQuickDensityCompact => QuickRowDensity == ListRowDensity.Compact;
+    public bool IsQuickDensityStandard => QuickRowDensity == ListRowDensity.Standard;
+    public bool IsQuickDensityComfortable => QuickRowDensity == ListRowDensity.Comfortable;
+    public bool IsQuickSummaryLines1 => QuickSummaryMaxLines <= 1;
+    public bool IsQuickSummaryLines2 => QuickSummaryMaxLines == 2;
+    public bool IsQuickSummaryLines3 => QuickSummaryMaxLines >= 3;
+    private int EffectiveQuickPasteSummaryMaxLines => Math.Clamp(
+        QuickSummaryMaxLines,
+        AppSettings.MinQuickPasteSummaryMaxLines,
+        AppSettings.MaxQuickPasteSummaryMaxLines);
+
     // Multi-window / modal request events wired by App.axaml.cs
     public event EventHandler? OpenWorkbenchWindowRequested;
     public event EventHandler? OpenQuickPasteWindowRequested;
@@ -1435,6 +1486,269 @@ public sealed partial class MainWindowViewModel
 
     [RelayCommand]
     private void RequestOpenSettingsWindow(string? tabKey = null) => OpenSettingsWindowRequested?.Invoke(this, tabKey);
+
+    [RelayCommand]
+    private void OpenAppearanceTypographySettings() =>
+        OpenSettingsWindowRequested?.Invoke(this, "appearance:card_appearance_typography");
+
+    private void SyncQuickTypographyFromSettings(AppSettings s)
+    {
+        int effectiveList;
+        int effectiveMono;
+        ListRowDensity effectiveDensity;
+        int effectiveSummaryLines;
+
+        lock (_timerLock)
+        {
+            effectiveList = _pendingQuickListFontSize ?? Math.Clamp(s.ListFontSize, AppSettings.MinListFontSize, AppSettings.MaxListFontSize);
+            effectiveMono = _pendingQuickMonoFontSize ?? Math.Clamp(s.MonoFontSize, AppSettings.MinMonoFontSize, AppSettings.MaxMonoFontSize);
+            effectiveDensity = _pendingQuickRowDensity ?? s.RowDensity;
+            effectiveSummaryLines = _pendingQuickSummaryMaxLines ?? Math.Clamp(
+                s.QuickPasteSummaryMaxLines,
+                AppSettings.MinQuickPasteSummaryMaxLines,
+                AppSettings.MaxQuickPasteSummaryMaxLines);
+        }
+
+        QuickListFontSize = effectiveList;
+        QuickMonoFontSize = effectiveMono;
+        QuickRowDensity = effectiveDensity;
+        QuickSummaryMaxLines = effectiveSummaryLines;
+    }
+
+    public bool AdjustTypographyZoom(int delta)
+    {
+        if (delta == 0 || _disposed)
+        {
+            return false;
+        }
+
+        var nextList = Math.Clamp(QuickListFontSize + delta, AppSettings.MinListFontSize, AppSettings.MaxListFontSize);
+        var nextMono = Math.Clamp(QuickMonoFontSize + delta, AppSettings.MinMonoFontSize, AppSettings.MaxMonoFontSize);
+
+        if (nextList == QuickListFontSize && nextMono == QuickMonoFontSize)
+        {
+            ShowTransientStatus(delta > 0
+                ? $"已达最大字号 ({AppSettings.MaxListFontSize} px)"
+                : $"已达最小字号 ({AppSettings.MinListFontSize} px)");
+            return false;
+        }
+
+        ApplyQuickTypographyChange(
+            listFontSize: nextList,
+            monoFontSize: nextMono,
+            rowDensity: null,
+            summaryMaxLines: null,
+            toastMessage: $"字号已调整：列表 {nextList} px · 代码 {nextMono} px");
+        return true;
+    }
+
+    [RelayCommand]
+    public void ResetQuickTypographyZoom()
+    {
+        if (_disposed) return;
+
+        ApplyQuickTypographyChange(
+            listFontSize: AppSettings.DefaultListFontSize,
+            monoFontSize: AppSettings.DefaultMonoFontSize,
+            rowDensity: null,
+            summaryMaxLines: null,
+            toastMessage: $"已重置默认字号（列表 {AppSettings.DefaultListFontSize} px · 代码 {AppSettings.DefaultMonoFontSize} px）");
+    }
+
+    [RelayCommand]
+    private void DecreaseQuickListFontSize()
+    {
+        if (_disposed) return;
+        var next = Math.Max(AppSettings.MinListFontSize, QuickListFontSize - 1);
+        if (next == QuickListFontSize) return;
+        ApplyQuickTypographyChange(next, null, null, null, $"列表字号 {next} px");
+    }
+
+    [RelayCommand]
+    private void IncreaseQuickListFontSize()
+    {
+        if (_disposed) return;
+        var next = Math.Min(AppSettings.MaxListFontSize, QuickListFontSize + 1);
+        if (next == QuickListFontSize) return;
+        ApplyQuickTypographyChange(next, null, null, null, $"列表字号 {next} px");
+    }
+
+    [RelayCommand]
+    private void DecreaseQuickMonoFontSize()
+    {
+        if (_disposed) return;
+        var next = Math.Max(AppSettings.MinMonoFontSize, QuickMonoFontSize - 1);
+        if (next == QuickMonoFontSize) return;
+        ApplyQuickTypographyChange(null, next, null, null, $"代码与预览字号 {next} px");
+    }
+
+    [RelayCommand]
+    private void IncreaseQuickMonoFontSize()
+    {
+        if (_disposed) return;
+        var next = Math.Min(AppSettings.MaxMonoFontSize, QuickMonoFontSize + 1);
+        if (next == QuickMonoFontSize) return;
+        ApplyQuickTypographyChange(null, next, null, null, $"代码与预览字号 {next} px");
+    }
+
+    [RelayCommand]
+    private void SetQuickRowDensity(string? density)
+    {
+        if (_disposed) return;
+        var target = density?.Trim().ToLowerInvariant() switch
+        {
+            "compact" => ListRowDensity.Compact,
+            "comfortable" => ListRowDensity.Comfortable,
+            _ => ListRowDensity.Standard
+        };
+        var label = target switch
+        {
+            ListRowDensity.Compact => "紧凑",
+            ListRowDensity.Comfortable => "宽松",
+            _ => "标准"
+        };
+        ApplyQuickTypographyChange(null, null, target, null, $"列表行密度已切换为「{label}」");
+    }
+
+    [RelayCommand]
+    private void SetQuickSummaryMaxLines(string? linesStr)
+    {
+        if (_disposed || !int.TryParse(linesStr, out var parsed)) return;
+        var clamped = Math.Clamp(
+            parsed,
+            AppSettings.MinQuickPasteSummaryMaxLines,
+            AppSettings.MaxQuickPasteSummaryMaxLines);
+        ApplyQuickTypographyChange(null, null, null, clamped, $"快捷弹窗摘要已切换为 {clamped} 行");
+    }
+
+    private void ApplyQuickTypographyChange(
+        int? listFontSize,
+        int? monoFontSize,
+        ListRowDensity? rowDensity,
+        int? summaryMaxLines,
+        string toastMessage)
+    {
+        AppSettings previewSettings;
+        lock (_timerLock)
+        {
+            if (_disposed) return;
+
+            if (listFontSize.HasValue)
+            {
+                _pendingQuickListFontSize = Math.Clamp(listFontSize.Value, AppSettings.MinListFontSize, AppSettings.MaxListFontSize);
+            }
+
+            if (monoFontSize.HasValue)
+            {
+                _pendingQuickMonoFontSize = Math.Clamp(monoFontSize.Value, AppSettings.MinMonoFontSize, AppSettings.MaxMonoFontSize);
+            }
+
+            if (rowDensity.HasValue)
+            {
+                _pendingQuickRowDensity = rowDensity.Value;
+            }
+
+            if (summaryMaxLines.HasValue)
+            {
+                _pendingQuickSummaryMaxLines = Math.Clamp(
+                    summaryMaxLines.Value,
+                    AppSettings.MinQuickPasteSummaryMaxLines,
+                    AppSettings.MaxQuickPasteSummaryMaxLines);
+            }
+
+            previewSettings = BuildMergedPendingTypographySettings(_historyService.CurrentSettings);
+
+            var nextVersion = ++_typographySaveVersion;
+            _typographySaveTimer?.Dispose();
+            _typographySaveTimer = _timeProvider.CreateTimer(
+                OnTypographySaveTimerTick,
+                nextVersion,
+                TimeSpan.FromMilliseconds(TypographySaveDebounceMs),
+                Timeout.InfiniteTimeSpan);
+        }
+
+        QuickListFontSize = previewSettings.ListFontSize;
+        QuickMonoFontSize = previewSettings.MonoFontSize;
+        QuickRowDensity = previewSettings.RowDensity;
+        QuickSummaryMaxLines = previewSettings.QuickPasteSummaryMaxLines;
+
+        if (summaryMaxLines.HasValue)
+        {
+            foreach (var entryVm in Entries)
+            {
+                entryVm.UpdateQuickPasteSummaryLines(previewSettings.QuickPasteSummaryMaxLines);
+            }
+
+            foreach (var entryVm in RecentTop4Entries)
+            {
+                entryVm.UpdateQuickPasteSummaryLines(previewSettings.QuickPasteSummaryMaxLines);
+            }
+        }
+
+        ThemeAppearanceService.ApplyAll(previewSettings);
+        ShowTransientStatus(toastMessage);
+    }
+
+    private AppSettings BuildMergedPendingTypographySettings(AppSettings baseSettings)
+    {
+        return AppSettingsSanitizer.Sanitize(baseSettings with
+        {
+            ListFontSize = _pendingQuickListFontSize ?? baseSettings.ListFontSize,
+            MonoFontSize = _pendingQuickMonoFontSize ?? baseSettings.MonoFontSize,
+            RowDensity = _pendingQuickRowDensity ?? baseSettings.RowDensity,
+            QuickPasteSummaryMaxLines = _pendingQuickSummaryMaxLines ?? baseSettings.QuickPasteSummaryMaxLines
+        });
+    }
+
+    private void OnTypographySaveTimerTick(object? state)
+    {
+        if (state is not long version) return;
+
+        AppSettings? toPersist = null;
+        lock (_timerLock)
+        {
+            if (_disposed || _typographySaveVersion != version)
+            {
+                return;
+            }
+
+            _typographySaveTimer?.Dispose();
+            _typographySaveTimer = null;
+
+            if (_pendingQuickListFontSize is null &&
+                _pendingQuickMonoFontSize is null &&
+                _pendingQuickRowDensity is null &&
+                _pendingQuickSummaryMaxLines is null)
+            {
+                return;
+            }
+
+            toPersist = BuildMergedPendingTypographySettings(_historyService.CurrentSettings);
+            _pendingQuickListFontSize = null;
+            _pendingQuickMonoFontSize = null;
+            _pendingQuickRowDensity = null;
+            _pendingQuickSummaryMaxLines = null;
+        }
+
+        if (toPersist is not null)
+        {
+            _lastTypographyPersistTask = PersistQuickTypographyAsync(toPersist);
+        }
+    }
+
+    private async Task PersistQuickTypographyAsync(AppSettings updated)
+    {
+        try
+        {
+            await _historyService.UpdateSettingsAsync(updated).ConfigureAwait(false);
+        }
+        catch (Exception ex)
+        {
+            AppLoggerHub.CreateLogger<MainWindowViewModel>().ViewModelOperationFailed(ex, nameof(MainWindowViewModel), "PersistQuickTypographyAsync");
+        }
+    }
+
+    internal Task WaitForPendingTypographyPersistAsync() => _lastTypographyPersistTask;
 
     [RelayCommand]
     private void RequestNewClipEditor() => OpenClipEditorRequested?.Invoke(this, null);

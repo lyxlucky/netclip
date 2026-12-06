@@ -108,6 +108,9 @@ public sealed partial class ClipboardEntryViewModel : ObservableObject, IDisposa
     public string TitleLine { get; }
     public string SubtitleLine { get; }
     public string SingleLineSummary { get; }
+    public string MultiLineSummary { get; }
+    private int _quickPasteSummaryMaxLines = AppSettings.DefaultQuickPasteSummaryMaxLines;
+    public string QuickPasteDisplaySummary => _quickPasteSummaryMaxLines > 1 ? MultiLineSummary : SingleLineSummary;
     public string PreviewText => Model.PreviewText;
     public string FullText => Model.TextContent ?? Model.PreviewText;
     public string HoverTooltipText => FullText.Length <= 500
@@ -226,6 +229,21 @@ public sealed partial class ClipboardEntryViewModel : ObservableObject, IDisposa
         ? (IsPinned ? $"{CompactShortcutLabel} (已固定)" : CompactShortcutLabel)
         : (IsPinned ? "已固定" : "—");
 
+    public void UpdateQuickPasteSummaryLines(int maxLines)
+    {
+        var clamped = Math.Clamp(
+            maxLines,
+            AppSettings.MinQuickPasteSummaryMaxLines,
+            AppSettings.MaxQuickPasteSummaryMaxLines);
+        if (_quickPasteSummaryMaxLines == clamped)
+        {
+            return;
+        }
+
+        _quickPasteSummaryMaxLines = clamped;
+        OnPropertyChanged(nameof(QuickPasteDisplaySummary));
+    }
+
     public void UpdateQuickIndexFormat(string? quickPasteRange, bool singleDigitQuickPaste)
     {
         var normalized = HotkeyParser.NormalizeQuickPasteRange(quickPasteRange);
@@ -305,13 +323,18 @@ public sealed partial class ClipboardEntryViewModel : ObservableObject, IDisposa
         int quickIndex,
         DateTimeOffset nowUtc,
         string? quickPasteRange = null,
-        bool singleDigitQuickPaste = true)
+        bool singleDigitQuickPaste = true,
+        int quickPasteSummaryMaxLines = AppSettings.DefaultQuickPasteSummaryMaxLines)
     {
         Model = model;
         _fullImagePath = fullImagePath;
         QuickIndex = quickIndex;
         _quickPasteRange = HotkeyParser.NormalizeQuickPasteRange(quickPasteRange);
         _singleDigitQuickPaste = singleDigitQuickPaste;
+        _quickPasteSummaryMaxLines = Math.Clamp(
+            quickPasteSummaryMaxLines,
+            AppSettings.MinQuickPasteSummaryMaxLines,
+            AppSettings.MaxQuickPasteSummaryMaxLines);
         RelativeTime = ClipboardConverters.FormatRelativeTime(model.LastUsedAtUtc, nowUtc);
 
         var fullText = model.TextContent ?? model.PreviewText;
@@ -319,10 +342,11 @@ public sealed partial class ClipboardEntryViewModel : ObservableObject, IDisposa
 
         if (model.ContentType == ClipboardContentType.Text && !string.IsNullOrWhiteSpace(model.TextContent))
         {
-            ExtractFirstTwoNonEmptyLines(model.TextContent, model.PreviewText, out var first, out var second, out var summary);
+            ExtractSummaryLines(model.TextContent, model.PreviewText, out var first, out var second, out var summary, out var multiLine);
             TitleLine = first;
             SubtitleLine = second;
             SingleLineSummary = summary;
+            MultiLineSummary = multiLine;
             DetectedColorHex = TryDetectColorHex(model.TextContent);
             DetectedUrl = TryDetectOpenableUrl(model.TextContent);
         }
@@ -333,6 +357,9 @@ public sealed partial class ClipboardEntryViewModel : ObservableObject, IDisposa
                 ? model.FilePaths[0]
                 : model.PreviewText;
             SingleLineSummary = model.PreviewText;
+            MultiLineSummary = model.ContentType == ClipboardContentType.Files && model.FilePaths.Count > 1
+                ? string.Join('\n', model.FilePaths.Take(4))
+                : model.PreviewText;
         }
     }
 
@@ -379,21 +406,21 @@ public sealed partial class ClipboardEntryViewModel : ObservableObject, IDisposa
         return count;
     }
 
-    private static void ExtractFirstTwoNonEmptyLines(
+    private static void ExtractSummaryLines(
         string text,
         string fallback,
         out string firstLine,
         out string secondLine,
-        out string summary)
+        out string summary,
+        out string multiLineSummary)
     {
         firstLine = fallback;
         secondLine = fallback;
-        string? line1 = null;
-        string? line2 = null;
+        var collected = new List<string>(4);
         var span = text.AsSpan();
         var pos = 0;
 
-        while (pos < span.Length && line2 is null)
+        while (pos < span.Length && collected.Count < 4)
         {
             var end = pos;
             while (end < span.Length && span[end] != '\n' && span[end] != '\r')
@@ -405,8 +432,7 @@ public sealed partial class ClipboardEntryViewModel : ObservableObject, IDisposa
             if (!slice.IsEmpty)
             {
                 var capped = slice.Length > 200 ? slice.Slice(0, 200).ToString() : slice.ToString();
-                if (line1 is null) line1 = capped;
-                else line2 = capped;
+                collected.Add(capped);
             }
 
             pos = end;
@@ -414,9 +440,19 @@ public sealed partial class ClipboardEntryViewModel : ObservableObject, IDisposa
             if (pos < span.Length && span[pos] == '\n') pos++;
         }
 
-        firstLine = line1 ?? fallback;
-        secondLine = line2 ?? firstLine;
-        summary = line2 is not null ? $"{firstLine} {line2}" : firstLine;
+        if (collected.Count == 0)
+        {
+            firstLine = fallback;
+            secondLine = fallback;
+            summary = fallback;
+            multiLineSummary = fallback;
+            return;
+        }
+
+        firstLine = collected[0];
+        secondLine = collected.Count > 1 ? collected[1] : firstLine;
+        summary = collected.Count > 1 ? $"{firstLine} {secondLine}" : firstLine;
+        multiLineSummary = string.Join('\n', collected);
     }
 
     private static readonly Regex HexColorRegex = new(

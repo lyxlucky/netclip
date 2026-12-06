@@ -730,6 +730,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
 
             var quickRange = CurrentSettingsSnapshot.InWindowQuickPasteRange;
             var singleDigit = CurrentSettingsSnapshot.SingleDigitQuickPaste;
+            var summaryMaxLines = EffectiveQuickPasteSummaryMaxLines;
 
             foreach (var old in Entries) old.Dispose();
             Entries.Clear();
@@ -739,7 +740,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
                 var imgPath = !string.IsNullOrWhiteSpace(entry.ImagePath)
                     ? _imageStorage.GetFullPath(entry.ImagePath)
                     : null;
-                Entries.Add(new ClipboardEntryViewModel(entry, imgPath, i + 1, now, quickRange, singleDigit));
+                Entries.Add(new ClipboardEntryViewModel(entry, imgPath, i + 1, now, quickRange, singleDigit, summaryMaxLines));
             }
 
             HasMoreEntries = hasMore;
@@ -753,7 +754,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
                 var imgPath = !string.IsNullOrWhiteSpace(entry.ImagePath)
                     ? _imageStorage.GetFullPath(entry.ImagePath)
                     : null;
-                RecentTop4Entries.Add(new ClipboardEntryViewModel(entry, imgPath, i + 1, now, quickRange, singleDigit));
+                RecentTop4Entries.Add(new ClipboardEntryViewModel(entry, imgPath, i + 1, now, quickRange, singleDigit, summaryMaxLines));
             }
 
             Groups.Clear();
@@ -890,7 +891,8 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
                         Entries.Count + 1,
                         now,
                         CurrentSettingsSnapshot.InWindowQuickPasteRange,
-                        CurrentSettingsSnapshot.SingleDigitQuickPaste));
+                        CurrentSettingsSnapshot.SingleDigitQuickPaste,
+                        EffectiveQuickPasteSummaryMaxLines));
                 }
 
                 HasMoreEntries = hasMore;
@@ -2123,6 +2125,8 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
             _clearConfirmToken = Guid.Empty;
             _clearConfirmTimer?.Dispose();
             _clearConfirmTimer = null;
+            _typographySaveTimer?.Dispose();
+            _typographySaveTimer = null;
         }
 
         _uiPost(() =>
@@ -2549,14 +2553,18 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
                 IgnoredApps.Add(app);
             }
 
+            SyncQuickTypographyFromSettings(s);
+
             foreach (var entryVm in Entries)
             {
                 entryVm.UpdateQuickIndexFormat(s.InWindowQuickPasteRange, s.SingleDigitQuickPaste);
+                entryVm.UpdateQuickPasteSummaryLines(EffectiveQuickPasteSummaryMaxLines);
             }
 
             foreach (var entryVm in RecentTop4Entries)
             {
                 entryVm.UpdateQuickIndexFormat(s.InWindowQuickPasteRange, s.SingleDigitQuickPaste);
+                entryVm.UpdateQuickPasteSummaryLines(EffectiveQuickPasteSummaryMaxLines);
             }
         }
         finally
@@ -2669,6 +2677,8 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
             _clearConfirmToken = Guid.Empty;
             _clearConfirmTimer?.Dispose();
             _clearConfirmTimer = null;
+            _typographySaveTimer?.Dispose();
+            _typographySaveTimer = null;
         }
 
         _uiPost(() =>
@@ -2748,6 +2758,8 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
             _pendingUndoSnapshots = null;
             _clearConfirmTimer?.Dispose();
             _clearConfirmTimer = null;
+            _typographySaveTimer?.Dispose();
+            _typographySaveTimer = null;
         }
         foreach (var e in Entries) e.Dispose();
         foreach (var e in RecentTop4Entries) e.Dispose();

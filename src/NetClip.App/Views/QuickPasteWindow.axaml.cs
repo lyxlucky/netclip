@@ -2,6 +2,7 @@ using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Input;
 using Avalonia.Interactivity;
+using Avalonia.VisualTree;
 using NetClip.App.Services;
 using NetClip.App.ViewModels;
 using NetClip.Core.Abstractions;
@@ -18,6 +19,8 @@ public partial class QuickPasteWindow : Window
     private nint _previousForegroundHwnd;
     private long _lastDeactivatedTickMs;
     private bool _allowClose;
+    private bool _isQuickTypographyFlyoutOpen;
+    private bool _isMenuFlyoutOpen;
 
     public nint CapturedTargetWindowHandle => _previousForegroundHwnd;
 
@@ -26,6 +29,7 @@ public partial class QuickPasteWindow : Window
         InitializeComponent();
         BorderlessWindowResizeHelper.Attach(this);
         AddHandler(KeyDownEvent, OnWindowKeyDown, RoutingStrategies.Tunnel);
+        AddHandler(PointerWheelChangedEvent, OnWindowPointerWheelChanged, RoutingStrategies.Tunnel);
         QuickClipList.AddHandler(ScrollViewer.ScrollChangedEvent, OnQuickListScrollChanged);
         Deactivated += OnWindowDeactivated;
     }
@@ -238,7 +242,12 @@ public partial class QuickPasteWindow : Window
             return;
         }
 
-        // Only auto-hide when another top-level app gains focus (not our own modal lightbox/editor)
+        if (_isQuickTypographyFlyoutOpen || _isMenuFlyoutOpen || QuickTypographyButton.Flyout?.IsOpen == true)
+        {
+            return;
+        }
+
+        // Only auto-hide when another top-level app gains focus (not our own modal lightbox/editor/flyout)
         if (IsVisible && OwnedWindows.Count == 0)
         {
             _lastDeactivatedTickMs = Environment.TickCount64;
@@ -247,9 +256,35 @@ public partial class QuickPasteWindow : Window
         }
     }
 
+    private void OnQuickTypographyFlyoutOpening(object? sender, EventArgs e)
+    {
+        _isQuickTypographyFlyoutOpen = true;
+    }
+
+    private void OnQuickTypographyFlyoutOpened(object? sender, EventArgs e)
+    {
+        _isQuickTypographyFlyoutOpen = true;
+    }
+
+    private void OnQuickTypographyFlyoutClosed(object? sender, EventArgs e)
+    {
+        _isQuickTypographyFlyoutOpen = false;
+    }
+
+    private void OnOpenAppearanceTypographySettingsClicked(object? sender, RoutedEventArgs e)
+    {
+        QuickTypographyButton.Flyout?.Hide();
+        if (DataContext is MainWindowViewModel vm)
+        {
+            vm.OpenAppearanceTypographySettingsCommand.Execute(null);
+        }
+    }
+
     private void OnTitleBarPointerPressed(object? sender, PointerPressedEventArgs e)
     {
-        if (e.GetCurrentPoint(this).Properties.IsLeftButtonPressed && e.Source is not Button)
+        if (e.GetCurrentPoint(this).Properties.IsLeftButtonPressed &&
+            e.Source is not Button &&
+            (e.Source as Visual)?.FindAncestorOfType<Button>() is null)
         {
             BeginMoveDrag(e);
         }
@@ -301,6 +336,8 @@ public partial class QuickPasteWindow : Window
             });
         }
 
+        _isMenuFlyoutOpen = true;
+        flyout.Closed += (_, _) => _isMenuFlyoutOpen = false;
         flyout.ShowAt(control);
     }
 
@@ -325,7 +362,56 @@ public partial class QuickPasteWindow : Window
             Command = vm.AssignCheckedToGroupCommand,
             CommandParameter = null
         });
+        _isMenuFlyoutOpen = true;
+        flyout.Closed += (_, _) => _isMenuFlyoutOpen = false;
         flyout.ShowAt(control);
+    }
+
+    private void OnWindowPointerWheelChanged(object? sender, PointerWheelEventArgs e)
+    {
+        if (DataContext is not MainWindowViewModel vm)
+        {
+            return;
+        }
+
+        var mods = e.KeyModifiers & (KeyModifiers.Control | KeyModifiers.Alt | KeyModifiers.Meta);
+        if (mods == KeyModifiers.Control && Math.Abs(e.Delta.Y) > 0.01)
+        {
+            vm.AdjustTypographyZoom(e.Delta.Y > 0 ? +1 : -1);
+            e.Handled = true;
+        }
+    }
+
+    internal static bool TryHandleTypographyZoomKey(KeyEventArgs e, MainWindowViewModel vm)
+    {
+        var nonShiftMods = e.KeyModifiers & (KeyModifiers.Control | KeyModifiers.Alt | KeyModifiers.Meta);
+        if (nonShiftMods != KeyModifiers.Control)
+        {
+            return false;
+        }
+
+        if (e.Key is Key.OemPlus or Key.Add)
+        {
+            vm.AdjustTypographyZoom(+1);
+            e.Handled = true;
+            return true;
+        }
+
+        if (e.Key is Key.OemMinus or Key.Subtract)
+        {
+            vm.AdjustTypographyZoom(-1);
+            e.Handled = true;
+            return true;
+        }
+
+        if (e.Key is Key.D0 or Key.NumPad0 && !e.KeyModifiers.HasFlag(KeyModifiers.Shift))
+        {
+            vm.ResetQuickTypographyZoom();
+            e.Handled = true;
+            return true;
+        }
+
+        return false;
     }
 
     private void OnWindowKeyDown(object? sender, KeyEventArgs e)
@@ -337,6 +423,13 @@ public partial class QuickPasteWindow : Window
 
         if (e.Key == Key.Escape)
         {
+            if (_isQuickTypographyFlyoutOpen || QuickTypographyButton.Flyout?.IsOpen == true)
+            {
+                QuickTypographyButton.Flyout?.Hide();
+                e.Handled = true;
+                return;
+            }
+
             if (!string.IsNullOrEmpty(vm.SearchText))
             {
                 vm.ClearSearchInputCommand.Execute(null);
@@ -348,6 +441,11 @@ public partial class QuickPasteWindow : Window
             PersistQuickPastePositionIfRemembered();
             Hide();
             e.Handled = true;
+            return;
+        }
+
+        if (TryHandleTypographyZoomKey(e, vm))
+        {
             return;
         }
 

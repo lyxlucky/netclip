@@ -61,6 +61,112 @@
               </StackPanel>
             </Button>
 
+            <!-- Quick Typography Flyout (Aa) -->
+            <Button x:Name="QuickTypographyButton" Classes="BtnSecondary" Padding="8,4"
+                    AutomationProperties.Name="快捷排版设置"
+                    ToolTip.Tip="快捷排版（字号 / 行密度 / 摘要行数，支持 Ctrl+滚轮 或 Ctrl+±/0）">
+              <Button.Flyout>
+                <Flyout Placement="BottomEdgeAlignedRight"
+                        Opening="OnQuickTypographyFlyoutOpening"
+                        Opened="OnQuickTypographyFlyoutOpened"
+                        Closed="OnQuickTypographyFlyoutClosed">
+                  <StackPanel Width="264" Spacing="10">
+                      <Grid ColumnDefinitions="*,Auto">
+                        <TextBlock Text="快捷排版" Classes="TitleMd" VerticalAlignment="Center" />
+                        <Button Grid.Column="1" Classes="BtnLinkSecondary" Content="重置字号" Padding="6,2"
+                                AutomationProperties.Name="重置快捷弹窗默认字号"
+                                Command="{Binding ResetQuickTypographyZoomCommand}" />
+                      </Grid>
+
+                      <Grid ColumnDefinitions="*,Auto">
+                        <TextBlock Text="列表字号" Classes="LabelMd" VerticalAlignment="Center" />
+                        <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="4" VerticalAlignment="Center">
+                          <Button Classes="BtnSecondary" Content="-" Width="28" Padding="0,3"
+                                  AutomationProperties.Name="减小快捷列表字号"
+                                  IsEnabled="{Binding CanDecreaseQuickListFontSize}"
+                                  Command="{Binding DecreaseQuickListFontSizeCommand}" />
+                          <Border Classes="Keycap" MinWidth="52" Padding="6,3">
+                            <TextBlock Text="{Binding QuickListFontSizeLabel}" Classes="MonoSm" HorizontalAlignment="Center" />
+                          </Border>
+                          <Button Classes="BtnSecondary" Content="+" Width="28" Padding="0,3"
+                                  AutomationProperties.Name="增大快捷列表字号"
+                                  IsEnabled="{Binding CanIncreaseQuickListFontSize}"
+                                  Command="{Binding IncreaseQuickListFontSizeCommand}" />
+                        </StackPanel>
+                      </Grid>
+
+                      <Grid ColumnDefinitions="*,Auto">
+                        <TextBlock Text="代码预览字号" Classes="LabelMd" VerticalAlignment="Center" />
+                        <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="4" VerticalAlignment="Center">
+                          <Button Classes="BtnSecondary" Content="-" Width="28" Padding="0,3"
+                                  AutomationProperties.Name="减小快捷代码预览字号"
+                                  IsEnabled="{Binding CanDecreaseQuickMonoFontSize}"
+                                  Command="{Binding DecreaseQuickMonoFontSizeCommand}" />
+                          <Border Classes="Keycap" MinWidth="52" Padding="6,3">
+                            <TextBlock Text="{Binding QuickMonoFontSizeLabel}" Classes="MonoSm" HorizontalAlignment="Center" />
+                          </Border>
+                          <Button Classes="BtnSecondary" Content="+" Width="28" Padding="0,3"
+                                  AutomationProperties.Name="增大快捷代码预览字号"
+                                  IsEnabled="{Binding CanIncreaseQuickMonoFontSize}"
+                                  Command="{Binding IncreaseQuickMonoFontSizeCommand}" />
+                        </StackPanel>
+                      </Grid>
+
+                      <Grid ColumnDefinitions="*,Auto">
+                        <TextBlock Text="行高密度" Classes="LabelMd" VerticalAlignment="Center" />
+                        <Border Grid.Column="1" Background="{DynamicResource SurfaceContainerBrush}"
+                                BorderBrush="{DynamicResource OutlineVariantBrush}" BorderThickness="1"
+                                CornerRadius="6" Padding="2">
+                          <StackPanel Orientation="Horizontal" Spacing="2">
+                            <Button Classes="TabBtn" Classes.active="{Binding IsQuickDensityCompact}" Content="紧凑" Padding="8,3"
+                                    AutomationProperties.Name="快捷切换紧凑行高密度"
+                                    Command="{Binding SetQuickRowDensityCommand}" CommandParameter="compact" />
+                            <Button Classes="TabBtn" Classes.active="{Binding IsQuickDensityStandard}" Content="标准" Padding="8,3"
+                                    AutomationProperties.Name="快捷切换标准行高密度"
+                                    Command="{Binding SetQuickRowDensityCommand}" CommandParameter="standard" />
+                            <Button Classes="TabBtn" Classes.active="{Binding IsQuickDensityComfortable}" Content="宽松" Padding="8,3"
+                                    AutomationProperties.Name="快捷切换宽松行高密度"
+                                    Command="{Binding SetQuickRowDensityCommand}" CommandParameter="comfortable" />
+                          </StackPanel>
+                        </Border>
+                      </Grid>
+
+                      <Grid ColumnDefinitions="*,Auto">
+                        <TextBlock Text="摘要行数" Classes="LabelMd" VerticalAlignment="Center" />
+                        <Border Grid.Column="1" Background="{DynamicResource SurfaceContainerBrush}"
+                                BorderBrush="{DynamicResource OutlineVariantBrush}" BorderThickness="1"
+                                CornerRadius="6" Padding="2">
+                          <StackPanel Orientation="Horizontal" Spacing="2">
+                            <Button Classes="TabBtn" Classes.active="{Binding IsQuickSummaryLines1}" Content="1 行" Padding="8,3"
+                                    AutomationProperties.Name="快捷切换 1 行摘要"
+                                    Command="{Binding SetQuickSummaryMaxLinesCommand}" CommandParameter="1" />
+                            <Button Classes="TabBtn" Classes.active="{Binding IsQuickSummaryLines2}" Content="2 行" Padding="8,3"
+                                    AutomationProperties.Name="快捷切换 2 行摘要"
+                                    Command="{Binding SetQuickSummaryMaxLinesCommand}" CommandParameter="2" />
+                            <Button Classes="TabBtn" Classes.active="{Binding IsQuickSummaryLines3}" Content="3 行" Padding="8,3"
+                                    AutomationProperties.Name="快捷切换 3 行摘要"
+                                    Command="{Binding SetQuickSummaryMaxLinesCommand}" CommandParameter="3" />
+                          </StackPanel>
+                        </Border>
+                      </Grid>
+
+                      <Border Height="1" Background="{DynamicResource OutlineVariantBrush}" />
+
+                      <Button Classes="BtnSubtle" HorizontalAlignment="Stretch"
+                              AutomationProperties.Name="打开全部字体与外观设置"
+                              Click="OnOpenAppearanceTypographySettingsClicked">
+                        <StackPanel Orientation="Horizontal" Spacing="6" HorizontalAlignment="Center">
+                          <PathIcon Data="{StaticResource IconTextFields}" Width="14" Height="14"
+                                    Foreground="{DynamicResource SecondaryBrush}" />
+                          <TextBlock Text="全部字体与外观设置..." Classes="LabelMd" />
+                        </StackPanel>
+                      </Button>
+                  </StackPanel>
+                </Flyout>
+              </Button.Flyout>
+              <TextBlock Text="Aa" Classes="LabelMd" FontWeight="SemiBold" />
+            </Button>
+
             <!-- Always-on-Top Lock Pin (Alt+T / Ctrl+Space) -->
             <Button Classes="BtnIcon" Classes.active="{Binding IsAlwaysOpenLocked}"
                     AutomationProperties.Name="窗口总在最前锁定"
@@ -261,19 +367,19 @@
                               BorderBrush="{DynamicResource OutlineVariantBrush}" BorderThickness="1"
                               ToolTip.Tip="{Binding DetectedColorHex}" />
                       <TextBlock Grid.Column="2"
-                                 ctrl:SearchHighlight.SourceText="{Binding SingleLineSummary}"
+                                 ctrl:SearchHighlight.SourceText="{Binding QuickPasteDisplaySummary}"
                                  ctrl:SearchHighlight.Query="{Binding $parent[Window].((vm:MainWindowViewModel)DataContext).EffectiveHighlightQuery}"
                                  ctrl:SearchHighlight.MatchMode="{Binding $parent[Window].((vm:MainWindowViewModel)DataContext).EffectiveHighlightMatchMode}"
                                  Classes="ClipSummary"
                                  Classes.mono="{Binding IsMonoPreview}"
                                  FontSize="{DynamicResource DynamicListFontSize}"
+                                 TextWrapping="{DynamicResource DynamicQuickPasteSummaryWrapping}"
                                  TextTrimming="CharacterEllipsis"
                                  VerticalAlignment="Center"
-                                 MaxLines="1" />
+                                 MaxLines="{DynamicResource DynamicQuickPasteSummaryMaxLines}" />
                     </Grid>
                     <TextBlock Text="{Binding QuickPasteMetaLine}"
-                               Classes="BodySm RowMetaText"
-                               FontSize="{DynamicResource DynamicListSubFontSize}"
+                               Classes="ClipMeta RowMetaText"
                                TextTrimming="CharacterEllipsis"
                                MaxLines="1" />
                   </StackPanel>
@@ -393,17 +499,15 @@
               <TextBlock Grid.Column="1" Text="UTF-8 · F3 隐藏/展开预览" Classes="MonoSm"
                          Foreground="{DynamicResource OnSurfaceVariantBrush}" />
             </Grid>
-            <Border Grid.Row="1" Height="76" CornerRadius="6" Padding="10,6"
+            <Border Grid.Row="1" Height="{DynamicResource DynamicQuickPreviewBoxHeight}" CornerRadius="6" Padding="10,6"
                     Background="{DynamicResource SurfaceContainerLowestBrush}"
                     BorderBrush="{DynamicResource OutlineVariantBrush}" BorderThickness="1">
-              <TextBlock Text="{Binding SelectedEntry.FullText}"
-                         Classes="ClipSummary"
-                         Classes.mono="{Binding SelectedEntry.IsMonoPreview}"
-                         FontSize="12"
-                         LineHeight="17"
-                         TextWrapping="Wrap"
-                         TextTrimming="CharacterEllipsis"
-                         MaxLines="4" />
+              <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+                <TextBlock Text="{Binding SelectedEntry.FullText}"
+                           Classes="QuickPreviewBody"
+                           Classes.mono="{Binding SelectedEntry.IsMonoPreview}"
+                           TextWrapping="Wrap" />
+              </ScrollViewer>
             </Border>
           </Grid>
 
@@ -529,14 +633,14 @@
               <TextBlock Grid.Column="1" Text="{Binding FileValidityBadge}" Classes="MonoSm"
                          Foreground="{DynamicResource SecondaryBrush}" />
             </Grid>
-            <Border Grid.Row="1" Height="76" CornerRadius="6" Padding="10,6"
+            <Border Grid.Row="1" Height="{DynamicResource DynamicQuickPreviewBoxHeight}" CornerRadius="6" Padding="10,6"
                     Background="{DynamicResource SurfaceContainerLowestBrush}"
                     BorderBrush="{DynamicResource OutlineVariantBrush}" BorderThickness="1">
-              <TextBlock Text="{Binding FormattedFilePathsPreview}"
-                         Classes="MonoSm"
-                         TextWrapping="Wrap"
-                         TextTrimming="CharacterEllipsis"
-                         MaxLines="4" />
+              <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Auto">
+                <TextBlock Text="{Binding FormattedFilePathsPreview}"
+                           Classes="QuickPreviewBody mono"
+                           TextWrapping="Wrap" />
+              </ScrollViewer>
             </Border>
           </Grid>
         </Panel>
