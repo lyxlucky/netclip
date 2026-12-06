@@ -1,12 +1,15 @@
+using System.Diagnostics;
 using System.Text;
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Abstractions;
 using NetClip.Core.Abstractions;
+using NetClip.Core.Logging;
 using NetClip.Core.Models;
 
 namespace NetClip.Core.Services;
 
 public sealed class ClipboardHistoryService : IClipboardHistoryService, IDisposable
 {
-    private const string LogCategory = nameof(ClipboardHistoryService);
     private static readonly TimeSpan DefaultSuppressionWindow = TimeSpan.FromMilliseconds(1800);
     public static readonly TimeSpan DefaultUndoImageGracePeriod = TimeSpan.FromSeconds(6);
 
@@ -17,7 +20,7 @@ public sealed class ClipboardHistoryService : IClipboardHistoryService, IDisposa
     private readonly IForegroundWindowService _foregroundWindowService;
     private readonly TimeProvider _timeProvider;
     private readonly IClipboardPrivacyInspector _privacyInspector;
-    private readonly IAppLogger _logger;
+    private readonly ILogger<ClipboardHistoryService> _logger;
     private readonly SemaphoreSlim _captureGate = new(1, 1);
 
     private readonly object _suppressionLock = new();
@@ -43,7 +46,7 @@ public sealed class ClipboardHistoryService : IClipboardHistoryService, IDisposa
         IForegroundWindowService foregroundWindowService,
         TimeProvider? timeProvider = null,
         IClipboardPrivacyInspector? privacyInspector = null,
-        IAppLogger? logger = null)
+        ILogger<ClipboardHistoryService>? logger = null)
     {
         _repository = repository;
         _settingsRepository = settingsRepository;
@@ -52,7 +55,7 @@ public sealed class ClipboardHistoryService : IClipboardHistoryService, IDisposa
         _foregroundWindowService = foregroundWindowService;
         _timeProvider = timeProvider ?? TimeProvider.System;
         _privacyInspector = privacyInspector ?? NullClipboardPrivacyInspector.Instance;
-        _logger = logger ?? NullAppLogger.Instance;
+        _logger = logger ?? NullLogger<ClipboardHistoryService>.Instance;
     }
 
     public event EventHandler? HistoryChanged;
@@ -87,15 +90,17 @@ public sealed class ClipboardHistoryService : IClipboardHistoryService, IDisposa
             var expired = await PruneExpiredAsync(ct).ConfigureAwait(false);
             if (expired > 0)
             {
-                _logger.LogInfo(LogCategory, $"Auto-expired {expired} unprotected clipboard entries older than {CurrentSettings.AutoExpireDays} days on startup.");
+                _logger.EntriesAutoExpired(expired, CurrentSettings.AutoExpireDays, "startup");
             }
         }
 
         EnsurePeriodicExpirationTimer(CurrentSettings.AutoExpireDays);
 
-        _logger.LogInfo(
-            LogCategory,
-            $"Initialized history service (MaxHistoryItems={CurrentSettings.MaxHistoryItems}, MaxClipSizeMB={CurrentSettings.MaxClipSizeMB}, AutoExpireDays={CurrentSettings.AutoExpireDays}, CaptureEnabled={CurrentSettings.CaptureEnabled}).");
+        _logger.HistoryServiceInitialized(
+            CurrentSettings.MaxHistoryItems,
+            CurrentSettings.MaxClipSizeMB,
+            CurrentSettings.AutoExpireDays,
+            CurrentSettings.CaptureEnabled);
     }
 
     public void PauseCaptureFor(TimeSpan duration)
@@ -124,7 +129,7 @@ public sealed class ClipboardHistoryService : IClipboardHistoryService, IDisposa
                 Timeout.InfiniteTimeSpan);
         }
 
-        _logger.LogInfo(LogCategory, $"Temporarily paused clipboard capture for {duration.TotalMinutes:F1} min (until {expiresAt:O}).");
+        _logger.CapturePausedTemporarily(duration.TotalMinutes, expiresAt);
         SettingsChanged?.Invoke(this, CurrentSettings);
     }
 
@@ -137,7 +142,7 @@ public sealed class ClipboardHistoryService : IClipboardHistoryService, IDisposa
             _pauseResumeTimer = null;
         }
 
-        _logger.LogInfo(LogCategory, "Temporary clipboard capture pause cleared.");
+        _logger.CapturePauseCleared("manual");
         SettingsChanged?.Invoke(this, CurrentSettings);
     }
 
@@ -148,6 +153,7 @@ public sealed class ClipboardHistoryService : IClipboardHistoryService, IDisposa
             return null;
         }
 
+        var sw = Stopwatch.GetTimestamp();
         await _captureGate.WaitAsync(ct).ConfigureAwait(false);
         try
         {
@@ -159,13 +165,13 @@ public sealed class ClipboardHistoryService : IClipboardHistoryService, IDisposa
             var sourceApp = _foregroundWindowService.GetForegroundProcessName();
             if (IsIgnoredApp(sourceApp))
             {
-                _logger.LogDebug(LogCategory, $"Skipped clipboard capture from ignored app '{sourceApp}'.");
+                _logger.CaptureSkippedIgnoredApp(sourceApp ?? string.Empty);
                 return null;
             }
 
             if (_privacyInspector.ShouldIgnoreCurrentClipboard(out var privacyReason))
             {
-                _logger.LogInfo(LogCategory, $"Skipped clipboard capture due to privacy clipboard format ({privacyReason ?? "unknown"}).");
+                _logger.CaptureSkippedPrivacyFormat(privacyReason ?? "unknown");
                 return null;
             }
 
@@ -202,15 +208,14 @@ public sealed class ClipboardHistoryService : IClipboardHistoryService, IDisposa
             var maxBytes = CurrentSettings.MaxClipSizeBytes;
             if (byteSize > maxBytes)
             {
-                _logger.LogWarning(
-                    LogCategory,
-                    $"Skipped {payload.ContentType} clipboard capture ({byteSize:N0} bytes) because it exceeds MaxClipSizeMB={CurrentSettings.MaxClipSizeMB} ({maxBytes:N0} bytes).");
+                _logger.CaptureSkippedSizeQuota(payload.ContentType.ToString(), byteSize, maxBytes);
                 return null;
             }
 
             var hash = ContentHashHelper.ComputeHash(payload);
             if (IsSuppressed(hash, payload.ContentType))
             {
+                _logger.CaptureSuppressedSelfWrite(payload.ContentType.ToString(), LogCorrelation.Hash8(hash));
                 return null;
             }
 
@@ -264,9 +269,7 @@ public sealed class ClipboardHistoryService : IClipboardHistoryService, IDisposa
 
                     if (formatsBytes + fmt.Data.Length > remainingBudget)
                     {
-                        _logger.LogWarning(
-                            LogCategory,
-                            $"Dropped rich format '{fmt.FormatName}' ({fmt.Data.Length:N0} bytes) to stay within MaxClipSizeMB={CurrentSettings.MaxClipSizeMB}.");
+                        _logger.CaptureSkippedSizeQuota($"RichFormat:{fmt.FormatName}", fmt.Data.Length, remainingBudget);
                         continue;
                     }
 
@@ -285,6 +288,16 @@ public sealed class ClipboardHistoryService : IClipboardHistoryService, IDisposa
                 .PruneOverflowAsync(Math.Max(10, CurrentSettings.MaxHistoryItems), ct)
                 .ConfigureAwait(false);
             await CleanupImagesAsync(removedImagePaths, ct).ConfigureAwait(false);
+
+            _logger.ClipboardEntryCaptured(
+                saved.Id,
+                saved.ContentType.ToString(),
+                saved.SemanticKind.ToString(),
+                saved.ByteSize,
+                LogCorrelation.Hash8(saved.ContentHash),
+                saved.SourceApp ?? string.Empty,
+                saved.GroupId,
+                Stopwatch.GetElapsedTime(sw).TotalMilliseconds);
 
             HistoryChanged?.Invoke(this, EventArgs.Empty);
             return saved with { AllowLanBroadcast = payload.AllowLanBroadcast };
@@ -331,7 +344,7 @@ public sealed class ClipboardHistoryService : IClipboardHistoryService, IDisposa
             imageBytes = await _imageStorage.ReadPngAsync(effectiveEntry.ImagePath, ct).ConfigureAwait(false);
             if (imageBytes is null || imageBytes.Length == 0)
             {
-                _logger.LogWarning(LogCategory, $"Failed to read stored image '{effectiveEntry.ImagePath}' for entry #{effectiveEntry.Id}.");
+                _logger.StoredImageReadFailed(LogCorrelation.FileNameOnly(effectiveEntry.ImagePath), effectiveEntry.Id);
                 return false;
             }
         }
@@ -349,11 +362,12 @@ public sealed class ClipboardHistoryService : IClipboardHistoryService, IDisposa
         if (!ok)
         {
             ClearSuppression();
-            _logger.LogWarning(LogCategory, $"Clipboard gateway failed to write entry #{entry.Id} ({effectiveEntry.ContentType}).");
+            _logger.ClipboardWritebackFailed(entry.Id, effectiveEntry.ContentType.ToString());
             return false;
         }
 
         await _repository.TouchLastUsedAsync(entry.Id, _timeProvider.GetUtcNow(), countAsPaste, ct).ConfigureAwait(false);
+        _logger.EntryCopiedToClipboard(entry.Id, effectiveEntry.ContentType.ToString(), asPlainText, countAsPaste);
         HistoryChanged?.Invoke(this, EventArgs.Empty);
         return true;
     }
@@ -382,7 +396,7 @@ public sealed class ClipboardHistoryService : IClipboardHistoryService, IDisposa
         if (!ok)
         {
             ClearSuppression();
-            _logger.LogWarning(LogCategory, "Clipboard gateway failed to write transient text.");
+            _logger.TransientTextWriteFailed(text.Length);
         }
 
         return ok;
@@ -407,9 +421,7 @@ public sealed class ClipboardHistoryService : IClipboardHistoryService, IDisposa
             var newSize = Encoding.UTF8.GetByteCount(newContent);
             if (newSize > CurrentSettings.MaxClipSizeBytes)
             {
-                _logger.LogWarning(
-                    LogCategory,
-                    $"Rejected text edit for entry #{id} ({newSize:N0} bytes) exceeding MaxClipSizeMB={CurrentSettings.MaxClipSizeMB}.");
+                _logger.CaptureSkippedSizeQuota($"EditText:#{id}", newSize, CurrentSettings.MaxClipSizeBytes);
                 return null;
             }
 
@@ -918,7 +930,7 @@ public sealed class ClipboardHistoryService : IClipboardHistoryService, IDisposa
         }
 
         HistoryChanged?.Invoke(this, EventArgs.Empty);
-        _logger.LogInfo(LogCategory, $"Restored {restored.Count} deleted clipboard entry(ies) via Undo.");
+        _logger.EntriesRestoredViaUndo(restored.Count);
         return restored;
     }
 
@@ -971,13 +983,11 @@ public sealed class ClipboardHistoryService : IClipboardHistoryService, IDisposa
         var result = await _imageStorage.CleanupOrphanImagesAsync(protectedNames, ct).ConfigureAwait(false);
         if (result.DeletedFileCount > 0)
         {
-            _logger.LogInfo(
-                LogCategory,
-                $"Orphan image cleanup removed {result.DeletedFileCount} unreferenced PNG file(s), reclaiming {result.ReclaimedBytes:N0} bytes.");
+            _logger.HistoryOrphanImagesCleaned(result.DeletedFileCount, result.ReclaimedBytes);
         }
         else
         {
-            _logger.LogDebug(LogCategory, "Orphan image cleanup found 0 unreferenced PNG files.");
+            _logger.HistoryOrphanImagesNoneFound();
         }
 
         return result;
@@ -1215,7 +1225,7 @@ public sealed class ClipboardHistoryService : IClipboardHistoryService, IDisposa
 
         if (transitioned)
         {
-            _logger.LogInfo(LogCategory, "Temporary clipboard capture pause expired; resuming capture.");
+            _logger.CapturePauseCleared("timer_expired");
             SettingsChanged?.Invoke(this, CurrentSettings);
         }
     }
@@ -1379,7 +1389,7 @@ public sealed class ClipboardHistoryService : IClipboardHistoryService, IDisposa
         }
         catch (Exception ex)
         {
-            _logger.LogWarning(LogCategory, $"Deferred cleanup of image '{imagePath}' failed.", ex);
+            _logger.DeferredImageCleanupFailed(ex, LogCorrelation.FileNameOnly(imagePath));
         }
     }
 
@@ -1431,12 +1441,12 @@ public sealed class ClipboardHistoryService : IClipboardHistoryService, IDisposa
             var expired = await PruneExpiredAsync(CancellationToken.None).ConfigureAwait(false);
             if (expired > 0)
             {
-                _logger.LogInfo(LogCategory, $"Periodic auto-expiration removed {expired} entries older than {CurrentSettings.AutoExpireDays} days.");
+                _logger.EntriesAutoExpired(expired, CurrentSettings.AutoExpireDays, "periodic");
             }
         }
         catch (Exception ex)
         {
-            _logger.LogWarning(LogCategory, $"Periodic auto-expiration failed: {ex.Message}");
+            _logger.PeriodicAutoExpireFailed(ex, ex.Message);
         }
     }
 

@@ -1,4 +1,8 @@
+using System.Diagnostics;
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Abstractions;
 using NetClip.Core.Abstractions;
+using NetClip.Core.Logging;
 using NetClip.Core.Models;
 
 namespace NetClip.Core.Services;
@@ -27,22 +31,20 @@ public sealed class PasteBlockedByElevationEventArgs : EventArgs
 /// </summary>
 public sealed class PasteExecutionCoordinator
 {
-    private const string LogCategory = nameof(PasteExecutionCoordinator);
-
     private readonly IClipboardHistoryService _historyService;
     private readonly IForegroundWindowService _foregroundWindowService;
-    private readonly IAppLogger _logger;
+    private readonly ILogger<PasteExecutionCoordinator> _logger;
 
     public event EventHandler<PasteBlockedByElevationEventArgs>? BlockedByElevation;
 
     public PasteExecutionCoordinator(
         IClipboardHistoryService historyService,
         IForegroundWindowService foregroundWindowService,
-        IAppLogger? logger = null)
+        ILogger<PasteExecutionCoordinator>? logger = null)
     {
         _historyService = historyService;
         _foregroundWindowService = foregroundWindowService;
-        _logger = logger ?? NullAppLogger.Instance;
+        _logger = logger ?? NullLogger<PasteExecutionCoordinator>.Instance;
     }
 
     public async Task<PasteExecutionResult> RestoreAndPasteToTargetAsync(
@@ -50,6 +52,8 @@ public sealed class PasteExecutionCoordinator
         string? fallbackProcessName = null,
         CancellationToken ct = default)
     {
+        using var scope = LogCorrelation.BeginPasteScope(_logger, out _);
+        var sw = Stopwatch.GetTimestamp();
         var settings = _historyService.CurrentSettings;
         var targetProcess = _foregroundWindowService.GetProcessNameForWindow(targetHwnd);
         if (string.IsNullOrWhiteSpace(targetProcess))
@@ -61,15 +65,25 @@ public sealed class PasteExecutionCoordinator
         var result = await _foregroundWindowService
             .RestoreAndPasteAsync(targetHwnd, shortcut, settings.PasteDelayMs, ct)
             .ConfigureAwait(false);
+        var elapsedMs = Stopwatch.GetElapsedTime(sw).TotalMilliseconds;
+
+        var procLabel = !string.IsNullOrWhiteSpace(result.TargetProcessName)
+            ? result.TargetProcessName!
+            : (!string.IsNullOrWhiteSpace(targetProcess) ? targetProcess! : "目标应用");
 
         if (result.BlockedByElevation)
         {
-            var procLabel = !string.IsNullOrWhiteSpace(result.TargetProcessName)
-                ? result.TargetProcessName!
-                : (!string.IsNullOrWhiteSpace(targetProcess) ? targetProcess! : "目标应用");
             var message = $"目标窗口 ({procLabel}) 以管理员运行，已复制到剪贴板，请手动粘贴";
-            _logger.LogWarning(LogCategory, $"UIPI blocked SendInput to elevated window '{procLabel}' (shortcut={shortcut}).");
+            _logger.AutoPasteBlockedByUipi(procLabel, shortcut.ToString(), elapsedMs);
             BlockedByElevation?.Invoke(this, new PasteBlockedByElevationEventArgs(result, procLabel, message));
+        }
+        else if (result.Succeeded)
+        {
+            _logger.AutoPasteCompleted(procLabel, shortcut.ToString(), settings.PasteDelayMs, true, elapsedMs);
+        }
+        else
+        {
+            _logger.AutoPasteFailed(procLabel, shortcut.ToString(), elapsedMs);
         }
 
         return result;

@@ -1,5 +1,8 @@
 using System.Collections.Concurrent;
 using System.Runtime.InteropServices;
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Abstractions;
+using NetClip.Platform.Windows.Logging;
 using NetClip.Platform.Windows.Native;
 
 namespace NetClip.Platform.Windows;
@@ -14,6 +17,7 @@ public sealed class WindowsMessageWindow : IDisposable
     private readonly object _stateGate = new();
     private readonly ConcurrentQueue<Action<Exception?>> _pendingActions = new();
     private readonly string _className = $"NetClipMessageWindow_{Guid.NewGuid():N}";
+    private readonly ILogger<WindowsMessageWindow> _logger;
     private readonly Thread _thread;
     private Win32Api.WndProcDelegate? _wndProcDelegate;
     private Exception? _initException;
@@ -34,8 +38,9 @@ public sealed class WindowsMessageWindow : IDisposable
         }
     }
 
-    public WindowsMessageWindow()
+    public WindowsMessageWindow(ILogger<WindowsMessageWindow>? logger = null)
     {
+        _logger = logger ?? NullLogger<WindowsMessageWindow>.Instance;
         _thread = new Thread(MessageLoop)
         {
             Name = "NetClip.Win32MessagePump",
@@ -50,6 +55,7 @@ public sealed class WindowsMessageWindow : IDisposable
         _ready.Wait();
         if (_initException is not null)
         {
+            _logger.MessageWindowInitFailed(_initException);
             throw new InvalidOperationException("Failed to initialize Windows message-only window.", _initException);
         }
     }
@@ -104,6 +110,8 @@ public sealed class WindowsMessageWindow : IDisposable
 
         if (!posted)
         {
+            var err = Marshal.GetLastWin32Error();
+            _logger.MessageWindowPostFailed(targetHwnd, err);
             var disposedErr = new ObjectDisposedException(nameof(WindowsMessageWindow));
             tcs.TrySetException(disposedErr);
         }
@@ -163,6 +171,8 @@ public sealed class WindowsMessageWindow : IDisposable
             {
                 _hwnd = hwnd;
             }
+
+            _logger.MessageWindowInitialized(hwnd, Environment.CurrentManagedThreadId);
         }
         catch (Exception ex)
         {
@@ -198,10 +208,14 @@ public sealed class WindowsMessageWindow : IDisposable
 
             // Fault any pending Invoke<T> callers so they never deadlock on shutdown
             var disposedEx = new ObjectDisposedException(nameof(WindowsMessageWindow));
+            var faultedCount = 0;
             while (_pendingActions.TryDequeue(out var pending))
             {
                 pending(disposedEx);
+                faultedCount++;
             }
+
+            _logger.MessageWindowExited(faultedCount);
 
             if (remainingHwnd != 0 && Win32Api.IsWindow(remainingHwnd))
             {
@@ -252,9 +266,10 @@ public sealed class WindowsMessageWindow : IDisposable
                     return Win32Api.DefWindowProcW(hWnd, msg, wParam, lParam);
             }
         }
-        catch
+        catch (Exception ex)
         {
             // Never let managed exceptions escape across the native Win32 WndProc boundary
+            _logger.WndProcExceptionCaught(ex, msg);
             return 0;
         }
     }

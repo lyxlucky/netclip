@@ -1,4 +1,7 @@
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Win32;
+using NetClip.Platform.Windows.Logging;
 
 namespace NetClip.Platform.Windows;
 
@@ -8,7 +11,7 @@ namespace NetClip.Platform.Windows;
 /// </summary>
 public static class WindowsAccentColorHelper
 {
-    public static string? TryGetSystemAccentColorHex()
+    public static string? TryGetSystemAccentColorHex(ILogger? logger = null)
     {
         if (!OperatingSystem.IsWindows())
         {
@@ -35,9 +38,9 @@ public static class WindowsAccentColorHelper
                 return DecodeArgbToHex(unchecked((uint)colorizationSigned));
             }
         }
-        catch
+        catch (Exception ex)
         {
-            // Ignore registry access failures
+            (logger ?? NullLogger.Instance).WindowsAccentColorReadFailed(ex.Message);
         }
 
         return null;

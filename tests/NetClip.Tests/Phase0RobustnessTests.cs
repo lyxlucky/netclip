@@ -10,6 +10,7 @@ using NetClip.Infrastructure.Data;
 using NetClip.Infrastructure.Logging;
 using NetClip.Infrastructure.Storage;
 using NetClip.Platform.Windows;
+using NetClip.Tests.TestHelpers;
 using Xunit;
 
 namespace NetClip.Tests;
@@ -24,7 +25,7 @@ public sealed class Phase0RobustnessTests : IAsyncLifetime
     private readonly FakeClipboardGateway _gateway = new();
     private readonly FakeForegroundWindowService _foreground = new();
     private readonly FakePrivacyInspector _privacy = new();
-    private readonly MemoryLogger _logger = new();
+    private readonly InMemoryLoggerProvider _logProvider = new();
     private readonly ManualTimeProvider _clock = new(new DateTimeOffset(2026, 12, 4, 14, 0, 0, TimeSpan.Zero));
     private readonly ClipboardHistoryService _service;
 
@@ -44,7 +45,7 @@ public sealed class Phase0RobustnessTests : IAsyncLifetime
             _foreground,
             _clock,
             _privacy,
-            _logger);
+            _logProvider.CreateLogger<ClipboardHistoryService>());
     }
 
     public async Task InitializeAsync() => await _service.InitializeAsync();
@@ -102,8 +103,8 @@ public sealed class Phase0RobustnessTests : IAsyncLifetime
         Assert.Empty(await _service.QueryAsync(new ClipboardQuery()));
 
         // Verify diagnostic log records the format reason and NEVER leaks the secret text
-        Assert.Contains(_logger.Entries, e => e.Message.Contains(reason, StringComparison.Ordinal));
-        Assert.DoesNotContain(_logger.Entries, e => e.Message.Contains("top-secret-browser-password-999", StringComparison.Ordinal));
+        Assert.Contains(_logProvider.Records, e => e.EventId.Id == 3011 && e.Message.Contains(reason, StringComparison.Ordinal));
+        Assert.DoesNotContain(_logProvider.Records, e => e.Message.Contains("top-secret-browser-password-999", StringComparison.Ordinal));
     }
 
     // --- 2. Cleanup Protection (Grouped + NeverAutoDelete + Pinned) ---
@@ -265,7 +266,7 @@ public sealed class Phase0RobustnessTests : IAsyncLifetime
         };
         var ok = await _service.CaptureCurrentClipboardAsync();
         Assert.NotNull(ok);
-        Assert.Contains(_logger.Entries, e => e.Level == AppLogLevel.Warning && e.Message.Contains("MaxClipSizeMB", StringComparison.Ordinal));
+        Assert.Contains(_logProvider.Records, e => e.Level == Microsoft.Extensions.Logging.LogLevel.Warning && e.EventId.Id == 3012);
     }
 
     [Fact]
@@ -586,19 +587,6 @@ public sealed class Phase0RobustnessTests : IAsyncLifetime
         {
             reason = ShouldIgnore ? Reason : null;
             return ShouldIgnore;
-        }
-    }
-
-    private sealed class MemoryLogger : IAppLogger
-    {
-        public List<(AppLogLevel Level, string Category, string Message, Exception? Exception)> Entries { get; } = new();
-        public string? LogsDirectory => null;
-
-        public void Log(AppLogLevel level, string category, string message, Exception? exception = null)
-            => Entries.Add((level, category, message, exception));
-
-        public void Dispose()
-        {
         }
     }
 

@@ -1,6 +1,9 @@
 using System.Buffers.Binary;
 using System.Runtime.InteropServices;
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Abstractions;
 using NetClip.Core.Abstractions;
+using NetClip.Platform.Windows.Logging;
 using NetClip.Platform.Windows.Native;
 
 namespace NetClip.Platform.Windows;
@@ -16,12 +19,14 @@ public sealed class WindowsClipboardPrivacyInspector : IClipboardPrivacyInspecto
     public const string CanIncludeInHistoryFormatName = "CanIncludeInClipboardHistory";
     public const string ClipboardViewerIgnoreFormatName = "Clipboard Viewer Ignore";
 
+    private readonly ILogger<WindowsClipboardPrivacyInspector> _logger;
     private readonly uint _excludeFromMonitorFormat;
     private readonly uint _canIncludeInHistoryFormat;
     private readonly uint _clipboardViewerIgnoreFormat;
 
-    public WindowsClipboardPrivacyInspector()
+    public WindowsClipboardPrivacyInspector(ILogger<WindowsClipboardPrivacyInspector>? logger = null)
     {
+        _logger = logger ?? NullLogger<WindowsClipboardPrivacyInspector>.Instance;
         if (OperatingSystem.IsWindows())
         {
             _excludeFromMonitorFormat = Win32Api.RegisterClipboardFormatW(ExcludeFromMonitorFormatName);
@@ -41,12 +46,14 @@ public sealed class WindowsClipboardPrivacyInspector : IClipboardPrivacyInspecto
         if (_excludeFromMonitorFormat != 0 && Win32Api.IsClipboardFormatAvailable(_excludeFromMonitorFormat))
         {
             reason = ExcludeFromMonitorFormatName;
+            _logger.PrivacyInspectorBlocked(reason);
             return true;
         }
 
         if (_clipboardViewerIgnoreFormat != 0 && Win32Api.IsClipboardFormatAvailable(_clipboardViewerIgnoreFormat))
         {
             reason = ClipboardViewerIgnoreFormatName;
+            _logger.PrivacyInspectorBlocked(reason);
             return true;
         }
 
@@ -55,6 +62,7 @@ public sealed class WindowsClipboardPrivacyInspector : IClipboardPrivacyInspecto
             if (IsCanIncludeInHistoryZero())
             {
                 reason = $"{CanIncludeInHistoryFormatName}=0";
+                _logger.PrivacyInspectorBlocked(reason);
                 return true;
             }
         }
@@ -143,6 +151,7 @@ public sealed class WindowsClipboardPrivacyInspector : IClipboardPrivacyInspecto
 
         // Format is present on the clipboard, and we couldn't inspect it due to transient lock:
         // fail closed so sensitive data is never persisted.
+        _logger.PrivacyInspectorOpenFailedFailClosed(4);
         return true;
     }
 }

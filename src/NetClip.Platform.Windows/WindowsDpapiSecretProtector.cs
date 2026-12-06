@@ -1,7 +1,10 @@
 using System.Runtime.InteropServices;
 using System.Security.Cryptography;
 using System.Text;
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Abstractions;
 using NetClip.Core.Abstractions;
+using NetClip.Platform.Windows.Logging;
 
 namespace NetClip.Platform.Windows;
 
@@ -13,16 +16,15 @@ namespace NetClip.Platform.Windows;
 /// </summary>
 public sealed class WindowsDpapiSecretProtector : ISecretProtector
 {
-    private const string LogCategory = nameof(WindowsDpapiSecretProtector);
     private const string Prefix = "dpapi:v1:";
     private const uint CryptProtectUiForbidden = 0x01;
     private static readonly byte[] EntropyBytes = Encoding.UTF8.GetBytes("NetClip.SecretProtector.v1");
 
-    private readonly IAppLogger _logger;
+    private readonly ILogger<WindowsDpapiSecretProtector> _logger;
 
-    public WindowsDpapiSecretProtector(IAppLogger? logger = null)
+    public WindowsDpapiSecretProtector(ILogger<WindowsDpapiSecretProtector>? logger = null)
     {
-        _logger = logger ?? NullAppLogger.Instance;
+        _logger = logger ?? NullLogger<WindowsDpapiSecretProtector>.Instance;
     }
 
     public string Protect(string plaintext)
@@ -66,13 +68,13 @@ public sealed class WindowsDpapiSecretProtector : ISecretProtector
                     out outBlob))
             {
                 var win32Error = Marshal.GetLastWin32Error();
-                _logger.LogError(LogCategory, $"Windows DPAPI CryptProtectData failed (Win32 error {win32Error}). Refusing to persist plaintext secret.");
+                _logger.DpapiProtectFailed(win32Error);
                 throw new CryptographicException($"Windows DPAPI CryptProtectData failed with Win32 error {win32Error}.");
             }
 
             if (outBlob.cbData <= 0 || outBlob.pbData == IntPtr.Zero)
             {
-                _logger.LogError(LogCategory, "Windows DPAPI CryptProtectData returned an empty buffer.");
+                _logger.DpapiProtectEmptyBuffer();
                 throw new CryptographicException("Windows DPAPI CryptProtectData returned an empty buffer.");
             }
 
@@ -127,7 +129,7 @@ public sealed class WindowsDpapiSecretProtector : ISecretProtector
         }
         catch (FormatException)
         {
-            _logger.LogWarning(LogCategory, "Stored DPAPI secret has invalid Base64 payload.");
+            _logger.DpapiInvalidBase64();
             return string.Empty;
         }
 
@@ -159,9 +161,7 @@ public sealed class WindowsDpapiSecretProtector : ISecretProtector
                     out outBlob))
             {
                 var win32Error = Marshal.GetLastWin32Error();
-                _logger.LogWarning(
-                    LogCategory,
-                    $"Windows DPAPI CryptUnprotectData failed (Win32 error {win32Error}). Database may have been migrated from another user/machine.");
+                _logger.DpapiUnprotectFailed(win32Error);
                 return string.Empty;
             }
 

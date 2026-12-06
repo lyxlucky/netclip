@@ -1,7 +1,10 @@
 using System.Runtime.InteropServices;
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Abstractions;
 using NetClip.Core.Abstractions;
 using NetClip.Core.Models;
 using NetClip.Core.Services;
+using NetClip.Platform.Windows.Logging;
 using NetClip.Platform.Windows.Native;
 
 namespace NetClip.Platform.Windows;
@@ -18,6 +21,7 @@ public sealed class WindowsGlobalHotkeyService : IGlobalHotkeyService
     private const int MaxWin32HotkeyId = 0xBFFF;
 
     private readonly WindowsMessageWindow _messageWindow;
+    private readonly ILogger<WindowsGlobalHotkeyService> _logger;
     private readonly object _lock = new();
     private readonly Dictionary<string, int> _actionToId = new(StringComparer.Ordinal);
     private readonly Dictionary<int, string> _idToAction = new();
@@ -29,9 +33,12 @@ public sealed class WindowsGlobalHotkeyService : IGlobalHotkeyService
     public event EventHandler? HotkeyPressed;
     public event EventHandler<HotkeyPressedEventArgs>? NamedHotkeyPressed;
 
-    public WindowsGlobalHotkeyService(WindowsMessageWindow messageWindow)
+    public WindowsGlobalHotkeyService(
+        WindowsMessageWindow messageWindow,
+        ILogger<WindowsGlobalHotkeyService>? logger = null)
     {
         _messageWindow = messageWindow;
+        _logger = logger ?? NullLogger<WindowsGlobalHotkeyService>.Instance;
         _messageWindow.HotkeyTriggered += OnHotkeyTriggered;
     }
 
@@ -91,6 +98,7 @@ public sealed class WindowsGlobalHotkeyService : IGlobalHotkeyService
                         }
 
                         Win32Api.UnregisterHotKey(hwnd, existingId);
+                _logger.HotkeyUnregistered(actionId, existingId);
                         _actionToId.Remove(actionId);
                         _idToAction.Remove(existingId);
                         _actionToBinding.Remove(actionId);
@@ -102,6 +110,7 @@ public sealed class WindowsGlobalHotkeyService : IGlobalHotkeyService
                     }
                 }
 
+                var gestureLabel = AppSettings.FormatHotkey(modifiers, key);
                 if (Win32Api.RegisterHotKey(hwnd, targetId, nativeModifiers, vk))
                 {
                     lock (_lock)
@@ -111,15 +120,18 @@ public sealed class WindowsGlobalHotkeyService : IGlobalHotkeyService
                         _actionToBinding[actionId] = (nativeModifiers, vk);
                     }
 
+                    _logger.HotkeyRegistered(actionId, gestureLabel, targetId);
                     return new HotkeyRegistrationResult(true);
                 }
 
                 var err = Marshal.GetLastWin32Error();
 
                 // Roll back to previous working hotkey so failed rebind never leaves user without a hotkey
+                var rolledBack = false;
                 if (hadPrevious && previousBinding.HasValue &&
                     Win32Api.RegisterHotKey(hwnd, targetId, previousBinding.Value.NativeModifiers, previousBinding.Value.VirtualKey))
                 {
+                    rolledBack = true;
                     lock (_lock)
                     {
                         _actionToId[actionId] = targetId;
@@ -135,6 +147,7 @@ public sealed class WindowsGlobalHotkeyService : IGlobalHotkeyService
                     }
                 }
 
+                _logger.HotkeyRegistrationFailed(actionId, gestureLabel, err, rolledBack);
                 var reason = err == 1409
                     ? "该快捷键已被其他程序占用，请更换组合键。"
                     : $"注册全局热键失败 (Win32 错误码: {err})。";
@@ -170,6 +183,7 @@ public sealed class WindowsGlobalHotkeyService : IGlobalHotkeyService
                 }
 
                 Win32Api.UnregisterHotKey(hwnd, existingId);
+                _logger.HotkeyUnregistered(actionId, existingId);
             });
         }
         catch (ObjectDisposedException)
@@ -208,6 +222,8 @@ public sealed class WindowsGlobalHotkeyService : IGlobalHotkeyService
                 {
                     Win32Api.UnregisterHotKey(hwnd, id);
                 }
+
+                _logger.HotkeysBulkUnregistered(idsToUnregister.Count, $"prefix:{prefix}");
             });
         }
         catch (ObjectDisposedException)
@@ -241,6 +257,8 @@ public sealed class WindowsGlobalHotkeyService : IGlobalHotkeyService
                 {
                     Win32Api.UnregisterHotKey(hwnd, id);
                 }
+
+                _logger.HotkeysBulkUnregistered(ids.Count, "all");
             });
         }
         catch (ObjectDisposedException)
@@ -307,6 +325,8 @@ public sealed class WindowsGlobalHotkeyService : IGlobalHotkeyService
         {
             return;
         }
+
+        _logger.HotkeyTriggered(actionId, id);
 
         if (string.Equals(actionId, HotkeyActionIds.QuickPaste, StringComparison.Ordinal))
         {

@@ -241,6 +241,73 @@ public sealed class LoggingAndDiagnosticsTests : IDisposable
         Assert.True(saved.Id > 0);
     }
 
+    [Fact]
+    public async Task Phase2_CoreCaptureAndPasteCoordinator_EmitCorrelationScopedEventsWithoutLeakingContent()
+    {
+        const string secretText = "PRIVATE_API_TOKEN_994422_DO_NOT_LOG";
+        var dbPath = Path.Combine(_tempDir, "phase2.db");
+        var imgDir = Path.Combine(_tempDir, "phase2_images");
+        var provider = new InMemoryLoggerProvider();
+
+        var connFactory = new SqliteConnectionFactory(dbPath, pooling: false, logger: provider.CreateLogger<SqliteConnectionFactory>());
+        var repo = new SqliteClipboardRepository(connFactory, provider.CreateLogger<SqliteClipboardRepository>());
+        var settingsRepo = new SqliteSettingsRepository(connFactory, logger: provider.CreateLogger<SqliteSettingsRepository>());
+        var imageStorage = new LocalImageStorageService(imgDir, provider.CreateLogger<LocalImageStorageService>());
+        var gateway = new StubGateway { NextPayload = new ClipboardPayload { ContentType = ClipboardContentType.Text, TextContent = secretText } };
+        var fg = new StubForeground { BlockByElevation = true, ProcessName = "Taskmgr" };
+        using var history = new ClipboardHistoryService(
+            repo,
+            settingsRepo,
+            imageStorage,
+            gateway,
+            fg,
+            logger: provider.CreateLogger<ClipboardHistoryService>());
+        await history.InitializeAsync();
+
+        ClipboardEntry? captured;
+        using (LogCorrelation.BeginCaptureScope(provider.CreateLogger("CaptureTest"), out var capId))
+        {
+            captured = await history.CaptureCurrentClipboardAsync();
+            Assert.NotNull(captured);
+            Assert.Contains(provider.Records, r =>
+                r.EventId.Id == 3014 &&
+                r.Properties.TryGetValue(LogCorrelation.CorrelationIdPropertyName, out var cid) &&
+                string.Equals(cid?.ToString(), capId, StringComparison.Ordinal));
+        }
+
+        var coordinator = new PasteExecutionCoordinator(history, fg, provider.CreateLogger<PasteExecutionCoordinator>());
+        var pasteRes = await coordinator.PasteEntryToTargetAsync(captured!, targetHwnd: 0x1234, allowAutoPaste: true);
+        Assert.True(pasteRes.BlockedByElevation);
+        Assert.Contains(provider.Records, r =>
+            r.EventId.Id == 3031 &&
+            r.Level == LogLevel.Warning &&
+            r.Properties.TryGetValue(LogCorrelation.CorrelationIdPropertyName, out var pid) &&
+            pid?.ToString()?.StartsWith("paste:") == true);
+
+        Assert.All(provider.Records, r => Assert.DoesNotContain(secretText, r.Message));
+    }
+
+    private sealed class StubGateway : IClipboardGateway
+    {
+        public ClipboardPayload? NextPayload { get; set; }
+        public Task<ClipboardPayload?> ReadAsync(CancellationToken ct = default) => Task.FromResult(NextPayload);
+        public Task<bool> WriteAsync(ClipboardEntry entry, byte[]? imageBytes = null, CancellationToken ct = default) => Task.FromResult(true);
+    }
+
+    private sealed class StubForeground : IForegroundWindowService
+    {
+        public bool BlockByElevation { get; set; }
+        public string ProcessName { get; set; } = "Code";
+        public nint CaptureForegroundWindow() => 0x1234;
+        public string? GetForegroundProcessName() => ProcessName;
+        public string? GetProcessNameForWindow(nint windowHandle) => ProcessName;
+        public Task RestoreAndPasteAsync(nint targetWindowHandle, CancellationToken ct = default) => Task.CompletedTask;
+        public Task<PasteExecutionResult> RestoreAndPasteAsync(nint targetWindowHandle, PasteShortcutStyle shortcut, int delayMs = 70, CancellationToken ct = default)
+            => Task.FromResult(new PasteExecutionResult(!BlockByElevation, BlockByElevation, ProcessName, shortcut));
+        public void BringWindowToFront(nint windowHandle) { }
+        public void TryEnableRoundedGlassWindow(nint windowHandle) { }
+    }
+
     private sealed class TestManualTimeProvider : TimeProvider
     {
         private readonly object _lock = new();

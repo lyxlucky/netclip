@@ -1,9 +1,12 @@
+using System.Diagnostics;
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Input.Platform;
 using Avalonia.Media.Imaging;
 using Avalonia.Platform.Storage;
 using Avalonia.Threading;
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Abstractions;
 using NetClip.Core.Abstractions;
 using NetClip.Core.Models;
 
@@ -11,17 +14,16 @@ namespace NetClip.App.Services;
 
 public sealed class AvaloniaClipboardGateway : IClipboardGateway
 {
-    private const string LogCategory = nameof(AvaloniaClipboardGateway);
-    private readonly IAppLogger _logger;
+    private readonly ILogger<AvaloniaClipboardGateway> _logger;
     private readonly IRichClipboardFormatService _richFormatService;
     private Func<TopLevel?> _topLevelProvider;
 
     public AvaloniaClipboardGateway(
         IRichClipboardFormatService? richFormatService = null,
-        IAppLogger? logger = null)
+        ILogger<AvaloniaClipboardGateway>? logger = null)
     {
         _richFormatService = richFormatService ?? NullRichClipboardFormatService.Instance;
-        _logger = logger ?? NullAppLogger.Instance;
+        _logger = logger ?? NullLogger<AvaloniaClipboardGateway>.Instance;
         _topLevelProvider = () => null;
     }
 
@@ -94,7 +96,7 @@ public sealed class AvaloniaClipboardGateway : IClipboardGateway
                         }
                         catch (Exception ex)
                         {
-                            _logger.LogDebug(LogCategory, $"Optional rich format capture failed ({ex.Message}); proceeding with plain text.");
+                            _logger.LogDebug(new EventId(2050, "OptionalRichFormatCaptureFailed"), "Optional rich format capture failed ({ErrorMessage}); proceeding with plain text.", ex.Message);
                         }
 
                         return new ClipboardPayload
@@ -109,12 +111,12 @@ public sealed class AvaloniaClipboardGateway : IClipboardGateway
                 }
                 catch (Exception ex) when (attempt < 3)
                 {
-                    _logger.LogDebug(LogCategory, $"Clipboard read attempt {attempt + 1} failed ({ex.GetType().Name}: {ex.Message}); retrying.");
+                    _logger.LogDebug(new EventId(2051, "AvaloniaClipboardReadRetry"), "Clipboard read attempt {Attempt} failed ({ExceptionType}: {ErrorMessage}); retrying.", attempt + 1, ex.GetType().Name, ex.Message);
                     await Task.Delay(50 * (attempt + 1), ct);
                 }
                 catch (Exception ex)
                 {
-                    _logger.LogWarning(LogCategory, "Clipboard read failed after retries.", ex);
+                    _logger.LogWarning(new EventId(2052, "AvaloniaClipboardReadFailed"), ex, "Clipboard read failed after retries.");
                     return null;
                 }
             }
@@ -159,7 +161,7 @@ public sealed class AvaloniaClipboardGateway : IClipboardGateway
                                 return true;
                             }
 
-                            _logger.LogDebug(LogCategory, $"Rich format write fallback to plain text for entry #{entry.Id}.");
+                            _logger.LogDebug(new EventId(2053, "AvaloniaRichFormatFallback"), "Rich format write fallback to plain text for entry #{EntryId}.", entry.Id);
                         }
 
                         await clipboard.SetTextAsync(entry.TextContent);
@@ -223,7 +225,7 @@ public sealed class AvaloniaClipboardGateway : IClipboardGateway
             }
             catch (Exception ex)
             {
-                _logger.LogWarning(LogCategory, $"Clipboard write failed for entry #{entry.Id} ({entry.ContentType}).", ex);
+                _logger.LogWarning(new EventId(2054, "AvaloniaClipboardWriteFailed"), ex, "Clipboard write failed for entry #{EntryId} ({ContentType}).", entry.Id, entry.ContentType);
                 return false;
             }
         });

@@ -1,8 +1,12 @@
 using System.Buffers.Binary;
+using System.Diagnostics;
 using System.Runtime.InteropServices;
 using System.Text;
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Abstractions;
 using NetClip.Core.Abstractions;
 using NetClip.Core.Models;
+using NetClip.Platform.Windows.Logging;
 using NetClip.Platform.Windows.Native;
 
 namespace NetClip.Platform.Windows;
@@ -18,7 +22,6 @@ namespace NetClip.Platform.Windows;
 /// </summary>
 public sealed class WindowsClipboardGateway : IClipboardGateway
 {
-    private const string LogCategory = nameof(WindowsClipboardGateway);
     private const int MaxSingleFormatBytes = 64 * 1024 * 1024;
     private const int MaxRichFormatBytes = 16 * 1024 * 1024;
     private const int MaxImageDimension = 16384;
@@ -26,7 +29,7 @@ public sealed class WindowsClipboardGateway : IClipboardGateway
     private readonly WindowsMessageWindow _messageWindow;
     private readonly Func<byte[], (byte[] PngBytes, int Width, int Height)?>? _bmpToPngConverter;
     private readonly Func<byte[], byte[]?>? _pngToDibConverter;
-    private readonly IAppLogger _logger;
+    private readonly ILogger<WindowsClipboardGateway> _logger;
 
     private readonly uint _pngFormatId;
     private readonly uint _htmlFormatId;
@@ -44,12 +47,12 @@ public sealed class WindowsClipboardGateway : IClipboardGateway
         WindowsMessageWindow messageWindow,
         Func<byte[], (byte[] PngBytes, int Width, int Height)?>? bmpToPngConverter = null,
         Func<byte[], byte[]?>? pngToDibConverter = null,
-        IAppLogger? logger = null)
+        ILogger<WindowsClipboardGateway>? logger = null)
     {
         _messageWindow = messageWindow;
         _bmpToPngConverter = bmpToPngConverter;
         _pngToDibConverter = pngToDibConverter;
-        _logger = logger ?? NullAppLogger.Instance;
+        _logger = logger ?? NullLogger<WindowsClipboardGateway>.Instance;
 
         if (OperatingSystem.IsWindows())
         {
@@ -100,13 +103,47 @@ public sealed class WindowsClipboardGateway : IClipboardGateway
 
     private ClipboardPayload? ReadAtomicInternal(CancellationToken ct)
     {
+        var sw = Stopwatch.GetTimestamp();
         if (!TryOpenClipboard(ct))
         {
             return null;
         }
 
+        ClipboardPayload? result = null;
         try
         {
+            result = ReadAtomicLocked();
+            return result;
+        }
+        catch (Exception ex)
+        {
+            _logger.Win32ClipboardReadFailed(ex, ex.Message);
+            return null;
+        }
+        finally
+        {
+            Win32Api.CloseClipboard();
+            if (result is not null)
+            {
+                var elapsedMs = Stopwatch.GetElapsedTime(sw).TotalMilliseconds;
+                if (elapsedMs > WindowsLogEvents.SlowClipboardIoThresholdMs)
+                {
+                    _logger.Win32ClipboardReadSlow(result.ContentType.ToString(), elapsedMs);
+                }
+                else
+                {
+                    _logger.Win32ClipboardReadCompleted(
+                        result.ContentType.ToString(),
+                        result.AdditionalFormats.Count,
+                        result.AllowLanBroadcast,
+                        elapsedMs);
+                }
+            }
+        }
+    }
+
+    private ClipboardPayload? ReadAtomicLocked()
+    {
             // 1. Atomic privacy inspection inside the same clipboard lock
             if (IsClipboardPrivacyBlockedLocked())
             {
@@ -198,16 +235,6 @@ public sealed class WindowsClipboardGateway : IClipboardGateway
             }
 
             return null;
-        }
-        catch (Exception ex)
-        {
-            _logger.LogWarning(LogCategory, $"Atomic clipboard read failed: {ex.Message}");
-            return null;
-        }
-        finally
-        {
-            Win32Api.CloseClipboard();
-        }
     }
 
     private bool WriteAtomicInternal(
@@ -217,6 +244,7 @@ public sealed class WindowsClipboardGateway : IClipboardGateway
         bool asPlainText,
         CancellationToken ct)
     {
+        var sw = Stopwatch.GetTimestamp();
         // Pre-prepare payloads before locking/emptying clipboard
         byte[]? unicodeBytes = null;
         List<(uint FormatId, byte[] Payload)>? preparedRich = null;
@@ -276,6 +304,7 @@ public sealed class WindowsClipboardGateway : IClipboardGateway
             return false;
         }
 
+        var wroteAny = false;
         try
         {
             if (!Win32Api.EmptyClipboard())
@@ -283,7 +312,6 @@ public sealed class WindowsClipboardGateway : IClipboardGateway
                 return false;
             }
 
-            var wroteAny = false;
             if (entry.ContentType == ClipboardContentType.Text && unicodeBytes is not null)
             {
                 wroteAny = TrySetFormatLocked(Win32Api.CF_UNICODETEXT, unicodeBytes);
@@ -344,6 +372,16 @@ public sealed class WindowsClipboardGateway : IClipboardGateway
             var seq = Win32Api.GetClipboardSequenceNumber();
             Volatile.Write(ref _lastWrittenSequenceNumber, seq);
             Volatile.Write(ref _hasWrittenSequenceNumber, 1);
+
+            var elapsedMs = Stopwatch.GetElapsedTime(sw).TotalMilliseconds;
+            if (wroteAny)
+            {
+                _logger.Win32ClipboardWriteCompleted(entry.Id, entry.ContentType.ToString(), seq, elapsedMs);
+            }
+            else
+            {
+                _logger.Win32ClipboardWriteFailed(entry.Id, entry.ContentType.ToString(), elapsedMs);
+            }
         }
     }
 

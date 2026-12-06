@@ -10,6 +10,7 @@ using NetClip.App.Services;
 using NetClip.App.ViewModels;
 using NetClip.App.Views;
 using NetClip.Core.Abstractions;
+using NetClip.Core.Logging;
 using NetClip.Core.Models;
 using NetClip.Core.Services;
 using NetClip.Infrastructure.Data;
@@ -133,22 +134,25 @@ public partial class App : Application
         if (OperatingSystem.IsWindows())
         {
             services.AddSingleton<IOcrService, WindowsMediaOcrService>();
-            services.AddSingleton<ISecretProtector>(sp => new WindowsDpapiSecretProtector(sp.GetRequiredService<IAppLogger>()));
+            services.AddSingleton<ISecretProtector, WindowsDpapiSecretProtector>();
             services.AddSingleton<WindowsMessageWindow>();
             services.AddSingleton<WindowsClipboardGateway>(sp => new WindowsClipboardGateway(
                 sp.GetRequiredService<WindowsMessageWindow>(),
                 bmpToPngConverter: ConvertBmpBytesToPng,
                 pngToDibConverter: null,
-                logger: sp.GetRequiredService<IAppLogger>()));
+                logger: sp.GetRequiredService<ILogger<WindowsClipboardGateway>>()));
             services.AddSingleton<IClipboardGateway>(sp => sp.GetRequiredService<WindowsClipboardGateway>());
             services.AddSingleton<IClipboardMonitor>(sp => new WindowsClipboardMonitor(
                 sp.GetRequiredService<WindowsMessageWindow>(),
-                sp.GetRequiredService<WindowsClipboardGateway>().IsSelfWrittenSequence));
+                sp.GetRequiredService<WindowsClipboardGateway>().IsSelfWrittenSequence,
+                sp.GetRequiredService<ILogger<WindowsClipboardMonitor>>()));
             services.AddSingleton<IClipboardPrivacyInspector, WindowsClipboardPrivacyInspector>();
             services.AddSingleton<IRichClipboardFormatService, WindowsRichClipboardFormatService>();
             services.AddSingleton<IGlobalHotkeyService, WindowsGlobalHotkeyService>();
             services.AddSingleton<IForegroundWindowService>(sp =>
-                new WindowsForegroundWindowService(sp.GetRequiredService<WindowsMessageWindow>()));
+                new WindowsForegroundWindowService(
+                    sp.GetRequiredService<WindowsMessageWindow>(),
+                    sp.GetRequiredService<ILogger<WindowsForegroundWindowService>>()));
             services.AddSingleton<IStartupRegistrationService, WindowsStartupService>();
         }
         else
@@ -590,8 +594,12 @@ public partial class App : Application
             }
 
             // Attach clipboard monitor & global hotkeys BEFORE showing Onboarding so capture and hotkeys work immediately
+            var appMelLogger = _serviceProvider?.GetService<ILogger<App>>();
             _clipboardMonitor.ClipboardChanged += async (_, _) =>
             {
+                using var captureScope = appMelLogger is not null
+                    ? LogCorrelation.BeginCaptureScope(appMelLogger, out _)
+                    : null;
                 try
                 {
                     var captured = await _historyService.CaptureCurrentClipboardAsync();

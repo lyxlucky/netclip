@@ -1,7 +1,10 @@
 using System.Diagnostics;
 using System.Runtime.InteropServices;
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Abstractions;
 using NetClip.Core.Abstractions;
 using NetClip.Core.Models;
+using NetClip.Platform.Windows.Logging;
 using NetClip.Platform.Windows.Native;
 
 namespace NetClip.Platform.Windows;
@@ -37,18 +40,23 @@ public sealed class WindowsForegroundWindowService : IForegroundWindowService, I
     private readonly int _currentProcessId = Environment.ProcessId;
     private readonly bool _isCurrentProcessElevated = CheckCurrentProcessElevated();
     private readonly WindowsMessageWindow? _messageWindow;
+    private readonly ILogger<WindowsForegroundWindowService> _logger;
     private Win32Api.WinEventDelegate? _winEventDelegate;
     private nint _foregroundWinEventHook;
     private long _lastValidExternalHwnd;
     private bool _disposed;
 
-    public WindowsForegroundWindowService(WindowsMessageWindow? messageWindow = null)
+    public WindowsForegroundWindowService(
+        WindowsMessageWindow? messageWindow = null,
+        ILogger<WindowsForegroundWindowService>? logger = null)
     {
         _messageWindow = messageWindow;
+        _logger = logger ?? NullLogger<WindowsForegroundWindowService>.Instance;
         if (OperatingSystem.IsWindows())
         {
             TryTrackCandidate(Win32Api.GetForegroundWindow());
             InstallForegroundHook();
+            _logger.ForegroundServiceInitialized(_isCurrentProcessElevated, _foregroundWinEventHook != 0);
         }
     }
 
@@ -367,7 +375,7 @@ public sealed class WindowsForegroundWindowService : IForegroundWindowService, I
         return TryGetMsaaCaretPosition(hwnd);
     }
 
-    private static ScreenPoint? TryGetMsaaCaretPosition(nint hwnd)
+    private ScreenPoint? TryGetMsaaCaretPosition(nint hwnd)
     {
         if (!OperatingSystem.IsWindows())
         {
@@ -394,9 +402,9 @@ public sealed class WindowsForegroundWindowService : IForegroundWindowService, I
                 }
             }
         }
-        catch
+        catch (Exception ex)
         {
-            // Ignore COM / cross-process marshaling failures
+            _logger.MsaaCaretLookupFailed(hwnd, ex.Message);
         }
 
         return null;
@@ -515,6 +523,7 @@ public sealed class WindowsForegroundWindowService : IForegroundWindowService, I
             focusConfirmed = IsWindowForegroundOrSameProcess(targetWindowHandle, targetPid);
             if (!focusConfirmed)
             {
+                _logger.ForegroundFocusRestoreTimedOut(targetProcess ?? "(unknown)", targetWindowHandle, safeDelay);
                 return new PasteExecutionResult(
                     Succeeded: false,
                     BlockedByElevation: false,
@@ -584,8 +593,9 @@ public sealed class WindowsForegroundWindowService : IForegroundWindowService, I
             var preference = Win32Api.DWMWCP_ROUND;
             _ = Win32Api.DwmSetWindowAttribute(windowHandle, Win32Api.DWMWA_WINDOW_CORNER_PREFERENCE, ref preference, sizeof(int));
         }
-        catch
+        catch (Exception ex)
         {
+            _logger.DwmWindowAttributeFailed(windowHandle, "DWMWA_WINDOW_CORNER_PREFERENCE", ex.Message);
         }
     }
 
@@ -601,8 +611,9 @@ public sealed class WindowsForegroundWindowService : IForegroundWindowService, I
             var cloakValue = cloaked ? 1 : 0;
             _ = Win32Api.DwmSetWindowAttribute(windowHandle, Win32Api.DWMWA_CLOAK, ref cloakValue, sizeof(int));
         }
-        catch
+        catch (Exception ex)
         {
+            _logger.DwmWindowAttributeFailed(windowHandle, "DWMWA_CLOAK", ex.Message);
         }
     }
 
@@ -769,7 +780,7 @@ public sealed class WindowsForegroundWindowService : IForegroundWindowService, I
         }
     }
 
-    private static bool SendPasteShortcut(PasteShortcutStyle shortcut)
+    private bool SendPasteShortcut(PasteShortcutStyle shortcut)
     {
         var inputs = new List<Win32Api.INPUT>(18);
 
@@ -822,6 +833,11 @@ public sealed class WindowsForegroundWindowService : IForegroundWindowService, I
 
         var arr = inputs.ToArray();
         var sent = Win32Api.SendInput((uint)arr.Length, arr, Marshal.SizeOf<Win32Api.INPUT>());
+        if (sent != arr.Length)
+        {
+            _logger.SendInputIncomplete(sent, arr.Length, shortcut.ToString(), Marshal.GetLastWin32Error());
+        }
+
         return sent == arr.Length;
     }
 

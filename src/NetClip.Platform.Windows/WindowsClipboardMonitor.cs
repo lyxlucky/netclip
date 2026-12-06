@@ -1,4 +1,8 @@
+using System.Runtime.InteropServices;
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Abstractions;
 using NetClip.Core.Abstractions;
+using NetClip.Platform.Windows.Logging;
 using NetClip.Platform.Windows.Native;
 
 namespace NetClip.Platform.Windows;
@@ -9,6 +13,7 @@ public sealed class WindowsClipboardMonitor : IClipboardMonitor
 
     private readonly WindowsMessageWindow _messageWindow;
     private readonly Func<uint, bool>? _isSelfWrittenSequence;
+    private readonly ILogger<WindowsClipboardMonitor> _logger;
     private readonly object _gate = new();
     private readonly Timer _debounceTimer;
     private uint _lastObservedSequenceNumber;
@@ -20,10 +25,12 @@ public sealed class WindowsClipboardMonitor : IClipboardMonitor
 
     public WindowsClipboardMonitor(
         WindowsMessageWindow messageWindow,
-        Func<uint, bool>? isSelfWrittenSequence = null)
+        Func<uint, bool>? isSelfWrittenSequence = null,
+        ILogger<WindowsClipboardMonitor>? logger = null)
     {
         _messageWindow = messageWindow;
         _isSelfWrittenSequence = isSelfWrittenSequence;
+        _logger = logger ?? NullLogger<WindowsClipboardMonitor>.Instance;
         _debounceTimer = new Timer(OnDebounceElapsed, null, Timeout.Infinite, Timeout.Infinite);
         _messageWindow.ClipboardUpdated += OnRawClipboardUpdated;
     }
@@ -38,9 +45,14 @@ public sealed class WindowsClipboardMonitor : IClipboardMonitor
             }
         }
 
-        var added = _messageWindow.Invoke(hwnd => Win32Api.AddClipboardFormatListener(hwnd));
+        var (added, hwnd, win32Error) = _messageWindow.Invoke(h =>
+        {
+            var ok = Win32Api.AddClipboardFormatListener(h);
+            return (ok, h, ok ? 0 : Marshal.GetLastWin32Error());
+        });
         if (!added)
         {
+            _logger.AddClipboardFormatListenerFailed(hwnd, win32Error);
             return;
         }
 
@@ -50,7 +62,7 @@ public sealed class WindowsClipboardMonitor : IClipboardMonitor
             {
                 try
                 {
-                    _messageWindow.Invoke(hwnd => Win32Api.RemoveClipboardFormatListener(hwnd));
+                    _messageWindow.Invoke(h => Win32Api.RemoveClipboardFormatListener(h));
                 }
                 catch (ObjectDisposedException)
                 {
@@ -60,6 +72,8 @@ public sealed class WindowsClipboardMonitor : IClipboardMonitor
 
             _isStarted = true;
         }
+
+        _logger.ClipboardMonitorStarted(hwnd);
     }
 
     public void Stop()
@@ -85,6 +99,8 @@ public sealed class WindowsClipboardMonitor : IClipboardMonitor
         catch (ObjectDisposedException)
         {
         }
+
+        _logger.ClipboardMonitorStopped();
     }
 
     private void OnRawClipboardUpdated(object? sender, EventArgs e)
@@ -97,6 +113,8 @@ public sealed class WindowsClipboardMonitor : IClipboardMonitor
                 _lastObservedSequenceNumber = seq;
                 _hasObservedSequence = true;
             }
+
+            _logger.ClipboardSelfWriteSkipped(seq);
             return;
         }
 
@@ -109,6 +127,7 @@ public sealed class WindowsClipboardMonitor : IClipboardMonitor
 
             if (_hasObservedSequence && seq != 0 && seq == _lastObservedSequenceNumber)
             {
+                _logger.ClipboardDuplicateSeqSkipped(seq);
                 return;
             }
 
