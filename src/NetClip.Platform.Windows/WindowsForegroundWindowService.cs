@@ -639,6 +639,23 @@ public sealed class WindowsForegroundWindowService : IForegroundWindowService, I
         }
     }
 
+    public void FlushDesktopComposition()
+    {
+        if (!OperatingSystem.IsWindows())
+        {
+            return;
+        }
+
+        try
+        {
+            _ = Win32Api.DwmFlush();
+        }
+        catch
+        {
+            // Ignore when DWM composition is unavailable (e.g. headless/RDP transitions)
+        }
+    }
+
     public bool IsAnimationsEnabled()
     {
         if (!OperatingSystem.IsWindows())

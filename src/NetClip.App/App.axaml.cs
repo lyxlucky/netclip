@@ -406,7 +406,7 @@ public partial class App : Application
             return;
         }
 
-        if (_settingsWindow is { IsVisible: true })
+        if (_settingsWindow is not null)
         {
             if (_settingsWindow.DataContext is SettingsViewModel existingVm)
             {
@@ -418,7 +418,15 @@ public partial class App : Application
                 _settingsWindow.WindowState = WindowState.Normal;
             }
 
-            _settingsWindow.Activate();
+            if (_settingsWindow.IsVisible && !FlickerFreeWindowPresenter.IsCloakRevealPending(_settingsWindow))
+            {
+                _settingsWindow.Activate();
+            }
+            else if (!_settingsWindow.IsVisible)
+            {
+                FlickerFreeWindowPresenter.Show(_settingsWindow, _foregroundWindowService);
+            }
+
             return;
         }
 
@@ -452,8 +460,7 @@ public partial class App : Application
         _settingsWindow = new SettingsWindow(vm);
         ThemeAppearanceService.RegisterWindow(_settingsWindow, _historyService.CurrentSettings);
         _settingsWindow.Closed += (_, _) => _settingsWindow = null;
-        _settingsWindow.Show();
-        _settingsWindow.Activate();
+        FlickerFreeWindowPresenter.Show(_settingsWindow, _foregroundWindowService);
     }
 
     private async Task ShowClipEditorAsync(ClipboardEntry? entryToEdit)
@@ -467,11 +474,11 @@ public partial class App : Application
         var owner = GetBestActiveOwner();
         if (owner is not null)
         {
-            await dialog.ShowDialog<ClipboardEntry?>(owner);
+            await FlickerFreeWindowPresenter.ShowDialogAsync<ClipboardEntry?>(dialog, owner, _foregroundWindowService);
         }
         else
         {
-            dialog.Show();
+            FlickerFreeWindowPresenter.Show(dialog, _foregroundWindowService);
         }
     }
 
@@ -497,11 +504,11 @@ public partial class App : Application
         var owner = GetBestActiveOwner();
         if (owner is not null)
         {
-            await lightbox.ShowDialog(owner);
+            await FlickerFreeWindowPresenter.ShowDialogAsync(lightbox, owner, _foregroundWindowService);
         }
         else
         {
-            lightbox.Show();
+            FlickerFreeWindowPresenter.Show(lightbox, _foregroundWindowService);
         }
     }
 
@@ -515,11 +522,11 @@ public partial class App : Application
 
         if (owner is not null)
         {
-            await dialog.ShowDialog<LanPeer?>(owner);
+            await FlickerFreeWindowPresenter.ShowDialogAsync<LanPeer?>(dialog, owner, _foregroundWindowService);
         }
         else
         {
-            dialog.Show();
+            FlickerFreeWindowPresenter.Show(dialog, _foregroundWindowService);
         }
 
         if (_mainViewModel is not null)
@@ -530,9 +537,12 @@ public partial class App : Application
 
     private void ShowAboutDialog()
     {
-        if (_aboutDialog is not null && _aboutDialog.IsVisible)
+        if (_aboutDialog is not null)
         {
-            _aboutDialog.Activate();
+            if (_aboutDialog.IsVisible && !FlickerFreeWindowPresenter.IsCloakRevealPending(_aboutDialog))
+            {
+                _aboutDialog.Activate();
+            }
             return;
         }
 
@@ -544,8 +554,7 @@ public partial class App : Application
         }
 
         _aboutDialog.Closed += (_, _) => _aboutDialog = null;
-        _aboutDialog.Show();
-        _aboutDialog.Activate();
+        FlickerFreeWindowPresenter.Show(_aboutDialog, _foregroundWindowService);
     }
 
     private async Task ShowOnboardingWindowAsync(bool isManualOpen)
@@ -561,8 +570,7 @@ public partial class App : Application
 
         var tcs = new TaskCompletionSource<bool>();
         win.Closed += (_, _) => tcs.TrySetResult(win.MinimizeToTray);
-        win.Show();
-        win.Activate();
+        FlickerFreeWindowPresenter.Show(win, _foregroundWindowService);
 
         var minimizeToTray = await tcs.Task;
         if (!minimizeToTray && !isManualOpen)

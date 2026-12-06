@@ -5,6 +5,7 @@ using Avalonia.Input;
 using Avalonia.Interactivity;
 using Avalonia.Media;
 using Avalonia.Platform.Storage;
+using Avalonia.Threading;
 using Avalonia.VisualTree;
 using NetClip.App.Controls;
 using NetClip.App.Services;
@@ -46,16 +47,26 @@ public partial class SettingsWindow : Window
         Icon = AppIconFactory.CreateWindowIcon();
         vm.RequestClose += OnViewModelRequestClose;
         vm.PropertyChanged += OnViewModelPropertyChanged;
-        Opened += async (_, _) =>
+        Opened += (_, _) =>
         {
-            try
+            // Defer live DB/network/registry metric refresh until after the initial layout & GPU frame commit
+            // so opening SettingsWindow never stalls first-frame presentation.
+            Dispatcher.UIThread.Post(async () =>
             {
-                await vm.RefreshDynamicMetricsAsync();
-            }
-            catch (Exception ex)
-            {
-                vm.SetStatus($"加载运行指标失败：{ex.Message}", SettingsStatusSeverity.Error);
-            }
+                if (!IsVisible)
+                {
+                    return;
+                }
+
+                try
+                {
+                    await vm.RefreshDynamicMetricsAsync();
+                }
+                catch (Exception ex)
+                {
+                    vm.SetStatus($"加载运行指标失败：{ex.Message}", SettingsStatusSeverity.Error);
+                }
+            }, DispatcherPriority.Background);
         };
     }
 

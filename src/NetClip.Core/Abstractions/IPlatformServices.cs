@@ -122,6 +122,7 @@ public interface IForegroundWindowService
     void BringWindowToFront(nint windowHandle);
     void TryEnableRoundedGlassWindow(nint windowHandle);
     void SetWindowCloaked(nint windowHandle, bool cloaked) { }
+    void FlushDesktopComposition() { }
     bool IsAnimationsEnabled() => true;
 }
 

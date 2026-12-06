@@ -114,37 +114,8 @@ public partial class MainWindow : Window
         var isFirstShow = !_hasCompletedFirstRender && !IsVisible;
         if (isFirstShow)
         {
-            // Cloak the HWND via DWMWA_CLOAK before Show() so Windows 11 DWM never flashes an
-            // empty border/shadow while Avalonia loads fonts and commits its first Skia/GPU frame.
-            var preHandle = TryGetPlatformHandle()?.Handle ?? nint.Zero;
-            if (preHandle != nint.Zero)
-            {
-                _foregroundWindowService?.SetWindowCloaked(preHandle, true);
-            }
-
-            Show();
             _hasCompletedFirstRender = true;
-
-            Dispatcher.UIThread.Post(() =>
-            {
-                Dispatcher.UIThread.Post(() =>
-                {
-                    var handle = TryGetPlatformHandle()?.Handle ?? nint.Zero;
-                    if (handle != nint.Zero)
-                    {
-                        _foregroundWindowService?.SetWindowCloaked(handle, false);
-                    }
-
-                    if (IsVisible)
-                    {
-                        Activate();
-                        if (handle != nint.Zero)
-                        {
-                            _foregroundWindowService?.BringWindowToFront(handle);
-                        }
-                    }
-                }, DispatcherPriority.Background);
-            }, DispatcherPriority.Render);
+            FlickerFreeWindowPresenter.Show(this, _foregroundWindowService);
             return;
         }
 
