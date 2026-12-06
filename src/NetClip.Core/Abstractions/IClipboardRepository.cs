@@ -59,6 +59,7 @@ public interface IClipboardRepository
     Task DeleteGroupAsync(long groupId, CancellationToken ct = default);
     Task<IReadOnlyList<AutoRule>> GetAutoRulesAsync(CancellationToken ct = default);
     Task<AutoRule> CreateAutoRuleAsync(AutoRule rule, CancellationToken ct = default);
+    Task UpdateAutoRuleAsync(AutoRule rule, CancellationToken ct = default) => Task.CompletedTask;
     Task SetAutoRuleEnabledAsync(long ruleId, bool isEnabled, CancellationToken ct = default);
     Task DeleteAutoRuleAsync(long ruleId, CancellationToken ct = default);
 }

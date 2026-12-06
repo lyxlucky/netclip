@@ -34,8 +34,22 @@ public sealed class AutoRuleViewModel
     public long Id => Model.Id;
     public string Name => Model.Name;
     public AutoRuleConditionType ConditionType => Model.ConditionType;
+    public string Pattern => Model.Pattern;
+    public string? SourceAppFilter => Model.SourceAppFilter;
+    public long TargetGroupId => Model.TargetGroupId;
+    public string TargetGroupName => Model.TargetGroupName;
+    public int Priority => Model.Priority;
     public bool IsEnabled => Model.IsEnabled;
     public string StatusBadgeText => Model.IsEnabled ? "已启用" : "已暂停";
+
+    public string ConditionTypeBadge => Model.ConditionType switch
+    {
+        AutoRuleConditionType.Json => "JSON",
+        AutoRuleConditionType.Regex => "正则",
+        AutoRuleConditionType.UrlContains => "URL",
+        AutoRuleConditionType.SourceApp => "来源应用",
+        _ => "规则"
+    };
 
     public string ConditionDescription
     {

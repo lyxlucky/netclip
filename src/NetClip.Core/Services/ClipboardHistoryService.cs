@@ -11,6 +11,7 @@ namespace NetClip.Core.Services;
 public sealed class ClipboardHistoryService : IClipboardHistoryService, IDisposable
 {
     private static readonly TimeSpan DefaultSuppressionWindow = TimeSpan.FromMilliseconds(1800);
+    private static readonly TimeSpan DuplicateNotificationDebounceWindow = TimeSpan.FromSeconds(2);
     public static readonly TimeSpan DefaultUndoImageGracePeriod = TimeSpan.FromSeconds(6);
 
     private readonly IClipboardRepository _repository;
@@ -27,6 +28,10 @@ public sealed class ClipboardHistoryService : IClipboardHistoryService, IDisposa
     private string? _suppressedHash;
     private ClipboardContentType? _suppressedType;
     private DateTimeOffset _suppressionExpiresAtUtc;
+
+    private string? _lastCapturedHash;
+    private string? _lastCapturedSourceApp;
+    private DateTimeOffset _lastCapturedAtUtc;
 
     private readonly object _pauseLock = new();
     private DateTimeOffset? _pausedUntilUtc;
@@ -220,6 +225,14 @@ public sealed class ClipboardHistoryService : IClipboardHistoryService, IDisposa
             }
 
             var now = _timeProvider.GetUtcNow();
+            if (!CurrentSettings.AutoDeduplicateAndPromote &&
+                string.Equals(_lastCapturedHash, hash, StringComparison.Ordinal) &&
+                string.Equals(_lastCapturedSourceApp ?? string.Empty, payload.SourceApp ?? string.Empty, StringComparison.OrdinalIgnoreCase) &&
+                (now - _lastCapturedAtUtc) < DuplicateNotificationDebounceWindow)
+            {
+                return null;
+            }
+
             string? imagePath = null;
             if (payload.ContentType == ClipboardContentType.Image)
             {
@@ -255,31 +268,43 @@ public sealed class ClipboardHistoryService : IClipboardHistoryService, IDisposa
                 .UpsertAsync(entry, promoteOnDuplicate: CurrentSettings.AutoDeduplicateAndPromote, ct)
                 .ConfigureAwait(false);
 
-            if (payload.ContentType == ClipboardContentType.Text && payload.AdditionalFormats.Count > 0)
+            _lastCapturedHash = hash;
+            _lastCapturedSourceApp = payload.SourceApp;
+            _lastCapturedAtUtc = now;
+
+            if (payload.ContentType == ClipboardContentType.Text)
             {
-                var remainingBudget = Math.Max(0, maxBytes - byteSize);
                 var validFormats = new List<ClipboardFormatData>(payload.AdditionalFormats.Count);
-                long formatsBytes = 0;
-                foreach (var fmt in payload.AdditionalFormats)
+                if (payload.AdditionalFormats.Count > 0)
                 {
-                    if (fmt.Data.Length == 0 || string.IsNullOrWhiteSpace(fmt.FormatName))
+                    var remainingBudget = Math.Max(0, maxBytes - byteSize);
+                    long formatsBytes = 0;
+                    foreach (var fmt in payload.AdditionalFormats)
                     {
-                        continue;
-                    }
+                        if (fmt.Data.Length == 0 || string.IsNullOrWhiteSpace(fmt.FormatName))
+                        {
+                            continue;
+                        }
 
-                    if (formatsBytes + fmt.Data.Length > remainingBudget)
-                    {
-                        _logger.CaptureSkippedSizeQuota($"RichFormat:{fmt.FormatName}", fmt.Data.Length, remainingBudget);
-                        continue;
-                    }
+                        if (formatsBytes + fmt.Data.Length > remainingBudget)
+                        {
+                            _logger.CaptureSkippedSizeQuota($"RichFormat:{fmt.FormatName}", fmt.Data.Length, remainingBudget);
+                            continue;
+                        }
 
-                    formatsBytes += fmt.Data.Length;
-                    validFormats.Add(fmt);
+                        formatsBytes += fmt.Data.Length;
+                        validFormats.Add(fmt);
+                    }
                 }
 
                 if (validFormats.Count > 0)
                 {
                     await _repository.SaveFormatsAsync(saved.Id, validFormats, ct).ConfigureAwait(false);
+                    saved = await _repository.GetByIdAsync(saved.Id, ct).ConfigureAwait(false) ?? saved;
+                }
+                else if (saved.AvailableFormats.Count > 0)
+                {
+                    await _repository.SaveFormatsAsync(saved.Id, Array.Empty<ClipboardFormatData>(), ct).ConfigureAwait(false);
                     saved = await _repository.GetByIdAsync(saved.Id, ct).ConfigureAwait(false) ?? saved;
                 }
             }
@@ -711,30 +736,38 @@ public sealed class ClipboardHistoryService : IClipboardHistoryService, IDisposa
         var saved = await _repository
             .UpsertAsync(entry, promoteOnDuplicate: CurrentSettings.AutoDeduplicateAndPromote, ct)
             .ConfigureAwait(false);
-        if (payload.ContentType == ClipboardContentType.Text && payload.AdditionalFormats.Count > 0)
+        if (payload.ContentType == ClipboardContentType.Text)
         {
-            var remainingBudget = Math.Max(0, CurrentSettings.MaxClipSizeBytes - byteSize);
             var validFormats = new List<ClipboardFormatData>(payload.AdditionalFormats.Count);
-            long formatsBytes = 0;
-            foreach (var fmt in payload.AdditionalFormats)
+            if (payload.AdditionalFormats.Count > 0)
             {
-                if (fmt.Data.Length == 0 || string.IsNullOrWhiteSpace(fmt.FormatName))
+                var remainingBudget = Math.Max(0, CurrentSettings.MaxClipSizeBytes - byteSize);
+                long formatsBytes = 0;
+                foreach (var fmt in payload.AdditionalFormats)
                 {
-                    continue;
-                }
+                    if (fmt.Data.Length == 0 || string.IsNullOrWhiteSpace(fmt.FormatName))
+                    {
+                        continue;
+                    }
 
-                if (formatsBytes + fmt.Data.Length > remainingBudget)
-                {
-                    continue;
-                }
+                    if (formatsBytes + fmt.Data.Length > remainingBudget)
+                    {
+                        continue;
+                    }
 
-                formatsBytes += fmt.Data.Length;
-                validFormats.Add(fmt);
+                    formatsBytes += fmt.Data.Length;
+                    validFormats.Add(fmt);
+                }
             }
 
             if (validFormats.Count > 0)
             {
                 await _repository.SaveFormatsAsync(saved.Id, validFormats, ct).ConfigureAwait(false);
+                saved = await _repository.GetByIdAsync(saved.Id, ct).ConfigureAwait(false) ?? saved;
+            }
+            else if (saved.AvailableFormats.Count > 0)
+            {
+                await _repository.SaveFormatsAsync(saved.Id, Array.Empty<ClipboardFormatData>(), ct).ConfigureAwait(false);
                 saved = await _repository.GetByIdAsync(saved.Id, ct).ConfigureAwait(false) ?? saved;
             }
         }
@@ -1093,34 +1126,7 @@ public sealed class ClipboardHistoryService : IClipboardHistoryService, IDisposa
 
     public async Task UpdateSettingsAsync(AppSettings settings, CancellationToken ct = default)
     {
-        var normalized = settings with
-        {
-            MaxHistoryItems = Math.Clamp(settings.MaxHistoryItems, 20, 100000),
-            MaxClipSizeMB = Math.Clamp(settings.MaxClipSizeMB, AppSettings.MinMaxClipSizeMB, AppSettings.MaxAllowedClipSizeMB),
-            AutoExpireDays = Math.Clamp(settings.AutoExpireDays, 0, 3650),
-            PasteDelayMs = Math.Clamp(settings.PasteDelayMs, 0, 1000),
-            WindowOpacityPercent = Math.Clamp(settings.WindowOpacityPercent, 60, 100),
-            ListFontSize = Math.Clamp(settings.ListFontSize, 11, 18),
-            LanSyncPort = Math.Clamp(settings.LanSyncPort, 1024, 65534),
-            LanMaxAutoSyncSizeMB = Math.Clamp(settings.LanMaxAutoSyncSizeMB, 1, 64),
-            HotkeyKey = settings.HotkeyModifiers == HotkeyModifiers.None
-                ? string.Empty
-                : (string.IsNullOrWhiteSpace(settings.HotkeyKey) ? "~" : settings.HotkeyKey.Trim().ToUpperInvariant()),
-            WorkbenchHotkeyKey = string.IsNullOrWhiteSpace(settings.WorkbenchHotkeyKey) ? string.Empty : settings.WorkbenchHotkeyKey.Trim().ToUpperInvariant(),
-            PlainTextPasteHotkeyKey = string.IsNullOrWhiteSpace(settings.PlainTextPasteHotkeyKey) ? string.Empty : settings.PlainTextPasteHotkeyKey.Trim().ToUpperInvariant(),
-            PauseCaptureHotkeyKey = string.IsNullOrWhiteSpace(settings.PauseCaptureHotkeyKey) ? string.Empty : settings.PauseCaptureHotkeyKey.Trim().ToUpperInvariant(),
-            IgnoredApps = (settings.IgnoredApps ?? Array.Empty<string>())
-                .Where(a => !string.IsNullOrWhiteSpace(a))
-                .Select(a => a.Trim())
-                .Distinct(StringComparer.OrdinalIgnoreCase)
-                .ToArray(),
-            CustomPasteRules = (settings.CustomPasteRules ?? Array.Empty<AppPasteRule>())
-                .Where(r => !string.IsNullOrWhiteSpace(r.ProcessName))
-                .Select(r => new AppPasteRule(r.ProcessName.Trim(), r.Shortcut))
-                .GroupBy(r => r.ProcessName, StringComparer.OrdinalIgnoreCase)
-                .Select(g => g.Last())
-                .ToArray()
-        };
+        var normalized = AppSettingsSanitizer.Sanitize(settings);
 
         if (normalized.CaptureEnabled != CurrentSettings.CaptureEnabled)
         {
@@ -1189,6 +1195,12 @@ public sealed class ClipboardHistoryService : IClipboardHistoryService, IDisposa
         var created = await _repository.CreateAutoRuleAsync(rule, ct).ConfigureAwait(false);
         HistoryChanged?.Invoke(this, EventArgs.Empty);
         return created;
+    }
+
+    public async Task UpdateAutoRuleAsync(AutoRule rule, CancellationToken ct = default)
+    {
+        await _repository.UpdateAutoRuleAsync(rule, ct).ConfigureAwait(false);
+        HistoryChanged?.Invoke(this, EventArgs.Empty);
     }
 
     public async Task ToggleAutoRuleAsync(long ruleId, bool isEnabled, CancellationToken ct = default)

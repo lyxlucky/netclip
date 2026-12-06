@@ -9,7 +9,7 @@ namespace NetClip.Infrastructure.Data;
 public static class SchemaMigrator
 {
     public const int FtsMaxIndexedChars = 65536;
-    public const int LatestSchemaVersion = 8;
+    public const int LatestSchemaVersion = 9;
 
     public static async Task MigrateAsync(
         SqliteConnection connection,
@@ -26,75 +26,105 @@ public static class SchemaMigrator
         var totalSw = Stopwatch.GetTimestamp();
         log.SchemaMigrationStarted(currentVersion, LatestSchemaVersion);
 
-        await using var tx = (SqliteTransaction)await connection.BeginTransactionAsync(ct).ConfigureAwait(false);
+        var needsForeignKeysDisabled = currentVersion < 9;
+        if (needsForeignKeysDisabled)
+        {
+            await SetForeignKeysAsync(connection, enabled: false, ct).ConfigureAwait(false);
+        }
+
         try
         {
-            if (currentVersion < 1)
+            await using var tx = (SqliteTransaction)await connection.BeginTransactionAsync(ct).ConfigureAwait(false);
+            try
             {
-                var stepSw = Stopwatch.GetTimestamp();
-                await ApplyVersion1Async(connection, tx, ct).ConfigureAwait(false);
-                log.SchemaMigrationStepApplied(1, Stopwatch.GetElapsedTime(stepSw).TotalMilliseconds);
-            }
+                if (currentVersion < 1)
+                {
+                    var stepSw = Stopwatch.GetTimestamp();
+                    await ApplyVersion1Async(connection, tx, ct).ConfigureAwait(false);
+                    log.SchemaMigrationStepApplied(1, Stopwatch.GetElapsedTime(stepSw).TotalMilliseconds);
+                }
 
-            if (currentVersion < 2)
+                if (currentVersion < 2)
+                {
+                    var stepSw = Stopwatch.GetTimestamp();
+                    await ApplyVersion2Async(connection, tx, ct).ConfigureAwait(false);
+                    log.SchemaMigrationStepApplied(2, Stopwatch.GetElapsedTime(stepSw).TotalMilliseconds);
+                }
+
+                if (currentVersion < 3)
+                {
+                    var stepSw = Stopwatch.GetTimestamp();
+                    await ApplyVersion3Async(connection, tx, ct).ConfigureAwait(false);
+                    log.SchemaMigrationStepApplied(3, Stopwatch.GetElapsedTime(stepSw).TotalMilliseconds);
+                }
+
+                if (currentVersion < 4)
+                {
+                    var stepSw = Stopwatch.GetTimestamp();
+                    await ApplyVersion4Async(connection, tx, ct).ConfigureAwait(false);
+                    log.SchemaMigrationStepApplied(4, Stopwatch.GetElapsedTime(stepSw).TotalMilliseconds);
+                }
+
+                if (currentVersion < 5)
+                {
+                    var stepSw = Stopwatch.GetTimestamp();
+                    await ApplyVersion5Async(connection, tx, ct).ConfigureAwait(false);
+                    log.SchemaMigrationStepApplied(5, Stopwatch.GetElapsedTime(stepSw).TotalMilliseconds);
+                }
+
+                if (currentVersion < 6)
+                {
+                    var stepSw = Stopwatch.GetTimestamp();
+                    await ApplyVersion6Async(connection, tx, ct).ConfigureAwait(false);
+                    log.SchemaMigrationStepApplied(6, Stopwatch.GetElapsedTime(stepSw).TotalMilliseconds);
+                }
+
+                if (currentVersion < 7)
+                {
+                    var stepSw = Stopwatch.GetTimestamp();
+                    await ApplyVersion7Async(connection, tx, ct).ConfigureAwait(false);
+                    log.SchemaMigrationStepApplied(7, Stopwatch.GetElapsedTime(stepSw).TotalMilliseconds);
+                }
+
+                if (currentVersion < 8)
+                {
+                    var stepSw = Stopwatch.GetTimestamp();
+                    await ApplyVersion8Async(connection, tx, ct).ConfigureAwait(false);
+                    log.SchemaMigrationStepApplied(8, Stopwatch.GetElapsedTime(stepSw).TotalMilliseconds);
+                }
+
+                if (currentVersion < 9)
+                {
+                    var stepSw = Stopwatch.GetTimestamp();
+                    await ApplyVersion9Async(connection, tx, ct).ConfigureAwait(false);
+                    log.SchemaMigrationStepApplied(9, Stopwatch.GetElapsedTime(stepSw).TotalMilliseconds);
+                }
+
+                await SetUserVersionAsync(connection, tx, LatestSchemaVersion, ct).ConfigureAwait(false);
+                await tx.CommitAsync(ct).ConfigureAwait(false);
+                log.SchemaMigrationCompleted(currentVersion, LatestSchemaVersion, Stopwatch.GetElapsedTime(totalSw).TotalMilliseconds);
+            }
+            catch (Exception ex)
             {
-                var stepSw = Stopwatch.GetTimestamp();
-                await ApplyVersion2Async(connection, tx, ct).ConfigureAwait(false);
-                log.SchemaMigrationStepApplied(2, Stopwatch.GetElapsedTime(stepSw).TotalMilliseconds);
+                log.SchemaMigrationFailed(ex, currentVersion, LatestSchemaVersion);
+                await tx.RollbackAsync(CancellationToken.None).ConfigureAwait(false);
+                throw;
             }
-
-            if (currentVersion < 3)
-            {
-                var stepSw = Stopwatch.GetTimestamp();
-                await ApplyVersion3Async(connection, tx, ct).ConfigureAwait(false);
-                log.SchemaMigrationStepApplied(3, Stopwatch.GetElapsedTime(stepSw).TotalMilliseconds);
-            }
-
-            if (currentVersion < 4)
-            {
-                var stepSw = Stopwatch.GetTimestamp();
-                await ApplyVersion4Async(connection, tx, ct).ConfigureAwait(false);
-                log.SchemaMigrationStepApplied(4, Stopwatch.GetElapsedTime(stepSw).TotalMilliseconds);
-            }
-
-            if (currentVersion < 5)
-            {
-                var stepSw = Stopwatch.GetTimestamp();
-                await ApplyVersion5Async(connection, tx, ct).ConfigureAwait(false);
-                log.SchemaMigrationStepApplied(5, Stopwatch.GetElapsedTime(stepSw).TotalMilliseconds);
-            }
-
-            if (currentVersion < 6)
-            {
-                var stepSw = Stopwatch.GetTimestamp();
-                await ApplyVersion6Async(connection, tx, ct).ConfigureAwait(false);
-                log.SchemaMigrationStepApplied(6, Stopwatch.GetElapsedTime(stepSw).TotalMilliseconds);
-            }
-
-            if (currentVersion < 7)
-            {
-                var stepSw = Stopwatch.GetTimestamp();
-                await ApplyVersion7Async(connection, tx, ct).ConfigureAwait(false);
-                log.SchemaMigrationStepApplied(7, Stopwatch.GetElapsedTime(stepSw).TotalMilliseconds);
-            }
-
-            if (currentVersion < 8)
-            {
-                var stepSw = Stopwatch.GetTimestamp();
-                await ApplyVersion8Async(connection, tx, ct).ConfigureAwait(false);
-                log.SchemaMigrationStepApplied(8, Stopwatch.GetElapsedTime(stepSw).TotalMilliseconds);
-            }
-
-            await SetUserVersionAsync(connection, tx, LatestSchemaVersion, ct).ConfigureAwait(false);
-            await tx.CommitAsync(ct).ConfigureAwait(false);
-            log.SchemaMigrationCompleted(currentVersion, LatestSchemaVersion, Stopwatch.GetElapsedTime(totalSw).TotalMilliseconds);
         }
-        catch (Exception ex)
+        finally
         {
-            log.SchemaMigrationFailed(ex, currentVersion, LatestSchemaVersion);
-            await tx.RollbackAsync(CancellationToken.None).ConfigureAwait(false);
-            throw;
+            if (needsForeignKeysDisabled)
+            {
+                await SetForeignKeysAsync(connection, enabled: true, CancellationToken.None).ConfigureAwait(false);
+            }
         }
+    }
+
+    private static async Task SetForeignKeysAsync(SqliteConnection connection, bool enabled, CancellationToken ct)
+    {
+        await using var cmd = connection.CreateCommand();
+        cmd.CommandText = enabled ? "PRAGMA foreign_keys = ON;" : "PRAGMA foreign_keys = OFF;";
+        await cmd.ExecuteNonQueryAsync(ct).ConfigureAwait(false);
     }
 
     private static async Task<int> GetUserVersionAsync(SqliteConnection connection, CancellationToken ct)
@@ -452,6 +482,126 @@ public static class SchemaMigrator
             CREATE INDEX IF NOT EXISTS idx_sync_peers_device_id
                 ON sync_peers (device_id)
                 WHERE device_id IS NOT NULL AND device_id != '';
+            """;
+        await cmd.ExecuteNonQueryAsync(ct).ConfigureAwait(false);
+    }
+
+    private static async Task ApplyVersion9Async(SqliteConnection connection, SqliteTransaction tx, CancellationToken ct)
+    {
+        // Rebuild clipboard_entries to drop the rigid UNIQUE constraint on content_hash
+        // and replace it with a non-unique lookup index so disabling AutoDeduplicateAndPromote
+        // genuinely inserts new history entries instead of hiding duplicates.
+        await using var cmd = connection.CreateCommand();
+        cmd.Transaction = tx;
+        cmd.CommandText = $"""
+            DROP TRIGGER IF EXISTS trg_entries_ai;
+            DROP TRIGGER IF EXISTS trg_entries_ad;
+            DROP TRIGGER IF EXISTS trg_entries_au;
+
+            CREATE TABLE clipboard_entries_v9 (
+                id                 INTEGER PRIMARY KEY AUTOINCREMENT,
+                content_type       INTEGER NOT NULL,
+                content_hash       TEXT    NOT NULL,
+                text_content       TEXT    NULL,
+                preview_text       TEXT    NOT NULL,
+                image_path         TEXT    NULL,
+                image_width        INTEGER NULL,
+                image_height       INTEGER NULL,
+                file_paths_json    TEXT    NULL,
+                byte_size          INTEGER NOT NULL DEFAULT 0,
+                source_app         TEXT    NULL,
+                is_pinned          INTEGER NOT NULL DEFAULT 0,
+                created_at_utc     TEXT    NOT NULL,
+                last_used_at_utc   TEXT    NOT NULL,
+                semantic_kind      INTEGER NOT NULL DEFAULT 0,
+                paste_count        INTEGER NOT NULL DEFAULT 0,
+                group_id           INTEGER NULL REFERENCES clip_groups(id) ON DELETE SET NULL,
+                never_auto_delete  INTEGER NOT NULL DEFAULT 0,
+                hotkey_gesture     TEXT    NULL,
+                alias              TEXT    NULL,
+                is_from_lan        INTEGER NOT NULL DEFAULT 0,
+                origin_device_name TEXT    NULL,
+                origin_device_ip   TEXT    NULL
+            );
+
+            INSERT INTO clipboard_entries_v9 (
+                id, content_type, content_hash, text_content, preview_text,
+                image_path, image_width, image_height, file_paths_json,
+                byte_size, source_app, is_pinned, created_at_utc, last_used_at_utc,
+                semantic_kind, paste_count, group_id, never_auto_delete,
+                hotkey_gesture, alias, is_from_lan, origin_device_name, origin_device_ip
+            )
+            SELECT
+                id, content_type, content_hash, text_content, preview_text,
+                image_path, image_width, image_height, file_paths_json,
+                byte_size, source_app, is_pinned, created_at_utc, last_used_at_utc,
+                semantic_kind, paste_count, group_id, never_auto_delete,
+                hotkey_gesture, alias, is_from_lan, origin_device_name, origin_device_ip
+            FROM clipboard_entries;
+
+            DROP TABLE clipboard_entries;
+            ALTER TABLE clipboard_entries_v9 RENAME TO clipboard_entries;
+
+            CREATE INDEX IF NOT EXISTS idx_entries_content_hash
+                ON clipboard_entries (content_hash, last_used_at_utc DESC, id DESC);
+
+            CREATE INDEX IF NOT EXISTS idx_entries_order
+                ON clipboard_entries (is_pinned DESC, last_used_at_utc DESC);
+
+            CREATE INDEX IF NOT EXISTS idx_entries_type_order
+                ON clipboard_entries (content_type, is_pinned DESC, last_used_at_utc DESC);
+
+            CREATE INDEX IF NOT EXISTS idx_entries_group_order
+                ON clipboard_entries (group_id, is_pinned DESC, last_used_at_utc DESC);
+
+            CREATE INDEX IF NOT EXISTS idx_entries_semantic_order
+                ON clipboard_entries (semantic_kind, is_pinned DESC, last_used_at_utc DESC);
+
+            CREATE INDEX IF NOT EXISTS idx_entries_lan_order
+                ON clipboard_entries (is_from_lan, is_pinned DESC, last_used_at_utc DESC);
+
+            CREATE INDEX IF NOT EXISTS idx_entries_image_path
+                ON clipboard_entries (image_path)
+                WHERE image_path IS NOT NULL AND image_path != '';
+
+            CREATE INDEX IF NOT EXISTS idx_entries_hotkey_gesture
+                ON clipboard_entries (hotkey_gesture)
+                WHERE hotkey_gesture IS NOT NULL AND hotkey_gesture != '';
+
+            CREATE INDEX IF NOT EXISTS idx_entries_unprotected
+                ON clipboard_entries (last_used_at_utc DESC, id DESC)
+                WHERE is_pinned = 0 AND group_id IS NULL AND never_auto_delete = 0 AND (hotkey_gesture IS NULL OR hotkey_gesture = '');
+
+            CREATE INDEX IF NOT EXISTS idx_entries_created_at
+                ON clipboard_entries (created_at_utc DESC);
+
+            CREATE INDEX IF NOT EXISTS idx_entries_most_pasted
+                ON clipboard_entries (is_pinned DESC, paste_count DESC, last_used_at_utc DESC, id DESC);
+
+            CREATE TRIGGER trg_entries_ai AFTER INSERT ON clipboard_entries BEGIN
+                INSERT INTO clipboard_entries_fts(rowid, text_content, preview_text, source_app)
+                VALUES (
+                    new.id,
+                    substr(COALESCE(new.text_content, ''), 1, {FtsMaxIndexedChars}),
+                    COALESCE(new.alias, '') || ' ' || new.preview_text,
+                    COALESCE(new.source_app, COALESCE(new.origin_device_name, ''))
+                );
+            END;
+
+            CREATE TRIGGER trg_entries_ad AFTER DELETE ON clipboard_entries BEGIN
+                DELETE FROM clipboard_entries_fts WHERE rowid = old.id;
+            END;
+
+            CREATE TRIGGER trg_entries_au AFTER UPDATE OF text_content, preview_text, alias, source_app, origin_device_name ON clipboard_entries BEGIN
+                DELETE FROM clipboard_entries_fts WHERE rowid = old.id;
+                INSERT INTO clipboard_entries_fts(rowid, text_content, preview_text, source_app)
+                VALUES (
+                    new.id,
+                    substr(COALESCE(new.text_content, ''), 1, {FtsMaxIndexedChars}),
+                    COALESCE(new.alias, '') || ' ' || new.preview_text,
+                    COALESCE(new.source_app, COALESCE(new.origin_device_name, ''))
+                );
+            END;
             """;
         await cmd.ExecuteNonQueryAsync(ct).ConfigureAwait(false);
     }

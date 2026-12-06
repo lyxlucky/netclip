@@ -68,7 +68,7 @@ public sealed class MainWindowViewModelTests : IAsyncLifetime
         Assert.Equal(3, _vm.AllCount);
         Assert.Equal(3, _vm.RecentTop4Entries.Count);
         Assert.Equal(3, _vm.Groups.Count);
-        Assert.Equal(3, _vm.AutoRules.Count);
+        Assert.Equal(3, (await _historyService.GetAutoRulesAsync()).Count);
 
         // Auto-rules should have classified JSON from Code into "API 调试集" and docker into "常用部署命令"
         Assert.Contains(_vm.Entries, e => e.GroupName == "API 调试集");

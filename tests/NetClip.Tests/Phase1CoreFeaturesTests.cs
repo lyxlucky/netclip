@@ -8,6 +8,7 @@ using NetClip.Core.Models;
 using NetClip.Core.Services;
 using NetClip.Infrastructure.Data;
 using NetClip.Infrastructure.Storage;
+using NetClip.Infrastructure.Sync;
 using NetClip.Platform.Windows;
 using Xunit;
 
@@ -235,16 +236,23 @@ public sealed class Phase1CoreFeaturesTests : IAsyncLifetime
         Assert.Equal(PasteShortcutStyle.ShiftInsert, defaults.ResolvePasteShortcut("PUTTY.exe"));
         Assert.Equal(PasteShortcutStyle.CtrlV, defaults.ResolvePasteShortcut("notepad"));
 
-        using var vm = new MainWindowViewModel(_service, _imageStorage, uiPost: a => a(), searchDebounceMs: 0);
-        vm.NewPasteRuleAppInput = "alacritty";
-        vm.NewPasteRuleShortcutIndex = (int)PasteShortcutStyle.CtrlShiftV;
-        await vm.AddPasteRuleCommand.ExecuteAsync(null);
+        var peerRepo = new SqliteLanPeerRepository(_factory);
+        await using var lanSync = new LanSyncService(peerRepo, _service, _imageStorage);
+        var transfer = new DataTransferService(_repo, _imageStorage);
+        var paths = new ResolvedStoragePaths(false, _tempDir, Path.Combine(_tempDir, "phase1.db"), Path.Combine(_tempDir, "images"), Path.Combine(_tempDir, "logs"), null);
+        var vm = new SettingsViewModel(_service, lanSync, transfer, new NoOpStartupRegistrationService(), paths);
+
+        vm.NewPasteRuleProcessName = "alacritty";
+        vm.SelectedPasteRuleShortcutIndex = (int)PasteShortcutStyle.CtrlShiftV;
+        vm.AddCustomPasteRuleCommand.Execute(null);
+        await vm.SaveAndApplyCommand.ExecuteAsync(null);
 
         var loaded = await _settingsRepo.LoadAsync();
         Assert.Equal(PasteShortcutStyle.CtrlShiftV, loaded.ResolvePasteShortcut("alacritty"));
 
         var ruleVm = vm.CustomPasteRules.First(r => r.ProcessName == "alacritty");
-        await vm.RemovePasteRuleCommand.ExecuteAsync(ruleVm);
+        vm.RemoveCustomPasteRuleCommand.Execute(ruleVm);
+        await vm.SaveAndApplyCommand.ExecuteAsync(null);
         loaded = await _settingsRepo.LoadAsync();
         Assert.Equal(PasteShortcutStyle.CtrlV, loaded.ResolvePasteShortcut("alacritty"));
     }

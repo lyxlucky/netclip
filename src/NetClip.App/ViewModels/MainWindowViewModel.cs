@@ -73,10 +73,8 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
     public ObservableCollection<ClipboardEntryViewModel> SelectedEntries { get; } = new();
     public ObservableCollection<ClipboardEntryViewModel> RecentTop4Entries { get; } = new();
     public ObservableCollection<ClipGroupViewModel> Groups { get; } = new();
-    public ObservableCollection<AutoRuleViewModel> AutoRules { get; } = new();
     public ObservableCollection<CopyBufferViewModel> CopyBuffers { get; } = new();
     public ObservableCollection<string> IgnoredApps { get; } = new();
-    public ObservableCollection<AppPasteRuleViewModel> CustomPasteRules { get; } = new();
     public ObservableCollection<string> SourceAppFilterOptions { get; } = new([AllSourceAppsOption]);
 
     public IReadOnlyList<string> TimeRangeFilterOptions { get; } = new[]
@@ -94,7 +92,6 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
 
     public IReadOnlyList<string> ThemeOptions { get; } = new[] { "浅色玻璃", "深色玻璃", "跟随系统" };
     public IReadOnlyList<string> BlurOptions { get; } = new[] { "高 (24px)", "中 (16px)", "低 (8px)" };
-    public IReadOnlyList<string> RuleConditionOptions { get; } = new[] { "JSON 结构", "正则匹配", "URL 包含", "来源应用" };
     public IReadOnlyList<string> WindowPositionModeOptions { get; } = new[]
     {
         "屏幕居中",
@@ -161,16 +158,10 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
     [ObservableProperty] private ClipGroupViewModel? _selectedAssignGroup;
     [ObservableProperty] private ClipGroupViewModel? _selectedBatchGroup;
 
-    // Groups & Rules (_2) creator state
+    // Groups creator state
     [ObservableProperty] private bool _isGroupCreatorOpen;
     [ObservableProperty] private string _newGroupName = string.Empty;
     [ObservableProperty] private string _newGroupDescription = string.Empty;
-    [ObservableProperty] private bool _isRuleCreatorOpen;
-    [ObservableProperty] private string _newRuleName = string.Empty;
-    [ObservableProperty] private int _newRuleConditionIndex = 1;
-    [ObservableProperty] private string _newRulePattern = string.Empty;
-    [ObservableProperty] private string _newRuleSourceApp = string.Empty;
-    [ObservableProperty] private ClipGroupViewModel? _newRuleTargetGroup;
 
     // Preferences (_3) state
     [ObservableProperty] private string _selectedPreferencesTab = "general"; // general, hotkeys, terminal_privacy, appearance, data_sync
@@ -217,9 +208,6 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
     [ObservableProperty] private int _windowOpacityPercent = 82;
     [ObservableProperty] private string _newIgnoredAppInput = string.Empty;
     [ObservableProperty] private bool _isAddingIgnoredApp;
-    [ObservableProperty] private string _newPasteRuleAppInput = string.Empty;
-    [ObservableProperty] private int _newPasteRuleShortcutIndex = 1;
-    [ObservableProperty] private bool _isAddingPasteRule;
     [ObservableProperty] private string _customDatabasePathInput = string.Empty;
     [ObservableProperty] private string _databaseSizeLabel = "计算中...";
     [ObservableProperty] private string _preferencesFeedback = string.Empty;
@@ -315,7 +303,6 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
     public string RecordCapacitySummary => $"{AllCount}/{MaxHistoryItems}";
     public string TotalRecordsBadge => $"{AllCount} 条记录";
     public string GroupsHeaderTitle => $"自定义分组 ({Groups.Count})";
-    public string RulesHeaderTitle => $"自动归类规则 ({AutoRules.Count})";
 
     // Tray Popover computed properties
     public bool IsActivelyListening => IsCaptureEnabled && !IsTemporarilyPaused;
@@ -712,7 +699,6 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         var groups = await _historyService.GetGroupsAsync(ct).ConfigureAwait(false);
 
         IReadOnlyList<ClipboardEntry> top4 = Array.Empty<ClipboardEntry>();
-        IReadOnlyList<AutoRule> rules = Array.Empty<AutoRule>();
         IReadOnlyList<CopyBufferItem> buffers = Array.Empty<CopyBufferItem>();
         IReadOnlyList<string> topSourceApps = Array.Empty<string>();
         long dbSize = 0;
@@ -720,7 +706,6 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         if (!IsFluentWindowMode)
         {
             top4 = await _historyService.QueryAsync(new ClipboardQuery { Limit = 4 }, ct).ConfigureAwait(false);
-            rules = await _historyService.GetAutoRulesAsync(ct).ConfigureAwait(false);
             buffers = await _historyService.GetCopyBuffersAsync(ct).ConfigureAwait(false);
             topSourceApps = await _historyService.GetTopSourceAppsAsync(15, ct).ConfigureAwait(false);
             dbSize = await _historyService.GetDatabaseSizeBytesAsync(ct).ConfigureAwait(false);
@@ -767,17 +752,6 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
             {
                 var selected = ActiveNavKey == $"group:{g.Id}";
                 Groups.Add(new ClipGroupViewModel(g, selected));
-            }
-
-            if (NewRuleTargetGroup is null || Groups.All(g => g.Id != NewRuleTargetGroup.Id))
-            {
-                NewRuleTargetGroup = Groups.FirstOrDefault();
-            }
-
-            AutoRules.Clear();
-            foreach (var r in rules)
-            {
-                AutoRules.Add(new AutoRuleViewModel(r));
             }
 
             CopyBuffers.Clear();
@@ -855,7 +829,6 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
             OnPropertyChanged(nameof(RecordCapacitySummary));
             OnPropertyChanged(nameof(TotalRecordsBadge));
             OnPropertyChanged(nameof(GroupsHeaderTitle));
-            OnPropertyChanged(nameof(RulesHeaderTitle));
             OnPropertyChanged(nameof(TrayStatusSubtitle));
             NotifyFluentAfterRefresh(stats);
         });
@@ -1072,7 +1045,6 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
     private void OpenGroupsRules()
     {
         IsGroupCreatorOpen = false;
-        IsRuleCreatorOpen = false;
         ScreenMode = AppScreenMode.GroupsRules;
         _ = RefreshAsync();
     }
@@ -1956,14 +1928,6 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
     private void ToggleGroupCreator()
     {
         IsGroupCreatorOpen = !IsGroupCreatorOpen;
-        if (IsGroupCreatorOpen) IsRuleCreatorOpen = false;
-    }
-
-    [RelayCommand]
-    private void ToggleRuleCreator()
-    {
-        IsRuleCreatorOpen = !IsRuleCreatorOpen;
-        if (IsRuleCreatorOpen) IsGroupCreatorOpen = false;
     }
 
     [RelayCommand]
@@ -2003,52 +1967,6 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         ShowTransientStatus($"已删除分组：{group.Name}");
     }
 
-    [RelayCommand]
-    private async Task CreateAutoRuleAsync()
-    {
-        if (string.IsNullOrWhiteSpace(NewRuleName) || NewRuleTargetGroup is null)
-        {
-            ShowTransientStatus("请填写规则名称并选择目标分组");
-            return;
-        }
-
-        var cond = (AutoRuleConditionType)Math.Clamp(NewRuleConditionIndex, 0, 3);
-        var rule = new AutoRule
-        {
-            Name = NewRuleName.Trim(),
-            ConditionType = cond,
-            Pattern = NewRulePattern.Trim(),
-            SourceAppFilter = string.IsNullOrWhiteSpace(NewRuleSourceApp) ? null : NewRuleSourceApp.Trim(),
-            TargetGroupId = NewRuleTargetGroup.Id,
-            TargetGroupName = NewRuleTargetGroup.Name,
-            IsEnabled = true,
-            Priority = (AutoRules.Count + 1) * 10
-        };
-
-        await _historyService.CreateAutoRuleAsync(rule);
-        NewRuleName = string.Empty;
-        NewRulePattern = string.Empty;
-        NewRuleSourceApp = string.Empty;
-        IsRuleCreatorOpen = false;
-        ShowTransientStatus("已新建自动归类规则");
-    }
-
-    [RelayCommand]
-    private async Task ToggleAutoRuleAsync(AutoRuleViewModel? rule)
-    {
-        if (rule is null) return;
-        await _historyService.ToggleAutoRuleAsync(rule.Id, !rule.IsEnabled);
-        ShowTransientStatus(rule.IsEnabled ? "规则已暂停" : "规则已启用");
-    }
-
-    [RelayCommand]
-    private async Task DeleteAutoRuleAsync(AutoRuleViewModel? rule)
-    {
-        if (rule is null) return;
-        await _historyService.DeleteAutoRuleAsync(rule.Id);
-        ShowTransientStatus("已删除自动规则");
-    }
-
     // --- Preferences (_3) & Tray Popover (glassclip_3) Commands ---
 
     [RelayCommand]
@@ -2078,45 +1996,6 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
     {
         if (string.IsNullOrWhiteSpace(appName)) return;
         if (IgnoredApps.Remove(appName))
-        {
-            await PersistPreferencesAsync();
-        }
-    }
-
-    [RelayCommand]
-    private void ToggleAddPasteRule()
-    {
-        IsAddingPasteRule = !IsAddingPasteRule;
-        NewPasteRuleAppInput = string.Empty;
-        NewPasteRuleShortcutIndex = 1; // Default to Shift+Insert
-    }
-
-    [RelayCommand]
-    private async Task AddPasteRuleAsync()
-    {
-        var clean = NewPasteRuleAppInput.Trim();
-        if (string.IsNullOrWhiteSpace(clean)) return;
-
-        var style = (PasteShortcutStyle)Math.Clamp(NewPasteRuleShortcutIndex, 0, 2);
-        var existing = CustomPasteRules.FirstOrDefault(r =>
-            string.Equals(r.ProcessName, clean, StringComparison.OrdinalIgnoreCase));
-        if (existing is not null)
-        {
-            CustomPasteRules.Remove(existing);
-        }
-
-        CustomPasteRules.Add(new AppPasteRuleViewModel(new AppPasteRule(clean, style)));
-        NewPasteRuleAppInput = string.Empty;
-        IsAddingPasteRule = false;
-        await PersistPreferencesAsync();
-        ShowTransientStatus($"已配置 {clean} 使用 {AppPasteRuleViewModel.FormatShortcut(style)}");
-    }
-
-    [RelayCommand]
-    private async Task RemovePasteRuleAsync(AppPasteRuleViewModel? rule)
-    {
-        if (rule is null) return;
-        if (CustomPasteRules.Remove(rule))
         {
             await PersistPreferencesAsync();
         }
@@ -2565,8 +2444,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
             WindowOpacityPercent = Math.Clamp(WindowOpacityPercent, 60, 100),
             WindowPositionMode = (WindowPositionMode)Math.Clamp(SelectedWindowPositionModeIndex, 0, 3),
             CaptureEnabled = IsCaptureEnabled,
-            IgnoredApps = IgnoredApps.ToArray(),
-            CustomPasteRules = CustomPasteRules.Select(r => r.Model).ToArray()
+            IgnoredApps = IgnoredApps.ToArray()
         };
 
         await _historyService.UpdateSettingsAsync(updated);
@@ -2640,12 +2518,6 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
             foreach (var app in s.IgnoredApps)
             {
                 IgnoredApps.Add(app);
-            }
-
-            CustomPasteRules.Clear();
-            foreach (var rule in s.CustomPasteRules)
-            {
-                CustomPasteRules.Add(new AppPasteRuleViewModel(rule));
             }
         }
         finally

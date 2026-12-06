@@ -51,82 +51,139 @@ public sealed class SqliteClipboardRepository : IClipboardRepository
     {
         var sw = Stopwatch.GetTimestamp();
         await using var conn = await _connectionFactory.CreateOpenConnectionAsync(ct).ConfigureAwait(false);
+        await using var tx = (SqliteTransaction)await conn.BeginTransactionAsync(ct).ConfigureAwait(false);
 
         var filePathsJson = entry.FilePaths.Count > 0
             ? JsonSerializer.Serialize(entry.FilePaths)
             : null;
+        var createdIso = entry.CreatedAtUtc.ToString("O", CultureInfo.InvariantCulture);
+        var lastUsedIso = entry.LastUsedAtUtc.ToString("O", CultureInfo.InvariantCulture);
 
         long id;
-        await using (var cmd = conn.CreateCommand())
+        try
         {
-            cmd.CommandText = """
-                INSERT INTO clipboard_entries (
-                    content_type, semantic_kind, content_hash, text_content, preview_text, alias,
-                    image_path, image_width, image_height, file_paths_json,
-                    byte_size, source_app, is_from_lan, origin_device_name, origin_device_ip,
-                    is_pinned, never_auto_delete, hotkey_gesture, paste_count, group_id, created_at_utc, last_used_at_utc
-                )
-                VALUES (
-                    @content_type, @semantic_kind, @content_hash, @text_content, @preview_text, @alias,
-                    @image_path, @image_width, @image_height, @file_paths_json,
-                    @byte_size, @source_app, @is_from_lan, @origin_device_name, @origin_device_ip,
-                    @is_pinned, @never_auto_delete, @hotkey_gesture, @paste_count, @group_id, @created_at_utc, @last_used_at_utc
-                )
-                ON CONFLICT(content_hash) DO UPDATE SET
-                    last_used_at_utc = CASE WHEN @promote_on_dup = 1 THEN excluded.last_used_at_utc ELSE clipboard_entries.last_used_at_utc END,
-                    alias = COALESCE(excluded.alias, clipboard_entries.alias),
-                    source_app = COALESCE(excluded.source_app, clipboard_entries.source_app),
-                    is_from_lan = CASE WHEN excluded.is_from_lan = 1 THEN 1 ELSE clipboard_entries.is_from_lan END,
-                    origin_device_name = COALESCE(excluded.origin_device_name, clipboard_entries.origin_device_name),
-                    origin_device_ip = COALESCE(excluded.origin_device_ip, clipboard_entries.origin_device_ip),
-                    group_id = COALESCE(clipboard_entries.group_id, excluded.group_id),
-                    never_auto_delete = CASE WHEN excluded.never_auto_delete = 1 THEN 1 ELSE clipboard_entries.never_auto_delete END,
-                    hotkey_gesture = COALESCE(clipboard_entries.hotkey_gesture, excluded.hotkey_gesture)
-                RETURNING id;
-                """;
-
-            cmd.Parameters.AddWithValue("@promote_on_dup", promoteOnDuplicate ? 1 : 0);
-
-            cmd.Parameters.AddWithValue("@content_type", (int)entry.ContentType);
-            cmd.Parameters.AddWithValue("@semantic_kind", (int)entry.SemanticKind);
-            cmd.Parameters.AddWithValue("@content_hash", entry.ContentHash);
-            cmd.Parameters.AddWithValue("@text_content", (object?)entry.TextContent ?? DBNull.Value);
-            cmd.Parameters.AddWithValue("@preview_text", entry.PreviewText);
-            cmd.Parameters.AddWithValue("@alias", (object?)entry.Alias ?? DBNull.Value);
-            cmd.Parameters.AddWithValue("@image_path", (object?)entry.ImagePath ?? DBNull.Value);
-            cmd.Parameters.AddWithValue("@image_width", (object?)entry.ImageWidth ?? DBNull.Value);
-            cmd.Parameters.AddWithValue("@image_height", (object?)entry.ImageHeight ?? DBNull.Value);
-            cmd.Parameters.AddWithValue("@file_paths_json", (object?)filePathsJson ?? DBNull.Value);
-            cmd.Parameters.AddWithValue("@byte_size", entry.ByteSize);
-            cmd.Parameters.AddWithValue("@source_app", (object?)entry.SourceApp ?? DBNull.Value);
-            cmd.Parameters.AddWithValue("@is_from_lan", entry.IsFromLan ? 1 : 0);
-            cmd.Parameters.AddWithValue("@origin_device_name", (object?)entry.OriginDeviceName ?? DBNull.Value);
-            cmd.Parameters.AddWithValue("@origin_device_ip", (object?)entry.OriginDeviceIp ?? DBNull.Value);
-            cmd.Parameters.AddWithValue("@is_pinned", entry.IsPinned ? 1 : 0);
-            cmd.Parameters.AddWithValue("@never_auto_delete", entry.NeverAutoDelete ? 1 : 0);
-            cmd.Parameters.AddWithValue("@hotkey_gesture", (object?)entry.HotkeyGesture ?? DBNull.Value);
-            cmd.Parameters.AddWithValue("@paste_count", entry.PasteCount);
-            cmd.Parameters.AddWithValue("@group_id", (object?)entry.GroupId ?? DBNull.Value);
-            cmd.Parameters.AddWithValue("@created_at_utc", entry.CreatedAtUtc.ToString("O", CultureInfo.InvariantCulture));
-            cmd.Parameters.AddWithValue("@last_used_at_utc", entry.LastUsedAtUtc.ToString("O", CultureInfo.InvariantCulture));
-
-            var scalar = await cmd.ExecuteScalarAsync(ct).ConfigureAwait(false);
-            if (scalar is not long returnedId)
+            long? existingId = null;
+            if (promoteOnDuplicate)
             {
-                throw new InvalidOperationException("Failed to upsert clipboard entry.");
+                await using var lookupCmd = conn.CreateCommand();
+                lookupCmd.Transaction = tx;
+                lookupCmd.CommandText = """
+                    SELECT id
+                    FROM clipboard_entries
+                    WHERE content_hash = @content_hash
+                    ORDER BY last_used_at_utc DESC, id DESC
+                    LIMIT 1;
+                    """;
+                lookupCmd.Parameters.AddWithValue("@content_hash", entry.ContentHash);
+                var found = await lookupCmd.ExecuteScalarAsync(ct).ConfigureAwait(false);
+                if (found is long foundId)
+                {
+                    existingId = foundId;
+                }
             }
 
-            id = returnedId;
-        }
+            if (existingId.HasValue)
+            {
+                await using var updateCmd = conn.CreateCommand();
+                updateCmd.Transaction = tx;
+                updateCmd.CommandText = """
+                    UPDATE clipboard_entries
+                    SET created_at_utc = @created_at_utc,
+                        last_used_at_utc = @last_used_at_utc,
+                        alias = COALESCE(@alias, alias),
+                        source_app = COALESCE(@source_app, source_app),
+                        is_from_lan = CASE WHEN @is_from_lan = 1 THEN 1 ELSE 0 END,
+                        origin_device_name = CASE WHEN @is_from_lan = 1 THEN COALESCE(@origin_device_name, origin_device_name) ELSE NULL END,
+                        origin_device_ip = CASE WHEN @is_from_lan = 1 THEN COALESCE(@origin_device_ip, origin_device_ip) ELSE NULL END,
+                        is_pinned = CASE WHEN @is_pinned = 1 THEN 1 ELSE is_pinned END,
+                        group_id = COALESCE(group_id, @group_id),
+                        never_auto_delete = CASE WHEN @never_auto_delete = 1 THEN 1 ELSE never_auto_delete END,
+                        hotkey_gesture = COALESCE(hotkey_gesture, @hotkey_gesture)
+                    WHERE id = @id;
+                    """;
+                updateCmd.Parameters.AddWithValue("@created_at_utc", createdIso);
+                updateCmd.Parameters.AddWithValue("@last_used_at_utc", lastUsedIso);
+                updateCmd.Parameters.AddWithValue("@alias", (object?)entry.Alias ?? DBNull.Value);
+                updateCmd.Parameters.AddWithValue("@source_app", (object?)entry.SourceApp ?? DBNull.Value);
+                updateCmd.Parameters.AddWithValue("@is_from_lan", entry.IsFromLan ? 1 : 0);
+                updateCmd.Parameters.AddWithValue("@origin_device_name", (object?)entry.OriginDeviceName ?? DBNull.Value);
+                updateCmd.Parameters.AddWithValue("@origin_device_ip", (object?)entry.OriginDeviceIp ?? DBNull.Value);
+                updateCmd.Parameters.AddWithValue("@is_pinned", entry.IsPinned ? 1 : 0);
+                updateCmd.Parameters.AddWithValue("@group_id", (object?)entry.GroupId ?? DBNull.Value);
+                updateCmd.Parameters.AddWithValue("@never_auto_delete", entry.NeverAutoDelete ? 1 : 0);
+                updateCmd.Parameters.AddWithValue("@hotkey_gesture", (object?)entry.HotkeyGesture ?? DBNull.Value);
+                updateCmd.Parameters.AddWithValue("@id", existingId.Value);
+                await updateCmd.ExecuteNonQueryAsync(ct).ConfigureAwait(false);
+                id = existingId.Value;
+            }
+            else
+            {
+                await using var cmd = conn.CreateCommand();
+                cmd.Transaction = tx;
+                cmd.CommandText = """
+                    INSERT INTO clipboard_entries (
+                        content_type, semantic_kind, content_hash, text_content, preview_text, alias,
+                        image_path, image_width, image_height, file_paths_json,
+                        byte_size, source_app, is_from_lan, origin_device_name, origin_device_ip,
+                        is_pinned, never_auto_delete, hotkey_gesture, paste_count, group_id, created_at_utc, last_used_at_utc
+                    )
+                    VALUES (
+                        @content_type, @semantic_kind, @content_hash, @text_content, @preview_text, @alias,
+                        @image_path, @image_width, @image_height, @file_paths_json,
+                        @byte_size, @source_app, @is_from_lan, @origin_device_name, @origin_device_ip,
+                        @is_pinned, @never_auto_delete, @hotkey_gesture, @paste_count, @group_id, @created_at_utc, @last_used_at_utc
+                    )
+                    RETURNING id;
+                    """;
 
-        var saved = (await GetByIdInternalAsync(conn, null, id, ct).ConfigureAwait(false))
-                    ?? throw new InvalidOperationException("Upserted clipboard entry could not be loaded.");
-        _logger.ClipboardEntryUpserted(
-            saved.Id,
-            saved.ContentType.ToString(),
-            promoteOnDuplicate,
-            Stopwatch.GetElapsedTime(sw).TotalMilliseconds);
-        return saved;
+                cmd.Parameters.AddWithValue("@content_type", (int)entry.ContentType);
+                cmd.Parameters.AddWithValue("@semantic_kind", (int)entry.SemanticKind);
+                cmd.Parameters.AddWithValue("@content_hash", entry.ContentHash);
+                cmd.Parameters.AddWithValue("@text_content", (object?)entry.TextContent ?? DBNull.Value);
+                cmd.Parameters.AddWithValue("@preview_text", entry.PreviewText);
+                cmd.Parameters.AddWithValue("@alias", (object?)entry.Alias ?? DBNull.Value);
+                cmd.Parameters.AddWithValue("@image_path", (object?)entry.ImagePath ?? DBNull.Value);
+                cmd.Parameters.AddWithValue("@image_width", (object?)entry.ImageWidth ?? DBNull.Value);
+                cmd.Parameters.AddWithValue("@image_height", (object?)entry.ImageHeight ?? DBNull.Value);
+                cmd.Parameters.AddWithValue("@file_paths_json", (object?)filePathsJson ?? DBNull.Value);
+                cmd.Parameters.AddWithValue("@byte_size", entry.ByteSize);
+                cmd.Parameters.AddWithValue("@source_app", (object?)entry.SourceApp ?? DBNull.Value);
+                cmd.Parameters.AddWithValue("@is_from_lan", entry.IsFromLan ? 1 : 0);
+                cmd.Parameters.AddWithValue("@origin_device_name", (object?)entry.OriginDeviceName ?? DBNull.Value);
+                cmd.Parameters.AddWithValue("@origin_device_ip", (object?)entry.OriginDeviceIp ?? DBNull.Value);
+                cmd.Parameters.AddWithValue("@is_pinned", entry.IsPinned ? 1 : 0);
+                cmd.Parameters.AddWithValue("@never_auto_delete", entry.NeverAutoDelete ? 1 : 0);
+                cmd.Parameters.AddWithValue("@hotkey_gesture", (object?)entry.HotkeyGesture ?? DBNull.Value);
+                cmd.Parameters.AddWithValue("@paste_count", entry.PasteCount);
+                cmd.Parameters.AddWithValue("@group_id", (object?)entry.GroupId ?? DBNull.Value);
+                cmd.Parameters.AddWithValue("@created_at_utc", createdIso);
+                cmd.Parameters.AddWithValue("@last_used_at_utc", lastUsedIso);
+
+                var scalar = await cmd.ExecuteScalarAsync(ct).ConfigureAwait(false);
+                if (scalar is not long returnedId)
+                {
+                    throw new InvalidOperationException("Failed to upsert clipboard entry.");
+                }
+
+                id = returnedId;
+            }
+
+            var saved = (await GetByIdInternalAsync(conn, tx, id, ct).ConfigureAwait(false))
+                        ?? throw new InvalidOperationException("Upserted clipboard entry could not be loaded.");
+            await tx.CommitAsync(ct).ConfigureAwait(false);
+            _logger.ClipboardEntryUpserted(
+                saved.Id,
+                saved.ContentType.ToString(),
+                promoteOnDuplicate,
+                Stopwatch.GetElapsedTime(sw).TotalMilliseconds);
+            return saved;
+        }
+        catch (Exception ex)
+        {
+            _logger.SqliteTransactionRolledBack(ex, "Upsert", 0);
+            await tx.RollbackAsync(CancellationToken.None).ConfigureAwait(false);
+            throw;
+        }
     }
 
     public async Task<IReadOnlyList<ClipboardEntry>> QueryAsync(ClipboardQuery query, CancellationToken ct = default)
@@ -938,20 +995,6 @@ public sealed class SqliteClipboardRepository : IClipboardRepository
                         @byte_size, @source_app, @is_pinned, @never_auto_delete, @hotkey_gesture, @paste_count, @group_id,
                         @is_from_lan, @origin_device_name, @origin_device_ip, @created_at_utc, @last_used_at_utc
                     )
-                    ON CONFLICT(content_hash) DO UPDATE SET
-                        preview_text = excluded.preview_text,
-                        alias = COALESCE(excluded.alias, clipboard_entries.alias),
-                        image_path = COALESCE(excluded.image_path, clipboard_entries.image_path),
-                        source_app = COALESCE(excluded.source_app, clipboard_entries.source_app),
-                        is_pinned = CASE WHEN excluded.is_pinned = 1 THEN 1 ELSE clipboard_entries.is_pinned END,
-                        never_auto_delete = CASE WHEN excluded.never_auto_delete = 1 THEN 1 ELSE clipboard_entries.never_auto_delete END,
-                        hotkey_gesture = COALESCE(excluded.hotkey_gesture, clipboard_entries.hotkey_gesture),
-                        paste_count = MAX(clipboard_entries.paste_count, excluded.paste_count),
-                        group_id = COALESCE(excluded.group_id, clipboard_entries.group_id),
-                        is_from_lan = CASE WHEN excluded.is_from_lan = 1 THEN 1 ELSE clipboard_entries.is_from_lan END,
-                        origin_device_name = COALESCE(excluded.origin_device_name, clipboard_entries.origin_device_name),
-                        origin_device_ip = COALESCE(excluded.origin_device_ip, clipboard_entries.origin_device_ip),
-                        last_used_at_utc = excluded.last_used_at_utc
                     RETURNING id;
                     """;
 
@@ -1321,6 +1364,14 @@ public sealed class SqliteClipboardRepository : IClipboardRepository
         await using var tx = (SqliteTransaction)await conn.BeginTransactionAsync(ct).ConfigureAwait(false);
         try
         {
+            await using (var clearCmd = conn.CreateCommand())
+            {
+                clearCmd.Transaction = tx;
+                clearCmd.CommandText = "DELETE FROM clipboard_formats WHERE entry_id = @entry_id;";
+                clearCmd.Parameters.AddWithValue("@entry_id", entryId);
+                await clearCmd.ExecuteNonQueryAsync(ct).ConfigureAwait(false);
+            }
+
             foreach (var format in formats)
             {
                 if (string.IsNullOrWhiteSpace(format.FormatName) || format.Data.Length == 0)
@@ -1527,6 +1578,32 @@ public sealed class SqliteClipboardRepository : IClipboardRepository
         var id = (long)(await cmd.ExecuteScalarAsync(ct).ConfigureAwait(false) ?? 0L);
 
         return rule with { Id = id };
+    }
+
+    public async Task UpdateAutoRuleAsync(AutoRule rule, CancellationToken ct = default)
+    {
+        await using var conn = await _connectionFactory.CreateOpenConnectionAsync(ct).ConfigureAwait(false);
+        await using var cmd = conn.CreateCommand();
+        cmd.CommandText = """
+            UPDATE auto_rules
+            SET name = @name,
+                condition_type = @cond,
+                pattern = @pattern,
+                source_app_filter = @app,
+                target_group_id = @group_id,
+                is_enabled = @enabled,
+                priority = @priority
+            WHERE id = @id;
+            """;
+        cmd.Parameters.AddWithValue("@name", rule.Name);
+        cmd.Parameters.AddWithValue("@cond", (int)rule.ConditionType);
+        cmd.Parameters.AddWithValue("@pattern", rule.Pattern);
+        cmd.Parameters.AddWithValue("@app", (object?)rule.SourceAppFilter ?? DBNull.Value);
+        cmd.Parameters.AddWithValue("@group_id", rule.TargetGroupId);
+        cmd.Parameters.AddWithValue("@enabled", rule.IsEnabled ? 1 : 0);
+        cmd.Parameters.AddWithValue("@priority", rule.Priority);
+        cmd.Parameters.AddWithValue("@id", rule.Id);
+        await cmd.ExecuteNonQueryAsync(ct).ConfigureAwait(false);
     }
 
     public async Task SetAutoRuleEnabledAsync(long ruleId, bool isEnabled, CancellationToken ct = default)

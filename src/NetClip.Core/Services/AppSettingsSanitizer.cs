@@ -1,0 +1,143 @@
+using System.Text.RegularExpressions;
+using NetClip.Core.Models;
+
+namespace NetClip.Core.Services;
+
+/// <summary>
+/// Single source of truth for normalizing and clamping <see cref="AppSettings"/>
+/// across persistence, JSON configuration import/export, and UI draft saving.
+/// </summary>
+public static partial class AppSettingsSanitizer
+{
+    public static AppSettings Sanitize(AppSettings settings)
+    {
+        ArgumentNullException.ThrowIfNull(settings);
+        var defaults = new AppSettings();
+
+        var accent = NormalizeAccentHex(settings.AccentColorHex, defaults.AccentColorHex);
+        var preset = NormalizePreset(settings.HotkeyPreset);
+
+        return settings with
+        {
+            MaxHistoryItems = Math.Clamp(settings.MaxHistoryItems, 20, 100000),
+            MaxClipSizeMB = Math.Clamp(settings.MaxClipSizeMB, AppSettings.MinMaxClipSizeMB, AppSettings.MaxAllowedClipSizeMB),
+            AutoExpireDays = Math.Clamp(settings.AutoExpireDays, 0, 3650),
+            PasteDelayMs = Math.Clamp(settings.PasteDelayMs, 0, 1000),
+            TrayLeftClickAction = Enum.IsDefined(settings.TrayLeftClickAction)
+                ? settings.TrayLeftClickAction
+                : defaults.TrayLeftClickAction,
+            HotkeyPreset = preset,
+            HotkeyKey = settings.HotkeyModifiers == HotkeyModifiers.None
+                ? string.Empty
+                : (string.IsNullOrWhiteSpace(settings.HotkeyKey) ? "~" : settings.HotkeyKey.Trim().ToUpperInvariant()),
+            WorkbenchHotkeyKey = string.IsNullOrWhiteSpace(settings.WorkbenchHotkeyKey)
+                ? string.Empty
+                : settings.WorkbenchHotkeyKey.Trim().ToUpperInvariant(),
+            PlainTextPasteHotkeyKey = string.IsNullOrWhiteSpace(settings.PlainTextPasteHotkeyKey)
+                ? string.Empty
+                : settings.PlainTextPasteHotkeyKey.Trim().ToUpperInvariant(),
+            PauseCaptureHotkeyKey = string.IsNullOrWhiteSpace(settings.PauseCaptureHotkeyKey)
+                ? string.Empty
+                : settings.PauseCaptureHotkeyKey.Trim().ToUpperInvariant(),
+            InWindowQuickPasteRange = string.IsNullOrWhiteSpace(settings.InWindowQuickPasteRange)
+                ? defaults.InWindowQuickPasteRange
+                : settings.InWindowQuickPasteRange.Trim(),
+            InWindowPlainPasteShortcut = string.IsNullOrWhiteSpace(settings.InWindowPlainPasteShortcut)
+                ? defaults.InWindowPlainPasteShortcut
+                : settings.InWindowPlainPasteShortcut.Trim(),
+            InWindowLightboxShortcut = string.IsNullOrWhiteSpace(settings.InWindowLightboxShortcut)
+                ? defaults.InWindowLightboxShortcut
+                : settings.InWindowLightboxShortcut.Trim(),
+            InWindowMergePasteShortcut = string.IsNullOrWhiteSpace(settings.InWindowMergePasteShortcut)
+                ? defaults.InWindowMergePasteShortcut
+                : settings.InWindowMergePasteShortcut.Trim(),
+            InWindowPinShortcut = string.IsNullOrWhiteSpace(settings.InWindowPinShortcut)
+                ? defaults.InWindowPinShortcut
+                : settings.InWindowPinShortcut.Trim(),
+            ThemeMode = Enum.IsDefined(settings.ThemeMode) ? settings.ThemeMode : defaults.ThemeMode,
+            AccentColorHex = accent,
+            WindowMaterial = Enum.IsDefined(settings.WindowMaterial) ? settings.WindowMaterial : defaults.WindowMaterial,
+            BlurIntensity = string.IsNullOrWhiteSpace(settings.BlurIntensity) ? defaults.BlurIntensity : settings.BlurIntensity.Trim(),
+            WindowOpacityPercent = Math.Clamp(settings.WindowOpacityPercent, 60, 100),
+            UiFontFamily = string.IsNullOrWhiteSpace(settings.UiFontFamily) ? defaults.UiFontFamily : settings.UiFontFamily.Trim(),
+            MonoFontFamily = string.IsNullOrWhiteSpace(settings.MonoFontFamily) ? defaults.MonoFontFamily : settings.MonoFontFamily.Trim(),
+            ListFontSize = Math.Clamp(settings.ListFontSize, 11, 18),
+            RowDensity = Enum.IsDefined(settings.RowDensity) ? settings.RowDensity : defaults.RowDensity,
+            WindowPositionMode = Enum.IsDefined(settings.WindowPositionMode) ? settings.WindowPositionMode : defaults.WindowPositionMode,
+            IgnoredApps = (settings.IgnoredApps ?? Array.Empty<string>())
+                .Where(a => !string.IsNullOrWhiteSpace(a))
+                .Select(a => a.Trim())
+                .Distinct(StringComparer.OrdinalIgnoreCase)
+                .ToArray(),
+            CustomPasteRules = (settings.CustomPasteRules ?? Array.Empty<AppPasteRule>())
+                .Where(r => r is not null && !string.IsNullOrWhiteSpace(r.ProcessName))
+                .Select(r => new AppPasteRule(
+                    r.ProcessName.Trim(),
+                    Enum.IsDefined(r.Shortcut) ? r.Shortcut : PasteShortcutStyle.CtrlV))
+                .GroupBy(r => r.ProcessName, StringComparer.OrdinalIgnoreCase)
+                .Select(g => g.Last())
+                .ToArray(),
+            LanSyncPort = Math.Clamp(settings.LanSyncPort, 1024, 65534),
+            LanSyncSharedKey = settings.LanSyncSharedKey?.Trim() ?? string.Empty,
+            LanDeviceName = settings.LanDeviceName?.Trim() ?? string.Empty,
+            LanDeviceId = settings.LanDeviceId?.Trim() ?? string.Empty,
+            LanPreferredBindHost = settings.LanPreferredBindHost?.Trim() ?? string.Empty,
+            LanMaxAutoSyncSizeMB = Math.Clamp(settings.LanMaxAutoSyncSizeMB, 1, 64),
+            LogLevel = Enum.IsDefined(settings.LogLevel) ? settings.LogLevel : defaults.LogLevel,
+            LogRetentionDays = Math.Clamp(settings.LogRetentionDays, 1, 365)
+        };
+    }
+
+    public static AppSettings StripMachineSpecificFieldsForExport(AppSettings settings)
+    {
+        return Sanitize(settings) with
+        {
+            LanSyncSharedKey = string.Empty,
+            LanDeviceId = string.Empty,
+            LanPreferredBindHost = string.Empty,
+            SavedQuickPasteX = null,
+            SavedQuickPasteY = null,
+            SavedQuickPasteWidth = null,
+            SavedQuickPasteHeight = null,
+            SavedWorkbenchX = null,
+            SavedWorkbenchY = null,
+            SavedWorkbenchWidth = null,
+            SavedWorkbenchHeight = null
+        };
+    }
+
+    private static string NormalizeAccentHex(string? hex, string fallback)
+    {
+        if (string.IsNullOrWhiteSpace(hex))
+        {
+            return fallback;
+        }
+
+        var candidate = hex.Trim();
+        if (!candidate.StartsWith('#'))
+        {
+            candidate = "#" + candidate;
+        }
+
+        candidate = candidate.ToUpperInvariant();
+        return HexColorRegex().IsMatch(candidate) ? candidate : fallback;
+    }
+
+    private static string NormalizePreset(string? preset)
+    {
+        if (string.Equals(preset, "Ditto", StringComparison.OrdinalIgnoreCase))
+        {
+            return "Ditto";
+        }
+
+        if (string.Equals(preset, "Custom", StringComparison.OrdinalIgnoreCase))
+        {
+            return "Custom";
+        }
+
+        return "NetClip";
+    }
+
+    [GeneratedRegex(@"^#([0-9A-F]{6}|[0-9A-F]{8})$", RegexOptions.CultureInvariant)]
+    private static partial Regex HexColorRegex();
+}

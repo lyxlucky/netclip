@@ -1,4 +1,6 @@
 using System.Collections.ObjectModel;
+using System.Text.Json;
+using System.Text.RegularExpressions;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using NetClip.App.Services;
@@ -72,6 +74,87 @@ public sealed partial class SettingsViewModel : ObservableObject
         "打开快捷粘贴弹窗",
         "打开完整管理主窗口"
     ];
+
+    // --- Tab 1: Auto-Classification Rules Center (G-P0-1) ---
+    public ObservableCollection<AutoRuleViewModel> AutoRules { get; } = new();
+    public ObservableCollection<ClipGroup> AvailableGroups { get; } = new();
+
+    public IReadOnlyList<string> AutoRuleConditionOptions { get; } =
+    [
+        "内容为有效 JSON",
+        "正则表达式匹配",
+        "URL 包含关键词",
+        "来源应用进程名"
+    ];
+
+    public string AutoRulesSummaryText => AutoRules.Count == 0
+        ? "暂无自动归组规则"
+        : $"已启用 {AutoRules.Count(r => r.IsEnabled)} / {AutoRules.Count} 条自动归组规则";
+
+    public bool HasAutoRules => AutoRules.Count > 0;
+
+    [ObservableProperty] private bool _isAutoRuleEditorOpen;
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(AutoRuleEditorTitle))]
+    [NotifyPropertyChangedFor(nameof(AutoRuleSubmitButtonText))]
+    private long? _editingAutoRuleId;
+
+    public string AutoRuleEditorTitle => EditingAutoRuleId.HasValue ? "编辑自动归组规则" : "新建自动归组规则";
+    public string AutoRuleSubmitButtonText => EditingAutoRuleId.HasValue ? "保存规则修改" : "添加规则";
+
+    [ObservableProperty] private string _newAutoRuleName = string.Empty;
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(IsAutoRulePatternVisible))]
+    [NotifyPropertyChangedFor(nameof(IsAutoRuleSourceAppVisible))]
+    [NotifyPropertyChangedFor(nameof(AutoRulePatternPlaceholder))]
+    [NotifyPropertyChangedFor(nameof(AutoRulePatternValidationError))]
+    [NotifyPropertyChangedFor(nameof(HasAutoRulePatternError))]
+    private int _selectedAutoRuleConditionIndex = 1; // Default Regex
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(AutoRulePatternValidationError))]
+    [NotifyPropertyChangedFor(nameof(HasAutoRulePatternError))]
+    private string _newAutoRulePattern = string.Empty;
+
+    [ObservableProperty] private string _newAutoRuleSourceAppFilter = string.Empty;
+    [ObservableProperty] private ClipGroup? _selectedAutoRuleTargetGroup;
+
+    public bool IsAutoRulePatternVisible => SelectedAutoRuleConditionIndex != (int)AutoRuleConditionType.Json;
+    public bool IsAutoRuleSourceAppVisible => SelectedAutoRuleConditionIndex != (int)AutoRuleConditionType.SourceApp;
+
+    public string AutoRulePatternPlaceholder => (AutoRuleConditionType)Math.Clamp(SelectedAutoRuleConditionIndex, 0, 3) switch
+    {
+        AutoRuleConditionType.Regex => "输入正则表达式，例如 ^(docker|kubectl|git)\\s+",
+        AutoRuleConditionType.UrlContains => "输入 URL 关键词，例如 github.com 或 docs.microsoft.com",
+        AutoRuleConditionType.SourceApp => "输入进程名关键词，例如 Code、Cursor、WindowsTerminal",
+        _ => string.Empty
+    };
+
+    public string AutoRulePatternValidationError
+    {
+        get
+        {
+            var cond = (AutoRuleConditionType)Math.Clamp(SelectedAutoRuleConditionIndex, 0, 3);
+            if (cond != AutoRuleConditionType.Regex || string.IsNullOrWhiteSpace(NewAutoRulePattern))
+            {
+                return string.Empty;
+            }
+
+            try
+            {
+                _ = new Regex(NewAutoRulePattern.Trim(), RegexOptions.IgnoreCase | RegexOptions.CultureInvariant, TimeSpan.FromMilliseconds(100));
+                return string.Empty;
+            }
+            catch (ArgumentException ex)
+            {
+                return $"正则表达式语法错误：{ex.Message}";
+            }
+        }
+    }
+
+    public bool HasAutoRulePatternError => !string.IsNullOrEmpty(AutoRulePatternValidationError);
 
     // --- Tab 2: Hotkeys & Shortcuts (Screen 20/21) ---
     [ObservableProperty] private string _hotkeyPreset = "NetClip";
@@ -152,12 +235,27 @@ public sealed partial class SettingsViewModel : ObservableObject
     public string PlainTextHotkeySpaced => FormatSpaced(PlainTextHotkey);
     public string PauseCaptureHotkeySpaced => FormatSpaced(PauseCaptureHotkey);
 
-    // --- Tab 3: Privacy & Ignored Apps (Screen 03 + Dedicated Tab) ---
+    // --- Tab 3: Privacy, Ignored Apps & Custom Paste Rules ---
     public ObservableCollection<string> IgnoredApps { get; } = new();
     [ObservableProperty] private string _newIgnoredAppText = string.Empty;
     public string IgnoredAppsSummaryText => IgnoredApps.Count > 0
         ? $"已屏蔽 {IgnoredApps.Count} 个敏感进程（{string.Join("、", IgnoredApps.Take(3))}{(IgnoredApps.Count > 3 ? " 等" : string.Empty)}）"
         : "当前未配置自定义忽略进程（仍受 Windows 隐私剪贴板格式保护）";
+
+    public ObservableCollection<AppPasteRuleViewModel> CustomPasteRules { get; } = new();
+    [ObservableProperty] private string _newPasteRuleProcessName = string.Empty;
+    [ObservableProperty] private int _selectedPasteRuleShortcutIndex = (int)PasteShortcutStyle.ShiftInsert;
+
+    public IReadOnlyList<string> PasteShortcutStyleOptions { get; } =
+    [
+        "Ctrl + V（标准粘贴）",
+        "Shift + Insert（终端推荐）",
+        "Ctrl + Shift + V（Windows Terminal）"
+    ];
+
+    public string CustomPasteRulesSummaryText => CustomPasteRules.Count > 0
+        ? $"已配置 {CustomPasteRules.Count} 条应用专属粘贴快捷键（{string.Join("、", CustomPasteRules.Take(3).Select(r => r.ProcessName))}{(CustomPasteRules.Count > 3 ? " 等" : string.Empty)}）"
+        : "全部应用均使用默认 Ctrl+V 模拟粘贴";
 
     // --- Tab 4: LAN Sync & Encryption (Screen 03 + Dedicated Tab + Error State C) ---
     public const string AutoDetectLanHostOption = "自动选择最佳物理网卡";
@@ -229,6 +327,7 @@ public sealed partial class SettingsViewModel : ObservableObject
 
     private bool _suppressLivePreview;
     private bool _hasSaved;
+    private AppSettings _draftBaseSettings = new();
 
     partial void OnSyncWindowsAccentColorChanged(bool value) { if (!_suppressLivePreview) PreviewAppearanceLive(); }
     partial void OnWindowMaterialIndexChanged(int value) { if (!_suppressLivePreview) PreviewAppearanceLive(); }
@@ -382,6 +481,32 @@ public sealed partial class SettingsViewModel : ObservableObject
         OnPropertyChanged(nameof(HasActiveLanError));
         OnPropertyChanged(nameof(LanPeersSummaryText));
         RefreshLogStorageSummary();
+        await RefreshAutoRulesAsync();
+    }
+
+    public async Task RefreshAutoRulesAsync()
+    {
+        var groups = await _historyService.GetGroupsAsync();
+        var rules = await _historyService.GetAutoRulesAsync();
+
+        var previousGroupId = SelectedAutoRuleTargetGroup?.Id;
+        AvailableGroups.Clear();
+        foreach (var group in groups)
+        {
+            AvailableGroups.Add(group);
+        }
+
+        SelectedAutoRuleTargetGroup = AvailableGroups.FirstOrDefault(g => g.Id == previousGroupId)
+                                      ?? AvailableGroups.FirstOrDefault();
+
+        AutoRules.Clear();
+        foreach (var rule in rules)
+        {
+            AutoRules.Add(new AutoRuleViewModel(rule));
+        }
+
+        OnPropertyChanged(nameof(AutoRulesSummaryText));
+        OnPropertyChanged(nameof(HasAutoRules));
     }
 
     private void RefreshLogStorageSummary()
@@ -401,91 +526,101 @@ public sealed partial class SettingsViewModel : ObservableObject
 
     public void LoadFromSettings(AppSettings s)
     {
+        var sanitized = AppSettingsSanitizer.Sanitize(s);
+        _draftBaseSettings = sanitized;
         _suppressLivePreview = true;
         try
         {
-        LaunchAtStartup = s.LaunchAtStartup;
-        StartMinimizedToTray = s.StartMinimizedToTray;
-        ShowRecentClipsInTray = s.ShowRecentClipsInTray;
-        AutoDeduplicateAndPromote = s.AutoDeduplicateAndPromote;
-        AutoPasteOnSelect = s.AutoPasteOnSelect;
-        PasteAsPlainTextByDefault = s.PasteAsPlainTextByDefault;
-        PasteDelayMs = s.PasteDelayMs;
-        SelectedTrayLeftClickActionIndex = Math.Clamp((int)s.TrayLeftClickAction, 0, TrayLeftClickActionOptions.Count - 1);
+        LaunchAtStartup = sanitized.LaunchAtStartup;
+        StartMinimizedToTray = sanitized.StartMinimizedToTray;
+        ShowRecentClipsInTray = sanitized.ShowRecentClipsInTray;
+        AutoDeduplicateAndPromote = sanitized.AutoDeduplicateAndPromote;
+        AutoPasteOnSelect = sanitized.AutoPasteOnSelect;
+        PasteAsPlainTextByDefault = sanitized.PasteAsPlainTextByDefault;
+        PasteDelayMs = sanitized.PasteDelayMs;
+        SelectedTrayLeftClickActionIndex = Math.Clamp((int)sanitized.TrayLeftClickAction, 0, TrayLeftClickActionOptions.Count - 1);
 
-        HotkeyPreset = s.HotkeyPreset;
-        SelectedHotkeyPresetIndex = s.HotkeyPreset switch
+        HotkeyPreset = sanitized.HotkeyPreset;
+        SelectedHotkeyPresetIndex = sanitized.HotkeyPreset switch
         {
             "Ditto" => 1,
             "Custom" => 2,
             _ => 0
         };
-        QuickPasteHotkey = HotkeyParser.FormatGesture(s.HotkeyModifiers, s.HotkeyKey);
-        WorkbenchHotkey = HotkeyParser.FormatGesture(s.WorkbenchHotkeyModifiers, s.WorkbenchHotkeyKey);
-        PlainTextHotkey = HotkeyParser.FormatGesture(s.PlainTextPasteHotkeyModifiers, s.PlainTextPasteHotkeyKey);
-        PauseCaptureHotkey = HotkeyParser.FormatGesture(s.PauseCaptureHotkeyModifiers, s.PauseCaptureHotkeyKey);
-        InWindowQuickRange = s.InWindowQuickPasteRange;
-        InWindowPlainPaste = FormatSpaced(s.InWindowPlainPasteShortcut);
-        InWindowLightbox = FormatSpaced(s.InWindowLightboxShortcut);
-        InWindowMergePaste = FormatSpaced(s.InWindowMergePasteShortcut);
-        InWindowPin = FormatSpaced(s.InWindowPinShortcut);
-        SingleDigitQuickPaste = s.SingleDigitQuickPaste;
-        AllowWinKeyModifier = s.AllowWinKeyModifier;
+        QuickPasteHotkey = HotkeyParser.FormatGesture(sanitized.HotkeyModifiers, sanitized.HotkeyKey);
+        WorkbenchHotkey = HotkeyParser.FormatGesture(sanitized.WorkbenchHotkeyModifiers, sanitized.WorkbenchHotkeyKey);
+        PlainTextHotkey = HotkeyParser.FormatGesture(sanitized.PlainTextPasteHotkeyModifiers, sanitized.PlainTextPasteHotkeyKey);
+        PauseCaptureHotkey = HotkeyParser.FormatGesture(sanitized.PauseCaptureHotkeyModifiers, sanitized.PauseCaptureHotkeyKey);
+        InWindowQuickRange = sanitized.InWindowQuickPasteRange;
+        InWindowPlainPaste = FormatSpaced(sanitized.InWindowPlainPasteShortcut);
+        InWindowLightbox = FormatSpaced(sanitized.InWindowLightboxShortcut);
+        InWindowMergePaste = FormatSpaced(sanitized.InWindowMergePasteShortcut);
+        InWindowPin = FormatSpaced(sanitized.InWindowPinShortcut);
+        SingleDigitQuickPaste = sanitized.SingleDigitQuickPaste;
+        AllowWinKeyModifier = sanitized.AllowWinKeyModifier;
         NotifyHotkeyStringsChanged();
 
         IgnoredApps.Clear();
-        foreach (var app in s.IgnoredApps)
+        foreach (var app in sanitized.IgnoredApps)
         {
             IgnoredApps.Add(app);
         }
 
         OnPropertyChanged(nameof(IgnoredAppsSummaryText));
 
-        LanSyncEnabled = s.LanSyncEnabled;
-        LanSyncPort = s.LanSyncPort;
-        LanDeviceName = string.IsNullOrWhiteSpace(s.LanDeviceName) ? Environment.MachineName : s.LanDeviceName;
-        LanSharedKey = string.IsNullOrWhiteSpace(s.LanSyncSharedKey)
+        CustomPasteRules.Clear();
+        foreach (var rule in sanitized.CustomPasteRules)
+        {
+            CustomPasteRules.Add(new AppPasteRuleViewModel(rule));
+        }
+
+        OnPropertyChanged(nameof(CustomPasteRulesSummaryText));
+
+        LanSyncEnabled = sanitized.LanSyncEnabled;
+        LanSyncPort = sanitized.LanSyncPort;
+        LanDeviceName = string.IsNullOrWhiteSpace(sanitized.LanDeviceName) ? Environment.MachineName : sanitized.LanDeviceName;
+        LanSharedKey = string.IsNullOrWhiteSpace(sanitized.LanSyncSharedKey)
             ? LanCryptoHelper.GenerateRandomSharedKey()
-            : s.LanSyncSharedKey;
+            : sanitized.LanSyncSharedKey;
         LanKeyFingerprint = _lanSyncService.ComputeKeyFingerprint(LanSharedKey);
-        LanAutoBroadcastEnabled = s.LanAutoBroadcastEnabled;
-        LanAutoWriteReceivedToClipboard = s.LanAutoWriteReceivedToClipboard;
-        LanAutoSyncImages = s.LanAutoSyncImages;
-        LanMaxAutoSyncSizeMB = Math.Clamp(s.LanMaxAutoSyncSizeMB, 1, 64);
-        LanRequirePairedPeerWhitelist = s.LanRequirePairedPeerWhitelist;
-        LanHeartbeatEnabled = s.LanHeartbeatEnabled;
+        LanAutoBroadcastEnabled = sanitized.LanAutoBroadcastEnabled;
+        LanAutoWriteReceivedToClipboard = sanitized.LanAutoWriteReceivedToClipboard;
+        LanAutoSyncImages = sanitized.LanAutoSyncImages;
+        LanMaxAutoSyncSizeMB = sanitized.LanMaxAutoSyncSizeMB;
+        LanRequirePairedPeerWhitelist = sanitized.LanRequirePairedPeerWhitelist;
+        LanHeartbeatEnabled = sanitized.LanHeartbeatEnabled;
         RefreshAvailableLanHosts();
-        SelectedPreferredLanHost = string.IsNullOrWhiteSpace(s.LanPreferredBindHost)
+        SelectedPreferredLanHost = string.IsNullOrWhiteSpace(sanitized.LanPreferredBindHost)
             ? AutoDetectLanHostOption
-            : s.LanPreferredBindHost;
+            : sanitized.LanPreferredBindHost;
         if (!AvailableLanHosts.Contains(SelectedPreferredLanHost))
         {
             AvailableLanHosts.Add(SelectedPreferredLanHost);
         }
 
-        ThemeMode = s.ThemeMode;
-        AccentColorHex = s.AccentColorHex;
-        SyncWindowsAccentColor = s.SyncWindowsAccentColor;
-        WindowMaterialIndex = (int)s.WindowMaterial;
-        WindowOpacityPercent = s.WindowOpacityPercent;
-        UiFontFamily = s.UiFontFamily;
-        MonoFontFamily = s.MonoFontFamily;
-        ListFontSize = s.ListFontSize;
-        RowDensity = s.RowDensity;
-        WindowPositionIndex = (int)s.WindowPositionMode;
-        AutoHideQuickPasteAfterPaste = s.AutoHideQuickPasteAfterPaste;
-        HoverBubblePreviewEnabled = s.HoverBubblePreviewEnabled;
-        TrayBadgeAndSoundEnabled = s.TrayBadgeAndSoundEnabled;
+        ThemeMode = sanitized.ThemeMode;
+        AccentColorHex = sanitized.AccentColorHex;
+        SyncWindowsAccentColor = sanitized.SyncWindowsAccentColor;
+        WindowMaterialIndex = Math.Clamp((int)sanitized.WindowMaterial, 0, MaterialOptions.Count - 1);
+        WindowOpacityPercent = sanitized.WindowOpacityPercent;
+        UiFontFamily = sanitized.UiFontFamily;
+        MonoFontFamily = sanitized.MonoFontFamily;
+        ListFontSize = sanitized.ListFontSize;
+        RowDensity = sanitized.RowDensity;
+        WindowPositionIndex = Math.Clamp((int)sanitized.WindowPositionMode, 0, SpawnPositionOptions.Count - 1);
+        AutoHideQuickPasteAfterPaste = sanitized.AutoHideQuickPasteAfterPaste;
+        HoverBubblePreviewEnabled = sanitized.HoverBubblePreviewEnabled;
+        TrayBadgeAndSoundEnabled = sanitized.TrayBadgeAndSoundEnabled;
 
-        MaxHistoryItems = s.MaxHistoryItems;
-        AutoExpireDays = s.AutoExpireDays;
-        MaxClipSizeMB = s.MaxClipSizeMB;
-        AutoCompressLargeImages = s.AutoCompressLargeImages;
+        MaxHistoryItems = sanitized.MaxHistoryItems;
+        AutoExpireDays = sanitized.AutoExpireDays;
+        MaxClipSizeMB = sanitized.MaxClipSizeMB;
+        AutoCompressLargeImages = sanitized.AutoCompressLargeImages;
         DatabaseFilePath = _storagePaths.DatabasePath;
 
-        SelectedLogLevelIndex = Math.Clamp((int)s.LogLevel, 0, LogLevelOptions.Count - 1);
-        AutoRevertDebugLogAfter30Min = s.AutoRevertDebugLogAfter30Min;
-        EnableStructuredJsonLog = s.EnableStructuredJsonLog;
+        SelectedLogLevelIndex = Math.Clamp((int)sanitized.LogLevel, 0, LogLevelOptions.Count - 1);
+        AutoRevertDebugLogAfter30Min = sanitized.AutoRevertDebugLogAfter30Min;
+        EnableStructuredJsonLog = sanitized.EnableStructuredJsonLog;
         RefreshLogStorageSummary();
 
         UpdateHotkeySummary();
@@ -701,6 +836,189 @@ public sealed partial class SettingsViewModel : ObservableObject
         if (IgnoredApps.Remove(appName))
         {
             OnPropertyChanged(nameof(IgnoredAppsSummaryText));
+        }
+    }
+
+    // --- Auto-Rules CRUD Commands (G-P0-1) ---
+
+    [RelayCommand]
+    private void BeginCreateAutoRule()
+    {
+        EditingAutoRuleId = null;
+        NewAutoRuleName = string.Empty;
+        SelectedAutoRuleConditionIndex = (int)AutoRuleConditionType.Regex;
+        NewAutoRulePattern = string.Empty;
+        NewAutoRuleSourceAppFilter = string.Empty;
+        if (SelectedAutoRuleTargetGroup is null && AvailableGroups.Count > 0)
+        {
+            SelectedAutoRuleTargetGroup = AvailableGroups[0];
+        }
+
+        IsAutoRuleEditorOpen = true;
+    }
+
+    [RelayCommand]
+    private void BeginEditAutoRule(AutoRuleViewModel? ruleVm)
+    {
+        if (ruleVm is null) return;
+        EditingAutoRuleId = ruleVm.Id;
+        NewAutoRuleName = ruleVm.Name;
+        SelectedAutoRuleConditionIndex = Math.Clamp((int)ruleVm.ConditionType, 0, AutoRuleConditionOptions.Count - 1);
+        NewAutoRulePattern = ruleVm.Pattern;
+        NewAutoRuleSourceAppFilter = ruleVm.SourceAppFilter ?? string.Empty;
+        SelectedAutoRuleTargetGroup = AvailableGroups.FirstOrDefault(g => g.Id == ruleVm.TargetGroupId)
+                                      ?? AvailableGroups.FirstOrDefault();
+        IsAutoRuleEditorOpen = true;
+    }
+
+    [RelayCommand]
+    private void CancelAutoRuleEditor()
+    {
+        IsAutoRuleEditorOpen = false;
+        EditingAutoRuleId = null;
+    }
+
+    [RelayCommand]
+    private async Task SaveAutoRuleAsync()
+    {
+        var name = NewAutoRuleName?.Trim() ?? string.Empty;
+        if (string.IsNullOrWhiteSpace(name))
+        {
+            StatusBannerText = "请填写自动归组规则名称。";
+            return;
+        }
+
+        if (SelectedAutoRuleTargetGroup is null)
+        {
+            StatusBannerText = "请选择规则命中后的目标分组。";
+            return;
+        }
+
+        var condition = (AutoRuleConditionType)Math.Clamp(SelectedAutoRuleConditionIndex, 0, 3);
+        var pattern = condition == AutoRuleConditionType.Json
+            ? string.Empty
+            : (NewAutoRulePattern?.Trim() ?? string.Empty);
+
+        if (condition != AutoRuleConditionType.Json && string.IsNullOrWhiteSpace(pattern))
+        {
+            StatusBannerText = "请填写该条件类型所需的匹配模式或关键词。";
+            return;
+        }
+
+        if (HasAutoRulePatternError)
+        {
+            StatusBannerText = AutoRulePatternValidationError;
+            return;
+        }
+
+        var sourceFilter = condition == AutoRuleConditionType.SourceApp || string.IsNullOrWhiteSpace(NewAutoRuleSourceAppFilter)
+            ? null
+            : NewAutoRuleSourceAppFilter.Trim();
+
+        if (EditingAutoRuleId.HasValue)
+        {
+            var existing = AutoRules.FirstOrDefault(r => r.Id == EditingAutoRuleId.Value)?.Model;
+            var updated = new AutoRule
+            {
+                Id = EditingAutoRuleId.Value,
+                Name = name,
+                ConditionType = condition,
+                Pattern = pattern,
+                SourceAppFilter = sourceFilter,
+                TargetGroupId = SelectedAutoRuleTargetGroup.Id,
+                TargetGroupName = SelectedAutoRuleTargetGroup.Name,
+                IsEnabled = existing?.IsEnabled ?? true,
+                Priority = existing?.Priority ?? ((AutoRules.Count + 1) * 10)
+            };
+            await _historyService.UpdateAutoRuleAsync(updated);
+            StatusBannerText = $"已更新自动归组规则「{name}」。";
+        }
+        else
+        {
+            var nextPriority = AutoRules.Count == 0 ? 10 : AutoRules.Max(r => r.Priority) + 10;
+            var created = new AutoRule
+            {
+                Name = name,
+                ConditionType = condition,
+                Pattern = pattern,
+                SourceAppFilter = sourceFilter,
+                TargetGroupId = SelectedAutoRuleTargetGroup.Id,
+                TargetGroupName = SelectedAutoRuleTargetGroup.Name,
+                IsEnabled = true,
+                Priority = nextPriority
+            };
+            await _historyService.CreateAutoRuleAsync(created);
+            StatusBannerText = $"已新增自动归组规则「{name}」→ {SelectedAutoRuleTargetGroup.Name}。";
+        }
+
+        IsAutoRuleEditorOpen = false;
+        EditingAutoRuleId = null;
+        NewAutoRuleName = string.Empty;
+        NewAutoRulePattern = string.Empty;
+        NewAutoRuleSourceAppFilter = string.Empty;
+        await RefreshAutoRulesAsync();
+    }
+
+    [RelayCommand]
+    private async Task ToggleAutoRuleAsync(AutoRuleViewModel? ruleVm)
+    {
+        if (ruleVm is null) return;
+        var nextState = !ruleVm.IsEnabled;
+        await _historyService.ToggleAutoRuleAsync(ruleVm.Id, nextState);
+        await RefreshAutoRulesAsync();
+        StatusBannerText = nextState
+            ? $"已启用自动归组规则「{ruleVm.Name}」。"
+            : $"已暂停自动归组规则「{ruleVm.Name}」。";
+    }
+
+    [RelayCommand]
+    private async Task DeleteAutoRuleAsync(AutoRuleViewModel? ruleVm)
+    {
+        if (ruleVm is null) return;
+        await _historyService.DeleteAutoRuleAsync(ruleVm.Id);
+        if (EditingAutoRuleId == ruleVm.Id)
+        {
+            IsAutoRuleEditorOpen = false;
+            EditingAutoRuleId = null;
+        }
+
+        await RefreshAutoRulesAsync();
+        StatusBannerText = $"已删除自动归组规则「{ruleVm.Name}」。";
+    }
+
+    // --- Custom Per-App Paste Rules Commands (G-P0-1) ---
+
+    [RelayCommand]
+    private void AddCustomPasteRule()
+    {
+        var clean = NewPasteRuleProcessName?.Trim() ?? string.Empty;
+        if (string.IsNullOrWhiteSpace(clean))
+        {
+            StatusBannerText = "请输入目标应用进程名（如 alacritty 或 WindowsTerminal）。";
+            return;
+        }
+
+        var style = (PasteShortcutStyle)Math.Clamp(SelectedPasteRuleShortcutIndex, 0, PasteShortcutStyleOptions.Count - 1);
+        var existing = CustomPasteRules.FirstOrDefault(r =>
+            string.Equals(r.ProcessName, clean, StringComparison.OrdinalIgnoreCase));
+        if (existing is not null)
+        {
+            CustomPasteRules.Remove(existing);
+        }
+
+        CustomPasteRules.Add(new AppPasteRuleViewModel(new AppPasteRule(clean, style)));
+        NewPasteRuleProcessName = string.Empty;
+        OnPropertyChanged(nameof(CustomPasteRulesSummaryText));
+        StatusBannerText = $"已添加粘贴规则：{clean} → {AppPasteRuleViewModel.FormatShortcut(style)}（点击「保存并应用」生效）。";
+    }
+
+    [RelayCommand]
+    private void RemoveCustomPasteRule(AppPasteRuleViewModel? rule)
+    {
+        if (rule is not null && CustomPasteRules.Remove(rule))
+        {
+            OnPropertyChanged(nameof(CustomPasteRulesSummaryText));
+            StatusBannerText = $"已移除 {rule.ProcessName} 的专属粘贴规则。";
         }
     }
 
@@ -963,19 +1281,45 @@ public sealed partial class SettingsViewModel : ObservableObject
 
     public async Task ImportConfigJsonAsync(string filePath)
     {
-        var loaded = await _dataTransferService.ImportSettingsJsonAsync(filePath);
-        if (loaded is not null)
+        AppSettings? loaded;
+        try
         {
-            // Exported config.json redacts LanSyncSharedKey; preserve the existing local key so paired peers stay connected
-            if (string.IsNullOrWhiteSpace(loaded.LanSyncSharedKey) && !string.IsNullOrWhiteSpace(LanSharedKey))
-            {
-                loaded = loaded with { LanSyncSharedKey = LanSharedKey };
-            }
-
-            LoadFromSettings(loaded);
-            PreviewAppearanceLive();
-            StatusBannerText = "已加载配置 JSON（已保留本机现有局域网密钥），点击「保存并应用设置」生效。";
+            loaded = await _dataTransferService.ImportSettingsJsonAsync(filePath);
         }
+        catch (Exception ex) when (ex is InvalidDataException or JsonException or IOException or UnauthorizedAccessException)
+        {
+            StatusBannerText = $"导入配置失败：{ex.Message}";
+            return;
+        }
+
+        if (loaded is null)
+        {
+            StatusBannerText = "未找到或无法解析配置文件，当前设置未更改。";
+            return;
+        }
+
+        // Preserve local machine-specific fields when the exported config intentionally stripped them
+        var cur = _historyService.CurrentSettings;
+        var merged = loaded with
+        {
+            LanSyncSharedKey = string.IsNullOrWhiteSpace(loaded.LanSyncSharedKey) && !string.IsNullOrWhiteSpace(LanSharedKey)
+                ? LanSharedKey
+                : loaded.LanSyncSharedKey,
+            LanDeviceId = string.IsNullOrWhiteSpace(loaded.LanDeviceId) ? cur.LanDeviceId : loaded.LanDeviceId,
+            LanPreferredBindHost = string.IsNullOrWhiteSpace(loaded.LanPreferredBindHost) ? cur.LanPreferredBindHost : loaded.LanPreferredBindHost,
+            SavedQuickPasteX = loaded.SavedQuickPasteX ?? cur.SavedQuickPasteX,
+            SavedQuickPasteY = loaded.SavedQuickPasteY ?? cur.SavedQuickPasteY,
+            SavedQuickPasteWidth = loaded.SavedQuickPasteWidth ?? cur.SavedQuickPasteWidth,
+            SavedQuickPasteHeight = loaded.SavedQuickPasteHeight ?? cur.SavedQuickPasteHeight,
+            SavedWorkbenchX = loaded.SavedWorkbenchX ?? cur.SavedWorkbenchX,
+            SavedWorkbenchY = loaded.SavedWorkbenchY ?? cur.SavedWorkbenchY,
+            SavedWorkbenchWidth = loaded.SavedWorkbenchWidth ?? cur.SavedWorkbenchWidth,
+            SavedWorkbenchHeight = loaded.SavedWorkbenchHeight ?? cur.SavedWorkbenchHeight
+        };
+
+        LoadFromSettings(merged);
+        PreviewAppearanceLive();
+        StatusBannerText = "已加载配置 JSON（已保留本机现有局域网密钥与窗口几何），点击「保存并应用设置」生效。";
     }
 
     public async Task MigrateDatabasePathAsync(string targetFolder)
@@ -1008,13 +1352,13 @@ public sealed partial class SettingsViewModel : ObservableObject
 
     private AppSettings BuildSettingsDraft()
     {
-        var cur = _historyService.CurrentSettings;
+        var baseSettings = _draftBaseSettings;
         var (qpMod, qpKey) = ParseOrClear(QuickPasteHotkey);
         var (wbMod, wbKey) = ParseOrClear(WorkbenchHotkey);
         var (ptMod, ptKey) = ParseOrClear(PlainTextHotkey);
         var (psMod, psKey) = ParseOrClear(PauseCaptureHotkey);
 
-        return cur with
+        var draft = baseSettings with
         {
             LaunchAtStartup = LaunchAtStartup,
             StartMinimizedToTray = StartMinimizedToTray,
@@ -1035,11 +1379,13 @@ public sealed partial class SettingsViewModel : ObservableObject
             PauseCaptureHotkeyKey = psKey,
             SingleDigitQuickPaste = SingleDigitQuickPaste,
             AllowWinKeyModifier = AllowWinKeyModifier,
+            InWindowQuickPasteRange = InWindowQuickRange,
             InWindowPlainPasteShortcut = InWindowPlainPaste,
             InWindowLightboxShortcut = InWindowLightbox,
             InWindowMergePasteShortcut = InWindowMergePaste,
             InWindowPinShortcut = InWindowPin,
             IgnoredApps = IgnoredApps.ToArray(),
+            CustomPasteRules = CustomPasteRules.Select(r => r.Model).ToArray(),
             LanSyncEnabled = LanSyncEnabled,
             LanSyncPort = Math.Clamp(LanSyncPort, 1024, 65534),
             LanDeviceName = string.IsNullOrWhiteSpace(LanDeviceName) ? Environment.MachineName : LanDeviceName.Trim(),
@@ -1066,7 +1412,7 @@ public sealed partial class SettingsViewModel : ObservableObject
             AutoHideQuickPasteAfterPaste = AutoHideQuickPasteAfterPaste,
             HoverBubblePreviewEnabled = HoverBubblePreviewEnabled,
             TrayBadgeAndSoundEnabled = TrayBadgeAndSoundEnabled,
-            MaxHistoryItems = Math.Clamp(MaxHistoryItems, 100, 100000),
+            MaxHistoryItems = Math.Clamp(MaxHistoryItems, 20, 100000),
             AutoExpireDays = Math.Clamp(AutoExpireDays, 0, 3650),
             MaxClipSizeMB = Math.Clamp(MaxClipSizeMB, AppSettings.MinMaxClipSizeMB, AppSettings.MaxAllowedClipSizeMB),
             AutoCompressLargeImages = AutoCompressLargeImages,
@@ -1074,6 +1420,8 @@ public sealed partial class SettingsViewModel : ObservableObject
             AutoRevertDebugLogAfter30Min = AutoRevertDebugLogAfter30Min,
             EnableStructuredJsonLog = EnableStructuredJsonLog
         };
+
+        return AppSettingsSanitizer.Sanitize(draft);
     }
 
     [RelayCommand]

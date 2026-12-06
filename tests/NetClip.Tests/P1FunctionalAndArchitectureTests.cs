@@ -146,7 +146,7 @@ public sealed class P1FunctionalAndArchitectureTests : IAsyncLifetime
         var loadedItem = await _historyService.GetByIdAsync(item!.Id);
         Assert.Equal("新分组名", loadedItem!.GroupName);
 
-        // AutoDeduplicateAndPromote = false preserves original LastUsedAtUtc on duplicate
+        // AutoDeduplicateAndPromote = false inserts a new visible entry on duplicate instead of hiding it
         await _historyService.UpdateSettingsAsync(_historyService.CurrentSettings with { AutoDeduplicateAndPromote = false });
         _gateway.NextPayload = new ClipboardPayload { ContentType = ClipboardContentType.Text, TextContent = "FirstClip", AllowLanBroadcast = false };
         var first = await _historyService.CaptureCurrentClipboardAsync();
@@ -162,7 +162,8 @@ public sealed class P1FunctionalAndArchitectureTests : IAsyncLifetime
         _gateway.NextPayload = new ClipboardPayload { ContentType = ClipboardContentType.Text, TextContent = "FirstClip" };
         var duplicate = await _historyService.CaptureCurrentClipboardAsync();
         Assert.NotNull(duplicate);
-        Assert.Equal(originalTimestamp, duplicate!.LastUsedAtUtc);
+        Assert.NotEqual(first.Id, duplicate!.Id);
+        Assert.True(duplicate.LastUsedAtUtc > originalTimestamp);
 
         // IngestLanClipAsync enforces MaxHistoryItems overflow pruning (minimum clamp is 20)
         await _historyService.UpdateSettingsAsync(_historyService.CurrentSettings with { MaxHistoryItems = 20 });

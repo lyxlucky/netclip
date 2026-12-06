@@ -21,8 +21,16 @@ namespace NetClip.Infrastructure.Data;
 public sealed class DataTransferService : IDataTransferService
 {
     private const string ManifestFileName = "manifest.json";
+    private const string ConfigSchemaId = "netclip-config";
+    private const int ConfigSchemaVersion = 2;
     private const long MaxManifestBytes = 64L * 1024 * 1024;
     private const long MaxImageEntryBytes = 64L * 1024 * 1024;
+
+    private static readonly HashSet<string> KnownAppSettingsPropertyNames = typeof(AppSettings)
+        .GetProperties(System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.Instance)
+        .Where(p => p.CanWrite)
+        .Select(p => p.Name)
+        .ToHashSet(StringComparer.OrdinalIgnoreCase);
 
     private static readonly JsonSerializerOptions JsonOptions = new()
     {
@@ -112,9 +120,35 @@ public sealed class DataTransferService : IDataTransferService
     {
         var dir = Path.GetDirectoryName(filePath);
         if (!string.IsNullOrWhiteSpace(dir)) Directory.CreateDirectory(dir);
-        // Never export sensitive LAN PSK in cleartext configuration JSON
-        var sanitized = settings with { LanSyncSharedKey = string.Empty };
-        var json = JsonSerializer.Serialize(sanitized, JsonOptions);
+        // Strip sensitive LAN PSK and machine-specific coordinates/device IDs before exporting
+        var sanitized = AppSettingsSanitizer.StripMachineSpecificFieldsForExport(settings);
+        IReadOnlyList<AutoRule> autoRules;
+        try
+        {
+            autoRules = await _repository.GetAutoRulesAsync(ct).ConfigureAwait(false);
+        }
+        catch
+        {
+            autoRules = Array.Empty<AutoRule>();
+        }
+
+        var envelope = new SettingsConfigEnvelope
+        {
+            Schema = ConfigSchemaId,
+            Version = ConfigSchemaVersion,
+            ExportedAtUtc = DateTimeOffset.UtcNow,
+            Settings = sanitized,
+            AutoRules = autoRules.Select(r => new ExportAutoRuleDto(
+                r.Name,
+                r.ConditionType,
+                r.Pattern,
+                r.SourceAppFilter,
+                r.TargetGroupName,
+                r.IsEnabled,
+                r.Priority)).ToArray()
+        };
+
+        var json = JsonSerializer.Serialize(envelope, JsonOptions);
         await WriteTextAtomicallyAsync(filePath, json, ct).ConfigureAwait(false);
         _logger.SettingsTransferCompleted("export", LogCorrelation.FileNameOnly(filePath));
     }
@@ -130,15 +164,97 @@ public sealed class DataTransferService : IDataTransferService
         }
 
         var json = await File.ReadAllTextAsync(filePath, Encoding.UTF8, ct).ConfigureAwait(false);
-        var loaded = JsonSerializer.Deserialize<AppSettings>(json, JsonOptions);
-        if (loaded is null) return null;
-
-        _logger.SettingsTransferCompleted("import", LogCorrelation.FileNameOnly(filePath));
-        return loaded with
+        if (string.IsNullOrWhiteSpace(json))
         {
-            IgnoredApps = loaded.IgnoredApps ?? new AppSettings().IgnoredApps,
-            CustomPasteRules = loaded.CustomPasteRules ?? new AppSettings().CustomPasteRules
-        };
+            throw new InvalidDataException("配置文件内容为空。");
+        }
+
+        JsonDocument doc;
+        try
+        {
+            doc = JsonDocument.Parse(json);
+        }
+        catch (JsonException ex)
+        {
+            throw new InvalidDataException($"配置文件不是合法的 JSON：{ex.Message}", ex);
+        }
+
+        using (doc)
+        {
+            var root = doc.RootElement;
+            if (root.ValueKind != JsonValueKind.Object)
+            {
+                throw new InvalidDataException("配置文件格式无效：根节点必须为 JSON 对象。");
+            }
+
+            AppSettings? loaded;
+            if (TryGetPropertyIgnoreCase(root, "$schema", out var schemaProp))
+            {
+                var schemaValue = schemaProp.ValueKind == JsonValueKind.String ? schemaProp.GetString() : null;
+                if (!string.Equals(schemaValue, ConfigSchemaId, StringComparison.OrdinalIgnoreCase))
+                {
+                    throw new InvalidDataException($"不支持的配置 Schema（\"{schemaValue ?? "unknown"}\"），期望 \"{ConfigSchemaId}\"。");
+                }
+
+                if (!TryGetPropertyIgnoreCase(root, "settings", out var settingsProp) ||
+                    settingsProp.ValueKind != JsonValueKind.Object)
+                {
+                    throw new InvalidDataException("配置文件缺少有效的 settings 字段。");
+                }
+
+                loaded = settingsProp.Deserialize<AppSettings>(JsonOptions);
+            }
+            else
+            {
+                // Reject clipboard history backup manifests mistakenly selected as config JSON
+                if (TryGetPropertyIgnoreCase(root, "Entries", out _) ||
+                    TryGetPropertyIgnoreCase(root, "Groups", out _) ||
+                    TryGetPropertyIgnoreCase(root, "FormatVersion", out _))
+                {
+                    throw new InvalidDataException("所选文件是剪贴板历史备份文件，而非 NetClip 配置文件。请前往「存储配额与清理」使用「从备份恢复」。");
+                }
+
+                var matchedKnownKeys = 0;
+                foreach (var prop in root.EnumerateObject())
+                {
+                    if (KnownAppSettingsPropertyNames.Contains(prop.Name))
+                    {
+                        matchedKnownKeys++;
+                    }
+                }
+
+                if (matchedKnownKeys == 0)
+                {
+                    throw new InvalidDataException("所选 JSON 文件不包含有效的 NetClip 配置项，已取消导入。");
+                }
+
+                loaded = root.Deserialize<AppSettings>(JsonOptions);
+            }
+
+            if (loaded is null)
+            {
+                throw new InvalidDataException("无法解析 NetClip 配置文件。");
+            }
+
+            var sanitized = AppSettingsSanitizer.Sanitize(loaded);
+            _logger.SettingsTransferCompleted("import", LogCorrelation.FileNameOnly(filePath));
+            return sanitized;
+        }
+    }
+
+    private static bool TryGetPropertyIgnoreCase(JsonElement element, string name, out JsonElement value)
+    {
+        foreach (var prop in element.EnumerateObject())
+        {
+            if (string.Equals(prop.Name, name, StringComparison.OrdinalIgnoreCase))
+            {
+                value = prop.Value;
+                return true;
+            }
+        }
+
+        value = default;
+        return false;
     }
 
     public async Task<int> ExportZipAsync(string zipFilePath, CancellationToken ct = default)
@@ -709,6 +825,28 @@ public sealed class DataTransferService : IDataTransferService
 
     private sealed record ExportGroupDto(string Name, string? Description, string? IconKey, string? AccentKind);
     private sealed record ExportFormatDto(string FormatName, string Base64Data);
+    private sealed record ExportAutoRuleDto(
+        string Name,
+        AutoRuleConditionType ConditionType,
+        string Pattern,
+        string? SourceAppFilter,
+        string TargetGroupName,
+        bool IsEnabled,
+        int Priority);
+
+    private sealed class SettingsConfigEnvelope
+    {
+        [System.Text.Json.Serialization.JsonPropertyName("$schema")]
+        public string Schema { get; set; } = ConfigSchemaId;
+        [System.Text.Json.Serialization.JsonPropertyName("version")]
+        public int Version { get; set; } = ConfigSchemaVersion;
+        [System.Text.Json.Serialization.JsonPropertyName("exportedAtUtc")]
+        public DateTimeOffset ExportedAtUtc { get; set; }
+        [System.Text.Json.Serialization.JsonPropertyName("settings")]
+        public AppSettings Settings { get; set; } = new();
+        [System.Text.Json.Serialization.JsonPropertyName("autoRules")]
+        public ExportAutoRuleDto[] AutoRules { get; set; } = Array.Empty<ExportAutoRuleDto>();
+    }
 
     private static ExportEntryDto ToExportEntryDto(ClipboardEntry entry, IReadOnlyList<ClipboardFormatData> formats) => new()
     {

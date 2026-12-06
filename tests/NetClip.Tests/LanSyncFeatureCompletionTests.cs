@@ -56,7 +56,7 @@ public sealed class LanSyncFeatureCompletionTests : IAsyncLifetime
     [Fact]
     public async Task F1_EditPeerUpdatesInPlaceWithoutDuplicate_AndDisableBlocksSync()
     {
-        Assert.Equal(8, SchemaMigrator.LatestSchemaVersion);
+        Assert.True(SchemaMigrator.LatestSchemaVersion >= 8);
 
         await using var lan = new LanSyncService(_peerRepo, _historyService, _imageStorage);
         var key1 = LanCryptoHelper.GenerateRandomSharedKey();
