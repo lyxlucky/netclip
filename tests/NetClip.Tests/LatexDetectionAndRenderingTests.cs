@@ -6,7 +6,7 @@ using NetClip.Core.Models;
 using NetClip.Core.Services;
 using NetClip.Infrastructure.Data;
 using NetClip.Infrastructure.Storage;
-using NetClip.Tests.TestHelpers;
+using NetClip.TestKit.Harness;
 using SkiaSharp;
 using NetClip.TestKit.Traits;
 using Xunit;
@@ -152,7 +152,7 @@ public sealed class LatexDetectionAndRenderingTests
     [Fact]
     public void TEX09_DeepBraceNestingAndHugeText_TriggerSafetyGuardsFast()
     {
-        var provider = new InMemoryLoggerProvider();
+        var provider = new TestInMemoryLoggerProvider();
         var logger = provider.CreateLogger("LatexGuardTest");
 
         var deepNested = "$$" + new string('{', 40) + "x" + new string('}', 40) + "$$";
@@ -164,7 +164,7 @@ public sealed class LatexDetectionAndRenderingTests
         Assert.True(nestedRes.TruncatedByLimit);
         Assert.Equal("brace_depth_exceeded", nestedRes.GuardReason);
         Assert.True(sw.ElapsedMilliseconds < 100, $"Guard took {sw.ElapsedMilliseconds}ms");
-        Assert.Contains(provider.Records, r => r.EventId.Id == 3041);
+        Assert.Contains(provider.Entries, r => r.EventId.Id == 3041);
 
         var hugeText = new string('a', 55 * 1024) + " $E=mc^2$";
         var swHuge = Stopwatch.StartNew();
@@ -233,19 +233,19 @@ public sealed class LatexDetectionAndRenderingTests
     public void LatexDetection_LogsEventId3040WithoutLeakingRawFormula()
     {
         const string secretFormula = @"$$\frac{SECRET_VAR_991}{2}$$";
-        var provider = new InMemoryLoggerProvider();
+        var provider = new TestInMemoryLoggerProvider();
         var logger = provider.CreateLogger("LatexLogTest");
 
         var res = LatexFormulaDetector.Analyze(secretFormula, autoDetectBareLatex: true, logger);
         Assert.True(res.HasLatex);
-        Assert.Contains(provider.Records, r => r.EventId.Id == 3040);
-        Assert.All(provider.Records, r => Assert.DoesNotContain("SECRET_VAR_991", r.Message));
+        Assert.Contains(provider.Entries, r => r.EventId.Id == 3040);
+        Assert.All(provider.Entries, r => Assert.DoesNotContain("SECRET_VAR_991", r.Message));
     }
 
     [Fact]
     public async Task Phase2_SkiaLatexRenderer_RendersValidPngWithActualInkPixels()
     {
-        var provider = new InMemoryLoggerProvider();
+        var provider = new TestInMemoryLoggerProvider();
         var renderer = new SkiaLatexRenderer(provider.CreateLogger<SkiaLatexRenderer>());
 
         const string formula = @"$$\int_0^\infty e^{-x^2} dx = \frac{\sqrt{\pi}}{2}$$";
@@ -279,7 +279,7 @@ public sealed class LatexDetectionAndRenderingTests
         }
 
         Assert.True(darkInkPixels > 50, $"Expected visible formula ink pixels, found {darkInkPixels}");
-        Assert.Contains(provider.Records, r => r.EventId.Id is 7070 or 7071);
+        Assert.Contains(provider.Entries, r => r.EventId.Id is 7070 or 7071);
 
         // Verify CF_DIB conversion succeeds for Word/PowerPoint/WeChat paste compatibility
         var dib = SkiaLatexRenderer.ConvertPngToDib(res.PngBytes);
@@ -290,7 +290,7 @@ public sealed class LatexDetectionAndRenderingTests
     [Fact]
     public async Task TEX10_SkiaLatexRenderer_InvalidSyntaxAndOversizedFormulaDegradeGracefully()
     {
-        var provider = new InMemoryLoggerProvider();
+        var provider = new TestInMemoryLoggerProvider();
         var renderer = new SkiaLatexRenderer(provider.CreateLogger<SkiaLatexRenderer>());
 
         var unclosed = await renderer.RenderToPngAsync(@"\frac{1}{2", new LatexRenderOptions());
@@ -300,8 +300,8 @@ public sealed class LatexDetectionAndRenderingTests
         var unknownMacro = await renderer.RenderToPngAsync(@"\nonexistentmacrosecret{x}", new LatexRenderOptions());
         Assert.False(unknownMacro.Succeeded);
         Assert.False(string.IsNullOrWhiteSpace(unknownMacro.ErrorMessage));
-        Assert.Contains(provider.Records, r => r.EventId.Id == 7072);
-        Assert.All(provider.Records, r => Assert.DoesNotContain("nonexistentmacrosecret", r.Message));
+        Assert.Contains(provider.Entries, r => r.EventId.Id == 7072);
+        Assert.All(provider.Entries, r => Assert.DoesNotContain("nonexistentmacrosecret", r.Message));
 
         var hugeFormula = new string('x', LatexFormulaDetector.MaxSingleFormulaChars + 10);
         var hugeRes = await renderer.RenderToPngAsync(hugeFormula, new LatexRenderOptions());
@@ -348,7 +348,11 @@ public sealed class LatexDetectionAndRenderingTests
 
         Assert.True(cache.CachedCount <= 12);
     }
+}
 
+[Trait(TestCategories.Key, TestCategories.Integration)]
+public sealed class LatexClipboardIntegrationTests
+{
     [Fact]
     public async Task Phase2_CopyTransientImageAsync_SuppressesSelfCaptureEcho()
     {

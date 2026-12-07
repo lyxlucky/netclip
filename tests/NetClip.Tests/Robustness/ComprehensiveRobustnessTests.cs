@@ -168,7 +168,7 @@ public sealed class ComprehensiveRobustnessTests
             var allocatedBytes = GC.GetAllocatedBytesForCurrentThread() - beforeBytes;
 
             tokens.Should().NotBeEmpty();
-            sw.ElapsedMilliseconds.Should().BeLessThan(150, $"SyntaxTokenizer({kind}) must run in linear O(N) time on 48 KB adversarial input");
+            PerformanceSlaHelper.EnforceMaxMilliseconds(sw.Elapsed.TotalMilliseconds, 150, $"SyntaxTokenizer({kind}) 48KB adversarial");
             allocatedBytes.Should().BeLessThan(12L * 1024 * 1024,
                 $"SyntaxTokenizer({kind}) must not exhibit O(N^2) string concatenation bloat (allocated {allocatedBytes:N0} bytes)");
         }
@@ -201,8 +201,7 @@ public sealed class ComprehensiveRobustnessTests
             sw.Stop();
 
             result.Should().NotBeNull();
-            sw.ElapsedMilliseconds.Should().BeLessThan(150,
-                $"LatexFormulaDetector must remain O(N) on adversarial delimiters (len={payload.Length}, elapsed={sw.ElapsedMilliseconds}ms)");
+            PerformanceSlaHelper.EnforceMaxMilliseconds(sw.Elapsed.TotalMilliseconds, 150, $"LatexFormulaDetector 16KB adversarial (len={payload.Length})");
         }
     }
 
@@ -254,7 +253,7 @@ public sealed class ComprehensiveRobustnessTests
         diff.AddedLines.Should().BeGreaterThan(0);
         diff.RemovedLines.Should().BeGreaterThan(0);
         diff.UnchangedLines.Should().BeGreaterThan(0);
-        sw.ElapsedMilliseconds.Should().BeLessThan(200);
+        PerformanceSlaHelper.EnforceMaxMilliseconds(sw.Elapsed.TotalMilliseconds, 200, "TextDiffService 1200x1200 truncated");
 
         TextDiffService.ComputeUnifiedDiff(null, null).AreIdentical.Should().BeTrue();
         TextDiffService.ComputeUnifiedDiff("same\r\nline", "same\nline").AreIdentical.Should().BeTrue();

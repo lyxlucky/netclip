@@ -12,7 +12,7 @@ using Xunit;
 
 namespace NetClip.Tests.Coverage;
 
-[Trait(TestCategories.Key, TestCategories.Unit)]
+[Trait(TestCategories.Key, TestCategories.Integration)]
 public sealed class ClipEditorAndAboutViewModelTests
 {
     [Fact]

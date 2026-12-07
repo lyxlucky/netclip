@@ -1,4 +1,3 @@
-using System.Runtime.InteropServices;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 using NetClip.Core.Abstractions;
@@ -21,7 +20,8 @@ public sealed class WindowsGlobalHotkeyService : IGlobalHotkeyService
     private const int MinDynamicHotkeyId = 0x4E44;
     private const int MaxWin32HotkeyId = 0xBFFF;
 
-    private readonly WindowsMessageWindow _messageWindow;
+    private readonly IWindowsHotkeyWindow _messageWindow;
+    private readonly IWindowsHotkeyNative _native;
     private readonly ILogger<WindowsGlobalHotkeyService> _logger;
     private readonly object _lock = new();
     private readonly Dictionary<string, int> _actionToId = new(StringComparer.Ordinal);
@@ -37,8 +37,17 @@ public sealed class WindowsGlobalHotkeyService : IGlobalHotkeyService
     public WindowsGlobalHotkeyService(
         WindowsMessageWindow messageWindow,
         ILogger<WindowsGlobalHotkeyService>? logger = null)
+        : this(messageWindow, Win32HotkeyNative.Instance, logger)
     {
-        _messageWindow = messageWindow;
+    }
+
+    internal WindowsGlobalHotkeyService(
+        IWindowsHotkeyWindow messageWindow,
+        IWindowsHotkeyNative native,
+        ILogger<WindowsGlobalHotkeyService>? logger = null)
+    {
+        _messageWindow = messageWindow ?? throw new ArgumentNullException(nameof(messageWindow));
+        _native = native ?? throw new ArgumentNullException(nameof(native));
         _logger = logger ?? NullLogger<WindowsGlobalHotkeyService>.Instance;
         _messageWindow.HotkeyTriggered += OnHotkeyTriggered;
     }
@@ -98,8 +107,8 @@ public sealed class WindowsGlobalHotkeyService : IGlobalHotkeyService
                             hadPrevious = true;
                         }
 
-                        Win32Api.UnregisterHotKey(hwnd, existingId);
-                _logger.HotkeyUnregistered(actionId, existingId);
+                        _native.UnregisterHotKey(hwnd, existingId);
+                        _logger.HotkeyUnregistered(actionId, existingId);
                         _actionToId.Remove(actionId);
                         _idToAction.Remove(existingId);
                         _actionToBinding.Remove(actionId);
@@ -112,7 +121,7 @@ public sealed class WindowsGlobalHotkeyService : IGlobalHotkeyService
                 }
 
                 var gestureLabel = AppSettings.FormatHotkey(modifiers, key);
-                if (Win32Api.RegisterHotKey(hwnd, targetId, nativeModifiers, vk))
+                if (_native.RegisterHotKey(hwnd, targetId, nativeModifiers, vk, out var err))
                 {
                     lock (_lock)
                     {
@@ -125,12 +134,10 @@ public sealed class WindowsGlobalHotkeyService : IGlobalHotkeyService
                     return new HotkeyRegistrationResult(true);
                 }
 
-                var err = Marshal.GetLastWin32Error();
-
                 // Roll back to previous working hotkey so failed rebind never leaves user without a hotkey
                 var rolledBack = false;
                 if (hadPrevious && previousBinding.HasValue &&
-                    Win32Api.RegisterHotKey(hwnd, targetId, previousBinding.Value.NativeModifiers, previousBinding.Value.VirtualKey))
+                    _native.RegisterHotKey(hwnd, targetId, previousBinding.Value.NativeModifiers, previousBinding.Value.VirtualKey, out _))
                 {
                     rolledBack = true;
                     lock (_lock)
@@ -183,7 +190,7 @@ public sealed class WindowsGlobalHotkeyService : IGlobalHotkeyService
                     RecycleIdLocked(existingId);
                 }
 
-                Win32Api.UnregisterHotKey(hwnd, existingId);
+                _native.UnregisterHotKey(hwnd, existingId);
                 _logger.HotkeyUnregistered(actionId, existingId);
             });
         }
@@ -221,7 +228,7 @@ public sealed class WindowsGlobalHotkeyService : IGlobalHotkeyService
 
                 foreach (var id in idsToUnregister)
                 {
-                    Win32Api.UnregisterHotKey(hwnd, id);
+                    _native.UnregisterHotKey(hwnd, id);
                 }
 
                 _logger.HotkeysBulkUnregistered(idsToUnregister.Count, $"prefix:{prefix}");
@@ -256,7 +263,7 @@ public sealed class WindowsGlobalHotkeyService : IGlobalHotkeyService
 
                 foreach (var id in ids)
                 {
-                    Win32Api.UnregisterHotKey(hwnd, id);
+                    _native.UnregisterHotKey(hwnd, id);
                 }
 
                 _logger.HotkeysBulkUnregistered(ids.Count, "all");

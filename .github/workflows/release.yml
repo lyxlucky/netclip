@@ -39,11 +39,23 @@ jobs:
           "semver=$semver" | Out-File -FilePath $env:GITHUB_OUTPUT -Append
           "assembly=$coreVer.0" | Out-File -FilePath $env:GITHUB_OUTPUT -Append
 
-      - name: Restore & run tests (WarningsAsErrors)
+      - name: Restore, audit, build & run layered tests (WarningsAsErrors)
+        shell: pwsh
         run: |
           dotnet restore NetClip.sln
+          dotnet list NetClip.sln package --vulnerable --include-transitive
           dotnet build NetClip.sln --configuration Release --no-restore -p:TreatWarningsAsErrors=true
-          dotnet test NetClip.sln --configuration Release --no-build --verbosity normal
+          ./scripts/test.ps1 -Configuration Release -NoBuild
+
+      - name: Upload E2E failure diagnostics (on failure)
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: release-e2e-diagnostics
+          path: |
+            TestResults/**/*.trx
+            TestResults/e2e-diagnostics/**
+          if-no-files-found: ignore
 
       - name: Publish framework-dependent single-file (win-x64)
         shell: pwsh

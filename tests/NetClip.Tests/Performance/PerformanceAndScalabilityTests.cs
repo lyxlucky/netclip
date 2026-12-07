@@ -180,13 +180,13 @@ public sealed class PerformanceAndScalabilityTests
             _output.WriteLine($"[SQLite 5K] Regex(50):     p50={Percentile(regexMs, 50):F2}ms p95={Percentile(regexMs, 95):F2}ms");
             _output.WriteLine($"[SQLite 5K] Prune(5k->1k): {pruneSw.ElapsedMilliseconds}ms | Vacuum: {vacuumSw.ElapsedMilliseconds}ms | DB={dbSizeKb:F1} KB");
 
-            // Generous CI-safe SLAs catching severe regressions (10x headroom over typical <5ms execution)
-            Percentile(browseMs, 95).Should().BeLessThan(150);
-            Percentile(ftsCjkMs, 95).Should().BeLessThan(200);
-            Percentile(ftsEnMs, 95).Should().BeLessThan(200);
-            Percentile(statsMs, 95).Should().BeLessThan(100);
-            pruneSw.ElapsedMilliseconds.Should().BeLessThan(15_000);
-            vacuumSw.ElapsedMilliseconds.Should().BeLessThan(8_000);
+            // Generous CI-safe SLAs catching severe regressions (enforced strictly outside Coverlet instrumentation)
+            PerformanceSlaHelper.EnforceMaxMilliseconds(Percentile(browseMs, 95), 150, "SQLite 5K Browse p95", _output.WriteLine);
+            PerformanceSlaHelper.EnforceMaxMilliseconds(Percentile(ftsCjkMs, 95), 200, "SQLite 5K FTS5-CJK p95", _output.WriteLine);
+            PerformanceSlaHelper.EnforceMaxMilliseconds(Percentile(ftsEnMs, 95), 200, "SQLite 5K FTS5-EN p95", _output.WriteLine);
+            PerformanceSlaHelper.EnforceMaxMilliseconds(Percentile(statsMs, 95), 100, "SQLite 5K StatsCover p95", _output.WriteLine);
+            PerformanceSlaHelper.EnforceMaxMilliseconds(pruneSw.Elapsed.TotalMilliseconds, 15_000, "SQLite 5K Prune", _output.WriteLine);
+            PerformanceSlaHelper.EnforceMaxMilliseconds(vacuumSw.Elapsed.TotalMilliseconds, 8_000, "SQLite 5K Vacuum", _output.WriteLine);
         }
         finally
         {
@@ -216,7 +216,7 @@ public sealed class PerformanceAndScalabilityTests
 
         hash.Length.Should().Be(64);
         hashAlloc.Should().BeLessThan(256 * 1024, "streaming SHA-256 must not allocate full UTF-8 byte[] on LOH");
-        hashSw.ElapsedMilliseconds.Should().BeLessThan(500);
+        PerformanceSlaHelper.EnforceMaxMilliseconds(hashSw.Elapsed.TotalMilliseconds, 500, "SHA-256(4MB)", _output.WriteLine);
 
         // 2. UrlCanonicalizer throughput (10,000 URLs)
         const string sampleUrl = "https://github.com/AvaloniaUI/Avalonia/issues/12345?utm_source=perf&utm_medium=ci&fbclid=xyz&page=2#top";
@@ -274,9 +274,9 @@ public sealed class PerformanceAndScalabilityTests
         _output.WriteLine($"[Core] TextDiff(600x600): {diffSw.Elapsed.TotalMilliseconds:F2}ms");
         _output.WriteLine($"[Core] HtmlMetadataExtractor(early </head>): {htmlSw.Elapsed.TotalMilliseconds:F2}ms, BytesRead={meta.BytesRead}");
 
-        urlSw.ElapsedMilliseconds.Should().BeLessThan(3000);
-        tokAvgMs.Should().BeLessThan(100);
-        diffSw.ElapsedMilliseconds.Should().BeLessThan(250);
+        PerformanceSlaHelper.EnforceMaxMilliseconds(urlSw.Elapsed.TotalMilliseconds, 3000, "UrlCanonicalizer(10k)", _output.WriteLine);
+        PerformanceSlaHelper.EnforceMaxMilliseconds(tokAvgMs, 100, "SyntaxTokenizer(40KB)", _output.WriteLine);
+        PerformanceSlaHelper.EnforceMaxMilliseconds(diffSw.Elapsed.TotalMilliseconds, 250, "TextDiff(600x600)", _output.WriteLine);
     }
 
     [Fact]
@@ -354,10 +354,10 @@ public sealed class PerformanceAndScalabilityTests
         _output.WriteLine($"[LAN v3] TextPush(n=20):  p50={Percentile(textLatencies, 50):F2}ms p95={Percentile(textLatencies, 95):F2}ms");
         _output.WriteLine($"[LAN v3] BinaryPNG({bigPng.Length:N0} B): {imgSw.Elapsed.TotalMilliseconds:F2}ms ({mbPerSec:F2} MB/s)");
 
-        Percentile(hsLatencies, 95).Should().BeLessThan(500);
-        Percentile(textLatencies, 50).Should().BeLessThan(1_000);
-        Percentile(textLatencies, 95).Should().BeLessThan(2_500);
-        imgSw.ElapsedMilliseconds.Should().BeLessThan(5_000);
+        PerformanceSlaHelper.EnforceMaxMilliseconds(Percentile(hsLatencies, 95), 500, "LAN v3 Handshake p95", _output.WriteLine);
+        PerformanceSlaHelper.EnforceMaxMilliseconds(Percentile(textLatencies, 50), 1_000, "LAN v3 TextPush p50", _output.WriteLine);
+        PerformanceSlaHelper.EnforceMaxMilliseconds(Percentile(textLatencies, 95), 2_500, "LAN v3 TextPush p95", _output.WriteLine);
+        PerformanceSlaHelper.EnforceMaxMilliseconds(imgSw.Elapsed.TotalMilliseconds, 5_000, "LAN v3 BinaryPNG", _output.WriteLine);
     }
 
     [Fact]
@@ -395,7 +395,7 @@ public sealed class PerformanceAndScalabilityTests
 
         cache.CachedCount.Should().BeLessThanOrEqualTo(16, "LRU cache must strictly enforce maxEntries cap");
         _output.WriteLine($"[LaTeX] Cold render: {coldSw.Elapsed.TotalMilliseconds:F2}ms | Warm cache hit avg: {avgHitUs:F1}us | Final CachedCount={cache.CachedCount}/16");
-        avgHitUs.Should().BeLessThan(5_000);
+        PerformanceSlaHelper.EnforceMaxMicroseconds(avgHitUs, 5_000, "LaTeX warm cache hit avg", _output.WriteLine);
     }
 
     [Fact]
@@ -446,8 +446,8 @@ public sealed class PerformanceAndScalabilityTests
 
             var zipKb = new FileInfo(zipPath).Length / 1024.0;
             _output.WriteLine($"[Backup 500] ExportZip: {expSw.ElapsedMilliseconds}ms ({zipKb:F1} KB) | ImportZip: {impSw.ElapsedMilliseconds}ms");
-            expSw.ElapsedMilliseconds.Should().BeLessThan(5000);
-            impSw.ElapsedMilliseconds.Should().BeLessThan(8000);
+            PerformanceSlaHelper.EnforceMaxMilliseconds(expSw.Elapsed.TotalMilliseconds, 5000, "Backup 500 ExportZip", _output.WriteLine);
+            PerformanceSlaHelper.EnforceMaxMilliseconds(impSw.Elapsed.TotalMilliseconds, 8000, "Backup 500 ImportZip", _output.WriteLine);
         }
         finally
         {

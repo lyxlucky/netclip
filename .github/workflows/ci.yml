@@ -42,11 +42,11 @@ jobs:
             -Configuration Release `
             -NoBuild `
             -Coverage `
-            -MinLineCoverage 74 `
-            -MinBranchCoverage 58 `
+            -MinLineCoverage 76 `
+            -MinBranchCoverage 61 `
             -MinCoreCoverage 85 `
-            -MinInfrastructureCoverage 82 `
-            -MinPlatformWindowsCoverage 68 `
+            -MinInfrastructureCoverage 85 `
+            -MinPlatformWindowsCoverage 82 `
             -MinAppCoverage 68 `
             -SummaryOutputPath $env:GITHUB_STEP_SUMMARY
 
@@ -57,5 +57,6 @@ jobs:
           name: test-and-coverage-results
           path: |
             TestResults/**/*.trx
+            TestResults/e2e-diagnostics/**
             coverage/report/**
           if-no-files-found: ignore

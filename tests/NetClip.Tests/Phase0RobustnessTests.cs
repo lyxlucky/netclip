@@ -11,7 +11,7 @@ using NetClip.Infrastructure.Data;
 using NetClip.Infrastructure.Logging;
 using NetClip.Infrastructure.Storage;
 using NetClip.Platform.Windows;
-using NetClip.Tests.TestHelpers;
+using NetClip.TestKit.Harness;
 using NetClip.TestKit.Traits;
 using Xunit;
 
@@ -29,7 +29,7 @@ public sealed class Phase0RobustnessTests : IAsyncLifetime
     private readonly FakeClipboardGateway _gateway = new();
     private readonly FakeForegroundWindowService _foreground = new();
     private readonly FakePrivacyInspector _privacy = new();
-    private readonly InMemoryLoggerProvider _logProvider = new();
+    private readonly TestInMemoryLoggerProvider _logProvider = new();
     private readonly ManualTimeProvider _clock = new(new DateTimeOffset(2026, 12, 4, 14, 0, 0, TimeSpan.Zero));
     private readonly ClipboardHistoryService _service;
 
@@ -107,8 +107,8 @@ public sealed class Phase0RobustnessTests : IAsyncLifetime
         Assert.Empty(await _service.QueryAsync(new ClipboardQuery()));
 
         // Verify diagnostic log records the format reason and NEVER leaks the secret text
-        Assert.Contains(_logProvider.Records, e => e.EventId.Id == 3011 && e.Message.Contains(reason, StringComparison.Ordinal));
-        Assert.DoesNotContain(_logProvider.Records, e => e.Message.Contains("top-secret-browser-password-999", StringComparison.Ordinal));
+        Assert.Contains(_logProvider.Entries, e => e.EventId.Id == 3011 && e.Message.Contains(reason, StringComparison.Ordinal));
+        Assert.DoesNotContain(_logProvider.Entries, e => e.Message.Contains("top-secret-browser-password-999", StringComparison.Ordinal));
     }
 
     // --- 2. Cleanup Protection (Grouped + NeverAutoDelete + Pinned) ---
@@ -270,7 +270,7 @@ public sealed class Phase0RobustnessTests : IAsyncLifetime
         };
         var ok = await _service.CaptureCurrentClipboardAsync();
         Assert.NotNull(ok);
-        Assert.Contains(_logProvider.Records, e => e.Level == Microsoft.Extensions.Logging.LogLevel.Warning && e.EventId.Id == 3012);
+        Assert.Contains(_logProvider.Entries, e => e.Level == Microsoft.Extensions.Logging.LogLevel.Warning && e.EventId.Id == 3012);
     }
 
     [Fact]

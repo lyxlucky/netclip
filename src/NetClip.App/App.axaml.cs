@@ -535,8 +535,7 @@ public partial class App : Application
     {
         if (_lanSyncService is null || _historyService is null) return;
         var s = _historyService.CurrentSettings;
-        var effectiveKey = !string.IsNullOrWhiteSpace(draftSharedKey) ? draftSharedKey : s.LanSyncSharedKey;
-        var effectivePort = draftPort is >= 1024 and <= 65534 ? draftPort.Value : s.LanSyncPort;
+        var (effectiveKey, effectivePort) = AppSessionOrchestrator.ResolveLanPairingDefaults(s, draftSharedKey, draftPort);
         var vm = new LanPeerPairingViewModel(_lanSyncService, effectiveKey, effectivePort, peerToEdit);
         var dialog = new LanPeerPairingDialog(vm);
         ThemeAppearanceService.RegisterWindow(dialog, s);
@@ -773,51 +772,39 @@ public partial class App : Application
         if (_hotkeyOrchestrator is null) return;
         var decision = _hotkeyOrchestrator.ResolveNamedHotkeyDispatch(e);
 
-        switch (decision.Kind)
-        {
-            case HotkeyDispatchKind.QuickPaste:
-                Dispatcher.UIThread.Post(() =>
+        AppSessionOrchestrator.DispatchNamedHotkey(
+            decision,
+            toggleQuickPaste: (targetHwnd, targetProcessName) => Dispatcher.UIThread.Post(() =>
+            {
+                _trayPopoverWindow?.Hide();
+                if (_quickPasteWindow?.IsVisible == true)
                 {
-                    _trayPopoverWindow?.Hide();
-                    if (_quickPasteWindow?.IsVisible == true)
-                    {
-                        _quickPasteWindow.Hide();
-                    }
-                    else
-                    {
-                        EnsureQuickPasteWindow()?.ShowForQuickPaste(decision.TargetHwnd, decision.TargetProcessName);
-                    }
-                });
-                break;
-
-            case HotkeyDispatchKind.Workbench:
-                Dispatcher.UIThread.Post(() =>
+                    _quickPasteWindow.Hide();
+                }
+                else
                 {
-                    _trayPopoverWindow?.Hide();
-                    _quickPasteWindow?.Hide();
-                    if (_mainWindow?.IsVisible == true && _mainWindow.IsActive)
-                    {
-                        _mainWindow.Hide();
-                    }
-                    else
-                    {
-                        EnsureMainWindow()?.ShowWorkbench(decision.TargetHwnd);
-                    }
-                });
-                break;
-
-            case HotkeyDispatchKind.PlainTextPaste:
-                _ = _hotkeyOrchestrator.ExecutePlainTextGlobalPasteAsync(decision.TargetHwnd, _shutdownCts.Token);
-                break;
-
-            case HotkeyDispatchKind.PauseCapture:
-                Dispatcher.UIThread.Post(() => _trayPopoverViewModel?.ToggleMonitoringCaptureCommand.Execute(null));
-                break;
-
-            case HotkeyDispatchKind.DirectClip:
-                _ = _hotkeyOrchestrator.ExecuteDirectClipHotkeyPasteAsync(decision.ClipId, decision.TargetHwnd, _shutdownCts.Token);
-                break;
-        }
+                    EnsureQuickPasteWindow()?.ShowForQuickPaste(targetHwnd, targetProcessName);
+                }
+            }),
+            toggleWorkbench: targetHwnd => Dispatcher.UIThread.Post(() =>
+            {
+                _trayPopoverWindow?.Hide();
+                _quickPasteWindow?.Hide();
+                if (_mainWindow?.IsVisible == true && _mainWindow.IsActive)
+                {
+                    _mainWindow.Hide();
+                }
+                else
+                {
+                    EnsureMainWindow()?.ShowWorkbench(targetHwnd);
+                }
+            }),
+            executePlainTextPaste: targetHwnd =>
+                _ = _hotkeyOrchestrator.ExecutePlainTextGlobalPasteAsync(targetHwnd, _shutdownCts.Token),
+            togglePauseCapture: () =>
+                Dispatcher.UIThread.Post(() => _trayPopoverViewModel?.ToggleMonitoringCaptureCommand.Execute(null)),
+            executeDirectClipPaste: (clipId, targetHwnd) =>
+                _ = _hotkeyOrchestrator.ExecuteDirectClipHotkeyPasteAsync(clipId, targetHwnd, _shutdownCts.Token));
     }
 
     private void OnPasteBlockedByElevation(object? sender, PasteBlockedByElevationEventArgs e)
@@ -897,24 +884,21 @@ public partial class App : Application
 
     private void HandleTrayLeftClick()
     {
-        var decision = AppSessionOrchestrator.ResolveTrayLeftClick(_historyService?.CurrentSettings, _foregroundWindowService);
-        switch (decision.Action)
-        {
-            case TrayLeftClickAction.OpenQuickPaste:
+        AppSessionOrchestrator.DispatchTrayLeftClick(
+            _historyService?.CurrentSettings,
+            _foregroundWindowService,
+            toggleQuickPaste: (targetHwnd, targetProcessName) =>
+            {
                 _trayPopoverWindow?.Hide();
-                EnsureQuickPasteWindow()?.ToggleFromTray(decision.TargetHwnd, decision.TargetProcessName);
-                break;
-
-            case TrayLeftClickAction.OpenWorkbench:
+                EnsureQuickPasteWindow()?.ToggleFromTray(targetHwnd, targetProcessName);
+            },
+            toggleWorkbench: targetHwnd =>
+            {
                 _trayPopoverWindow?.Hide();
                 _quickPasteWindow?.Hide();
-                EnsureMainWindow()?.ToggleFromTray(decision.TargetHwnd);
-                break;
-
-            default:
-                EnsureTrayPopoverWindow()?.ToggleNearTray();
-                break;
-        }
+                EnsureMainWindow()?.ToggleFromTray(targetHwnd);
+            },
+            toggleTrayPopover: () => EnsureTrayPopoverWindow()?.ToggleNearTray());
     }
 
     private void OnLanPeersChangedForTrayMenu(object? sender, EventArgs e)
@@ -1105,7 +1089,7 @@ public partial class App : Application
 
         var nextState = _trayPopoverViewModel.CurrentIconVisualState;
         var isDark = AppIconFactory.IsCurrentThemeDark();
-        if (_lastAppliedTrayIconState != nextState || _lastAppliedTrayIconDark != isDark)
+        if (AppSessionOrchestrator.ShouldRefreshTrayIcon(_lastAppliedTrayIconState, _lastAppliedTrayIconDark, nextState, isDark))
         {
             _lastAppliedTrayIconState = nextState;
             _lastAppliedTrayIconDark = isDark;
@@ -1115,22 +1099,11 @@ public partial class App : Application
         _trayIcon.ToolTipText = _trayPopoverViewModel.BuildTrayToolTip();
     }
 
-    public static async Task<bool> PersistAutoRevertedLogLevelIfNeededAsync(
+    public static Task<bool> PersistAutoRevertedLogLevelIfNeededAsync(
         ILoggingControlService loggingControl,
         IClipboardHistoryService historyService,
         CancellationToken ct = default)
-    {
-        if (loggingControl.EffectiveLevelSource != LogLevelSource.AutoReverted ||
-            historyService.CurrentSettings.LogLevel < AppLogLevelOption.Debug)
-        {
-            return false;
-        }
-
-        await historyService.UpdateSettingsAsync(
-            historyService.CurrentSettings with { LogLevel = AppLogLevelOption.Information },
-            ct).ConfigureAwait(false);
-        return true;
-    }
+        => AppSessionOrchestrator.PersistAutoRevertedLogLevelIfNeededAsync(loggingControl, historyService, ct);
 
     private void OnLoggingStateChangedForAutoRevert(object? sender, EventArgs e)
     {
@@ -1158,56 +1131,40 @@ public partial class App : Application
 
     private void StopActiveHooksAndLanSync()
     {
-        try { _clipboardMonitor?.Stop(); } catch { }
-        try { _hotkeyService?.UnregisterAll(); } catch { }
-
-        if (_lanSyncService is not null && _lanEventsAttached)
-        {
-            _lanSyncService.ClipReceivedFromPeer -= OnLanClipReceivedForAutoClipboard;
-            _lanSyncService.PeersChanged -= OnLanPeersChangedForTrayMenu;
-            _lanEventsAttached = false;
-        }
-
-        if (_lanSyncService is not null)
-        {
-            try
+        AppSessionOrchestrator.ExecuteStopActiveHooksAndLanSync(
+            _clipboardMonitor,
+            _hotkeyService,
+            _lanSyncService,
+            detachLanEvents: () =>
             {
-                var lan = _lanSyncService;
-                // Run StopAsync on a thread-pool task with bounded wait so ExclusiveAddressUse TCP/UDP ports
-                // are released synchronously before spawning a restarted instance without UI-context deadlock.
-                Task.Run(() => lan.StopAsync()).Wait(TimeSpan.FromSeconds(3));
-            }
-            catch (AggregateException aggEx)
-            {
-                _logger?.ShutdownLanStopFailed(aggEx.Flatten().InnerExceptions.FirstOrDefault() ?? aggEx);
-            }
-            catch (Exception ex)
-            {
-                _logger?.ShutdownLanStopFailed(ex);
-            }
-        }
-
-        try { SqliteConnection.ClearAllPools(); } catch { }
-        try { _loggingControl?.Flush(); } catch { }
+                if (_lanSyncService is not null && _lanEventsAttached)
+                {
+                    _lanSyncService.ClipReceivedFromPeer -= OnLanClipReceivedForAutoClipboard;
+                    _lanSyncService.PeersChanged -= OnLanPeersChangedForTrayMenu;
+                    _lanEventsAttached = false;
+                }
+            },
+            _loggingControl,
+            _logger);
     }
 
     private void RestoreActiveHooksAndLanSync()
     {
-        if (_lanSyncService is not null && !_lanEventsAttached)
-        {
-            _lanSyncService.ClipReceivedFromPeer += OnLanClipReceivedForAutoClipboard;
-            _lanSyncService.PeersChanged += OnLanPeersChangedForTrayMenu;
-            _lanEventsAttached = true;
-        }
-
-        if (_historyService?.CurrentSettings is { LanSyncEnabled: true } s && _lanSyncService is not null)
-        {
-            _ = _lanSyncService.StartAsync(s.LanSyncPort, s.LanSyncSharedKey, s.LanDeviceName);
-        }
-
-        _ = SyncAllGlobalHotkeysAsync();
-        _ = SyncPerClipHotkeysAsync();
-        _clipboardMonitor?.Start();
+        AppSessionOrchestrator.ExecuteRestoreActiveHooksAndLanSync(
+            _historyService?.CurrentSettings,
+            _clipboardMonitor,
+            _lanSyncService,
+            attachLanEvents: () =>
+            {
+                if (_lanSyncService is not null && !_lanEventsAttached)
+                {
+                    _lanSyncService.ClipReceivedFromPeer += OnLanClipReceivedForAutoClipboard;
+                    _lanSyncService.PeersChanged += OnLanPeersChangedForTrayMenu;
+                    _lanEventsAttached = true;
+                }
+            },
+            syncAllGlobalHotkeys: () => _ = SyncAllGlobalHotkeysAsync(),
+            syncPerClipHotkeys: () => _ = SyncPerClipHotkeysAsync());
     }
 
     private void RestartApplication()
@@ -1279,60 +1236,59 @@ public partial class App : Application
 
     private void OnShutdownRequested(object? sender, ShutdownRequestedEventArgs e)
     {
-        if (Interlocked.Exchange(ref _shutdownCleanupCompleted, 1) != 0)
-        {
-            return;
-        }
-
-        _logger?.ShutdownRequested();
-        try { _shutdownCts.Cancel(); } catch (ObjectDisposedException) { }
-
-        Dispatcher.UIThread.UnhandledException -= OnUiThreadUnhandledException;
-        Loc.LanguageChanged -= OnGlobalLanguageChanged;
-        if (_loggingControl is not null)
-        {
-            _loggingControl.LoggingStateChanged -= OnLoggingStateChangedForAutoRevert;
-        }
-        if (_pasteCoordinator is not null)
-        {
-            _pasteCoordinator.BlockedByElevation -= OnPasteBlockedByElevation;
-        }
-        if (_appUpdateService is not null)
-        {
-            _appUpdateService.UpdateCheckCompleted -= OnUpdateCheckCompletedForTrayMenu;
-        }
-
-        StopActiveHooksAndLanSync();
-
-        try { _trayIcon?.Dispose(); } catch { }
-        _trayIcon = null;
-
-        _trayPopoverWindow?.AllowFinalClose();
-        _trayPopoverWindow?.Close();
-        _quickPasteWindow?.AllowFinalClose();
-        _quickPasteWindow?.Close();
-        _aboutDialog?.Close();
-        _settingsWindow?.Close();
-        _mainWindow?.AllowFinalClose();
-        _mainWindow?.Close();
-
-        _trayPopoverViewModel?.Dispose();
-        _quickPasteViewModel?.Dispose();
-        _mainViewModel?.Dispose();
-
-        var sp = _serviceProvider;
-        _serviceProvider = null;
-        var disposeErr = ProcessRestartHelper.DisposeServiceProviderSafely(sp);
-        if (disposeErr is not null)
-        {
-            _logger?.ShutdownLanStopFailed(disposeErr);
-        }
-
-        try { SqliteConnection.ClearAllPools(); } catch { }
-        try { _loggingControl?.Flush(); } catch { }
-        _ownedLoggingRuntime?.Dispose();
+        var ownedRuntime = _ownedLoggingRuntime;
         _ownedLoggingRuntime = null;
-        try { _hotkeyOrchestrator?.Dispose(); } catch { }
-        try { _shutdownCts.Dispose(); } catch { }
+
+        AppSessionOrchestrator.ExecuteShutdownSequence(
+            ref _shutdownCleanupCompleted,
+            _shutdownCts,
+            detachEvents: () =>
+            {
+                Dispatcher.UIThread.UnhandledException -= OnUiThreadUnhandledException;
+                Loc.LanguageChanged -= OnGlobalLanguageChanged;
+                if (_loggingControl is not null)
+                {
+                    _loggingControl.LoggingStateChanged -= OnLoggingStateChangedForAutoRevert;
+                }
+                if (_pasteCoordinator is not null)
+                {
+                    _pasteCoordinator.BlockedByElevation -= OnPasteBlockedByElevation;
+                }
+                if (_appUpdateService is not null)
+                {
+                    _appUpdateService.UpdateCheckCompleted -= OnUpdateCheckCompletedForTrayMenu;
+                }
+            },
+            stopActiveHooks: StopActiveHooksAndLanSync,
+            disposeTrayAndCloseWindows: () =>
+            {
+                try { _trayIcon?.Dispose(); } catch { }
+                _trayIcon = null;
+
+                _trayPopoverWindow?.AllowFinalClose();
+                _trayPopoverWindow?.Close();
+                _quickPasteWindow?.AllowFinalClose();
+                _quickPasteWindow?.Close();
+                _aboutDialog?.Close();
+                _settingsWindow?.Close();
+                _mainWindow?.AllowFinalClose();
+                _mainWindow?.Close();
+            },
+            disposeViewModels: () =>
+            {
+                _trayPopoverViewModel?.Dispose();
+                _quickPasteViewModel?.Dispose();
+                _mainViewModel?.Dispose();
+            },
+            takeServiceProvider: () =>
+            {
+                var sp = _serviceProvider;
+                _serviceProvider = null;
+                return sp;
+            },
+            _loggingControl,
+            ownedRuntime,
+            _hotkeyOrchestrator,
+            _logger);
     }
 }

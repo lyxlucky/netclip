@@ -1,7 +1,5 @@
-using System.Collections.Concurrent;
 using Avalonia.Headless;
 using Avalonia.Headless.XUnit;
-using Avalonia.Logging;
 using Avalonia.Threading;
 using AwesomeAssertions;
 using NetClip.App.ViewModels;
@@ -9,6 +7,7 @@ using NetClip.App.Views;
 using NetClip.Core.Models;
 using NetClip.TestKit.Harness;
 using NetClip.TestKit.Traits;
+using NetClip.Tests.Ui.Harness;
 using Xunit;
 
 namespace NetClip.Tests.Ui.Windows;
@@ -49,10 +48,7 @@ public sealed class SettingsWindowTests
             IsEnabled = true
         });
 
-        var previousSink = Logger.Sink;
-        var captureSink = new BindingWarningCaptureSink();
-        Logger.Sink = captureSink;
-
+        using var bindingWarnings = BindingWarningCaptureScope.Start();
         var window = new SettingsWindow(settingsVm);
         try
         {
@@ -98,7 +94,7 @@ public sealed class SettingsWindowTests
             window.Close();
             Dispatcher.UIThread.RunJobs();
 
-            captureSink.Warnings.Should().BeEmpty(
+            bindingWarnings.AssertZeroWarnings(
                 "switching cached Settings tabs or closing SettingsWindow must not emit Avalonia.Binding null DataContext warnings");
         }
         finally
@@ -108,37 +104,11 @@ public sealed class SettingsWindowTests
                 window.Close();
                 Dispatcher.UIThread.RunJobs();
             }
-
-            Logger.Sink = previousSink;
-        }
-    }
-
-    private sealed class BindingWarningCaptureSink : ILogSink
-    {
-        public ConcurrentQueue<string> Warnings { get; } = new();
-
-        public bool IsEnabled(LogEventLevel level, string area) =>
-            level >= LogEventLevel.Warning && string.Equals(area, LogArea.Binding, StringComparison.Ordinal);
-
-        public void Log(LogEventLevel level, string area, object? source, string messageTemplate)
-        {
-            if (IsEnabled(level, area))
-            {
-                Warnings.Enqueue($"({source?.GetType().Name}) {messageTemplate}");
-            }
-        }
-
-        public void Log(LogEventLevel level, string area, object? source, string messageTemplate, params object?[] propertyValues)
-        {
-            if (IsEnabled(level, area))
-            {
-                Warnings.Enqueue($"({source?.GetType().Name}) {messageTemplate} | Args=[{string.Join(", ", propertyValues)}]");
-            }
         }
     }
 
     [AvaloniaFact]
-    public async Task SettingsWindow_RendersAllSixTabsCleanly_TracksDirtyState_AndAppliesSettings()
+    public async Task SettingsWindow_RendersAllTabsCleanly_TracksDirtyState_AndAppliesSettings()
     {
         await using var ws = await NetClipWorkspaceFixture.CreateAsync("SettingsUi");
         using var settingsVm = ws.CreateSettingsViewModel();
@@ -149,7 +119,7 @@ public sealed class SettingsWindowTests
 
         try
         {
-            // Render all 6 tabs sequentially to catch any missing DynamicResource or compiled binding error
+            // Render all tabs sequentially to catch any missing DynamicResource or compiled binding error
             foreach (var tabKey in SettingsViewModel.OrderedTabKeys)
             {
                 settingsVm.SelectTabCommand.Execute(tabKey);

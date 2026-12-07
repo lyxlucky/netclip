@@ -9,7 +9,7 @@ using NetClip.Core.Services;
 using NetClip.Infrastructure.Data;
 using NetClip.Infrastructure.Storage;
 using NetClip.Infrastructure.UrlPreview;
-using NetClip.Tests.TestHelpers;
+using NetClip.TestKit.Harness;
 using SkiaSharp;
 using NetClip.TestKit.Traits;
 using Xunit;
@@ -91,7 +91,7 @@ public sealed class UrlPreviewSecurityAndCacheTests : IDisposable
     [InlineData("http://intranet/dashboard")]
     public async Task URL_SEC_01_02_UrlPreviewService_BlocksLoopbackPrivateAndLocalUrlsWithoutNetworkCall(string url)
     {
-        var provider = new InMemoryLoggerProvider();
+        var provider = new TestInMemoryLoggerProvider();
         var handler = new RecordingHttpHandler(_ => throw new InvalidOperationException("Must NEVER hit network for blocked SSRF URL"));
         using var svc = CreateService(handler: handler, loggerProvider: provider);
 
@@ -99,13 +99,13 @@ public sealed class UrlPreviewSecurityAndCacheTests : IDisposable
 
         Assert.Equal(UrlPreviewStatus.BlockedByPolicy, res.Status);
         Assert.Equal(0, handler.RequestCount);
-        Assert.Contains(provider.Records, r => r.EventId.Id == 8110 && r.Level == LogLevel.Warning);
+        Assert.Contains(provider.Entries, r => r.EventId.Id == 8110 && r.Level == LogLevel.Warning);
     }
 
     [Fact]
     public async Task URL_SEC_03_DnsRebindingAndPrivateDnsResolution_BlockedByConnectCallback()
     {
-        var provider = new InMemoryLoggerProvider();
+        var provider = new TestInMemoryLoggerProvider();
         var repo = CreateRepo("dns_rebind.db");
         using var svc = new UrlPreviewService(
             repo,
@@ -117,13 +117,13 @@ public sealed class UrlPreviewSecurityAndCacheTests : IDisposable
         var res = await svc.GetPreviewAsync("https://rebind.attacker.example/steal");
         Assert.Equal(UrlPreviewStatus.BlockedByPolicy, res.Status);
         Assert.Equal("loopback", res.ErrorCode);
-        Assert.Contains(provider.Records, r => r.EventId.Id == 8110);
+        Assert.Contains(provider.Entries, r => r.EventId.Id == 8110);
     }
 
     [Fact]
     public async Task URL_SEC_03_Redirects_BlockSsrfDowngradeAndExcessHops()
     {
-        var provider = new InMemoryLoggerProvider();
+        var provider = new TestInMemoryLoggerProvider();
 
         // 1. 302 redirect to loopback 127.0.0.1:23443
         var toLoopback = new RecordingHttpHandler(_ =>
@@ -290,7 +290,7 @@ public sealed class UrlPreviewSecurityAndCacheTests : IDisposable
         Assert.Equal("pixel_bomb", bombRes.RejectionReason);
 
         // 2. End-to-end UrlPreviewService rejects SVG og:image, logs 8113, and still returns Succeeded text card
-        var provider = new InMemoryLoggerProvider();
+        var provider = new TestInMemoryLoggerProvider();
         var validFavicon = CreateTinyValidPng(32, 32);
         var handler = new RecordingHttpHandler(req =>
         {
@@ -330,7 +330,7 @@ public sealed class UrlPreviewSecurityAndCacheTests : IDisposable
         Assert.Null(res.ThumbnailPath);
         Assert.NotNull(res.FaviconPath);
         Assert.NotNull(svc.ResolveAssetFullPath(res.FaviconPath));
-        Assert.Contains(provider.Records, r => r.EventId.Id == 8113);
+        Assert.Contains(provider.Entries, r => r.EventId.Id == 8113);
     }
 
     [Fact]
@@ -374,7 +374,7 @@ public sealed class UrlPreviewSecurityAndCacheTests : IDisposable
         const string secretPath = "SUPER_SECRET_PATH_9921";
         const string secretQuery = "SECRET_QUERY_VAL_8812";
         const string secretTitle = "CONFIDENTIAL_DOC_TITLE_7733";
-        var provider = new InMemoryLoggerProvider();
+        var provider = new TestInMemoryLoggerProvider();
         var handler = new RecordingHttpHandler(req =>
         {
             if (req.RequestUri!.AbsolutePath.EndsWith("favicon.ico", StringComparison.OrdinalIgnoreCase))
@@ -393,8 +393,8 @@ public sealed class UrlPreviewSecurityAndCacheTests : IDisposable
         Assert.Equal(UrlPreviewStatus.Succeeded, res.Status);
         Assert.Equal(secretTitle, res.Title);
 
-        Assert.NotEmpty(provider.Records);
-        Assert.All(provider.Records, r =>
+        Assert.NotEmpty(provider.Entries);
+        Assert.All(provider.Entries, r =>
         {
             Assert.DoesNotContain(secretPath, r.Message);
             Assert.DoesNotContain(secretQuery, r.Message);
@@ -671,7 +671,7 @@ public sealed class UrlPreviewSecurityAndCacheTests : IDisposable
 
         var urlRepo = new SqliteUrlPreviewRepository(factory);
         var cacheDir = Path.Combine(_tempDir, "rebind_cache");
-        var loggerProvider = new InMemoryLoggerProvider();
+        var loggerProvider = new TestInMemoryLoggerProvider();
 
         // Public-looking domain resolves to 127.0.0.1 via DNS -> real SocketsHttpHandler.ConnectCallback must block it!
         using var service = new UrlPreviewService(
@@ -687,7 +687,7 @@ public sealed class UrlPreviewSecurityAndCacheTests : IDisposable
         Assert.Equal(UrlPreviewStatus.BlockedByPolicy, result.Status);
         Assert.Equal("loopback", result.ErrorCode);
         Assert.Equal(0, acceptedCount);
-        Assert.Contains(loggerProvider.Records, e => e.EventId.Id == 8110);
+        Assert.Contains(loggerProvider.Entries, e => e.EventId.Id == 8110);
     }
 
     [Fact]
@@ -938,7 +938,7 @@ public sealed class UrlPreviewSecurityAndCacheTests : IDisposable
     private UrlPreviewService CreateService(
         HttpMessageHandler handler,
         AppSettings? settings = null,
-        InMemoryLoggerProvider? loggerProvider = null)
+        TestInMemoryLoggerProvider? loggerProvider = null)
     {
         var repo = CreateRepo($"url_{Guid.NewGuid():N}.db");
         var cacheDir = Path.Combine(_tempDir, $"cache_{Guid.NewGuid():N}");

@@ -1,27 +1,36 @@
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
-using Microsoft.Win32;
 using NetClip.Core.Abstractions;
 using NetClip.Platform.Windows.Logging;
+using NetClip.Platform.Windows.Native;
 
 namespace NetClip.Platform.Windows;
 
 public sealed class WindowsStartupService : IStartupRegistrationService
 {
-    private const string RunKeyPath = @"Software\Microsoft\Windows\CurrentVersion\Run";
-    private const string StartupApprovedRunKeyPath = @"Software\Microsoft\Windows\CurrentVersion\Explorer\StartupApproved\Run";
-    private const string ValueName = "NetClip";
+    internal const string RunKeyPath = @"Software\Microsoft\Windows\CurrentVersion\Run";
+    internal const string StartupApprovedRunKeyPath = @"Software\Microsoft\Windows\CurrentVersion\Explorer\StartupApproved\Run";
+    internal const string ValueName = "NetClip";
 
     // Standard Windows 10/11 StartupApproved "Enabled" 12-byte marker
-    private static readonly byte[] StartupApprovedEnabledBytes =
+    internal static readonly byte[] StartupApprovedEnabledBytes =
         [0x02, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00];
 
     public const string MinimizedArgument = "--minimized";
 
+    private readonly IWindowsStartupRegistryNative _native;
     private readonly ILogger<WindowsStartupService> _logger;
 
     public WindowsStartupService(ILogger<WindowsStartupService>? logger = null)
+        : this(Win32StartupRegistryNative.Instance, logger)
     {
+    }
+
+    internal WindowsStartupService(
+        IWindowsStartupRegistryNative native,
+        ILogger<WindowsStartupService>? logger = null)
+    {
+        _native = native ?? throw new ArgumentNullException(nameof(native));
         _logger = logger ?? NullLogger<WindowsStartupService>.Instance;
     }
 
@@ -51,15 +60,14 @@ public sealed class WindowsStartupService : IStartupRegistrationService
 
     public StartupRegistrationState GetStartupState(string? executablePath = null)
     {
-        if (!OperatingSystem.IsWindows())
+        if (!_native.IsWindows)
         {
             return StartupRegistrationState.Unsupported;
         }
 
         try
         {
-            using var runKey = Registry.CurrentUser.OpenSubKey(RunKeyPath, writable: false);
-            var rawCommand = runKey?.GetValue(ValueName) as string;
+            var rawCommand = _native.ReadRunCommand(RunKeyPath, ValueName);
             if (string.IsNullOrWhiteSpace(rawCommand))
             {
                 return StartupRegistrationState.Disabled;
@@ -67,8 +75,8 @@ public sealed class WindowsStartupService : IStartupRegistrationService
 
             try
             {
-                using var approvedKey = Registry.CurrentUser.OpenSubKey(StartupApprovedRunKeyPath, writable: false);
-                if (approvedKey?.GetValue(ValueName) is byte[] approvedBytes && IsStartupApprovedDisabled(approvedBytes))
+                var approvedBytes = _native.ReadStartupApprovedBytes(StartupApprovedRunKeyPath, ValueName);
+                if (IsStartupApprovedDisabled(approvedBytes))
                 {
                     return StartupRegistrationState.DisabledByTaskManager;
                 }
@@ -79,7 +87,7 @@ public sealed class WindowsStartupService : IStartupRegistrationService
             }
 
             var registeredPath = ExtractExecutablePathFromCommand(rawCommand);
-            var currentPath = executablePath ?? Environment.ProcessPath;
+            var currentPath = executablePath ?? _native.CurrentProcessPath;
             if (!string.IsNullOrWhiteSpace(registeredPath) &&
                 !string.IsNullOrWhiteSpace(currentPath) &&
                 !string.Equals(Path.GetFileName(currentPath), "dotnet.exe", StringComparison.OrdinalIgnoreCase))
@@ -116,23 +124,16 @@ public sealed class WindowsStartupService : IStartupRegistrationService
 
     public bool SetLaunchAtStartup(bool enabled, bool startMinimized, string? executablePath = null)
     {
-        if (!OperatingSystem.IsWindows())
+        if (!_native.IsWindows)
         {
             return false;
         }
 
         try
         {
-            using var key = Registry.CurrentUser.CreateSubKey(RunKeyPath, writable: true);
-            if (key is null)
-            {
-                _logger.WindowsStartupFailed(null, enabled, "registry_run_key_null");
-                return false;
-            }
-
             if (enabled)
             {
-                var path = executablePath ?? Environment.ProcessPath;
+                var path = executablePath ?? _native.CurrentProcessPath;
                 if (string.IsNullOrWhiteSpace(path))
                 {
                     _logger.WindowsStartupFailed(null, enabled, "empty_executable_path");
@@ -146,16 +147,16 @@ public sealed class WindowsStartupService : IStartupRegistrationService
                     return false;
                 }
 
-                key.SetValue(ValueName, BuildRunCommand(path, startMinimized));
+                if (!_native.TryWriteRunCommand(RunKeyPath, ValueName, BuildRunCommand(path, startMinimized)))
+                {
+                    _logger.WindowsStartupFailed(null, enabled, "registry_run_key_null");
+                    return false;
+                }
 
                 // Ensure Windows 11 Task Manager "StartupApproved" flag is reset to Enabled
                 try
                 {
-                    using var approvedKey = Registry.CurrentUser.OpenSubKey(StartupApprovedRunKeyPath, writable: true);
-                    if (approvedKey is not null && approvedKey.GetValue(ValueName) is not null)
-                    {
-                        approvedKey.SetValue(ValueName, StartupApprovedEnabledBytes, RegistryValueKind.Binary);
-                    }
+                    _native.ResetStartupApprovedIfPresent(StartupApprovedRunKeyPath, ValueName, StartupApprovedEnabledBytes);
                 }
                 catch (Exception ex)
                 {
@@ -164,7 +165,11 @@ public sealed class WindowsStartupService : IStartupRegistrationService
             }
             else
             {
-                key.DeleteValue(ValueName, throwOnMissingValue: false);
+                if (!_native.TryDeleteRunCommand(RunKeyPath, ValueName))
+                {
+                    _logger.WindowsStartupFailed(null, enabled, "registry_run_key_null");
+                    return false;
+                }
             }
 
             _logger.WindowsStartupUpdated(enabled, startMinimized);

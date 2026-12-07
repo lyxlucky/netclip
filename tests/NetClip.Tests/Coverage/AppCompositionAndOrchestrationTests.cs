@@ -29,7 +29,6 @@ using Xunit;
 namespace NetClip.Tests.Coverage;
 
 [Trait(TestCategories.Key, TestCategories.Integration)]
-[Trait(TestCategories.Key, TestCategories.Unit)]
 public sealed class AppCompositionAndOrchestrationTests : IDisposable
 {
     private readonly string _tempDir;

@@ -1,7 +1,9 @@
 using System.Diagnostics;
+using System.Runtime.CompilerServices;
 using System.Text;
 using FlaUI.Core;
 using FlaUI.Core.AutomationElements;
+using FlaUI.Core.Capturing;
 using FlaUI.Core.Tools;
 using FlaUI.UIA3;
 using Microsoft.Data.Sqlite;
@@ -22,28 +24,44 @@ internal sealed class NetClipAppSession : IDisposable
     public static readonly TimeSpan DefaultLaunchTimeout = TimeSpan.FromSeconds(30);
     public static readonly TimeSpan DefaultWindowTimeout = TimeSpan.FromSeconds(18);
 
+    private static readonly AsyncLocal<NetClipAppSession?> ActiveSession = new();
+
+    private readonly NetClipAppSession? _previousSession;
     private readonly bool _ownsDataDirectory;
     private bool _disposed;
 
+    public string TestName { get; }
     public string DataDirectory { get; }
     public string DatabasePath => Path.Combine(DataDirectory, "netclip.db");
+    public string LogsDirectory => Path.Combine(DataDirectory, "logs");
     public string InstanceId { get; }
     public string ExecutablePath { get; }
 
     public UIA3Automation Automation { get; }
     public Application? Application { get; private set; }
 
-    private NetClipAppSession(string dataDirectory, string instanceId, string executablePath, bool ownsDataDirectory)
+    private NetClipAppSession(
+        string dataDirectory,
+        string instanceId,
+        string executablePath,
+        bool ownsDataDirectory,
+        string testName)
     {
+        TestName = string.IsNullOrWhiteSpace(testName) ? "UnknownE2ETest" : testName;
         DataDirectory = dataDirectory;
         InstanceId = instanceId;
         ExecutablePath = executablePath;
         _ownsDataDirectory = ownsDataDirectory;
         Directory.CreateDirectory(DataDirectory);
         Automation = new UIA3Automation();
+        _previousSession = ActiveSession.Value;
+        ActiveSession.Value = this;
     }
 
-    public static NetClipAppSession Create(string? existingDataDirectory = null, string? instanceId = null)
+    public static NetClipAppSession Create(
+        string? existingDataDirectory = null,
+        string? instanceId = null,
+        [CallerMemberName] string? testName = null)
     {
         var ownsDir = string.IsNullOrWhiteSpace(existingDataDirectory);
         var dataDir = ownsDir
@@ -54,8 +72,15 @@ internal sealed class NetClipAppSession : IDisposable
             : instanceId;
         var exePath = LocateNetClipExecutable();
 
-        return new NetClipAppSession(dataDir, effectiveInstanceId, exePath, ownsDir);
+        return new NetClipAppSession(dataDir, effectiveInstanceId, exePath, ownsDir, testName ?? "E2ETest");
     }
+
+    /// <summary>
+    /// Captures a desktop screenshot, UIA window summary, and NetClip application log tail
+    /// into <c>TestResults/e2e-diagnostics/</c> from the active session (if any).
+    /// </summary>
+    public static string? TryCaptureActiveDiagnostics(string reason)
+        => ActiveSession.Value?.CaptureDiagnostics(reason);
 
     /// <summary>
     /// Creates a baseline isolated AppSettings suitable for deterministic E2E runs
@@ -175,9 +200,10 @@ internal sealed class NetClipAppSession : IDisposable
         var effectiveTimeout = timeout ?? TimeSpan.FromSeconds(10);
         if (!secondary.WaitForExit((int)effectiveTimeout.TotalMilliseconds))
         {
+            var diagNote = CaptureDiagnostics("SecondaryInstanceTimeout");
             try { secondary.Kill(entireProcessTree: true); } catch { }
             throw new TimeoutException(
-                $"Secondary NetClip instance (PID={secondary.Id}) did not exit within {effectiveTimeout.TotalSeconds:F1}s.");
+                $"Secondary NetClip instance (PID={secondary.Id}) did not exit within {effectiveTimeout.TotalSeconds:F1}s. {diagNote}");
         }
 
         return secondary.ExitCode;
@@ -222,9 +248,10 @@ internal sealed class NetClipAppSession : IDisposable
 
         if (result.Result is null)
         {
+            var diagNote = CaptureDiagnostics($"WaitForWindow_{automationId}");
             throw new TimeoutException(
                 $"Timed out after {effectiveTimeout.TotalSeconds:F1}s waiting for window AutomationId='{automationId}'. " +
-                $"HasExited={app.HasExited}. Active UIA windows:\n{DumpActiveWindows()}");
+                $"HasExited={app.HasExited}. {diagNote}\nActive UIA windows:\n{DumpActiveWindows()}");
         }
 
         return result.Result;
@@ -238,7 +265,150 @@ internal sealed class NetClipAppSession : IDisposable
             timeout: timeout ?? DefaultWindowTimeout,
             interval: TimeSpan.FromMilliseconds(100));
 
+        if (!result.Success)
+        {
+            CaptureDiagnostics($"WindowDidNotClose_{automationId}");
+        }
+
         return result.Success;
+    }
+
+    /// <summary>
+    /// Saves a desktop screenshot (PNG) plus a text bundle containing process state,
+    /// active UIA windows, and recent application log tails into <c>TestResults/e2e-diagnostics/</c>.
+    /// </summary>
+    public string CaptureDiagnostics(string reason)
+    {
+        try
+        {
+            var diagDir = Path.Combine(LocateRepoRoot(), "TestResults", "e2e-diagnostics");
+            Directory.CreateDirectory(diagDir);
+
+            var stamp = DateTime.UtcNow.ToString("yyyyMMdd_HHmmssfff");
+            var prefix = $"{stamp}_{SanitizeFileToken(TestName)}_{SanitizeFileToken(reason)}";
+            var pngPath = Path.Combine(diagDir, prefix + ".png");
+            var logPath = Path.Combine(diagDir, prefix + ".txt");
+
+            var screenshotStatus = "skipped";
+            try
+            {
+                using var screenshot = Capture.Screen();
+                screenshot.ToFile(pngPath);
+                screenshotStatus = pngPath;
+            }
+            catch (Exception ex)
+            {
+                screenshotStatus = $"failed ({ex.GetType().Name}: {ex.Message})";
+            }
+
+            var sb = new StringBuilder();
+            sb.AppendLine($"TimestampUtc: {DateTimeOffset.UtcNow:O}");
+            sb.AppendLine($"TestName:     {TestName}");
+            sb.AppendLine($"Reason:       {reason}");
+            sb.AppendLine($"InstanceId:   {InstanceId}");
+            sb.AppendLine($"Executable:   {ExecutablePath}");
+            sb.AppendLine($"DataDir:      {DataDirectory}");
+            sb.AppendLine($"Screenshot:   {screenshotStatus}");
+
+            if (Application is not null)
+            {
+                try
+                {
+                    var exited = Application.HasExited;
+                    sb.AppendLine($"Process:      PID={Application.ProcessId}, HasExited={exited}" +
+                                  (exited ? $", ExitCode={Application.ExitCode}" : string.Empty));
+                }
+                catch (Exception ex)
+                {
+                    sb.AppendLine($"Process:      <unavailable: {ex.Message}>");
+                }
+            }
+            else
+            {
+                sb.AppendLine("Process:      (not launched)");
+            }
+
+            sb.AppendLine();
+            sb.AppendLine("=== Active UIA Windows ===");
+            sb.AppendLine(DumpActiveWindows());
+
+            sb.AppendLine("=== Application Logs Tail ===");
+            AppendAppLogsTail(sb, LogsDirectory);
+
+            File.WriteAllText(logPath, sb.ToString(), Encoding.UTF8);
+            return $"Diagnostics saved: {logPath} (screenshot: {screenshotStatus})";
+        }
+        catch (Exception ex)
+        {
+            return $"(diagnostics capture failed: {ex.Message})";
+        }
+    }
+
+    private static void AppendAppLogsTail(StringBuilder sb, string logsDir)
+    {
+        if (!Directory.Exists(logsDir))
+        {
+            sb.AppendLine("(logs directory does not exist)");
+            return;
+        }
+
+        var logFiles = Directory.EnumerateFiles(logsDir, "*.*", SearchOption.TopDirectoryOnly)
+            .OrderByDescending(File.GetLastWriteTimeUtc)
+            .Take(4)
+            .ToList();
+
+        if (logFiles.Count == 0)
+        {
+            sb.AppendLine("(no log files present)");
+            return;
+        }
+
+        const int maxTailChars = 24 * 1024;
+        foreach (var file in logFiles)
+        {
+            sb.AppendLine($"--- {Path.GetFileName(file)} ---");
+            try
+            {
+                using var fs = new FileStream(file, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+                using var reader = new StreamReader(fs, Encoding.UTF8, detectEncodingFromByteOrderMarks: true);
+                var text = reader.ReadToEnd();
+                if (text.Length > maxTailChars)
+                {
+                    sb.AppendLine($"...(truncated {text.Length - maxTailChars} chars)...");
+                    sb.AppendLine(text[^maxTailChars..]);
+                }
+                else
+                {
+                    sb.AppendLine(text);
+                }
+            }
+            catch (Exception ex)
+            {
+                sb.AppendLine($"<failed to read log: {ex.Message}>");
+            }
+        }
+    }
+
+    private static string SanitizeFileToken(string raw)
+    {
+        if (string.IsNullOrWhiteSpace(raw))
+        {
+            return "diag";
+        }
+
+        var invalid = Path.GetInvalidFileNameChars();
+        var sb = new StringBuilder(Math.Min(raw.Length, 64));
+        foreach (var ch in raw)
+        {
+            if (sb.Length >= 64)
+            {
+                break;
+            }
+
+            sb.Append(invalid.Contains(ch) || char.IsWhiteSpace(ch) ? '_' : ch);
+        }
+
+        return sb.ToString();
     }
 
     public string DumpActiveWindows()
@@ -446,6 +616,11 @@ internal sealed class NetClipAppSession : IDisposable
         }
 
         _disposed = true;
+        if (ReferenceEquals(ActiveSession.Value, this))
+        {
+            ActiveSession.Value = _previousSession;
+        }
+
         StopProcess();
         try { Automation.Dispose(); } catch { }
 

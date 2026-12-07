@@ -1,9 +1,7 @@
-using System.Collections.Concurrent;
 using System.Diagnostics;
 using Avalonia;
 using Avalonia.Headless;
 using Avalonia.Headless.XUnit;
-using Avalonia.Logging;
 using Avalonia.Styling;
 using Avalonia.Threading;
 using Avalonia.VisualTree;
@@ -18,6 +16,7 @@ using NetClip.Core.Services;
 using NetClip.TestKit.Builders;
 using NetClip.TestKit.Harness;
 using NetClip.TestKit.Traits;
+using NetClip.Tests.Ui.Harness;
 using Xunit;
 
 namespace NetClip.Tests.Ui.Windows;
@@ -68,9 +67,7 @@ public sealed class UiRobustnessAndPerformanceTests
             pageSize: 100);
         vm.ScreenMode = AppScreenMode.Workbench;
 
-        var previousSink = Logger.Sink;
-        var warningSink = new BindingWarningSink();
-        Logger.Sink = warningSink;
+        using var bindingWarnings = BindingWarningCaptureScope.Start();
 
         var loadSw = Stopwatch.StartNew();
         await vm.RefreshAsync();
@@ -87,7 +84,7 @@ public sealed class UiRobustnessAndPerformanceTests
             Dispatcher.UIThread.RunJobs();
 
             vm.Entries.Should().HaveCount(100); // paged first 100 of 1,000
-            loadSw.ElapsedMilliseconds.Should().BeLessThan(2000);
+            PerformanceSlaHelper.EnforceMaxMilliseconds(loadSw.Elapsed.TotalMilliseconds, 2000, "UI 1000-entry initial load");
 
             // Rapidly switch selection across first 15 diverse entries
             var switchSw = Stopwatch.StartNew();
@@ -98,7 +95,7 @@ public sealed class UiRobustnessAndPerformanceTests
             }
 
             switchSw.Stop();
-            switchSw.ElapsedMilliseconds.Should().BeLessThan(4000);
+            PerformanceSlaHelper.EnforceMaxMilliseconds(switchSw.Elapsed.TotalMilliseconds, 4000, "UI 15x entry selection switch");
             mainWindow.CaptureRenderedFrame().Should().NotBeNull();
             quickWindow.CaptureRenderedFrame().Should().NotBeNull();
 
@@ -135,11 +132,11 @@ public sealed class UiRobustnessAndPerformanceTests
             }
 
             themeSw.Stop();
-            themeSw.ElapsedMilliseconds.Should().BeLessThan(4000);
+            PerformanceSlaHelper.EnforceMaxMilliseconds(themeSw.Elapsed.TotalMilliseconds, 4000, "UI 20x Light/Dark theme switch");
             mainWindow.CaptureRenderedFrame().Should().NotBeNull();
             quickWindow.CaptureRenderedFrame().Should().NotBeNull();
 
-            warningSink.Warnings.Should().BeEmpty(
+            bindingWarnings.AssertZeroWarnings(
                 "1,000-entry loading, rapid selection/search, and 20x theme switching must emit zero Avalonia.Binding warnings");
         }
         finally
@@ -150,7 +147,6 @@ public sealed class UiRobustnessAndPerformanceTests
             mainWindow.Close();
             app.RequestedThemeVariant = originalTheme;
             Dispatcher.UIThread.RunJobs();
-            Logger.Sink = previousSink;
         }
     }
 
@@ -191,30 +187,6 @@ public sealed class UiRobustnessAndPerformanceTests
         finally
         {
             try { Directory.Delete(tempDir, recursive: true); } catch { }
-        }
-    }
-
-    private sealed class BindingWarningSink : ILogSink
-    {
-        public ConcurrentQueue<string> Warnings { get; } = new();
-
-        public bool IsEnabled(LogEventLevel level, string area) =>
-            level >= LogEventLevel.Warning && string.Equals(area, LogArea.Binding, StringComparison.Ordinal);
-
-        public void Log(LogEventLevel level, string area, object? source, string messageTemplate)
-        {
-            if (IsEnabled(level, area))
-            {
-                Warnings.Enqueue($"({source?.GetType().Name}) {messageTemplate}");
-            }
-        }
-
-        public void Log(LogEventLevel level, string area, object? source, string messageTemplate, params object?[] propertyValues)
-        {
-            if (IsEnabled(level, area))
-            {
-                Warnings.Enqueue($"({source?.GetType().Name}) {messageTemplate} | Args=[{string.Join(", ", propertyValues)}]");
-            }
         }
     }
 }

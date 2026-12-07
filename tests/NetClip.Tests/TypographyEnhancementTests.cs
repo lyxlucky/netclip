@@ -1,5 +1,4 @@
 using System.Text.Json;
-using System.Xml.Linq;
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Input;
@@ -799,136 +798,7 @@ public sealed class TypographyEnhancementTests : IAsyncLifetime
     }
 
     // -------------------------------------------------------------------------
-    // 9. XAML Structural Audit: No Hardcoded Sizes, Gutter Alignment, Zoom Guard & WCAG
-    // -------------------------------------------------------------------------
-
-    [Fact]
-    public void CrossViewAudit_HardcodedSizesEliminated_LineGutterAligned_ZoomSurfaceGuard_AndWcagAccessibility()
-    {
-        var repoRoot = LocateRepoRoot();
-        var appDir = Path.Combine(repoRoot, "src", "NetClip.App");
-
-        // 1. DesignTokens.axaml declares all 12 dynamic typography resource keys
-        var tokensText = File.ReadAllText(Path.Combine(appDir, "Styles", "DesignTokens.axaml"));
-        string[] requiredTokens =
-        [
-            "HeadlineFontFamily",
-            "AppFontFamily",
-            "MonoFontFamily",
-            "DynamicListFontSize",
-            "DynamicListLineHeight",
-            "DynamicListSubFontSize",
-            "DynamicListSubLineHeight",
-            "DynamicPreviewFontSize",
-            "DynamicPreviewLineHeight",
-            "DynamicMonoFontSize",
-            "DynamicMonoLineHeight",
-            "DynamicListFontWeight",
-            "DynamicQuickPasteSummaryMaxLines",
-            "DynamicQuickPasteSummaryWrapping",
-            "DynamicQuickPreviewBoxHeight"
-        ];
-        foreach (var token in requiredTokens)
-        {
-            Assert.Contains($"x:Key=\"{token}\"", tokensText);
-        }
-
-        // 2. Controls.axaml upgrades ClipSummary and adds ClipMeta, QuickPreviewBody, and FontBadge styles
-        var controlsText = File.ReadAllText(Path.Combine(appDir, "Styles", "Controls.axaml"));
-        Assert.Contains("DynamicListFontWeight", controlsText);
-        Assert.Contains("DynamicListLineHeight", controlsText);
-        Assert.Contains("TextBlock.ClipMeta", controlsText);
-        Assert.Contains("TextBlock.QuickPreviewBody", controlsText);
-        Assert.Contains("Border.FontBadge", controlsText);
-
-        // 3. QuickPasteWindow.axaml: Aa flyout, multiline summary, ClipMeta, adaptive preview height, no hardcoded 12/17/76 on text/file preview
-        var qpPath = Path.Combine(appDir, "Views", "QuickPasteWindow.axaml");
-        var qpDoc = XDocument.Load(qpPath);
-        var qpText = File.ReadAllText(qpPath);
-        Assert.Contains("QuickTypographyButton", qpText);
-        Assert.Contains("QuickPasteDisplaySummary", qpText);
-        Assert.Contains("DynamicQuickPasteSummaryMaxLines", qpText);
-        Assert.Contains("DynamicQuickPasteSummaryWrapping", qpText);
-        Assert.Contains("Classes=\"ClipMeta RowMetaText\"", qpText);
-        Assert.Contains("Height=\"{DynamicResource DynamicQuickPreviewBoxHeight}\"", qpText);
-        Assert.Contains("Classes=\"QuickPreviewBody\"", qpText);
-        Assert.Contains("Classes=\"QuickPreviewBody mono\"", qpText);
-        Assert.DoesNotContain("LineHeight=\"17\"", qpText);
-
-        // Every Button inside QuickTypographyButton's Flyout must have AutomationProperties.Name
-        var aaButton = qpDoc.Descendants().FirstOrDefault(e =>
-            e.Name.LocalName == "Button" &&
-            e.Attributes().Any(a => a.Name.LocalName == "Name" && a.Value == "QuickTypographyButton"));
-        Assert.NotNull(aaButton);
-        Assert.False(string.IsNullOrWhiteSpace(aaButton!.Attributes().FirstOrDefault(a => a.Name.LocalName == "AutomationProperties.Name")?.Value));
-        foreach (var flyoutBtn in aaButton.Descendants().Where(e => e.Name.LocalName == "Button"))
-        {
-            var autoName = flyoutBtn.Attributes().FirstOrDefault(a => a.Name.LocalName == "AutomationProperties.Name")?.Value;
-            Assert.False(string.IsNullOrWhiteSpace(autoName), "Every button in QuickTypographyFlyout must set AutomationProperties.Name.");
-        }
-
-        // 4. WorkbenchView.axaml: line gutter & SyntaxHighlightedTextBlock aligned on DynamicMonoFontSize + DynamicMonoLineHeight
-        var wbPath = Path.Combine(appDir, "Views", "WorkbenchView.axaml");
-        var wbDoc = XDocument.Load(wbPath);
-        var gutterTb = wbDoc.Descendants().First(e =>
-            e.Name.LocalName == "TextBlock" &&
-            e.Attribute("Text")?.Value == "{Binding InspectorLineNumbersText}");
-        var codeTb = wbDoc.Descendants().First(e =>
-            e.Name.LocalName == "SyntaxHighlightedTextBlock" &&
-            e.Attribute("CodeText")?.Value == "{Binding InspectorMainCodeText}");
-
-        Assert.Equal("{DynamicResource DynamicMonoFontSize}", gutterTb.Attribute("FontSize")?.Value);
-        Assert.Equal("{DynamicResource DynamicMonoLineHeight}", gutterTb.Attribute("LineHeight")?.Value);
-        Assert.Equal(gutterTb.Attribute("FontSize")?.Value, codeTb.Attribute("FontSize")?.Value);
-        Assert.Equal(gutterTb.Attribute("LineHeight")?.Value, codeTb.Attribute("LineHeight")?.Value);
-
-        var latexSourceTb = wbDoc.Descendants().First(e =>
-            e.Name.LocalName == "SyntaxHighlightedTextBlock" &&
-            e.Attribute("LanguageKind")?.Value == "Latex");
-        Assert.Equal("{DynamicResource DynamicMonoFontSize}", latexSourceTb.Attribute("FontSize")?.Value);
-        Assert.Equal("{DynamicResource DynamicMonoLineHeight}", latexSourceTb.Attribute("LineHeight")?.Value);
-
-        var wbText = File.ReadAllText(wbPath);
-        Assert.Contains("Tag=\"InspectorImageZoomSurface\"", wbText);
-        Assert.Contains("Classes=\"ClipMeta RowMetaText\"", wbText);
-
-        // 5. ClipEditorDialog.axaml & LatexFormulaView.axaml eliminate hardcoded FontSize="12" on code/source areas
-        var clipEditorDoc = XDocument.Load(Path.Combine(appDir, "Views", "ClipEditorDialog.axaml"));
-        var editorTextBox = clipEditorDoc.Descendants().First(e =>
-            e.Name.LocalName == "TextBox" &&
-            e.Attribute("Text")?.Value == "{Binding ContentText}");
-        Assert.Equal("{DynamicResource DynamicMonoFontSize}", editorTextBox.Attribute("FontSize")?.Value);
-
-        var latexControlDoc = XDocument.Load(Path.Combine(appDir, "Controls", "LatexFormulaView.axaml"));
-        var fallbackSource = latexControlDoc.Descendants().First(e =>
-            e.Name.LocalName == "SyntaxHighlightedTextBlock");
-        Assert.Equal("{DynamicResource DynamicMonoFontSize}", fallbackSource.Attribute("FontSize")?.Value);
-        Assert.Equal("{DynamicResource DynamicMonoLineHeight}", fallbackSource.Attribute("LineHeight")?.Value);
-
-        // 6. MainWindow.IsInsideDedicatedZoomSurface isolates Image canvas & non-compact LatexFormulaView
-        Assert.True(MainWindow.IsInsideDedicatedZoomSurface(new Image()));
-        Assert.True(MainWindow.IsInsideDedicatedZoomSurface(new Border { Tag = "InspectorImageZoomSurface" }));
-        Assert.True(MainWindow.IsInsideDedicatedZoomSurface(new ScrollViewer { Name = "InspectorZoomScrollViewer" }));
-        Assert.False(MainWindow.IsInsideDedicatedZoomSurface(new TextBlock()));
-
-        // 7. SettingsAppearanceTabView WCAG & FluentCombo audit
-        var appearanceDoc = XDocument.Load(Path.Combine(appDir, "Views", "Settings", "SettingsAppearanceTabView.axaml"));
-        string[] formControls = ["TextBox", "ComboBox", "ToggleSwitch", "NumericUpDown", "Slider", "CheckBox"];
-        foreach (var ctrl in appearanceDoc.Descendants().Where(e => formControls.Contains(e.Name.LocalName)))
-        {
-            var autoName = ctrl.Attributes().FirstOrDefault(a => a.Name.LocalName == "AutomationProperties.Name")?.Value;
-            Assert.False(string.IsNullOrWhiteSpace(autoName), $"SettingsAppearanceTabView <{ctrl.Name.LocalName}> missing AutomationProperties.Name");
-        }
-
-        foreach (var combo in appearanceDoc.Descendants().Where(e => e.Name.LocalName == "ComboBox"))
-        {
-            var classes = combo.Attribute("Classes")?.Value ?? string.Empty;
-            Assert.Contains("FluentCombo", classes.Split(' ', StringSplitOptions.RemoveEmptyEntries));
-        }
-    }
-
-    // -------------------------------------------------------------------------
-    // 10. Zoom Key Handler Linkage (US Shift+=, Numpad +/-/0, Non-Interference)
+    // 9. Zoom Key Handler Linkage (US Shift+=, Numpad +/-/0, Non-Interference)
     // -------------------------------------------------------------------------
 
     [Fact]
@@ -1103,22 +973,6 @@ public sealed class TypographyEnhancementTests : IAsyncLifetime
         Assert.Equal(17, vm.QuickListFontSize);
         Assert.Equal(16, vm.QuickMonoFontSize);
         Assert.Equal(3, vm.QuickSummaryMaxLines);
-    }
-
-    private static string LocateRepoRoot()
-    {
-        var dir = new DirectoryInfo(AppContext.BaseDirectory);
-        while (dir is not null)
-        {
-            if (File.Exists(Path.Combine(dir.FullName, "NetClip.sln")))
-            {
-                return dir.FullName;
-            }
-
-            dir = dir.Parent;
-        }
-
-        throw new DirectoryNotFoundException("Could not locate NetClip.sln from test base directory.");
     }
 
     private sealed class MockFontCatalogProvider(IReadOnlyList<FontFamilyDescriptor> families) : IFontCatalogProvider

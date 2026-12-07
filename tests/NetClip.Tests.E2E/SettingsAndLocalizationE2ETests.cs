@@ -1,4 +1,5 @@
 using AwesomeAssertions;
+using NetClip.App.Services;
 using NetClip.Core.Localization;
 using NetClip.Core.Models;
 using NetClip.TestKit.Traits;
@@ -110,10 +111,10 @@ public sealed class SettingsAndLocalizationE2ETests
         workbench.ClickOpenSettings();
         var settings = SettingsPage.WaitFor(session);
 
-        // Open AboutDialog from General tab, inspect version badge, then close
+        // Open AboutDialog from General tab, inspect version badge dynamically, then close
         settings.ClickOpenAbout();
         var about = AboutPage.WaitFor(session);
-        about.VersionText.Should().Contain("v1.0");
+        about.VersionText.Should().Contain($"v{AppVersionHelper.GetAppVersion()}");
         about.ClickClose();
         session.WaitForWindowClosed(AboutPage.WindowAutomationId).Should().BeTrue(
             "closing AboutDialog should dismiss it cleanly");

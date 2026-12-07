@@ -1,4 +1,6 @@
 using System.Diagnostics;
+using Microsoft.Data.Sqlite;
+using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using NetClip.App.ViewModels;
 using NetClip.Core.Abstractions;
@@ -581,6 +583,215 @@ public static class AppSessionOrchestrator
 
         errorMessage = failureDetail;
         return started;
+    }
+
+    public static (string SharedKey, int Port) ResolveLanPairingDefaults(
+        AppSettings settings,
+        string? draftSharedKey,
+        int? draftPort)
+    {
+        ArgumentNullException.ThrowIfNull(settings);
+        var effectiveKey = !string.IsNullOrWhiteSpace(draftSharedKey) ? draftSharedKey : settings.LanSyncSharedKey;
+        var effectivePort = draftPort is >= 1024 and <= 65534 ? draftPort.Value : settings.LanSyncPort;
+        return (effectiveKey, effectivePort);
+    }
+
+    public static bool ShouldRefreshTrayIcon(
+        TrayIconVisualState? lastAppliedState,
+        bool? lastAppliedDark,
+        TrayIconVisualState nextState,
+        bool nextDark)
+        => lastAppliedState != nextState || lastAppliedDark != nextDark;
+
+    public static void DispatchNamedHotkey(
+        HotkeyDispatchDecision decision,
+        Action<nint, string?> toggleQuickPaste,
+        Action<nint> toggleWorkbench,
+        Action<nint> executePlainTextPaste,
+        Action togglePauseCapture,
+        Action<long, nint> executeDirectClipPaste)
+    {
+        ArgumentNullException.ThrowIfNull(decision);
+        ArgumentNullException.ThrowIfNull(toggleQuickPaste);
+        ArgumentNullException.ThrowIfNull(toggleWorkbench);
+        ArgumentNullException.ThrowIfNull(executePlainTextPaste);
+        ArgumentNullException.ThrowIfNull(togglePauseCapture);
+        ArgumentNullException.ThrowIfNull(executeDirectClipPaste);
+
+        switch (decision.Kind)
+        {
+            case HotkeyDispatchKind.QuickPaste:
+                toggleQuickPaste(decision.TargetHwnd, decision.TargetProcessName);
+                break;
+
+            case HotkeyDispatchKind.Workbench:
+                toggleWorkbench(decision.TargetHwnd);
+                break;
+
+            case HotkeyDispatchKind.PlainTextPaste:
+                executePlainTextPaste(decision.TargetHwnd);
+                break;
+
+            case HotkeyDispatchKind.PauseCapture:
+                togglePauseCapture();
+                break;
+
+            case HotkeyDispatchKind.DirectClip:
+                executeDirectClipPaste(decision.ClipId, decision.TargetHwnd);
+                break;
+        }
+    }
+
+    public static TrayLeftClickDecision DispatchTrayLeftClick(
+        AppSettings? settings,
+        IForegroundWindowService? foregroundWindowService,
+        Action<nint, string?> toggleQuickPaste,
+        Action<nint> toggleWorkbench,
+        Action toggleTrayPopover)
+    {
+        ArgumentNullException.ThrowIfNull(toggleQuickPaste);
+        ArgumentNullException.ThrowIfNull(toggleWorkbench);
+        ArgumentNullException.ThrowIfNull(toggleTrayPopover);
+
+        var decision = ResolveTrayLeftClick(settings, foregroundWindowService);
+        switch (decision.Action)
+        {
+            case TrayLeftClickAction.OpenQuickPaste:
+                toggleQuickPaste(decision.TargetHwnd, decision.TargetProcessName);
+                break;
+
+            case TrayLeftClickAction.OpenWorkbench:
+                toggleWorkbench(decision.TargetHwnd);
+                break;
+
+            default:
+                toggleTrayPopover();
+                break;
+        }
+
+        return decision;
+    }
+
+    public static async Task<bool> PersistAutoRevertedLogLevelIfNeededAsync(
+        ILoggingControlService loggingControl,
+        IClipboardHistoryService historyService,
+        CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(loggingControl);
+        ArgumentNullException.ThrowIfNull(historyService);
+
+        if (loggingControl.EffectiveLevelSource != LogLevelSource.AutoReverted ||
+            historyService.CurrentSettings.LogLevel < AppLogLevelOption.Debug)
+        {
+            return false;
+        }
+
+        await historyService.UpdateSettingsAsync(
+            historyService.CurrentSettings with { LogLevel = AppLogLevelOption.Information },
+            ct).ConfigureAwait(false);
+        return true;
+    }
+
+    public static void ExecuteStopActiveHooksAndLanSync(
+        IClipboardMonitor? clipboardMonitor,
+        IGlobalHotkeyService? hotkeyService,
+        ILanSyncService? lanSyncService,
+        Action? detachLanEvents,
+        ILoggingControlService? loggingControl,
+        ILogger? logger = null,
+        TimeSpan? lanStopTimeout = null,
+        Action? clearSqlitePools = null)
+    {
+        try { clipboardMonitor?.Stop(); } catch { }
+        try { hotkeyService?.UnregisterAll(); } catch { }
+        try { detachLanEvents?.Invoke(); } catch { }
+
+        if (lanSyncService is not null)
+        {
+            try
+            {
+                // Run StopAsync on a thread-pool task with bounded wait so ExclusiveAddressUse TCP/UDP ports
+                // are released synchronously before spawning a restarted instance without UI-context deadlock.
+                Task.Run(() => lanSyncService.StopAsync()).Wait(lanStopTimeout ?? TimeSpan.FromSeconds(3));
+            }
+            catch (AggregateException aggEx)
+            {
+                logger?.ShutdownLanStopFailed(aggEx.Flatten().InnerExceptions.FirstOrDefault() ?? aggEx);
+            }
+            catch (Exception ex)
+            {
+                logger?.ShutdownLanStopFailed(ex);
+            }
+        }
+
+        try { (clearSqlitePools ?? SqliteConnection.ClearAllPools)(); } catch { }
+        try { loggingControl?.Flush(); } catch { }
+    }
+
+    public static void ExecuteRestoreActiveHooksAndLanSync(
+        AppSettings? currentSettings,
+        IClipboardMonitor? clipboardMonitor,
+        ILanSyncService? lanSyncService,
+        Action? attachLanEvents,
+        Action? syncAllGlobalHotkeys,
+        Action? syncPerClipHotkeys)
+    {
+        try { attachLanEvents?.Invoke(); } catch { }
+
+        if (currentSettings is { LanSyncEnabled: true } s && lanSyncService is not null)
+        {
+            _ = lanSyncService.StartAsync(s.LanSyncPort, s.LanSyncSharedKey, s.LanDeviceName);
+        }
+
+        syncAllGlobalHotkeys?.Invoke();
+        syncPerClipHotkeys?.Invoke();
+        clipboardMonitor?.Start();
+    }
+
+    public static bool ExecuteShutdownSequence(
+        ref int shutdownCleanupCompletedFlag,
+        CancellationTokenSource shutdownCts,
+        Action? detachEvents,
+        Action? stopActiveHooks,
+        Action? disposeTrayAndCloseWindows,
+        Action? disposeViewModels,
+        Func<ServiceProvider?> takeServiceProvider,
+        ILoggingControlService? loggingControl,
+        IDisposable? ownedLoggingRuntime,
+        IDisposable? hotkeyOrchestrator,
+        ILogger? logger = null,
+        Action? clearSqlitePools = null)
+    {
+        ArgumentNullException.ThrowIfNull(shutdownCts);
+        ArgumentNullException.ThrowIfNull(takeServiceProvider);
+
+        if (Interlocked.Exchange(ref shutdownCleanupCompletedFlag, 1) != 0)
+        {
+            return false;
+        }
+
+        logger?.ShutdownRequested();
+        try { shutdownCts.Cancel(); } catch (ObjectDisposedException) { }
+
+        try { detachEvents?.Invoke(); } catch { }
+        try { stopActiveHooks?.Invoke(); } catch { }
+        try { disposeTrayAndCloseWindows?.Invoke(); } catch { }
+        try { disposeViewModels?.Invoke(); } catch { }
+
+        var sp = takeServiceProvider();
+        var disposeErr = ProcessRestartHelper.DisposeServiceProviderSafely(sp);
+        if (disposeErr is not null)
+        {
+            logger?.ShutdownLanStopFailed(disposeErr);
+        }
+
+        try { (clearSqlitePools ?? SqliteConnection.ClearAllPools)(); } catch { }
+        try { loggingControl?.Flush(); } catch { }
+        try { ownedLoggingRuntime?.Dispose(); } catch { }
+        try { hotkeyOrchestrator?.Dispose(); } catch { }
+        try { shutdownCts.Dispose(); } catch { }
+
+        return true;
     }
 
     private static Task DelayAsync(TimeSpan delay, TimeProvider? timeProvider, CancellationToken ct)

@@ -14,7 +14,7 @@ using NetClip.Infrastructure.Logging;
 using NetClip.Infrastructure.Storage;
 using NetClip.Infrastructure.Sync;
 using NetClip.Infrastructure.Updates;
-using NetClip.Tests.TestHelpers;
+using NetClip.TestKit.Harness;
 using NetClip.TestKit.Traits;
 using Xunit;
 
@@ -202,7 +202,7 @@ public sealed class LoggingAndDiagnosticsTests : IDisposable
         var imgDir = Path.Combine(_tempDir, "images");
         var exportJson = Path.Combine(_tempDir, "export.json");
 
-        var provider = new InMemoryLoggerProvider();
+        var provider = new TestInMemoryLoggerProvider();
         var connFactory = new SqliteConnectionFactory(dbPath, pooling: false, logger: provider.CreateLogger<SqliteConnectionFactory>());
         var repo = new SqliteClipboardRepository(connFactory, provider.CreateLogger<SqliteClipboardRepository>());
         var settingsRepo = new SqliteSettingsRepository(connFactory, logger: provider.CreateLogger<SqliteSettingsRepository>());
@@ -228,7 +228,7 @@ public sealed class LoggingAndDiagnosticsTests : IDisposable
         await transfer.ExportJsonAsync(exportJson);
         await Assert.ThrowsAsync<ArgumentException>(() => imageStorage.SavePngAsync("../escape", [1, 2, 3, 4]));
 
-        var records = provider.Records;
+        var records = provider.Entries;
         Assert.Contains(records, r => r.EventId.Id == 4001); // SqliteWalInitialized
         Assert.Contains(records, r => r.EventId.Id == 4010); // SchemaMigrationStarted
         Assert.Contains(records, r => r.EventId.Id == 4012); // SchemaMigrationCompleted
@@ -253,7 +253,7 @@ public sealed class LoggingAndDiagnosticsTests : IDisposable
         const string secretText = "PRIVATE_API_TOKEN_994422_DO_NOT_LOG";
         var dbPath = Path.Combine(_tempDir, "phase2.db");
         var imgDir = Path.Combine(_tempDir, "phase2_images");
-        var provider = new InMemoryLoggerProvider();
+        var provider = new TestInMemoryLoggerProvider();
 
         var connFactory = new SqliteConnectionFactory(dbPath, pooling: false, logger: provider.CreateLogger<SqliteConnectionFactory>());
         var repo = new SqliteClipboardRepository(connFactory, provider.CreateLogger<SqliteClipboardRepository>());
@@ -275,7 +275,7 @@ public sealed class LoggingAndDiagnosticsTests : IDisposable
         {
             captured = await history.CaptureCurrentClipboardAsync();
             Assert.NotNull(captured);
-            Assert.Contains(provider.Records, r =>
+            Assert.Contains(provider.Entries, r =>
                 r.EventId.Id == 3014 &&
                 r.Properties.TryGetValue(LogCorrelation.CorrelationIdPropertyName, out var cid) &&
                 string.Equals(cid?.ToString(), capId, StringComparison.Ordinal));
@@ -284,13 +284,13 @@ public sealed class LoggingAndDiagnosticsTests : IDisposable
         var coordinator = new PasteExecutionCoordinator(history, fg, provider.CreateLogger<PasteExecutionCoordinator>());
         var pasteRes = await coordinator.PasteEntryToTargetAsync(captured!, targetHwnd: 0x1234, allowAutoPaste: true);
         Assert.True(pasteRes.BlockedByElevation);
-        Assert.Contains(provider.Records, r =>
+        Assert.Contains(provider.Entries, r =>
             r.EventId.Id == 3031 &&
             r.Level == LogLevel.Warning &&
             r.Properties.TryGetValue(LogCorrelation.CorrelationIdPropertyName, out var pid) &&
             pid?.ToString()?.StartsWith("paste:") == true);
 
-        Assert.All(provider.Records, r => Assert.DoesNotContain(secretText, r.Message));
+        Assert.All(provider.Entries, r => Assert.DoesNotContain(secretText, r.Message));
     }
 
     [Fact]
@@ -304,8 +304,8 @@ public sealed class LoggingAndDiagnosticsTests : IDisposable
         Directory.CreateDirectory(srvDir);
         Directory.CreateDirectory(cliDir);
 
-        var srvLogs = new InMemoryLoggerProvider();
-        var cliLogs = new InMemoryLoggerProvider();
+        var srvLogs = new TestInMemoryLoggerProvider();
+        var cliLogs = new TestInMemoryLoggerProvider();
 
         var srvFactory = new SqliteConnectionFactory(Path.Combine(srvDir, "srv.db"), pooling: false);
         var srvRepo = new SqliteClipboardRepository(srvFactory);
@@ -364,15 +364,15 @@ public sealed class LoggingAndDiagnosticsTests : IDisposable
 
         await server.StopAsync();
 
-        Assert.Contains(srvLogs.Records, r => r.EventId.Id == 5001); // LanTcpListenerStarted
-        Assert.Contains(srvLogs.Records, r => r.EventId.Id == 5030); // LanClipReceived
-        Assert.Contains(srvLogs.Records, r => r.EventId.Id == 5042 && r.Level == LogLevel.Warning); // LanSecurityHandshakeRejected
-        Assert.Contains(srvLogs.Records, r => r.EventId.Id == 5004); // LanSyncStopped
-        Assert.Contains(cliLogs.Records, r => r.EventId.Id == 5021 && r.Properties.TryGetValue(LogCorrelation.CorrelationIdPropertyName, out var sid) && sid?.ToString()?.StartsWith("lan:") == true);
-        Assert.Contains(cliLogs.Records, r => r.EventId.Id == 5022 && r.Level == LogLevel.Warning);
+        Assert.Contains(srvLogs.Entries, r => r.EventId.Id == 5001); // LanTcpListenerStarted
+        Assert.Contains(srvLogs.Entries, r => r.EventId.Id == 5030); // LanClipReceived
+        Assert.Contains(srvLogs.Entries, r => r.EventId.Id == 5042 && r.Level == LogLevel.Warning); // LanSecurityHandshakeRejected
+        Assert.Contains(srvLogs.Entries, r => r.EventId.Id == 5004); // LanSyncStopped
+        Assert.Contains(cliLogs.Entries, r => r.EventId.Id == 5021 && r.Properties.TryGetValue(LogCorrelation.CorrelationIdPropertyName, out var sid) && sid?.ToString()?.StartsWith("lan:") == true);
+        Assert.Contains(cliLogs.Entries, r => r.EventId.Id == 5022 && r.Level == LogLevel.Warning);
 
         // Zero leakage of PSK or clipboard plaintext in either node's logs
-        Assert.All(srvLogs.Records.Concat(cliLogs.Records), r =>
+        Assert.All(srvLogs.Entries.Concat(cliLogs.Entries), r =>
         {
             Assert.DoesNotContain(psk, r.Message);
             Assert.DoesNotContain("WRONG_SECRET_KEY_FOR_AUDIT_TEST_999", r.Message);
@@ -406,13 +406,13 @@ public sealed class LoggingAndDiagnosticsTests : IDisposable
         Assert.DoesNotContain("NOISY_VISUAL_INFO_FILTERED", text);
 
         // Verify GitHubUpdateCheckService emits EventId 8001 on success
-        var provider = new InMemoryLoggerProvider();
+        var provider = new TestInMemoryLoggerProvider();
         using var http = new HttpClient(new StubHttpHandler("""{"tag_name":"v1.2.0","html_url":"https://example.com/r","body":"notes"}"""));
         var updater = new GitHubUpdateCheckService("1.0.0", "https://example.com/latest", http, provider.CreateLogger<GitHubUpdateCheckService>());
         var updateRes = await updater.CheckForUpdatesAsync();
         Assert.True(updateRes.Succeeded);
         Assert.True(updateRes.HasUpdate);
-        Assert.Contains(provider.Records, r => r.EventId.Id == 8001);
+        Assert.Contains(provider.Entries, r => r.EventId.Id == 8001);
     }
 
     [Fact]
@@ -445,7 +445,7 @@ public sealed class LoggingAndDiagnosticsTests : IDisposable
         File.WriteAllBytes(Path.Combine(imagesDir, "deadbeef.png"), [0x89, 0x50, 0x4E, 0x47]);
 
         var bundlePath = Path.Combine(_tempDir, "diagnostics.zip");
-        var provider = new InMemoryLoggerProvider();
+        var provider = new TestInMemoryLoggerProvider();
         var bundleSvc = new DiagnosticsBundleService(provider.CreateLogger<DiagnosticsBundleService>());
         var settings = new AppSettings
         {
@@ -470,7 +470,7 @@ public sealed class LoggingAndDiagnosticsTests : IDisposable
 
         Assert.True(File.Exists(result.BundlePath));
         Assert.True(result.IncludedLogFiles >= 1);
-        Assert.Contains(provider.Records, r => r.EventId.Id == 8020);
+        Assert.Contains(provider.Entries, r => r.EventId.Id == 8020);
 
         using (var zip = ZipFile.OpenRead(result.BundlePath))
         {

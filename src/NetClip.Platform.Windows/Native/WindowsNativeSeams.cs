@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using System.Runtime.InteropServices;
+using Microsoft.Win32;
 
 namespace NetClip.Platform.Windows.Native;
 
@@ -519,4 +520,226 @@ internal sealed class Win32ForegroundWindowNative : IForegroundWindowNative
         [DispId(-5014)] void accSelect(int flagsSelect, object varChild);
         [DispId(-5015)] void accLocation(out int pxLeft, out int pyTop, out int pcxWidth, out int pcyHeight, object varChild);
     }
+}
+
+/// <summary>
+/// Thin internal seam over Win32 rich clipboard format P/Invoke calls (CF_HTML / CF_RTF / CF_UNICODETEXT)
+/// so WindowsRichClipboardFormatService can be unit-tested without mutating host OS clipboard state.
+/// </summary>
+internal interface IWindowsRichClipboardNative
+{
+    bool IsWindows { get; }
+    uint RegisterClipboardFormat(string formatName);
+    bool IsClipboardFormatAvailable(uint formatId);
+    bool OpenClipboard(nint ownerHwnd);
+    bool CloseClipboard();
+    bool EmptyClipboard();
+    bool TryReadRawFormat(uint formatId, int maxBytes, out byte[] rawBytes);
+    bool TrySetFormat(uint formatId, byte[] bytes);
+    void Sleep(int milliseconds);
+}
+
+internal sealed class Win32RichClipboardNative : IWindowsRichClipboardNative
+{
+    public static readonly Win32RichClipboardNative Instance = new();
+
+    public bool IsWindows => OperatingSystem.IsWindows();
+    public uint RegisterClipboardFormat(string formatName) => Win32Api.RegisterClipboardFormatW(formatName);
+    public bool IsClipboardFormatAvailable(uint formatId) => Win32Api.IsClipboardFormatAvailable(formatId);
+    public bool OpenClipboard(nint ownerHwnd) => Win32Api.OpenClipboard(ownerHwnd);
+    public bool CloseClipboard() => Win32Api.CloseClipboard();
+    public bool EmptyClipboard() => Win32Api.EmptyClipboard();
+
+    public bool TryReadRawFormat(uint formatId, int maxBytes, out byte[] rawBytes)
+    {
+        rawBytes = Array.Empty<byte>();
+        var handle = Win32Api.GetClipboardData(formatId);
+        if (handle == 0)
+        {
+            return false;
+        }
+
+        var rawSize = (ulong)Win32Api.GlobalSize(handle);
+        if (rawSize == 0 || rawSize > (ulong)maxBytes)
+        {
+            return false;
+        }
+
+        var ptr = Win32Api.GlobalLock(handle);
+        if (ptr == 0)
+        {
+            return false;
+        }
+
+        try
+        {
+            var raw = new byte[(int)rawSize];
+            Marshal.Copy(ptr, raw, 0, raw.Length);
+            rawBytes = raw;
+            return true;
+        }
+        finally
+        {
+            Win32Api.GlobalUnlock(handle);
+        }
+    }
+
+    public bool TrySetFormat(uint formatId, byte[] bytes)
+    {
+        var hMem = Win32Api.GlobalAlloc(Win32Api.GMEM_MOVEABLE, (nuint)bytes.Length);
+        if (hMem == 0)
+        {
+            return false;
+        }
+
+        var ptr = Win32Api.GlobalLock(hMem);
+        if (ptr == 0)
+        {
+            Win32Api.GlobalFree(hMem);
+            return false;
+        }
+
+        try
+        {
+            Marshal.Copy(bytes, 0, ptr, bytes.Length);
+        }
+        finally
+        {
+            Win32Api.GlobalUnlock(hMem);
+        }
+
+        if (Win32Api.SetClipboardData(formatId, hMem) == 0)
+        {
+            Win32Api.GlobalFree(hMem);
+            return false;
+        }
+
+        return true;
+    }
+
+    public void Sleep(int milliseconds) => Thread.Sleep(milliseconds);
+}
+
+/// <summary>
+/// Thin internal seam over HKCU Run and StartupApproved registry operations so WindowsStartupService
+/// can be unit-tested deterministically without touching the developer or CI host registry.
+/// </summary>
+internal interface IWindowsStartupRegistryNative
+{
+    bool IsWindows { get; }
+    string? CurrentProcessPath { get; }
+    string? ReadRunCommand(string runKeyPath, string valueName);
+    byte[]? ReadStartupApprovedBytes(string approvedKeyPath, string valueName);
+    bool TryWriteRunCommand(string runKeyPath, string valueName, string command);
+    void ResetStartupApprovedIfPresent(string approvedKeyPath, string valueName, byte[] enabledBytes);
+    bool TryDeleteRunCommand(string runKeyPath, string valueName);
+}
+
+internal sealed class Win32StartupRegistryNative : IWindowsStartupRegistryNative
+{
+    public static readonly Win32StartupRegistryNative Instance = new();
+
+    public bool IsWindows => OperatingSystem.IsWindows();
+    public string? CurrentProcessPath => Environment.ProcessPath;
+
+    public string? ReadRunCommand(string runKeyPath, string valueName)
+    {
+        if (!OperatingSystem.IsWindows())
+        {
+            return null;
+        }
+
+        using var runKey = Registry.CurrentUser.OpenSubKey(runKeyPath, writable: false);
+        return runKey?.GetValue(valueName) as string;
+    }
+
+    public byte[]? ReadStartupApprovedBytes(string approvedKeyPath, string valueName)
+    {
+        if (!OperatingSystem.IsWindows())
+        {
+            return null;
+        }
+
+        using var approvedKey = Registry.CurrentUser.OpenSubKey(approvedKeyPath, writable: false);
+        return approvedKey?.GetValue(valueName) as byte[];
+    }
+
+    public bool TryWriteRunCommand(string runKeyPath, string valueName, string command)
+    {
+        if (!OperatingSystem.IsWindows())
+        {
+            return false;
+        }
+
+        using var key = Registry.CurrentUser.CreateSubKey(runKeyPath, writable: true);
+        if (key is null)
+        {
+            return false;
+        }
+
+        key.SetValue(valueName, command);
+        return true;
+    }
+
+    public void ResetStartupApprovedIfPresent(string approvedKeyPath, string valueName, byte[] enabledBytes)
+    {
+        if (!OperatingSystem.IsWindows())
+        {
+            return;
+        }
+
+        using var approvedKey = Registry.CurrentUser.OpenSubKey(approvedKeyPath, writable: true);
+        if (approvedKey is not null && approvedKey.GetValue(valueName) is not null)
+        {
+            approvedKey.SetValue(valueName, enabledBytes, RegistryValueKind.Binary);
+        }
+    }
+
+    public bool TryDeleteRunCommand(string runKeyPath, string valueName)
+    {
+        if (!OperatingSystem.IsWindows())
+        {
+            return false;
+        }
+
+        using var key = Registry.CurrentUser.CreateSubKey(runKeyPath, writable: true);
+        if (key is null)
+        {
+            return false;
+        }
+
+        key.DeleteValue(valueName, throwOnMissingValue: false);
+        return true;
+    }
+}
+
+/// <summary>
+/// Thin internal seam over WindowsMessageWindow &amp; Win32 RegisterHotKey/UnregisterHotKey syscalls
+/// so WindowsGlobalHotkeyService's ID allocation, rollback, prefix cleanup, and dispatch logic can be unit-tested.
+/// </summary>
+internal interface IWindowsHotkeyWindow
+{
+    event EventHandler<int>? HotkeyTriggered;
+    T Invoke<T>(Func<nint, T> action);
+    void Invoke(Action<nint> action);
+}
+
+internal interface IWindowsHotkeyNative
+{
+    bool RegisterHotKey(nint hwnd, int id, uint modifiers, uint vk, out int lastWin32Error);
+    bool UnregisterHotKey(nint hwnd, int id);
+}
+
+internal sealed class Win32HotkeyNative : IWindowsHotkeyNative
+{
+    public static readonly Win32HotkeyNative Instance = new();
+
+    public bool RegisterHotKey(nint hwnd, int id, uint modifiers, uint vk, out int lastWin32Error)
+    {
+        var ok = Win32Api.RegisterHotKey(hwnd, id, modifiers, vk);
+        lastWin32Error = ok ? 0 : Marshal.GetLastWin32Error();
+        return ok;
+    }
+
+    public bool UnregisterHotKey(nint hwnd, int id) => Win32Api.UnregisterHotKey(hwnd, id);
 }

@@ -56,12 +56,22 @@ try {
         if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
     }
 
+    $coreTestsProject = 'tests/NetClip.Tests/NetClip.Tests.csproj'
+    $uiTestsProject = 'tests/NetClip.Tests.Ui/NetClip.Tests.Ui.csproj'
+    $archTestsProject = 'tests/NetClip.Tests.Architecture/NetClip.Tests.Architecture.csproj'
     $inProcessProjects = @(
-        'tests/NetClip.Tests/NetClip.Tests.csproj',
-        'tests/NetClip.Tests.Ui/NetClip.Tests.Ui.csproj',
-        'tests/NetClip.Tests.Architecture/NetClip.Tests.Architecture.csproj'
+        $coreTestsProject,
+        $uiTestsProject,
+        $archTestsProject
     )
     $e2eProject = 'tests/NetClip.Tests.E2E/NetClip.Tests.E2E.csproj'
+    $e2eDiagDir = Join-Path $resultsRoot 'e2e-diagnostics'
+
+    function Clear-StaleE2EDiagnostics {
+        if (Test-Path $e2eDiagDir) {
+            Remove-Item -Recurse -Force $e2eDiagDir -ErrorAction SilentlyContinue
+        }
+    }
 
     function Invoke-DotnetTestRun {
         param(
@@ -91,8 +101,26 @@ try {
         }
 
         Write-Host "==> Running tests: dotnet $($argsList -join ' ')" -ForegroundColor Cyan
-        & dotnet @argsList
-        if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+        $prevCovEnv = $env:NETCLIP_COVERAGE_RUN
+        try {
+            if ($CollectCoverage) {
+                $env:NETCLIP_COVERAGE_RUN = '1'
+            }
+            else {
+                Remove-Item Env:NETCLIP_COVERAGE_RUN -ErrorAction SilentlyContinue
+            }
+
+            & dotnet @argsList
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+        }
+        finally {
+            if ($null -eq $prevCovEnv) {
+                Remove-Item Env:NETCLIP_COVERAGE_RUN -ErrorAction SilentlyContinue
+            }
+            else {
+                $env:NETCLIP_COVERAGE_RUN = $prevCovEnv
+            }
+        }
     }
 
     switch ($Category) {
@@ -104,23 +132,40 @@ try {
 
             # Phase 2: Real Windows desktop FlaUI E2E suite (runs sequentially after in-process suites to avoid CPU/focus contention)
             if (-not $SkipE2E) {
+                Clear-StaleE2EDiagnostics
                 Invoke-DotnetTestRun -TargetPath $e2eProject -FilterExpr '' -CollectCoverage:$false
             }
         }
         'Fast' {
-            Invoke-DotnetTestRun -TargetPath 'NetClip.sln' -FilterExpr 'Category=Unit|Category=Architecture' -CollectCoverage:$Coverage.IsPresent
+            # Pure in-memory Unit tests + Architecture guardrails only (skip UI/E2E discovery completely)
+            Invoke-DotnetTestRun -TargetPath $coreTestsProject -FilterExpr 'Category=Unit' -CollectCoverage:$Coverage.IsPresent
+            Invoke-DotnetTestRun -TargetPath $archTestsProject -FilterExpr '' -CollectCoverage:$Coverage.IsPresent
         }
         'Ui' {
-            Invoke-DotnetTestRun -TargetPath 'tests/NetClip.Tests.Ui/NetClip.Tests.Ui.csproj' -FilterExpr '' -CollectCoverage:$Coverage.IsPresent
+            Invoke-DotnetTestRun -TargetPath $uiTestsProject -FilterExpr '' -CollectCoverage:$Coverage.IsPresent
         }
         'E2E' {
+            Clear-StaleE2EDiagnostics
             Invoke-DotnetTestRun -TargetPath $e2eProject -FilterExpr '' -CollectCoverage:$false
         }
         'Architecture' {
-            Invoke-DotnetTestRun -TargetPath 'tests/NetClip.Tests.Architecture/NetClip.Tests.Architecture.csproj' -FilterExpr '' -CollectCoverage:$Coverage.IsPresent
+            Invoke-DotnetTestRun -TargetPath $archTestsProject -FilterExpr '' -CollectCoverage:$Coverage.IsPresent
+        }
+        'Security' {
+            Invoke-DotnetTestRun -TargetPath $coreTestsProject -FilterExpr 'Category=Security' -CollectCoverage:$Coverage.IsPresent
+            Invoke-DotnetTestRun -TargetPath $archTestsProject -FilterExpr 'Category=Security' -CollectCoverage:$Coverage.IsPresent
+        }
+        'Robustness' {
+            Invoke-DotnetTestRun -TargetPath $coreTestsProject -FilterExpr 'Category=Robustness' -CollectCoverage:$Coverage.IsPresent
+            Invoke-DotnetTestRun -TargetPath $uiTestsProject -FilterExpr 'Category=Robustness' -CollectCoverage:$Coverage.IsPresent
+        }
+        'Performance' {
+            Invoke-DotnetTestRun -TargetPath $coreTestsProject -FilterExpr 'Category=Performance' -CollectCoverage:$Coverage.IsPresent
+            Invoke-DotnetTestRun -TargetPath $uiTestsProject -FilterExpr 'Category=Performance' -CollectCoverage:$Coverage.IsPresent
         }
         default {
-            Invoke-DotnetTestRun -TargetPath 'NetClip.sln' -FilterExpr "Category=$Category" -CollectCoverage:$Coverage.IsPresent
+            # Unit, Integration, Property, Snapshot, PlatformWindows reside in NetClip.Tests
+            Invoke-DotnetTestRun -TargetPath $coreTestsProject -FilterExpr "Category=$Category" -CollectCoverage:$Coverage.IsPresent
         }
     }
 

@@ -15,7 +15,6 @@ using NetClip.Infrastructure.Logging;
 using NetClip.Infrastructure.Storage;
 using NetClip.Infrastructure.Sync;
 using NetClip.Infrastructure.UrlPreview;
-using NetClip.Tests.TestHelpers;
 using NetClip.TestKit.Harness;
 using NetClip.TestKit.Traits;
 using Xunit;
@@ -614,7 +613,7 @@ public sealed class LatexAndUrlPreviewUiTests : IDisposable
     [Fact]
     public async Task Phase5_URL_PRIV_01_EndToEnd_DebugLogging_EmitsZeroLatexFormulaOrUrlSecrets()
     {
-        var loggerProvider = new InMemoryLoggerProvider();
+        var loggerProvider = new TestInMemoryLoggerProvider();
         const string secretFormulaToken = "SecretAlphaFormula998877";
         const string secretUrlPath = "top-secret-repo-path-445566";
         const string secretQueryToken = "ghp_NeverLogThisSecretToken999";
@@ -663,8 +662,8 @@ public sealed class LatexAndUrlPreviewUiTests : IDisposable
         Assert.Equal(UrlPreviewStatus.BlockedByPolicy, blockedPreview.Status);
 
         // 3. Verify at least some telemetry events were emitted, and ZERO secrets appear in any rendered message or property
-        Assert.NotEmpty(loggerProvider.Records);
-        foreach (var entry in loggerProvider.Records)
+        Assert.NotEmpty(loggerProvider.Entries);
+        foreach (var entry in loggerProvider.Entries)
         {
             var payload = entry.Message + " " + string.Join(" ", entry.Properties.Select(kv => $"{kv.Key}={kv.Value}"));
             Assert.DoesNotContain(secretFormulaToken, payload, StringComparison.OrdinalIgnoreCase);

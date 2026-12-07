@@ -1,4 +1,3 @@
-using System.Runtime.InteropServices;
 using System.Text;
 using NetClip.Core.Abstractions;
 using NetClip.Core.Models;
@@ -15,29 +14,38 @@ public sealed class WindowsRichClipboardFormatService : IRichClipboardFormatServ
 {
     private const int MaxSingleFormatBytes = 16 * 1024 * 1024;
 
+    private readonly IWindowsRichClipboardNative _native;
+    private readonly Func<nint> _ownerHwndProvider;
     private readonly uint _htmlFormatId;
     private readonly uint _rtfFormatId;
-    private readonly WindowsMessageWindow? _messageWindow;
 
     public WindowsRichClipboardFormatService(WindowsMessageWindow? messageWindow = null)
+        : this(Win32RichClipboardNative.Instance, () => messageWindow?.Handle ?? 0)
     {
-        _messageWindow = messageWindow;
-        if (OperatingSystem.IsWindows())
+    }
+
+    internal WindowsRichClipboardFormatService(
+        IWindowsRichClipboardNative native,
+        Func<nint>? ownerHwndProvider = null)
+    {
+        _native = native ?? throw new ArgumentNullException(nameof(native));
+        _ownerHwndProvider = ownerHwndProvider ?? (() => 0);
+        if (_native.IsWindows)
         {
-            _htmlFormatId = Win32Api.RegisterClipboardFormatW(ClipboardFormatNames.Html);
-            _rtfFormatId = Win32Api.RegisterClipboardFormatW(ClipboardFormatNames.Rtf);
+            _htmlFormatId = _native.RegisterClipboardFormat(ClipboardFormatNames.Html);
+            _rtfFormatId = _native.RegisterClipboardFormat(ClipboardFormatNames.Rtf);
         }
     }
 
     public IReadOnlyList<ClipboardFormatData> ReadRichFormats()
     {
-        if (!OperatingSystem.IsWindows())
+        if (!_native.IsWindows)
         {
             return Array.Empty<ClipboardFormatData>();
         }
 
-        var hasHtml = _htmlFormatId != 0 && Win32Api.IsClipboardFormatAvailable(_htmlFormatId);
-        var hasRtf = _rtfFormatId != 0 && Win32Api.IsClipboardFormatAvailable(_rtfFormatId);
+        var hasHtml = _htmlFormatId != 0 && _native.IsClipboardFormatAvailable(_htmlFormatId);
+        var hasRtf = _rtfFormatId != 0 && _native.IsClipboardFormatAvailable(_rtfFormatId);
         if (!hasHtml && !hasRtf)
         {
             return Array.Empty<ClipboardFormatData>();
@@ -65,13 +73,13 @@ public sealed class WindowsRichClipboardFormatService : IRichClipboardFormatServ
         }
         finally
         {
-            Win32Api.CloseClipboard();
+            _native.CloseClipboard();
         }
     }
 
     public bool TryWriteTextWithRichFormats(string plainText, IReadOnlyList<ClipboardFormatData> formats)
     {
-        if (!OperatingSystem.IsWindows() || formats.Count == 0)
+        if (!_native.IsWindows || formats.Count == 0)
         {
             return false;
         }
@@ -106,14 +114,14 @@ public sealed class WindowsRichClipboardFormatService : IRichClipboardFormatServ
 
         try
         {
-            if (!Win32Api.EmptyClipboard())
+            if (!_native.EmptyClipboard())
             {
                 return false;
             }
 
             // Always write CF_UNICODETEXT so plain-text receivers and rich-text editors both succeed
             var unicodeBytes = Encoding.Unicode.GetBytes(plainText + "\0");
-            if (!TrySetClipboardFormatLocked(Win32Api.CF_UNICODETEXT, unicodeBytes))
+            if (!_native.TrySetFormat(Win32Api.CF_UNICODETEXT, unicodeBytes))
             {
                 return false;
             }
@@ -121,7 +129,7 @@ public sealed class WindowsRichClipboardFormatService : IRichClipboardFormatServ
             var anyRichWritten = false;
             foreach (var (formatId, payload) in prepared)
             {
-                if (TrySetClipboardFormatLocked(formatId, payload))
+                if (_native.TrySetFormat(formatId, payload))
                 {
                     anyRichWritten = true;
                 }
@@ -131,7 +139,7 @@ public sealed class WindowsRichClipboardFormatService : IRichClipboardFormatServ
         }
         finally
         {
-            Win32Api.CloseClipboard();
+            _native.CloseClipboard();
         }
     }
 
@@ -184,90 +192,34 @@ public sealed class WindowsRichClipboardFormatService : IRichClipboardFormatServ
             return _rtfFormatId;
         }
 
-        return Win32Api.RegisterClipboardFormatW(formatName);
+        return _native.RegisterClipboardFormat(formatName);
     }
 
     private bool TryOpenClipboard()
     {
-        var ownerHwnd = _messageWindow?.Handle ?? 0;
+        var ownerHwnd = _ownerHwndProvider();
         for (var attempt = 0; attempt < 4; attempt++)
         {
-            if (Win32Api.OpenClipboard(ownerHwnd))
+            if (_native.OpenClipboard(ownerHwnd))
             {
                 return true;
             }
 
-            Thread.Sleep(20 * (attempt + 1));
+            _native.Sleep(20 * (attempt + 1));
         }
 
         return false;
     }
 
-    private static bool TryReadFormatLocked(uint formatId, out byte[] bytes)
+    private bool TryReadFormatLocked(uint formatId, out byte[] bytes)
     {
         bytes = Array.Empty<byte>();
-        var handle = Win32Api.GetClipboardData(formatId);
-        if (handle == 0)
+        if (!_native.TryReadRawFormat(formatId, MaxSingleFormatBytes, out var raw))
         {
             return false;
         }
 
-        var rawSize = (ulong)Win32Api.GlobalSize(handle);
-        if (rawSize == 0 || rawSize > MaxSingleFormatBytes)
-        {
-            return false;
-        }
-
-        var ptr = Win32Api.GlobalLock(handle);
-        if (ptr == 0)
-        {
-            return false;
-        }
-
-        try
-        {
-            var raw = new byte[(int)rawSize];
-            Marshal.Copy(ptr, raw, 0, raw.Length);
-            bytes = NormalizeClipboardFormatBytes(raw);
-            return bytes.Length > 0;
-        }
-        finally
-        {
-            Win32Api.GlobalUnlock(handle);
-        }
-    }
-
-    private static bool TrySetClipboardFormatLocked(uint formatId, byte[] bytes)
-    {
-        var hMem = Win32Api.GlobalAlloc(Win32Api.GMEM_MOVEABLE, (nuint)bytes.Length);
-        if (hMem == 0)
-        {
-            return false;
-        }
-
-        var ptr = Win32Api.GlobalLock(hMem);
-        if (ptr == 0)
-        {
-            Win32Api.GlobalFree(hMem);
-            return false;
-        }
-
-        try
-        {
-            Marshal.Copy(bytes, 0, ptr, bytes.Length);
-        }
-        finally
-        {
-            Win32Api.GlobalUnlock(hMem);
-        }
-
-        if (Win32Api.SetClipboardData(formatId, hMem) == 0)
-        {
-            Win32Api.GlobalFree(hMem);
-            return false;
-        }
-
-        // Ownership transferred to Windows clipboard on success — do not free hMem
-        return true;
+        bytes = NormalizeClipboardFormatBytes(raw);
+        return bytes.Length > 0;
     }
 }

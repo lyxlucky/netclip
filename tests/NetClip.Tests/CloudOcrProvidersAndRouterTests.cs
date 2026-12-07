@@ -418,7 +418,12 @@ public sealed class CloudOcrProvidersAndRouterTests
         testRes.Succeeded.Should().BeFalse();
         testRes.ErrorCode.Should().Be("17");
     }
+}
 
+[Trait(TestCategories.Key, TestCategories.Integration)]
+[Trait(TestCategories.Key, TestCategories.Security)]
+public sealed class CloudOcrStorageIntegrationTests
+{
     [Fact]
     public async Task SqliteSettingsRepository_ProtectsAllSixCloudOcrSecretsAtRest_AndSanitizerStripsForExport()
     {

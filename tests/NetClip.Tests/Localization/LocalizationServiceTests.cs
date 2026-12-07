@@ -244,11 +244,11 @@ public sealed class LocalizationServiceTests
     }
 }
 
-[Trait(TestCategories.Key, TestCategories.Unit)]
 [Collection("LocalizationGlobal")]
 public sealed class LocalizationGlobalSwitchTests
 {
     [Fact]
+    [Trait(TestCategories.Key, TestCategories.Unit)]
     public void Loc_ApplyLanguage_FiresGlobalEventAndRestoresCleanly()
     {
         var previous = Loc.ConfiguredLanguage;
@@ -276,6 +276,7 @@ public sealed class LocalizationGlobalSwitchTests
     }
 
     [Fact]
+    [Trait(TestCategories.Key, TestCategories.Integration)]
     public async Task MainWindowViewModel_BlurIntensity_PreservesTierAcrossLanguageHotSwitchWithoutPersisting()
     {
         var previous = Loc.ConfiguredLanguage;

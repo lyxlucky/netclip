@@ -387,11 +387,82 @@ public sealed class AutoUpdateAndInstallerTests : IDisposable
     }
 
     [Fact]
+    public void InnoSetupScripts_HaveUtf8Bom_AndMatchAppMutexAndUpgradeSwitches()
+    {
+        var repoRoot = LocateRepoRoot();
+        var issPath = Path.Combine(repoRoot, "installer", "NetClip.iss");
+        var islPath = Path.Combine(repoRoot, "installer", "Languages", "ChineseSimplified.isl");
+        var ps1Path = Path.Combine(repoRoot, "scripts", "build-installer.ps1");
+
+        File.Exists(issPath).Should().BeTrue();
+        File.Exists(islPath).Should().BeTrue();
+        File.Exists(ps1Path).Should().BeTrue();
+
+        // Inno Setup 6 requires UTF-8 BOM for non-ASCII Chinese text
+        foreach (var path in new[] { issPath, islPath })
+        {
+            var bytes = File.ReadAllBytes(path);
+            bytes.Length.Should().BeGreaterThanOrEqualTo(3);
+            bytes[0].Should().Be(0xEF, "{0} must have UTF-8 BOM for Inno Setup 6", Path.GetFileName(path));
+            bytes[1].Should().Be(0xBB);
+            bytes[2].Should().Be(0xBF);
+        }
+
+        var issContent = File.ReadAllText(issPath, Encoding.UTF8);
+        issContent.Should().Contain(@"AppMutex=Local\NetClip_SingleInstance_Mutex_v1");
+        issContent.Should().Contain("PrivilegesRequired=lowest");
+        issContent.Should().Contain("PrivilegesRequiredOverridesAllowed=dialog");
+        issContent.Should().Contain("LAUNCHAFTERUPDATE");
+        issContent.Should().Contain("WAITPID");
+        issContent.Should().Contain("NetClip-Setup-win-x64");
+    }
+
+    internal static byte[] CreateFakePePayload(int length)
+    {
+        var bytes = new byte[Math.Max(2, length)];
+        bytes[0] = (byte)'M';
+        bytes[1] = (byte)'Z';
+        for (var i = 2; i < bytes.Length; i++)
+        {
+            bytes[i] = (byte)(i * 31 % 251);
+        }
+
+        return bytes;
+    }
+
+    private static string LocateRepoRoot()
+    {
+        var dir = new DirectoryInfo(AppContext.BaseDirectory);
+        while (dir is not null)
+        {
+            if (File.Exists(Path.Combine(dir.FullName, "NetClip.sln")))
+            {
+                return dir.FullName;
+            }
+
+            dir = dir.Parent;
+        }
+
+        throw new DirectoryNotFoundException("Could not locate NetClip.sln.");
+    }
+
+    private sealed class SyncProgress<T>(Action<T> onReport) : IProgress<T>
+    {
+        public void Report(T value) => onReport(value);
+    }
+}
+
+[Trait(TestCategories.Key, TestCategories.Integration)]
+[Trait(TestCategories.Key, TestCategories.Security)]
+public sealed class AutoUpdateViewModelIntegrationTests
+{
+    [Fact]
     public async Task AboutViewModel_And_TrayPopoverViewModel_CoordinateAutoUpdateLifecycle()
     {
-        var fakePe = CreateFakePePayload(32 * 1024);
+        await using var ws = await NetClipWorkspaceFixture.CreateAsync("AutoUpdateVm");
+        var fakePe = AutoUpdateAndInstallerTests.CreateFakePePayload(32 * 1024);
         var sha256 = Convert.ToHexString(SHA256.HashData(fakePe)).ToLowerInvariant();
-        var stagingDir = Path.Combine(_tempDir, "vm_staging");
+        var stagingDir = Path.Combine(ws.TempDirectory, "vm_staging");
 
         var latestJson = $$"""
         {
@@ -434,7 +505,6 @@ public sealed class AutoUpdateAndInstallerTests : IDisposable
             installCapabilityDetector: () => new UpdateInstallCapability(
                 UpdateInstallMode.InnoUser, true, false, @"C:\Users\Dev\AppData\Local\Programs\NetClip", "ok"));
 
-        await using var ws = await NetClipWorkspaceFixture.CreateAsync("AutoUpdateVm");
         using var trayVm = new TrayPopoverViewModel(
             ws.HistoryService,
             ws.ImageStorage,
@@ -517,70 +587,5 @@ public sealed class AutoUpdateAndInstallerTests : IDisposable
         vm.RequestOpenAbout += (_, _) => aboutOpened = true;
         vm.OpenAboutAndUpdatesCommand.Execute(null);
         aboutOpened.Should().BeTrue();
-    }
-
-    [Fact]
-    public void InnoSetupScripts_HaveUtf8Bom_AndMatchAppMutexAndUpgradeSwitches()
-    {
-        var repoRoot = LocateRepoRoot();
-        var issPath = Path.Combine(repoRoot, "installer", "NetClip.iss");
-        var islPath = Path.Combine(repoRoot, "installer", "Languages", "ChineseSimplified.isl");
-        var ps1Path = Path.Combine(repoRoot, "scripts", "build-installer.ps1");
-
-        File.Exists(issPath).Should().BeTrue();
-        File.Exists(islPath).Should().BeTrue();
-        File.Exists(ps1Path).Should().BeTrue();
-
-        // Inno Setup 6 requires UTF-8 BOM for non-ASCII Chinese text
-        foreach (var path in new[] { issPath, islPath })
-        {
-            var bytes = File.ReadAllBytes(path);
-            bytes.Length.Should().BeGreaterThanOrEqualTo(3);
-            bytes[0].Should().Be(0xEF, "{0} must have UTF-8 BOM for Inno Setup 6", Path.GetFileName(path));
-            bytes[1].Should().Be(0xBB);
-            bytes[2].Should().Be(0xBF);
-        }
-
-        var issContent = File.ReadAllText(issPath, Encoding.UTF8);
-        issContent.Should().Contain(@"AppMutex=Local\NetClip_SingleInstance_Mutex_v1");
-        issContent.Should().Contain("PrivilegesRequired=lowest");
-        issContent.Should().Contain("PrivilegesRequiredOverridesAllowed=dialog");
-        issContent.Should().Contain("LAUNCHAFTERUPDATE");
-        issContent.Should().Contain("WAITPID");
-        issContent.Should().Contain("NetClip-Setup-win-x64");
-    }
-
-    private static byte[] CreateFakePePayload(int length)
-    {
-        var bytes = new byte[Math.Max(2, length)];
-        bytes[0] = (byte)'M';
-        bytes[1] = (byte)'Z';
-        for (var i = 2; i < bytes.Length; i++)
-        {
-            bytes[i] = (byte)(i * 31 % 251);
-        }
-
-        return bytes;
-    }
-
-    private static string LocateRepoRoot()
-    {
-        var dir = new DirectoryInfo(AppContext.BaseDirectory);
-        while (dir is not null)
-        {
-            if (File.Exists(Path.Combine(dir.FullName, "NetClip.sln")))
-            {
-                return dir.FullName;
-            }
-
-            dir = dir.Parent;
-        }
-
-        throw new DirectoryNotFoundException("Could not locate NetClip.sln.");
-    }
-
-    private sealed class SyncProgress<T>(Action<T> onReport) : IProgress<T>
-    {
-        public void Report(T value) => onReport(value);
     }
 }

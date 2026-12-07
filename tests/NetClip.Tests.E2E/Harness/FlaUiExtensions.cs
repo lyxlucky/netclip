@@ -49,8 +49,10 @@ internal static class FlaUiExtensions
 
         if (result.Result is null)
         {
+            var diagNote = NetClipAppSession.TryCaptureActiveDiagnostics($"WaitById_{automationId}");
+            var suffix = string.IsNullOrWhiteSpace(diagNote) ? string.Empty : $" {diagNote}";
             throw new TimeoutException(
-                $"Timed out after {effectiveTimeout.TotalSeconds:F1}s waiting for element AutomationId='{automationId}' under '{SafeDescribe(root)}'.");
+                $"Timed out after {effectiveTimeout.TotalSeconds:F1}s waiting for element AutomationId='{automationId}' under '{SafeDescribe(root)}'.{suffix}");
         }
 
         return result.Result;

@@ -11,7 +11,7 @@ namespace NetClip.Platform.Windows;
 /// Hosts a lightweight Win32 HWND_MESSAGE window on a dedicated STA background thread
 /// to receive WM_CLIPBOARDUPDATE and WM_HOTKEY notifications cleanly without WinForms.
 /// </summary>
-public sealed class WindowsMessageWindow : IDisposable
+public sealed class WindowsMessageWindow : IDisposable, IWindowsHotkeyWindow
 {
     private readonly ManualResetEventSlim _ready = new(false);
     private readonly object _stateGate = new();
