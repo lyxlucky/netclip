@@ -38,6 +38,7 @@
           <Button Grid.Row="0" Grid.Column="0"
                   Classes="ThemeCard" Classes.active="{Binding IsOcrProviderWindows}"
                   Padding="14,12" HorizontalAlignment="Stretch"
+                  AutomationProperties.AutomationId="Settings.Ocr.WindowsButton"
                   AutomationProperties.Name="{loc:Tr Settings.Ocr.SelectWinAria}"
                   Command="{Binding SelectOcrProviderCommand}" CommandParameter="windows">
             <Grid ColumnDefinitions="Auto,*" ColumnSpacing="10">
@@ -62,6 +63,7 @@
           <Button Grid.Row="0" Grid.Column="1"
                   Classes="ThemeCard" Classes.active="{Binding IsOcrProviderBaidu}"
                   Padding="14,12" HorizontalAlignment="Stretch"
+                  AutomationProperties.AutomationId="Settings.Ocr.BaiduButton"
                   AutomationProperties.Name="{loc:Tr Settings.Ocr.SelectBaiduAria}"
                   Command="{Binding SelectOcrProviderCommand}" CommandParameter="baidu">
             <Grid ColumnDefinitions="Auto,*" ColumnSpacing="10">
@@ -86,6 +88,7 @@
           <Button Grid.Row="1" Grid.Column="0"
                   Classes="ThemeCard" Classes.active="{Binding IsOcrProviderTencent}"
                   Padding="14,12" HorizontalAlignment="Stretch"
+                  AutomationProperties.AutomationId="Settings.Ocr.TencentButton"
                   AutomationProperties.Name="{loc:Tr Settings.Ocr.SelectTencentAria}"
                   Command="{Binding SelectOcrProviderCommand}" CommandParameter="tencent">
             <Grid ColumnDefinitions="Auto,*" ColumnSpacing="10">
@@ -110,6 +113,7 @@
           <Button Grid.Row="1" Grid.Column="1"
                   Classes="ThemeCard" Classes.active="{Binding IsOcrProviderAliyun}"
                   Padding="14,12" HorizontalAlignment="Stretch"
+                  AutomationProperties.AutomationId="Settings.Ocr.AliyunButton"
                   AutomationProperties.Name="{loc:Tr Settings.Ocr.SelectAliyunAria}"
                   Command="{Binding SelectOcrProviderCommand}" CommandParameter="aliyun">
             <Grid ColumnDefinitions="Auto,*" ColumnSpacing="10">
@@ -225,6 +229,7 @@
           <StackPanel Spacing="4">
             <TextBlock Text="API Key" Classes="LabelMd" />
             <TextBox Classes="FluentInput" FontFamily="{DynamicResource MonoFontFamily}"
+                     AutomationProperties.AutomationId="Settings.Ocr.BaiduApiKeyTextBox"
                      PlaceholderText="{loc:Tr Settings.Ocr.BaiduApiKeyPlaceholder}"
                      AutomationProperties.Name="Baidu OCR API Key"
                      Text="{Binding BaiduOcrApiKey}" />
@@ -234,6 +239,7 @@
             <TextBlock Text="Secret Key" Classes="LabelMd" />
             <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
               <TextBox Grid.Column="0" Classes="FluentInput" FontFamily="{DynamicResource MonoFontFamily}"
+                       AutomationProperties.AutomationId="Settings.Ocr.BaiduSecretKeyTextBox"
                        PasswordChar="•" RevealPassword="{Binding IsBaiduSecretVisible}"
                        PlaceholderText="{loc:Tr Settings.Ocr.BaiduSecretPlaceholder}"
                        AutomationProperties.Name="Baidu OCR Secret Key"

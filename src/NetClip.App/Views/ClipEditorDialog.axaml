@@ -5,6 +5,7 @@
         xmlns:loc="using:NetClip.App.Localization"
         x:Class="NetClip.App.Views.ClipEditorDialog"
         x:DataType="vm:ClipEditorViewModel"
+        AutomationProperties.AutomationId="ClipEditorDialog"
         Title="{Binding DialogTitle}"
         Width="660"
         Height="560"
@@ -49,7 +50,9 @@
         <Grid Grid.Row="0" ColumnDefinitions="*,*" ColumnSpacing="14">
           <StackPanel Grid.Column="0" Spacing="4">
             <TextBlock Text="{loc:Tr Editor.AliasLabel}" Classes="LabelMd" />
-            <TextBox Classes="FluentInput" PlaceholderText="{loc:Tr Editor.AliasPlaceholder}"
+            <TextBox Classes="FluentInput"
+                     AutomationProperties.AutomationId="ClipEditor.AliasTextBox"
+                     PlaceholderText="{loc:Tr Editor.AliasPlaceholder}"
                      Text="{Binding AliasText}" />
           </StackPanel>
 
@@ -77,7 +80,9 @@
                     Command="{Binding ToggleAddGroupCommand}" />
           </StackPanel>
 
-          <CheckBox Grid.Column="1" IsChecked="{Binding NeverAutoDelete}" VerticalAlignment="Center">
+          <CheckBox Grid.Column="1"
+                    AutomationProperties.AutomationId="ClipEditor.NeverAutoDeleteCheckBox"
+                    IsChecked="{Binding NeverAutoDelete}" VerticalAlignment="Center">
             <TextBlock Text="{loc:Tr Editor.NeverAutoDelete}" Classes="LabelMd" />
           </CheckBox>
         </Grid>
@@ -110,17 +115,18 @@
                       Padding="10,6">
                 <Grid ColumnDefinitions="*,Auto">
                   <StackPanel Orientation="Horizontal" Spacing="6">
-                    <Button Classes="BtnSecondary" Content="{loc:Tr Editor.FormatSqlBtn}" Padding="8,3" FontSize="11"
+                    <Button Classes="BtnSecondary" AutomationProperties.AutomationId="ClipEditor.FormatSqlButton" Content="{loc:Tr Editor.FormatSqlBtn}" Padding="8,3" FontSize="11"
                             Command="{Binding FormatSqlOrJsonCommand}" />
-                    <Button Classes="BtnSecondary" Content="{loc:Tr Editor.RemoveEmptyLinesBtn}" Padding="8,3" FontSize="11"
+                    <Button Classes="BtnSecondary" AutomationProperties.AutomationId="ClipEditor.RemoveEmptyLinesButton" Content="{loc:Tr Editor.RemoveEmptyLinesBtn}" Padding="8,3" FontSize="11"
                             Command="{Binding RemoveEmptyLinesCommand}" />
-                    <Button Classes="BtnSecondary" Content="{loc:Tr Editor.Base64Btn}" Padding="8,3" FontSize="11"
+                    <Button Classes="BtnSecondary" AutomationProperties.AutomationId="ClipEditor.Base64Button" Content="{loc:Tr Editor.Base64Btn}" Padding="8,3" FontSize="11"
                             Command="{Binding ToggleBase64Command}" />
                     <Button Classes="ChipFilter" Classes.active="{Binding IsLatexPreviewVisible}"
+                            AutomationProperties.AutomationId="ClipEditor.LatexPreviewButton"
                             Content="{loc:Tr Editor.LatexPreviewBtn}" Padding="8,3" FontSize="11"
                             ToolTip.Tip="{loc:Tr Editor.LatexPreviewTip}"
                             Command="{Binding ToggleLatexPreviewCommand}" />
-                    <Button Classes="BtnSecondary" Content="{loc:Tr Editor.WrapLatexBtn}" Padding="8,3" FontSize="11"
+                    <Button Classes="BtnSecondary" AutomationProperties.AutomationId="ClipEditor.WrapLatexButton" Content="{loc:Tr Editor.WrapLatexBtn}" Padding="8,3" FontSize="11"
                             ToolTip.Tip="{loc:Tr Editor.WrapLatexTip}"
                             Command="{Binding WrapWithDisplayLatexCommand}" />
                   </StackPanel>
@@ -132,6 +138,7 @@
               <!-- Monospace TextArea + Optional Live LaTeX Formula Preview Split -->
               <Grid Grid.Row="1" RowDefinitions="*,Auto,Auto">
                 <TextBox Grid.Row="0"
+                         AutomationProperties.AutomationId="ClipEditor.ContentTextBox"
                          Text="{Binding ContentText}"
                          IsReadOnly="{Binding !IsTextEditable}"
                          AcceptsReturn="True"
@@ -190,8 +197,8 @@
                   Content="{loc:Tr Editor.SaveAsNewBtn}" IsVisible="{Binding !IsCreateMode}"
                   Command="{Binding SaveAsNewClipCommand}" />
           <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8">
-            <Button Classes="BtnTertiary" Content="{loc:Tr Common.Cancel}" Command="{Binding CancelCommand}" />
-            <Button Classes="BtnPrimary" Content="{loc:Tr Editor.SaveChangesBtn}" Padding="16,6"
+            <Button Classes="BtnTertiary" AutomationProperties.AutomationId="ClipEditor.CancelButton" Content="{loc:Tr Common.Cancel}" Command="{Binding CancelCommand}" />
+            <Button Classes="BtnPrimary" AutomationProperties.AutomationId="ClipEditor.SaveChangesButton" Content="{loc:Tr Editor.SaveChangesBtn}" Padding="16,6"
                     Command="{Binding SaveChangesCommand}" />
           </StackPanel>
         </Grid>

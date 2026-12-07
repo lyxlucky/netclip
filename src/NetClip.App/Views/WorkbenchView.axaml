@@ -24,7 +24,8 @@
         <StackPanel Grid.Column="0" Orientation="Horizontal" Spacing="12" VerticalAlignment="Center">
           <StackPanel Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
             <ctrl:BrandLogo Width="24" Height="24" />
-            <TextBlock Text="{loc:Tr Workbench.WindowTitle}" Classes="HeadlineSm" VerticalAlignment="Center" />
+            <TextBlock AutomationProperties.AutomationId="Workbench.TitleText"
+                       Text="{loc:Tr Workbench.WindowTitle}" Classes="HeadlineSm" VerticalAlignment="Center" />
           </StackPanel>
 
           <Border Background="{DynamicResource SurfaceContainerBrush}"
@@ -33,13 +34,15 @@
                   CornerRadius="4"
                   Padding="8,2"
                   VerticalAlignment="Center">
-            <TextBlock Text="{Binding WorkbenchSubtitlePill}" Classes="BodySm" VerticalAlignment="Center" />
+            <TextBlock AutomationProperties.AutomationId="Workbench.SubtitlePillText"
+                       Text="{Binding WorkbenchSubtitlePill}" Classes="BodySm" VerticalAlignment="Center" />
           </Border>
         </StackPanel>
 
         <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
           <!-- Listening status toggle pill -->
           <Button Classes="BtnSecondary"
+                  AutomationProperties.AutomationId="Workbench.ToggleMonitoringButton"
                   Padding="10,4"
                   CornerRadius="4"
                   Command="{Binding ToggleMonitoringCaptureCommand}">
@@ -48,12 +51,14 @@
                        IsVisible="{Binding IsActivelyListening}" />
               <Ellipse Width="8" Height="8" Fill="{DynamicResource WarningBrush}"
                        IsVisible="{Binding !IsActivelyListening}" />
-              <TextBlock Text="{Binding MonitoringToggleLabel}" Classes="LabelMd" VerticalAlignment="Center" />
+              <TextBlock AutomationProperties.AutomationId="Workbench.MonitoringLabelText"
+                         Text="{Binding MonitoringToggleLabel}" Classes="LabelMd" VerticalAlignment="Center" />
             </StackPanel>
           </Button>
 
           <!-- Global Settings Icon Button -->
           <Button Classes="BtnIcon"
+                  AutomationProperties.AutomationId="Workbench.OpenSettingsButton"
                   AutomationProperties.Name="{loc:Tr Workbench.GlobalSettingsAria}"
                   ToolTip.Tip="{loc:Tr Workbench.GlobalSettingsTip}"
                   Command="{Binding RequestOpenSettingsWindowCommand}"
@@ -75,7 +80,7 @@
                   <PathIcon x:Name="RestoreGlyph" Data="{StaticResource IconFilterNone}" Width="13" Height="13" IsVisible="False" />
                 </Panel>
               </Button>
-              <Button Classes="BtnIconClose" AutomationProperties.Name="{loc:Tr Workbench.CloseToTray}" ToolTip.Tip="{loc:Tr Workbench.CloseToTray}" Click="OnCloseClicked">
+              <Button Classes="BtnIconClose" AutomationProperties.AutomationId="Workbench.CloseToTrayButton" AutomationProperties.Name="{loc:Tr Workbench.CloseToTray}" ToolTip.Tip="{loc:Tr Workbench.CloseToTray}" Click="OnCloseClicked">
                 <PathIcon Data="{StaticResource IconClose}" Width="14" Height="14" />
               </Button>
             </StackPanel>
@@ -94,7 +99,7 @@
             Padding="16,8">
       <Grid ColumnDefinitions="*,Auto">
         <WrapPanel Grid.Column="0" Orientation="Horizontal">
-          <Button Classes="BtnPrimary" Margin="0,0,6,4" Command="{Binding RequestNewClipEditorCommand}">
+          <Button Classes="BtnPrimary" AutomationProperties.AutomationId="Workbench.NewClipButton" Margin="0,0,6,4" Command="{Binding RequestNewClipEditorCommand}">
             <StackPanel Orientation="Horizontal" Spacing="5" VerticalAlignment="Center">
               <PathIcon Data="{StaticResource IconAdd}" Width="14" Height="14" Foreground="{DynamicResource OnPrimaryBrush}" />
               <TextBlock Text="{loc:Tr Workbench.NewClipBtn}" Classes="LabelMd" Foreground="{DynamicResource OnPrimaryBrush}" />
@@ -136,7 +141,7 @@
             </StackPanel>
           </Button>
 
-          <Button Classes="BtnSecondary" Margin="0,0,6,4"
+          <Button Classes="BtnSecondary" AutomationProperties.AutomationId="Workbench.TogglePinButton" Margin="0,0,6,4"
                   Command="{Binding TogglePinCommand}" CommandParameter="{Binding SelectedEntry}">
             <StackPanel Orientation="Horizontal" Spacing="5" VerticalAlignment="Center">
               <PathIcon Data="{StaticResource IconKeep}" Width="14" Height="14" Foreground="{DynamicResource PrimaryBrush}" />
@@ -160,7 +165,7 @@
         </WrapPanel>
 
         <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
-          <Button Classes="BtnDestructive" Command="{Binding DeleteCheckedOrSelectedCommand}">
+          <Button Classes="BtnDestructive" AutomationProperties.AutomationId="Workbench.DeleteSelectedButton" Command="{Binding DeleteCheckedOrSelectedCommand}">
             <StackPanel Orientation="Horizontal" Spacing="5" VerticalAlignment="Center">
               <PathIcon Data="{StaticResource IconDelete}" Width="14" Height="14" />
               <TextBlock Text="{Binding DeleteSelectedButtonLabel}" Classes="LabelMd" />
@@ -168,6 +173,7 @@
           </Button>
 
           <Button Classes="BtnTertiary BtnTertiaryDanger"
+                  AutomationProperties.AutomationId="Workbench.ClearUnpinnedButton"
                   IsVisible="{Binding !IsConfirmingClearHistory}"
                   Command="{Binding RequestClearUnpinnedCommand}">
             <StackPanel Orientation="Horizontal" Spacing="5" VerticalAlignment="Center">
@@ -177,7 +183,7 @@
           </Button>
 
           <StackPanel Orientation="Horizontal" Spacing="4" IsVisible="{Binding IsConfirmingClearHistory}">
-            <Button Classes="BtnDestructive" Content="{Binding ClearHistoryConfirmText}"
+            <Button Classes="BtnDestructive" AutomationProperties.AutomationId="Workbench.ConfirmClearUnpinnedButton" Content="{Binding ClearHistoryConfirmText}"
                     Command="{Binding ClearUnpinnedCommand}" />
             <Button Classes="BtnTertiary" Content="{loc:Tr Common.Cancel}" Command="{Binding CancelClearUnpinnedCommand}" />
           </StackPanel>
@@ -212,30 +218,33 @@
                 <TextBlock Text="{loc:Tr Workbench.SmartViewsHeader}" Classes="LabelSm" Margin="8,0,0,2" />
 
                 <Button Classes="NavItem" Classes.active="{Binding IsNavAll}"
+                        AutomationProperties.AutomationId="Workbench.NavAllButton"
                         Command="{Binding SelectNavCommand}" CommandParameter="all">
                   <Grid ColumnDefinitions="*,Auto">
                     <StackPanel Orientation="Horizontal" Spacing="8">
                       <PathIcon Data="{StaticResource IconInventory2}" Width="15" Height="15" />
                       <TextBlock Text="{loc:Tr Workbench.NavAll}" Classes="LabelLg" />
                     </StackPanel>
-                    <TextBlock Grid.Column="1" Text="{Binding AllCount, StringFormat={}{0:N0}}"
+                    <TextBlock Grid.Column="1" AutomationProperties.AutomationId="Workbench.NavAllCountText" Text="{Binding AllCount, StringFormat={}{0:N0}}"
                                Classes="MonoSm" VerticalAlignment="Center" />
                   </Grid>
                 </Button>
 
                 <Button Classes="NavItem" Classes.active="{Binding IsNavPinned}"
+                        AutomationProperties.AutomationId="Workbench.NavPinnedButton"
                         Command="{Binding SelectNavCommand}" CommandParameter="pinned">
                   <Grid ColumnDefinitions="*,Auto">
                     <StackPanel Orientation="Horizontal" Spacing="8">
                       <PathIcon Data="{StaticResource IconKeep}" Width="15" Height="15" Foreground="{DynamicResource PrimaryBrush}" />
                       <TextBlock Text="{loc:Tr Workbench.NavPinned}" Classes="LabelLg" />
                     </StackPanel>
-                    <TextBlock Grid.Column="1" Text="{Binding PinnedCount, StringFormat={}{0:N0}}"
+                    <TextBlock Grid.Column="1" AutomationProperties.AutomationId="Workbench.NavPinnedCountText" Text="{Binding PinnedCount, StringFormat={}{0:N0}}"
                                Classes="MonoSm" VerticalAlignment="Center" />
                   </Grid>
                 </Button>
 
                 <Button Classes="NavItem" Classes.active="{Binding IsNavToday}"
+                        AutomationProperties.AutomationId="Workbench.NavTodayButton"
                         Command="{Binding SelectNavCommand}" CommandParameter="today">
                   <Grid ColumnDefinitions="*,Auto">
                     <StackPanel Orientation="Horizontal" Spacing="8">
@@ -248,6 +257,7 @@
                 </Button>
 
                 <Button Classes="NavItem" Classes.active="{Binding IsNavLan}"
+                        AutomationProperties.AutomationId="Workbench.NavLanButton"
                         Command="{Binding SelectNavCommand}" CommandParameter="lan">
                   <Grid ColumnDefinitions="*,Auto">
                     <StackPanel Orientation="Horizontal" Spacing="8">
@@ -265,6 +275,7 @@
                 <Grid ColumnDefinitions="*,Auto" Margin="8,0,0,2">
                   <TextBlock Text="{loc:Tr Workbench.CustomGroupsHeader}" Classes="LabelSm" VerticalAlignment="Center" />
                   <Button Grid.Column="1" Classes="BtnIcon" Width="28" Height="28"
+                          AutomationProperties.AutomationId="Workbench.ToggleNewGroupButton"
                           AutomationProperties.Name="{loc:Tr Workbench.NewGroupTip}"
                           ToolTip.Tip="{loc:Tr Workbench.NewGroupTip}" Command="{Binding ToggleSidebarNewGroupCommand}">
                     <PathIcon Data="{StaticResource IconCreateNewFolder}" Width="14" Height="14" />
@@ -280,12 +291,14 @@
                         Padding="6"
                         Margin="0,0,0,4">
                   <StackPanel Spacing="6">
-                    <TextBox Classes="FluentInput" PlaceholderText="{loc:Tr Workbench.NewGroupPlaceholder}"
+                    <TextBox Classes="FluentInput"
+                             AutomationProperties.AutomationId="Workbench.NewGroupNameTextBox"
+                             PlaceholderText="{loc:Tr Workbench.NewGroupPlaceholder}"
                              Text="{Binding SidebarNewGroupName}" MinHeight="28" FontSize="12" />
                     <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Spacing="4">
                       <Button Classes="BtnTertiary" Content="{loc:Tr Common.Cancel}" Padding="8,3"
                               Command="{Binding ToggleSidebarNewGroupCommand}" />
-                      <Button Classes="BtnPrimary" Content="{loc:Tr Workbench.CreateBtn}" Padding="10,3"
+                      <Button Classes="BtnPrimary" AutomationProperties.AutomationId="Workbench.CreateGroupButton" Content="{loc:Tr Workbench.CreateBtn}" Padding="10,3"
                               Command="{Binding CreateSidebarGroupCommand}" />
                     </StackPanel>
                   </StackPanel>
@@ -353,17 +366,17 @@
               <StackPanel Spacing="6">
                 <TextBlock Text="{loc:Tr Workbench.ContentFormatsHeader}" Classes="LabelSm" Margin="8,0,0,0" />
                 <WrapPanel Margin="4,0,0,0">
-                  <Button Classes="ChipFilter" Classes.active="{Binding IsNavText}" Margin="0,0,4,4" Padding="8,3"
+                  <Button Classes="ChipFilter" Classes.active="{Binding IsNavText}" AutomationProperties.AutomationId="Workbench.ChipTextButton" Margin="0,0,4,4" Padding="8,3"
                           Content="{loc:Tr Workbench.ChipText}" Command="{Binding SelectNavCommand}" CommandParameter="text" />
-                  <Button Classes="ChipFilter" Classes.active="{Binding IsNavCode}" Margin="0,0,4,4" Padding="8,3"
+                  <Button Classes="ChipFilter" Classes.active="{Binding IsNavCode}" AutomationProperties.AutomationId="Workbench.ChipCodeButton" Margin="0,0,4,4" Padding="8,3"
                           Content="{loc:Tr Workbench.ChipCode}" Command="{Binding SelectNavCommand}" CommandParameter="code" />
-                  <Button Classes="ChipFilter" Classes.active="{Binding IsNavLatex}" Margin="0,0,4,4" Padding="8,3"
+                  <Button Classes="ChipFilter" Classes.active="{Binding IsNavLatex}" AutomationProperties.AutomationId="Workbench.ChipLatexButton" Margin="0,0,4,4" Padding="8,3"
                           Content="{loc:Tr Workbench.ChipLatex}" Command="{Binding SelectNavCommand}" CommandParameter="latex" />
-                  <Button Classes="ChipFilter" Classes.active="{Binding IsNavLink}" Margin="0,0,4,4" Padding="8,3"
+                  <Button Classes="ChipFilter" Classes.active="{Binding IsNavLink}" AutomationProperties.AutomationId="Workbench.ChipLinkButton" Margin="0,0,4,4" Padding="8,3"
                           Content="{loc:Tr Workbench.ChipLink}" Command="{Binding SelectNavCommand}" CommandParameter="link" />
-                  <Button Classes="ChipFilter" Classes.active="{Binding IsNavImage}" Margin="0,0,4,4" Padding="8,3"
+                  <Button Classes="ChipFilter" Classes.active="{Binding IsNavImage}" AutomationProperties.AutomationId="Workbench.ChipImageButton" Margin="0,0,4,4" Padding="8,3"
                           Content="{loc:Tr Workbench.ChipImage}" Command="{Binding SelectNavCommand}" CommandParameter="image" />
-                  <Button Classes="ChipFilter" Classes.active="{Binding IsNavFiles}" Margin="0,0,4,4" Padding="8,3"
+                  <Button Classes="ChipFilter" Classes.active="{Binding IsNavFiles}" AutomationProperties.AutomationId="Workbench.ChipFilesButton" Margin="0,0,4,4" Padding="8,3"
                           Content="{loc:Tr Workbench.ChipFiles}" Command="{Binding SelectNavCommand}" CommandParameter="files" />
                 </WrapPanel>
               </StackPanel>
@@ -451,9 +464,11 @@
                     <PathIcon Data="{StaticResource IconSearch}" Width="14" Height="14"
                               Foreground="{DynamicResource OnSurfaceVariantBrush}" Margin="0,0,6,0" />
                     <TextBox x:Name="WorkbenchSearchBox" Grid.Column="1" Classes="SearchInner"
+                             AutomationProperties.AutomationId="Workbench.SearchTextBox"
                              PlaceholderText="{loc:Tr Workbench.SearchPlaceholder}"
                              Text="{Binding SearchText}" />
                     <Button Grid.Column="2" Classes="BtnIcon" Width="26" Height="26"
+                            AutomationProperties.AutomationId="Workbench.ClearSearchButton"
                             AutomationProperties.Name="{loc:Tr Workbench.ClearSearch}"
                             ToolTip.Tip="{loc:Tr Workbench.ClearSearch}"
                             IsVisible="{Binding HasSearchText}"
@@ -464,12 +479,14 @@
                 </Border>
 
                 <Button Grid.Column="1" Classes="ChipFilter" Classes.active="{Binding IsRegexSearch}"
+                        AutomationProperties.AutomationId="Workbench.RegexSearchButton"
                         ToolTip.Tip="{loc:Tr Workbench.RegexTip}" Padding="8,4" Margin="0,0,4,0"
                         Command="{Binding ToggleRegexSearchCommand}">
                   <TextBlock Text=".*" Classes="MonoSm" />
                 </Button>
 
                 <Button Grid.Column="2" Classes="ChipFilter" Classes.active="{Binding IsCaseSensitiveSearch}"
+                        AutomationProperties.AutomationId="Workbench.CaseSensitiveButton"
                         ToolTip.Tip="{loc:Tr Workbench.CaseSensitiveTip}" Padding="8,4"
                         Command="{Binding ToggleCaseSensitiveSearchCommand}">
                   <TextBlock Text="Aa" Classes="MonoSm" />
@@ -504,6 +521,7 @@
           <!-- Clip List / Empty & Search No-Match States -->
           <Panel Grid.Row="1">
             <ListBox x:Name="WorkbenchClipList"
+                     AutomationProperties.AutomationId="Workbench.ClipList"
                      Classes="ClipList"
                      ItemsSource="{Binding Entries}"
                      SelectedItem="{Binding SelectedEntry}"
@@ -617,7 +635,7 @@
               <WrapPanel Orientation="Horizontal" HorizontalAlignment="Center" Margin="0,4,0,0">
                 <Button Classes="BtnSecondary" Margin="4" Content="{loc:Tr Workbench.SearchAllHistoryBtn}"
                         Command="{Binding SearchAllHistoryFromEmptyStateCommand}" />
-                <Button Classes="BtnPrimary" Margin="4" Content="{loc:Tr Workbench.ClearFiltersBtn}"
+                <Button Classes="BtnPrimary" AutomationProperties.AutomationId="Workbench.ClearFiltersButton" Margin="4" Content="{loc:Tr Workbench.ClearFiltersBtn}"
                         Command="{Binding ClearAllFiltersFromEmptyStateCommand}" />
               </WrapPanel>
             </StackPanel>
@@ -714,13 +732,13 @@
                         BorderBrush="{DynamicResource OutlineVariantBrush}"
                         BorderThickness="1" CornerRadius="6" Padding="2" HorizontalAlignment="Left">
                   <StackPanel Orientation="Horizontal" Spacing="2">
-                    <Button Classes="TabBtn" Classes.active="{Binding IsInspectorTabPreview}" Content="{loc:Tr Workbench.TabPreview}"
+                    <Button Classes="TabBtn" Classes.active="{Binding IsInspectorTabPreview}" AutomationProperties.AutomationId="Workbench.InspectorTabPreview" Content="{loc:Tr Workbench.TabPreview}"
                             Command="{Binding SelectInspectorTabCommand}" CommandParameter="preview" />
-                    <Button Classes="TabBtn" Classes.active="{Binding IsInspectorTabSource}" Content="{loc:Tr Workbench.TabSource}"
+                    <Button Classes="TabBtn" Classes.active="{Binding IsInspectorTabSource}" AutomationProperties.AutomationId="Workbench.InspectorTabSource" Content="{loc:Tr Workbench.TabSource}"
                             Command="{Binding SelectInspectorTabCommand}" CommandParameter="source" />
-                    <Button Classes="TabBtn" Classes.active="{Binding IsInspectorTabHex}" Content="Hex"
+                    <Button Classes="TabBtn" Classes.active="{Binding IsInspectorTabHex}" AutomationProperties.AutomationId="Workbench.InspectorTabHex" Content="Hex"
                             Command="{Binding SelectInspectorTabCommand}" CommandParameter="hex" />
-                    <Button Classes="TabBtn" Classes.active="{Binding IsInspectorTabFormats}" Content="{loc:Tr Workbench.TabFormats}"
+                    <Button Classes="TabBtn" Classes.active="{Binding IsInspectorTabFormats}" AutomationProperties.AutomationId="Workbench.InspectorTabFormats" Content="{loc:Tr Workbench.TabFormats}"
                             Command="{Binding SelectInspectorTabCommand}" CommandParameter="formats" />
                   </StackPanel>
                 </Border>

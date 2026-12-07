@@ -13,6 +13,7 @@ public static class TestCategories
     public const string Property = "Property";
     public const string Snapshot = "Snapshot";
     public const string Ui = "Ui";
+    public const string E2E = "E2E";
     public const string Architecture = "Architecture";
     public const string PlatformWindows = "PlatformWindows";
     public const string Robustness = "Robustness";

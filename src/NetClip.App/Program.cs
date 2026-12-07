@@ -18,7 +18,8 @@ internal static class Program
         var startedAt = Stopwatch.GetTimestamp();
         Loc.ApplyLanguage(AppLanguage.Auto);
         ProcessRestartHelper.WaitForParentExitIfRequested(args);
-        var storagePaths = StoragePathResolver.Resolve();
+        var launchOptions = AppLaunchOptions.Parse(args);
+        var storagePaths = launchOptions.ResolveStoragePaths();
         var loggingOptions = NetClipLoggingHost.ParseBootstrapOptions(args);
         using var loggingRuntime = NetClipLoggingHost.Initialize(storagePaths, loggingOptions);
 
@@ -27,9 +28,7 @@ internal static class Program
 
         App.LoggingRuntime = loggingRuntime;
         App.ResolvedStoragePaths = storagePaths;
-        App.StartMinimizedRequested = args.Any(a =>
-            string.Equals(a, "--minimized", StringComparison.OrdinalIgnoreCase) ||
-            string.Equals(a, "/minimized", StringComparison.OrdinalIgnoreCase));
+        App.StartMinimizedRequested = launchOptions.StartMinimized;
 
         var programLogger = loggingRuntime.CreateLogger("NetClip.App.Program");
         var domainLogger = loggingRuntime.CreateLogger("AppDomain");
@@ -59,7 +58,7 @@ internal static class Program
             e.SetObserved();
         };
 
-        using var instanceGuard = new SingleInstanceGuard(loggingRuntime.CreateLogger<SingleInstanceGuard>());
+        using var instanceGuard = SingleInstanceGuard.Create(launchOptions.InstanceId, loggingRuntime.CreateLogger<SingleInstanceGuard>());
         if (!instanceGuard.IsPrimaryInstance)
         {
             programLogger.LogInformation(

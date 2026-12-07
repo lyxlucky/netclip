@@ -107,6 +107,7 @@ public sealed partial class AsyncAndLifecycleRulesTests
         {
             Path.Combine(repoRoot, "tests", "NetClip.Tests"),
             Path.Combine(repoRoot, "tests", "NetClip.Tests.Ui"),
+            Path.Combine(repoRoot, "tests", "NetClip.Tests.E2E"),
             Path.Combine(repoRoot, "tests", "NetClip.Tests.Architecture")
         };
 

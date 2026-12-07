@@ -4,6 +4,7 @@
         xmlns:loc="using:NetClip.App.Localization"
         x:Class="NetClip.App.Views.SettingsWindow"
         x:DataType="vm:SettingsViewModel"
+        AutomationProperties.AutomationId="SettingsWindow"
         Title="{loc:Tr Settings.WindowTitle}"
         Width="1060"
         Height="740"
@@ -70,6 +71,7 @@
             <!-- Quick Cross-Tab Settings Search (Ctrl+K / Ctrl+F) -->
             <StackPanel Grid.Row="0" Spacing="6">
               <TextBox x:Name="SettingsSearchBox" Classes="FluentInput"
+                       AutomationProperties.AutomationId="Settings.SearchTextBox"
                        PlaceholderText="{loc:Tr Settings.Shell.SearchPlaceholder}"
                        Text="{Binding SettingsSearchQuery}"
                        AutomationProperties.Name="{loc:Tr Settings.Shell.SearchAria}" />
@@ -83,7 +85,8 @@
                              TextWrapping="Wrap"
                              Foreground="{DynamicResource OnSurfaceVariantBrush}"
                              IsVisible="{Binding !HasSettingsSearchResults}" />
-                  <ListBox ItemsSource="{Binding SettingsSearchResults}"
+                  <ListBox AutomationProperties.AutomationId="Settings.SearchResultsList"
+                           ItemsSource="{Binding SettingsSearchResults}"
                            SelectedIndex="{Binding SelectedSearchResultIndex}"
                            IsVisible="{Binding HasSettingsSearchResults}"
                            MaxHeight="210"
@@ -126,14 +129,25 @@
                     </ListBox.Styles>
                     <ListBox.ItemTemplate>
                       <DataTemplate x:DataType="vm:SettingsSearchEntry">
-                        <StackPanel Spacing="1">
-                          <Grid ColumnDefinitions="*,Auto" ColumnSpacing="6">
-                            <TextBlock Grid.Column="0" Text="{Binding Title}" Classes="LabelMd" TextTrimming="CharacterEllipsis" />
-                            <TextBlock Grid.Column="1" Text="{Binding TabLabel}" Classes="MonoSm"
-                                       Foreground="{DynamicResource SecondaryBrush}" VerticalAlignment="Center" />
-                          </Grid>
-                          <TextBlock Text="{Binding Subtitle}" Classes="BodySm" TextTrimming="CharacterEllipsis" />
-                        </StackPanel>
+                        <Button AutomationProperties.AutomationId="Settings.SearchResultButton"
+                                AutomationProperties.Name="{Binding Title}"
+                                Background="Transparent"
+                                BorderThickness="0"
+                                Padding="0"
+                                HorizontalAlignment="Stretch"
+                                HorizontalContentAlignment="Stretch"
+                                Focusable="False"
+                                Command="{Binding $parent[Window].((vm:SettingsViewModel)DataContext).JumpToSearchResultCommand}"
+                                CommandParameter="{Binding}">
+                          <StackPanel Spacing="1">
+                            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="6">
+                              <TextBlock Grid.Column="0" Text="{Binding Title}" Classes="LabelMd" TextTrimming="CharacterEllipsis" />
+                              <TextBlock Grid.Column="1" Text="{Binding TabLabel}" Classes="MonoSm"
+                                         Foreground="{DynamicResource SecondaryBrush}" VerticalAlignment="Center" />
+                            </Grid>
+                            <TextBlock Text="{Binding Subtitle}" Classes="BodySm" TextTrimming="CharacterEllipsis" />
+                          </StackPanel>
+                        </Button>
                       </DataTemplate>
                     </ListBox.ItemTemplate>
                   </ListBox>
@@ -145,6 +159,7 @@
             <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto">
               <StackPanel x:Name="NavSidebarPanel" Spacing="4">
                 <Button Classes="NavItem" Classes.active="{Binding IsTabGeneral}"
+                        AutomationProperties.AutomationId="Settings.NavGeneral"
                         AutomationProperties.Name="{loc:Tr Settings.Nav.GeneralAria}"
                         Command="{Binding SelectTabCommand}" CommandParameter="general">
                   <Grid ColumnDefinitions="*,Auto">
@@ -159,6 +174,7 @@
                 </Button>
 
                 <Button Classes="NavItem" Classes.active="{Binding IsTabHotkeys}"
+                        AutomationProperties.AutomationId="Settings.NavHotkeys"
                         AutomationProperties.Name="{loc:Tr Settings.Nav.HotkeysAria}"
                         Command="{Binding SelectTabCommand}" CommandParameter="hotkeys">
                   <Grid ColumnDefinitions="*,Auto">
@@ -173,6 +189,7 @@
                 </Button>
 
                 <Button Classes="NavItem" Classes.active="{Binding IsTabPrivacy}"
+                        AutomationProperties.AutomationId="Settings.NavPrivacy"
                         AutomationProperties.Name="{loc:Tr Settings.Nav.PrivacyAria}"
                         Command="{Binding SelectTabCommand}" CommandParameter="privacy">
                   <StackPanel Orientation="Horizontal" Spacing="10">
@@ -182,6 +199,7 @@
                 </Button>
 
                 <Button Classes="NavItem" Classes.active="{Binding IsTabLanSync}"
+                        AutomationProperties.AutomationId="Settings.NavLan"
                         AutomationProperties.Name="{loc:Tr Settings.Nav.LanAria}"
                         Command="{Binding SelectTabCommand}" CommandParameter="lan">
                   <Grid ColumnDefinitions="*,Auto">
@@ -199,6 +217,7 @@
                 </Button>
 
                 <Button Classes="NavItem" Classes.active="{Binding IsTabAppearance}"
+                        AutomationProperties.AutomationId="Settings.NavAppearance"
                         AutomationProperties.Name="{loc:Tr Settings.Nav.AppearanceAria}"
                         Command="{Binding SelectTabCommand}" CommandParameter="appearance">
                   <StackPanel Orientation="Horizontal" Spacing="10">
@@ -208,6 +227,7 @@
                 </Button>
 
                 <Button Classes="NavItem" Classes.active="{Binding IsTabStorage}"
+                        AutomationProperties.AutomationId="Settings.NavStorage"
                         AutomationProperties.Name="{loc:Tr Settings.Nav.StorageAria}"
                         Command="{Binding SelectTabCommand}" CommandParameter="storage">
                   <StackPanel Orientation="Horizontal" Spacing="10">
@@ -217,6 +237,7 @@
                 </Button>
 
                 <Button Classes="NavItem" Classes.active="{Binding IsTabOcr}"
+                        AutomationProperties.AutomationId="Settings.NavOcr"
                         AutomationProperties.Name="{loc:Tr Settings.Nav.OcrAria}"
                         Command="{Binding SelectTabCommand}" CommandParameter="ocr">
                   <Grid ColumnDefinitions="*,Auto">
@@ -281,7 +302,8 @@
             <Border IsVisible="{Binding HasUnsavedChanges}"
                     Background="{DynamicResource SecondaryContainerBrush}"
                     CornerRadius="4" Padding="7,2" VerticalAlignment="Center">
-              <TextBlock Text="{loc:Tr Settings.Shell.UnsavedBadge}" Classes="MonoSm"
+              <TextBlock AutomationProperties.AutomationId="Settings.UnsavedBadgeText"
+                         Text="{loc:Tr Settings.Shell.UnsavedBadge}" Classes="MonoSm"
                          Foreground="{DynamicResource OnSecondaryContainerBrush}" />
             </Border>
           </StackPanel>
@@ -315,7 +337,8 @@
                          Foreground="{DynamicResource WarningBrush}"
                          TextTrimming="CharacterEllipsis"
                          IsVisible="{Binding IsStatusWarning}" />
-              <TextBlock Text="{Binding StatusBannerText}" Classes="BodySm"
+              <TextBlock AutomationProperties.AutomationId="Settings.StatusErrorText"
+                         Text="{Binding StatusBannerText}" Classes="BodySm"
                          Foreground="{DynamicResource ErrorBrush}"
                          TextTrimming="CharacterEllipsis"
                          IsVisible="{Binding IsStatusError}" />
@@ -331,14 +354,14 @@
           <!-- Standard Save / Apply / Cancel Actions -->
           <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center"
                       IsVisible="{Binding !IsConfirmingDiscardChanges}">
-            <Button Classes="BtnTertiary" Content="{loc:Tr Common.Cancel}" Padding="14,5" FontSize="13"
+            <Button Classes="BtnTertiary" AutomationProperties.AutomationId="Settings.CancelButton" Content="{loc:Tr Common.Cancel}" Padding="14,5" FontSize="13"
                     IsEnabled="{Binding IsNotSaving}"
                     Command="{Binding CancelCommand}" />
-            <Button Classes="BtnSecondary" Content="{loc:Tr Common.Apply}" Padding="16,5" FontSize="13"
+            <Button Classes="BtnSecondary" AutomationProperties.AutomationId="Settings.ApplyButton" Content="{loc:Tr Common.Apply}" Padding="16,5" FontSize="13"
                     ToolTip.Tip="{loc:Tr Settings.Shell.ApplyTip}"
                     IsEnabled="{Binding IsNotSaving}"
                     Command="{Binding ApplyOnlyCommand}" />
-            <Button Classes="BtnPrimary" Content="{loc:Tr Settings.Shell.SaveAndClose}" Padding="20,6" FontSize="13"
+            <Button Classes="BtnPrimary" AutomationProperties.AutomationId="Settings.SaveAndCloseButton" Content="{loc:Tr Settings.Shell.SaveAndClose}" Padding="20,6" FontSize="13"
                     IsEnabled="{Binding IsNotSaving}"
                     Command="{Binding SaveAndApplyCommand}" />
           </StackPanel>
@@ -346,9 +369,9 @@
           <!-- Inline Unsaved Changes Discard Confirmation -->
           <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center"
                       IsVisible="{Binding IsConfirmingDiscardChanges}">
-            <Button Classes="BtnTertiary" Content="{loc:Tr Settings.Shell.ContinueEditing}" Padding="14,5" FontSize="13"
+            <Button Classes="BtnTertiary" AutomationProperties.AutomationId="Settings.ContinueEditingButton" Content="{loc:Tr Settings.Shell.ContinueEditing}" Padding="14,5" FontSize="13"
                     Command="{Binding ContinueEditingCommand}" />
-            <Button Classes="BtnDestructive" Content="{loc:Tr Settings.Shell.DiscardAndClose}" Padding="16,5" FontSize="13"
+            <Button Classes="BtnDestructive" AutomationProperties.AutomationId="Settings.DiscardAndCloseButton" Content="{loc:Tr Settings.Shell.DiscardAndClose}" Padding="16,5" FontSize="13"
                     Command="{Binding ConfirmDiscardAndCloseCommand}" />
           </StackPanel>
         </Grid>

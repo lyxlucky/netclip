@@ -1,0 +1,20 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net10.0-windows</TargetFramework>
+    <RootNamespace>NetClip.Tests.E2E</RootNamespace>
+    <AssemblyName>NetClip.Tests.E2E</AssemblyName>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="FlaUI.Core" />
+    <PackageReference Include="FlaUI.UIA3" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\NetClip.Core\NetClip.Core.csproj" />
+    <ProjectReference Include="..\..\src\NetClip.Infrastructure\NetClip.Infrastructure.csproj" />
+    <ProjectReference Include="..\..\src\NetClip.App\NetClip.App.csproj" />
+    <ProjectReference Include="..\NetClip.TestKit\NetClip.TestKit.csproj" />
+  </ItemGroup>
+</Project>

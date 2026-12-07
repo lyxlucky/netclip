@@ -5,6 +5,7 @@
         xmlns:loc="using:NetClip.App.Localization"
         x:Class="NetClip.App.Views.OnboardingWindow"
         x:DataType="vm:OnboardingViewModel"
+        AutomationProperties.AutomationId="OnboardingWindow"
         Title="{loc:Tr Onboarding.Title}"
         Width="860"
         Height="530"
@@ -40,6 +41,7 @@
 
           <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
             <ComboBox x:Name="OnboardingLanguageComboBox"
+                      AutomationProperties.AutomationId="Onboarding.LanguageComboBox"
                       Classes="FluentCombo" MinWidth="136" VerticalAlignment="Center"
                       AutomationProperties.Name="{loc:Tr Onboarding.LanguageAria}"
                       ItemsSource="{Binding LanguageOptions}"
@@ -86,7 +88,9 @@
                            Classes="BodySm" TextWrapping="Wrap" />
               </StackPanel>
 
-              <CheckBox Grid.Row="2" IsChecked="{Binding LaunchAtStartup}">
+              <CheckBox Grid.Row="2"
+                        AutomationProperties.AutomationId="Onboarding.LaunchAtStartupCheckBox"
+                        IsChecked="{Binding LaunchAtStartup}">
                 <TextBlock Text="{loc:Tr Onboarding.Card1.Check}" Classes="LabelSm" Foreground="{DynamicResource OnSurfaceBrush}" />
               </CheckBox>
             </Grid>
@@ -113,7 +117,9 @@
                            Classes="BodySm" TextWrapping="Wrap" />
               </StackPanel>
 
-              <CheckBox Grid.Row="2" IsChecked="{Binding EnablePasswordManagerShield}">
+              <CheckBox Grid.Row="2"
+                        AutomationProperties.AutomationId="Onboarding.PasswordShieldCheckBox"
+                        IsChecked="{Binding EnablePasswordManagerShield}">
                 <TextBlock Text="{loc:Tr Onboarding.Card2.Check}" Classes="LabelSm" Foreground="{DynamicResource OnSurfaceBrush}" />
               </CheckBox>
             </Grid>
@@ -140,7 +146,9 @@
                            Classes="BodySm" TextWrapping="Wrap" />
               </StackPanel>
 
-              <CheckBox Grid.Row="2" IsChecked="{Binding EnableLanDiscovery}">
+              <CheckBox Grid.Row="2"
+                        AutomationProperties.AutomationId="Onboarding.LanDiscoveryCheckBox"
+                        IsChecked="{Binding EnableLanDiscovery}">
                 <TextBlock Text="{loc:Tr Onboarding.Card3.Check}" Classes="LabelSm" Foreground="{DynamicResource OnSurfaceBrush}" />
               </CheckBox>
             </Grid>
@@ -185,13 +193,16 @@
               Padding="24,12">
         <Grid ColumnDefinitions="*,Auto">
           <Button Grid.Column="0" HorizontalAlignment="Left" Classes="BtnTertiary"
+                  AutomationProperties.AutomationId="Onboarding.SkipMinimizeButton"
                   Content="{loc:Tr Onboarding.SkipMinimize}"
                   Command="{Binding SkipAndMinimizeToTrayCommand}" />
 
           <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8">
             <Button Classes="BtnSecondary" Content="{loc:Tr Onboarding.ImportDitto}"
                     Click="OnImportDittoClicked" />
-            <Button Classes="BtnPrimary" Content="{loc:Tr Onboarding.StartButton}" Padding="16,5"
+            <Button Classes="BtnPrimary"
+                    AutomationProperties.AutomationId="Onboarding.StartButton"
+                    Content="{loc:Tr Onboarding.StartButton}" Padding="16,5"
                     Command="{Binding StartUsingNetClipCommand}" />
           </StackPanel>
         </Grid>

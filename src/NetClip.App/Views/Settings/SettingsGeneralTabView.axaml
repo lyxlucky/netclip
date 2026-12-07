@@ -19,6 +19,7 @@
                        Classes="BodySm" TextWrapping="Wrap" />
           </StackPanel>
           <ComboBox x:Name="LanguageSelectorComboBox" Grid.Column="1" Classes="FluentCombo" MinWidth="200" VerticalAlignment="Center"
+                    AutomationProperties.AutomationId="Settings.General.LanguageComboBox"
                     AutomationProperties.Name="{loc:Tr Settings.General.LanguageTitle}"
                     ItemsSource="{Binding LanguageOptions}"
                     SelectedIndex="{Binding SelectedLanguageIndex}" />
@@ -66,6 +67,7 @@
                          Classes="BodySm" TextWrapping="Wrap" />
             </StackPanel>
             <ToggleSwitch Grid.Column="1" Classes="FluentSwitch" VerticalAlignment="Center"
+                          AutomationProperties.AutomationId="Settings.General.StartMinimizedSwitch"
                           AutomationProperties.Name="{loc:Tr Settings.General.StartMinimized}"
                           IsChecked="{Binding StartMinimizedToTray}" />
           </Grid>
@@ -95,7 +97,9 @@
               <TextBlock Text="{loc:Tr Settings.General.AutoCheckUpdatesDesc}"
                          Classes="BodySm" TextWrapping="Wrap" />
             </StackPanel>
-            <Button Grid.Column="1" Classes="BtnLinkSecondary" Content="{loc:Tr Settings.General.CheckUpdatesBtn}" VerticalAlignment="Center"
+            <Button Grid.Column="1" Classes="BtnLinkSecondary"
+                    AutomationProperties.AutomationId="Settings.General.OpenAboutButton"
+                    Content="{loc:Tr Settings.General.CheckUpdatesBtn}" VerticalAlignment="Center"
                     ToolTip.Tip="{loc:Tr Settings.General.CheckUpdatesTip}"
                     Command="{Binding OpenAboutAndUpdatesCommand}" />
             <ToggleSwitch Grid.Column="2" Classes="FluentSwitch" VerticalAlignment="Center"
@@ -114,6 +118,7 @@
                          Classes="BodySm" TextWrapping="Wrap" />
             </StackPanel>
             <ToggleSwitch Grid.Column="1" Classes="FluentSwitch" VerticalAlignment="Center"
+                          AutomationProperties.AutomationId="Settings.General.AutoDeduplicateSwitch"
                           AutomationProperties.Name="{loc:Tr Settings.General.AutoDeduplicate}"
                           IsChecked="{Binding AutoDeduplicateAndPromote}" />
           </Grid>

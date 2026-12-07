@@ -5,6 +5,7 @@
         xmlns:views="using:NetClip.App.Views"
         x:Class="NetClip.App.Views.MainWindow"
         x:DataType="vm:MainWindowViewModel"
+        AutomationProperties.AutomationId="MainWindow"
         Title="{loc:Tr Workbench.WindowTitle}"
         Width="1240"
         Height="800"
@@ -36,7 +37,8 @@
               CornerRadius="6"
               Background="{DynamicResource InverseSurfaceBrush}"
               IsHitTestVisible="False">
-        <TextBlock Text="{Binding StatusMessage}"
+        <TextBlock AutomationProperties.AutomationId="MainWindow.StatusToastText"
+                   Text="{Binding StatusMessage}"
                    FontSize="12"
                    FontWeight="Medium"
                    Foreground="{DynamicResource InverseOnSurfaceBrush}" />
@@ -57,6 +59,7 @@
                      Classes="LabelMd"
                      VerticalAlignment="Center" />
           <Button Classes="BtnPrimary"
+                  AutomationProperties.AutomationId="MainWindow.UndoButton"
                   Padding="10,4"
                   FontSize="11"
                   Content="{loc:Tr Workbench.UndoBtn}"

@@ -37,6 +37,7 @@
         <Grid ColumnDefinitions="*,*,*" ColumnSpacing="10">
           <Button Grid.Column="0" Classes="ThemeCard" Classes.active="{Binding IsThemeSystem}"
                   Padding="14,12" HorizontalAlignment="Stretch"
+                  AutomationProperties.AutomationId="Settings.Appearance.ThemeSystemButton"
                   AutomationProperties.Name="{loc:Tr Settings.Appearance.ThemeSystemAria}"
                   Command="{Binding SetThemeModeCommand}" CommandParameter="system">
             <StackPanel Orientation="Horizontal" Spacing="8">
@@ -50,6 +51,7 @@
 
           <Button Grid.Column="1" Classes="ThemeCard" Classes.active="{Binding IsThemeLight}"
                   Padding="14,12" HorizontalAlignment="Stretch"
+                  AutomationProperties.AutomationId="Settings.Appearance.ThemeLightButton"
                   AutomationProperties.Name="{loc:Tr Settings.Appearance.ThemeLightAria}"
                   Command="{Binding SetThemeModeCommand}" CommandParameter="light">
             <StackPanel Orientation="Horizontal" Spacing="8">
@@ -63,6 +65,7 @@
 
           <Button Grid.Column="2" Classes="ThemeCard" Classes.active="{Binding IsThemeDark}"
                   Padding="14,12" HorizontalAlignment="Stretch"
+                  AutomationProperties.AutomationId="Settings.Appearance.ThemeDarkButton"
                   AutomationProperties.Name="{loc:Tr Settings.Appearance.ThemeDarkAria}"
                   Command="{Binding SetThemeModeCommand}" CommandParameter="dark">
             <StackPanel Orientation="Horizontal" Spacing="8">
@@ -114,9 +117,10 @@
             </Button>
 
             <TextBox Classes="FluentInput" Width="110" FontFamily="{DynamicResource MonoFontFamily}"
+                     AutomationProperties.AutomationId="Settings.Appearance.AccentHexTextBox"
                      AutomationProperties.Name="{loc:Tr Settings.Appearance.AccentHexAria}"
                      Text="{Binding AccentColorHex}" />
-            <Button Classes="BtnSecondary" Content="{loc:Tr Common.Apply}" Command="{Binding ApplyCustomAccentColorCommand}" />
+            <Button Classes="BtnSecondary" AutomationProperties.AutomationId="Settings.Appearance.AccentApplyButton" Content="{loc:Tr Common.Apply}" Command="{Binding ApplyCustomAccentColorCommand}" />
           </StackPanel>
 
           <TextBlock Text="{Binding AccentColorValidationError}"

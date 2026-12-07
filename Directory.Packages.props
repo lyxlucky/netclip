@@ -51,6 +51,10 @@
     <!-- Avalonia Headless UI Testing -->
     <PackageVersion Include="Avalonia.Headless.XUnit" Version="12.1.2" />
 
+    <!-- Windows Desktop E2E UI Automation (FlaUI / UIA3) -->
+    <PackageVersion Include="FlaUI.Core" Version="5.0.0" />
+    <PackageVersion Include="FlaUI.UIA3" Version="5.0.0" />
+
     <!-- Property/Fuzz Testing, Snapshot Testing, Architecture Guardrails -->
     <PackageVersion Include="CsCheck" Version="5.0.1" />
     <PackageVersion Include="Verify.XunitV3" Version="31.12.5" />

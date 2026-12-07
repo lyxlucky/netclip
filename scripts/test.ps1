@@ -8,12 +8,14 @@ param(
     [ValidateSet('Debug', 'Release')]
     [string]$Configuration = 'Release',
 
-    [ValidateSet('All', 'Fast', 'Unit', 'Integration', 'Security', 'Property', 'Snapshot', 'Ui', 'Architecture', 'PlatformWindows', 'Robustness', 'Performance')]
+    [ValidateSet('All', 'Fast', 'Unit', 'Integration', 'Security', 'Property', 'Snapshot', 'Ui', 'E2E', 'Architecture', 'PlatformWindows', 'Robustness', 'Performance')]
     [string]$Category = 'All',
 
     [switch]$Coverage,
 
     [switch]$NoBuild,
+
+    [switch]$SkipE2E,
 
     [double]$MinLineCoverage = 0,
 
@@ -54,39 +56,73 @@ try {
         if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
     }
 
-    $target = 'NetClip.sln'
-    $filter = ''
-    switch ($Category) {
-        'All'          { $target = 'NetClip.sln'; $filter = '' }
-        'Fast'         { $target = 'NetClip.sln'; $filter = 'Category=Unit|Category=Architecture' }
-        'Ui'           { $target = 'tests/NetClip.Tests.Ui/NetClip.Tests.Ui.csproj'; $filter = '' }
-        'Architecture' { $target = 'tests/NetClip.Tests.Architecture/NetClip.Tests.Architecture.csproj'; $filter = '' }
-        default        { $target = 'NetClip.sln'; $filter = "Category=$Category" }
-    }
-
-    $testArgs = @(
-        'test', $target,
-        '--configuration', $Configuration,
-        '--no-build',
-        '--verbosity', 'normal',
-        '--results-directory', $resultsRoot,
-        '--logger', 'trx'
+    $inProcessProjects = @(
+        'tests/NetClip.Tests/NetClip.Tests.csproj',
+        'tests/NetClip.Tests.Ui/NetClip.Tests.Ui.csproj',
+        'tests/NetClip.Tests.Architecture/NetClip.Tests.Architecture.csproj'
     )
+    $e2eProject = 'tests/NetClip.Tests.E2E/NetClip.Tests.E2E.csproj'
 
-    if (-not [string]::IsNullOrWhiteSpace($filter)) {
-        $testArgs += @('--filter', $filter)
-    }
-
-    if ($Coverage) {
-        $testArgs += @(
-            '--settings', (Join-Path $repoRoot 'coverlet.runsettings'),
-            '--collect:XPlat Code Coverage'
+    function Invoke-DotnetTestRun {
+        param(
+            [string]$TargetPath,
+            [string]$FilterExpr,
+            [bool]$CollectCoverage
         )
+
+        $argsList = @(
+            'test', $TargetPath,
+            '--configuration', $Configuration,
+            '--no-build',
+            '--verbosity', 'normal',
+            '--results-directory', $resultsRoot,
+            '--logger', 'trx'
+        )
+
+        if (-not [string]::IsNullOrWhiteSpace($FilterExpr)) {
+            $argsList += @('--filter', $FilterExpr)
+        }
+
+        if ($CollectCoverage) {
+            $argsList += @(
+                '--settings', (Join-Path $repoRoot 'coverlet.runsettings'),
+                '--collect:XPlat Code Coverage'
+            )
+        }
+
+        Write-Host "==> Running tests: dotnet $($argsList -join ' ')" -ForegroundColor Cyan
+        & dotnet @argsList
+        if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
     }
 
-    Write-Host "==> Running tests: dotnet $($testArgs -join ' ')" -ForegroundColor Cyan
-    & dotnet @testArgs
-    if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+    switch ($Category) {
+        'All' {
+            # Phase 1: In-process unit, integration, headless UI, and architecture suites (with optional Coverlet)
+            foreach ($proj in $inProcessProjects) {
+                Invoke-DotnetTestRun -TargetPath $proj -FilterExpr '' -CollectCoverage:$Coverage.IsPresent
+            }
+
+            # Phase 2: Real Windows desktop FlaUI E2E suite (runs sequentially after in-process suites to avoid CPU/focus contention)
+            if (-not $SkipE2E) {
+                Invoke-DotnetTestRun -TargetPath $e2eProject -FilterExpr '' -CollectCoverage:$false
+            }
+        }
+        'Fast' {
+            Invoke-DotnetTestRun -TargetPath 'NetClip.sln' -FilterExpr 'Category=Unit|Category=Architecture' -CollectCoverage:$Coverage.IsPresent
+        }
+        'Ui' {
+            Invoke-DotnetTestRun -TargetPath 'tests/NetClip.Tests.Ui/NetClip.Tests.Ui.csproj' -FilterExpr '' -CollectCoverage:$Coverage.IsPresent
+        }
+        'E2E' {
+            Invoke-DotnetTestRun -TargetPath $e2eProject -FilterExpr '' -CollectCoverage:$false
+        }
+        'Architecture' {
+            Invoke-DotnetTestRun -TargetPath 'tests/NetClip.Tests.Architecture/NetClip.Tests.Architecture.csproj' -FilterExpr '' -CollectCoverage:$Coverage.IsPresent
+        }
+        default {
+            Invoke-DotnetTestRun -TargetPath 'NetClip.sln' -FilterExpr "Category=$Category" -CollectCoverage:$Coverage.IsPresent
+        }
+    }
 
     if (-not $Coverage) {
         Write-Host "==> Tests completed successfully." -ForegroundColor Green

@@ -23,6 +23,23 @@ public sealed class SingleInstanceGuard : IDisposable
     {
     }
 
+    public static (string MutexName, string EventName) ResolveNames(string? instanceId)
+    {
+        var sanitized = AppLaunchOptions.SanitizeInstanceId(instanceId);
+        if (string.IsNullOrEmpty(sanitized))
+        {
+            return (MutexName, EventName);
+        }
+
+        return ($"{MutexName}_{sanitized}", $"{EventName}_{sanitized}");
+    }
+
+    public static SingleInstanceGuard Create(string? instanceId, ILogger<SingleInstanceGuard>? logger = null)
+    {
+        var (mutexName, eventName) = ResolveNames(instanceId);
+        return new SingleInstanceGuard(mutexName, eventName, logger);
+    }
+
     internal SingleInstanceGuard(string mutexName, string eventName, ILogger<SingleInstanceGuard>? logger = null)
     {
         _logger = logger ?? NullLogger<SingleInstanceGuard>.Instance;

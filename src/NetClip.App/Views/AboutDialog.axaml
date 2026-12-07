@@ -5,6 +5,7 @@
         xmlns:loc="using:NetClip.App.Localization"
         x:Class="NetClip.App.Views.AboutDialog"
         x:DataType="vm:AboutViewModel"
+        AutomationProperties.AutomationId="AboutDialog"
         Title="{loc:Tr About.WindowTitle}"
         Width="560"
         SizeToContent="Height"
@@ -53,7 +54,8 @@
             <WrapPanel Orientation="Horizontal" VerticalAlignment="Center">
               <TextBlock Text="NetClip" Classes="HeadlineMd" VerticalAlignment="Center" Margin="0,0,8,0" />
               <Border Background="{DynamicResource SecondaryContainerBrush}" CornerRadius="4" Padding="6,2" VerticalAlignment="Center" Margin="0,0,6,0">
-                <TextBlock Text="{Binding CurrentVersionLabel}" Classes="MonoSm"
+                <TextBlock AutomationProperties.AutomationId="About.VersionText"
+                           Text="{Binding CurrentVersionLabel}" Classes="MonoSm"
                            Foreground="{DynamicResource OnSecondaryContainerBrush}" />
               </Border>
               <Border IsVisible="{Binding HasInstallModeBadge}"
@@ -200,7 +202,7 @@
         <Grid ColumnDefinitions="*,Auto">
           <TextBlock Grid.Column="0" Text="{loc:Tr About.FooterLicense}"
                      Classes="BodySm" VerticalAlignment="Center" />
-          <Button Grid.Column="1" Classes="BtnSecondary" Content="{loc:Tr Common.Close}" Padding="18,5"
+          <Button Grid.Column="1" Classes="BtnSecondary" AutomationProperties.AutomationId="About.CloseButton" Content="{loc:Tr Common.Close}" Padding="18,5"
                   Command="{Binding CloseCommand}" />
         </Grid>
       </Border>
