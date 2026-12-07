@@ -218,21 +218,35 @@ public sealed class InfrastructureLanSyncComprehensiveTests
         await using var fx = await NetClipWorkspaceFixture.CreateAsync("LanUdpCov");
         await using var service = fx.CreateLanSyncService();
 
-        var port = GetFreeTcpPort();
-        await service.StartAsync(port, "UdpDiscoverySecretKey_123456", "UdpServerNode");
-        service.IsRunning.Should().BeTrue();
+        string? replyText = null;
+        for (var attempt = 0; attempt < 3 && replyText is null; attempt++)
+        {
+            var port = GetFreeTcpAndUdpDiscoveryPort();
+            await service.StartAsync(port, "UdpDiscoverySecretKey_123456", "UdpServerNode");
+            service.IsRunning.Should().BeTrue();
 
-        using var probeClient = new UdpClient(new IPEndPoint(IPAddress.Loopback, 0));
-        // Send an unrecognized datagram first (should be ignored), then the exact discovery probe
-        var ignoredBytes = Encoding.UTF8.GetBytes("NETCLIP_DISCOVER_V1|InvalidExtra");
-        await probeClient.SendAsync(ignoredBytes, new IPEndPoint(IPAddress.Loopback, port + 1));
-        var probeBytes = Encoding.UTF8.GetBytes("NETCLIP_DISCOVER_V1");
-        await probeClient.SendAsync(probeBytes, new IPEndPoint(IPAddress.Loopback, port + 1));
+            try
+            {
+                using var probeClient = new UdpClient(new IPEndPoint(IPAddress.Loopback, 0));
+                // Send an unrecognized datagram first (should be ignored), then the exact discovery probe
+                var ignoredBytes = Encoding.UTF8.GetBytes("NETCLIP_DISCOVER_V1|InvalidExtra");
+                await probeClient.SendAsync(ignoredBytes, new IPEndPoint(IPAddress.Loopback, port + 1));
+                var probeBytes = Encoding.UTF8.GetBytes("NETCLIP_DISCOVER_V1");
+                await probeClient.SendAsync(probeBytes, new IPEndPoint(IPAddress.Loopback, port + 1));
 
-        using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(3));
-        var reply = await probeClient.ReceiveAsync(cts.Token);
-        var replyText = Encoding.UTF8.GetString(reply.Buffer);
-        replyText.Should().StartWith("NETCLIP_HERE_V1|UdpServerNode|");
+                using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(3));
+                var reply = await probeClient.ReceiveAsync(cts.Token);
+                replyText = Encoding.UTF8.GetString(reply.Buffer);
+            }
+            catch (SocketException ex) when (ex.SocketErrorCode == SocketError.ConnectionReset && attempt < 2)
+            {
+                // Transient Windows WSAECONNRESET if another parallel process/test claimed (port + 1) UDP between probe and bind
+                await service.StopAsync();
+            }
+        }
+
+        replyText.Should().NotBeNull();
+        replyText!.Should().StartWith("NETCLIP_HERE_V1|UdpServerNode|");
         replyText.Should().Contain(service.LocalDeviceId);
 
         await service.StopAsync();
@@ -240,10 +254,39 @@ public sealed class InfrastructureLanSyncComprehensiveTests
 
     private static int GetFreeTcpPort()
     {
-        using var listener = new TcpListener(IPAddress.Loopback, 0);
+        using var listener = new TcpListener(IPAddress.Any, 0);
         listener.Start();
         var port = ((IPEndPoint)listener.LocalEndpoint).Port;
         listener.Stop();
         return port;
+    }
+
+    private static int GetFreeTcpAndUdpDiscoveryPort()
+    {
+        for (var attempt = 0; attempt < 32; attempt++)
+        {
+            using var tcp = new TcpListener(IPAddress.Any, 0);
+            tcp.Start();
+            var port = ((IPEndPoint)tcp.LocalEndpoint).Port;
+            if (port >= 65535)
+            {
+                tcp.Stop();
+                continue;
+            }
+
+            try
+            {
+                using var udp = new UdpClient();
+                udp.Client.Bind(new IPEndPoint(IPAddress.Any, port + 1));
+                tcp.Stop();
+                return port;
+            }
+            catch (SocketException)
+            {
+                tcp.Stop();
+            }
+        }
+
+        return GetFreeTcpPort();
     }
 }
