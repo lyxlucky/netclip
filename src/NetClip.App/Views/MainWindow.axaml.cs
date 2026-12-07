@@ -227,7 +227,7 @@ public partial class MainWindow : Window
             return;
         }
 
-        var isEditingText = e.Source is TextBox;
+        var isEditingText = e.Source is TextBox || (e.Source as Visual)?.FindAncestorOfType<TextBox>() is not null;
         var s = vm.CurrentSettingsSnapshot;
 
         if (e.KeyModifiers == KeyModifiers.Control && e.Key == Key.F)

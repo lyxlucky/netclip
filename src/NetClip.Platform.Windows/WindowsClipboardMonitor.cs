@@ -1,4 +1,3 @@
-using System.Runtime.InteropServices;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 using NetClip.Core.Abstractions;
@@ -11,7 +10,8 @@ public sealed class WindowsClipboardMonitor : IClipboardMonitor
 {
     private const int DebounceMilliseconds = 90;
 
-    private readonly WindowsMessageWindow? _messageWindow;
+    private readonly IWindowsClipboardMonitorWindow? _messageWindow;
+    private readonly IWindowsClipboardListenerNative _listenerNative;
     private readonly Func<uint, bool>? _isSelfWrittenSequence;
     private readonly Func<uint> _getClipboardSequenceNumber;
     private readonly ILogger<WindowsClipboardMonitor> _logger;
@@ -28,18 +28,26 @@ public sealed class WindowsClipboardMonitor : IClipboardMonitor
         WindowsMessageWindow messageWindow,
         Func<uint, bool>? isSelfWrittenSequence = null,
         ILogger<WindowsClipboardMonitor>? logger = null)
-        : this(messageWindow, isSelfWrittenSequence, Win32Api.GetClipboardSequenceNumber, TimeProvider.System, logger)
+        : this(
+            messageWindow ?? throw new ArgumentNullException(nameof(messageWindow)),
+            isSelfWrittenSequence,
+            Win32Api.GetClipboardSequenceNumber,
+            TimeProvider.System,
+            logger,
+            Win32ClipboardListenerNative.Instance)
     {
     }
 
     internal WindowsClipboardMonitor(
-        WindowsMessageWindow? messageWindow,
+        IWindowsClipboardMonitorWindow? messageWindow,
         Func<uint, bool>? isSelfWrittenSequence,
         Func<uint> getClipboardSequenceNumber,
         TimeProvider timeProvider,
-        ILogger<WindowsClipboardMonitor>? logger = null)
+        ILogger<WindowsClipboardMonitor>? logger = null,
+        IWindowsClipboardListenerNative? listenerNative = null)
     {
         _messageWindow = messageWindow;
+        _listenerNative = listenerNative ?? Win32ClipboardListenerNative.Instance;
         _isSelfWrittenSequence = isSelfWrittenSequence;
         _getClipboardSequenceNumber = getClipboardSequenceNumber ?? throw new ArgumentNullException(nameof(getClipboardSequenceNumber));
         _logger = logger ?? NullLogger<WindowsClipboardMonitor>.Instance;
@@ -81,8 +89,8 @@ public sealed class WindowsClipboardMonitor : IClipboardMonitor
 
         var (added, hwnd, win32Error) = _messageWindow.Invoke(h =>
         {
-            var ok = Win32Api.AddClipboardFormatListener(h);
-            return (ok, h, ok ? 0 : Marshal.GetLastWin32Error());
+            var ok = _listenerNative.AddClipboardFormatListener(h, out var err);
+            return (ok, h, err);
         });
         if (!added)
         {
@@ -90,21 +98,30 @@ public sealed class WindowsClipboardMonitor : IClipboardMonitor
             return;
         }
 
+        var disposedWhileStarting = false;
         lock (_gate)
         {
             if (_disposed)
             {
-                try
-                {
-                    _messageWindow.Invoke(h => Win32Api.RemoveClipboardFormatListener(h));
-                }
-                catch (ObjectDisposedException)
-                {
-                }
-                return;
+                disposedWhileStarting = true;
+            }
+            else
+            {
+                _isStarted = true;
+            }
+        }
+
+        if (disposedWhileStarting)
+        {
+            try
+            {
+                _messageWindow.Invoke(h => _listenerNative.RemoveClipboardFormatListener(h));
+            }
+            catch (ObjectDisposedException)
+            {
             }
 
-            _isStarted = true;
+            return;
         }
 
         _logger.ClipboardMonitorStarted(hwnd);
@@ -130,7 +147,7 @@ public sealed class WindowsClipboardMonitor : IClipboardMonitor
         {
             try
             {
-                _messageWindow.Invoke(hwnd => Win32Api.RemoveClipboardFormatListener(hwnd));
+                _messageWindow.Invoke(hwnd => _listenerNative.RemoveClipboardFormatListener(hwnd));
             }
             catch (ObjectDisposedException)
             {

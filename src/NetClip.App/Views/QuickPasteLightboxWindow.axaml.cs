@@ -2,6 +2,7 @@ using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Input;
 using Avalonia.Interactivity;
+using Avalonia.VisualTree;
 using NetClip.App.Services;
 using NetClip.App.ViewModels;
 using NetClip.Core.Localization;
@@ -102,6 +103,12 @@ public partial class QuickPasteLightboxWindow : Window
         }
         else if (e.KeyModifiers == KeyModifiers.Control && e.Key == Key.C)
         {
+            var activeSelectable = e.Source as SelectableTextBlock ?? (e.Source as Visual)?.FindAncestorOfType<SelectableTextBlock>();
+            if (activeSelectable is not null && !string.IsNullOrEmpty(activeSelectable.SelectedText))
+            {
+                return;
+            }
+
             vm.CopyOriginalImageCommand.Execute(null);
             e.Handled = true;
         }

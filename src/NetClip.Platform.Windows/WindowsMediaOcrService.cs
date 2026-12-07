@@ -200,7 +200,7 @@ public sealed class WindowsMediaOcrService : IOcrService
         }
     }
 
-    private static async Task<(bool Started, int ExitCode, string Stdout, string Stderr)> RunProcessAsync(
+    internal static async Task<(bool Started, int ExitCode, string Stdout, string Stderr)> RunProcessAsync(
         ProcessStartInfo psi,
         CancellationToken ct)
     {

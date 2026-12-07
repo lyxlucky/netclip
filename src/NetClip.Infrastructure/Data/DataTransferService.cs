@@ -667,25 +667,24 @@ public sealed class DataTransferService : IDataTransferService
                 continue;
             }
 
-            if (!existingHashes.Add(dto.ContentHash))
+            if (existingHashes.Contains(dto.ContentHash))
             {
                 skippedDuplicates++;
                 continue;
             }
-
-            string? savedImagePath = string.IsNullOrWhiteSpace(dto.ImageFileName)
+            string? savedImagePath = imageResolver is null || string.IsNullOrWhiteSpace(dto.ImageFileName)
                 ? null
                 : Path.GetFileName(dto.ImageFileName);
-            var effectiveContentHash = dto.ContentHash;
+            var (effectiveContentHash, hashRegistered) = (dto.ContentHash, false);
             if (dto.ContentType == ClipboardContentType.Image && !string.IsNullOrWhiteSpace(savedImagePath))
             {
                 var imgBytes = imageResolver?.Invoke(savedImagePath);
                 if (imgBytes is { Length: >= 4 } && HasPngSignature(imgBytes))
                 {
-                    // Recompute hash from trusted image bytes instead of trusting dto.ContentHash for disk filename
                     var safeImageHash = ContentHashHelper.ComputeImageHash(imgBytes);
+                    if (!existingHashes.Add(safeImageHash)) { skippedDuplicates++; continue; }
                     savedImagePath = await _imageStorage.SavePngAsync(safeImageHash, imgBytes, ct).ConfigureAwait(false);
-                    effectiveContentHash = safeImageHash;
+                    (effectiveContentHash, hashRegistered) = (safeImageHash, true);
                     importedImages++;
                 }
                 else if (imgBytes is not null)
@@ -694,6 +693,7 @@ public sealed class DataTransferService : IDataTransferService
                     savedImagePath = null;
                 }
             }
+            if (!hashRegistered && !existingHashes.Add(effectiveContentHash)) { skippedDuplicates++; continue; }
 
             long? groupId = !string.IsNullOrWhiteSpace(dto.GroupName) && existingGroups.TryGetValue(dto.GroupName, out var gid)
                 ? gid

@@ -215,65 +215,65 @@ public sealed class GitHubUpdateCheckService : IAppUpdateService
         using var downloadTimeoutCts = CancellationTokenSource.CreateLinkedTokenSource(ct);
         downloadTimeoutCts.CancelAfter(DownloadTimeout);
         var effectiveCt = downloadTimeoutCts.Token;
-
         string? expectedSha256 = NormalizeSha256Hex(asset.ExpectedSha256);
-        if (expectedSha256 is null && !string.IsNullOrWhiteSpace(update.ChecksumsUrl))
+        var partPath = string.Empty;
+        try
         {
-            if (!IsAllowedDownloadUrl(update.ChecksumsUrl, _enforceAllowedDownloadHosts))
+            if (expectedSha256 is null && !string.IsNullOrWhiteSpace(update.ChecksumsUrl))
             {
+                if (!IsAllowedDownloadUrl(update.ChecksumsUrl, _enforceAllowedDownloadHosts))
+                {
+                    return new UpdateDownloadResult(
+                        Succeeded: false,
+                        InstallerFilePath: null,
+                        VerifiedSha256: null,
+                        Message: Loc.T(LKeys.Infra_Update_UnsafeChecksumsHost));
+                }
+
+                expectedSha256 = await FetchExpectedSha256Async(update.ChecksumsUrl, asset.FileName, effectiveCt).ConfigureAwait(false);
+            }
+
+            if (expectedSha256 is null)
+            {
+                _logger.LogWarning(
+                    new EventId(8012, "UpdateMissingChecksum"),
+                    "Aborted auto-update because release v{LatestVersion} lacks SHA-256 verification metadata.",
+                    update.LatestVersion ?? "unknown");
                 return new UpdateDownloadResult(
                     Succeeded: false,
                     InstallerFilePath: null,
                     VerifiedSha256: null,
-                    Message: Loc.T(LKeys.Infra_Update_UnsafeChecksumsHost));
+                    Message: Loc.T(LKeys.Infra_Update_MissingSha256));
             }
 
-            expectedSha256 = await FetchExpectedSha256Async(update.ChecksumsUrl, asset.FileName, effectiveCt).ConfigureAwait(false);
-        }
+            var versionDirName = SanitizeVersionDirectoryName(update.LatestVersion ?? "latest");
+            var versionDir = Path.Combine(_updatesStagingDirectory, versionDirName);
+            Directory.CreateDirectory(versionDir);
 
-        if (expectedSha256 is null)
-        {
-            _logger.LogWarning(
-                new EventId(8012, "UpdateMissingChecksum"),
-                "Aborted auto-update because release v{LatestVersion} lacks SHA-256 verification metadata.",
-                update.LatestVersion ?? "unknown");
-            return new UpdateDownloadResult(
-                Succeeded: false,
-                InstallerFilePath: null,
-                VerifiedSha256: null,
-                Message: Loc.T(LKeys.Infra_Update_MissingSha256));
-        }
-
-        var versionDirName = SanitizeVersionDirectoryName(update.LatestVersion ?? "latest");
-        var versionDir = Path.Combine(_updatesStagingDirectory, versionDirName);
-        Directory.CreateDirectory(versionDir);
-
-        var finalPath = Path.Combine(versionDir, asset.FileName);
-        if (File.Exists(finalPath))
-        {
-            if (TryVerifyExistingInstallerFile(finalPath, expectedSha256))
+            var finalPath = Path.Combine(versionDir, asset.FileName);
+            if (File.Exists(finalPath))
             {
-                var existingLen = new FileInfo(finalPath).Length;
-                progress?.Report(new UpdateDownloadProgress(existingLen, existingLen, 100.0));
-                _logger.LogInformation(
-                    new EventId(8011, "UpdateDownloadVerified"),
-                    "Reused cached verified update installer (Version={LatestVersion}, FileName={FileName}, Bytes={Bytes}).",
-                    update.LatestVersion,
-                    asset.FileName,
-                    existingLen);
-                return new UpdateDownloadResult(
-                    Succeeded: true,
-                    InstallerFilePath: finalPath,
-                    VerifiedSha256: expectedSha256,
-                    Message: Loc.F(LKeys.Infra_Update_VerifiedReadyToLaunch, update.LatestVersion));
+                if (TryVerifyExistingInstallerFile(finalPath, expectedSha256))
+                {
+                    var existingLen = new FileInfo(finalPath).Length;
+                    progress?.Report(new UpdateDownloadProgress(existingLen, existingLen, 100.0));
+                    _logger.LogInformation(
+                        new EventId(8011, "UpdateDownloadVerified"),
+                        "Reused cached verified update installer (Version={LatestVersion}, FileName={FileName}, Bytes={Bytes}).",
+                        update.LatestVersion,
+                        asset.FileName,
+                        existingLen);
+                    return new UpdateDownloadResult(
+                        Succeeded: true,
+                        InstallerFilePath: finalPath,
+                        VerifiedSha256: expectedSha256,
+                        Message: Loc.F(LKeys.Infra_Update_VerifiedReadyToLaunch, update.LatestVersion));
+                }
+
+                TryDeleteFileSafe(finalPath);
             }
 
-            TryDeleteFileSafe(finalPath);
-        }
-
-        var partPath = Path.Combine(versionDir, $"{asset.FileName}.{Guid.NewGuid():N}.part");
-        try
-        {
+            partPath = Path.Combine(versionDir, $"{asset.FileName}.{Guid.NewGuid():N}.part");
             using var response = await SendGetWithValidatedRedirectsAsync(asset.DownloadUrl, effectiveCt).ConfigureAwait(false);
             if (!response.IsSuccessStatusCode)
             {

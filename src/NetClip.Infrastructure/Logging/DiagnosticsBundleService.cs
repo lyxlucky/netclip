@@ -106,6 +106,12 @@ public sealed class DiagnosticsBundleService
                 {
                     LanSyncSharedKey = string.Empty,
                     LanDeviceId = string.IsNullOrWhiteSpace(currentSettings.LanDeviceId) ? string.Empty : "[REDACTED]",
+                    BaiduOcrApiKey = string.Empty,
+                    BaiduOcrSecretKey = string.Empty,
+                    TencentOcrSecretId = string.Empty,
+                    TencentOcrSecretKey = string.Empty,
+                    AliyunOcrAccessKeyId = string.Empty,
+                    AliyunOcrAccessKeySecret = string.Empty,
                     IgnoredApps = [$"({currentSettings.IgnoredApps.Count} configured ignored app rules redacted)"],
                     UrlPreviewIgnoredDomains = [$"({currentSettings.UrlPreviewIgnoredDomains.Count} configured ignored preview domain rules redacted)"]
                 };

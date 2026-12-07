@@ -5,6 +5,7 @@ using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 using NetClip.Core.Abstractions;
 using NetClip.Platform.Windows.Logging;
+using NetClip.Platform.Windows.Native;
 
 namespace NetClip.Platform.Windows;
 
@@ -20,10 +21,19 @@ public sealed class WindowsDpapiSecretProtector : ISecretProtector
     private const uint CryptProtectUiForbidden = 0x01;
     private static readonly byte[] EntropyBytes = Encoding.UTF8.GetBytes("NetClip.SecretProtector.v1");
 
+    private readonly IWindowsDpapiNative _native;
     private readonly ILogger<WindowsDpapiSecretProtector> _logger;
 
     public WindowsDpapiSecretProtector(ILogger<WindowsDpapiSecretProtector>? logger = null)
+        : this(Win32DpapiNative.Instance, logger)
     {
+    }
+
+    internal WindowsDpapiSecretProtector(
+        IWindowsDpapiNative native,
+        ILogger<WindowsDpapiSecretProtector>? logger = null)
+    {
+        _native = native ?? throw new ArgumentNullException(nameof(native));
         _logger = logger ?? NullLogger<WindowsDpapiSecretProtector>.Instance;
     }
 
@@ -39,7 +49,7 @@ public sealed class WindowsDpapiSecretProtector : ISecretProtector
             return plaintext;
         }
 
-        if (!OperatingSystem.IsWindows())
+        if (!_native.IsWindows)
         {
             throw new PlatformNotSupportedException("Windows DPAPI secret protection requires Windows.");
         }
@@ -47,27 +57,24 @@ public sealed class WindowsDpapiSecretProtector : ISecretProtector
         var inputBytes = Encoding.UTF8.GetBytes(plaintext);
         var inPtr = IntPtr.Zero;
         var entropyPtr = IntPtr.Zero;
-        var outBlob = new DataBlob();
+        var outBlob = new DpapiDataBlob();
         try
         {
             inPtr = Marshal.AllocHGlobal(inputBytes.Length);
             Marshal.Copy(inputBytes, 0, inPtr, inputBytes.Length);
-            var inBlob = new DataBlob { cbData = inputBytes.Length, pbData = inPtr };
+            var inBlob = new DpapiDataBlob { cbData = inputBytes.Length, pbData = inPtr };
 
             entropyPtr = Marshal.AllocHGlobal(EntropyBytes.Length);
             Marshal.Copy(EntropyBytes, 0, entropyPtr, EntropyBytes.Length);
-            var entropyBlob = new DataBlob { cbData = EntropyBytes.Length, pbData = entropyPtr };
+            var entropyBlob = new DpapiDataBlob { cbData = EntropyBytes.Length, pbData = entropyPtr };
 
-            if (!CryptProtectData(
+            if (!_native.CryptProtectData(
                     ref inBlob,
-                    null,
                     ref entropyBlob,
-                    IntPtr.Zero,
-                    IntPtr.Zero,
                     CryptProtectUiForbidden,
-                    out outBlob))
+                    out outBlob,
+                    out var win32Error))
             {
-                var win32Error = Marshal.GetLastWin32Error();
                 _logger.DpapiProtectFailed(win32Error);
                 throw new CryptographicException($"Windows DPAPI CryptProtectData failed with Win32 error {win32Error}.");
             }
@@ -99,7 +106,7 @@ public sealed class WindowsDpapiSecretProtector : ISecretProtector
 
             if (outBlob.pbData != IntPtr.Zero)
             {
-                LocalFree(outBlob.pbData);
+                _native.LocalFree(outBlob.pbData);
             }
         }
     }
@@ -117,7 +124,7 @@ public sealed class WindowsDpapiSecretProtector : ISecretProtector
             return storedValue;
         }
 
-        if (!OperatingSystem.IsWindows())
+        if (!_native.IsWindows)
         {
             return string.Empty;
         }
@@ -140,27 +147,24 @@ public sealed class WindowsDpapiSecretProtector : ISecretProtector
 
         var inPtr = IntPtr.Zero;
         var entropyPtr = IntPtr.Zero;
-        var outBlob = new DataBlob();
+        var outBlob = new DpapiDataBlob();
         try
         {
             inPtr = Marshal.AllocHGlobal(protectedBytes.Length);
             Marshal.Copy(protectedBytes, 0, inPtr, protectedBytes.Length);
-            var inBlob = new DataBlob { cbData = protectedBytes.Length, pbData = inPtr };
+            var inBlob = new DpapiDataBlob { cbData = protectedBytes.Length, pbData = inPtr };
 
             entropyPtr = Marshal.AllocHGlobal(EntropyBytes.Length);
             Marshal.Copy(EntropyBytes, 0, entropyPtr, EntropyBytes.Length);
-            var entropyBlob = new DataBlob { cbData = EntropyBytes.Length, pbData = entropyPtr };
+            var entropyBlob = new DpapiDataBlob { cbData = EntropyBytes.Length, pbData = entropyPtr };
 
-            if (!CryptUnprotectData(
+            if (!_native.CryptUnprotectData(
                     ref inBlob,
-                    IntPtr.Zero,
                     ref entropyBlob,
-                    IntPtr.Zero,
-                    IntPtr.Zero,
                     CryptProtectUiForbidden,
-                    out outBlob))
+                    out outBlob,
+                    out var win32Error))
             {
-                var win32Error = Marshal.GetLastWin32Error();
                 _logger.DpapiUnprotectFailed(win32Error);
                 return string.Empty;
             }
@@ -201,12 +205,12 @@ public sealed class WindowsDpapiSecretProtector : ISecretProtector
                     ZeroUnmanagedBuffer(outBlob.pbData, outBlob.cbData);
                 }
 
-                LocalFree(outBlob.pbData);
+                _native.LocalFree(outBlob.pbData);
             }
         }
     }
 
-    private static void ZeroUnmanagedBuffer(IntPtr ptr, int length)
+    internal static void ZeroUnmanagedBuffer(IntPtr ptr, int length)
     {
         if (ptr == IntPtr.Zero || length <= 0)
         {
@@ -226,39 +230,4 @@ public sealed class WindowsDpapiSecretProtector : ISecretProtector
             remaining -= count;
         }
     }
-
-    [StructLayout(LayoutKind.Sequential)]
-    private struct DataBlob
-    {
-        public int cbData;
-        public IntPtr pbData;
-    }
-
-    [DllImport("crypt32.dll", SetLastError = true, CharSet = CharSet.Unicode)]
-    [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
-    [return: MarshalAs(UnmanagedType.Bool)]
-    private static extern bool CryptProtectData(
-        ref DataBlob pDataIn,
-        string? szDataDescr,
-        ref DataBlob pOptionalEntropy,
-        IntPtr pvReserved,
-        IntPtr pPromptStruct,
-        uint dwFlags,
-        out DataBlob pDataOut);
-
-    [DllImport("crypt32.dll", SetLastError = true, CharSet = CharSet.Unicode)]
-    [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
-    [return: MarshalAs(UnmanagedType.Bool)]
-    private static extern bool CryptUnprotectData(
-        ref DataBlob pDataIn,
-        IntPtr ppszDataDescr,
-        ref DataBlob pOptionalEntropy,
-        IntPtr pvReserved,
-        IntPtr pPromptStruct,
-        uint dwFlags,
-        out DataBlob pDataOut);
-
-    [DllImport("kernel32.dll", SetLastError = true)]
-    [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
-    private static extern IntPtr LocalFree(IntPtr hMem);
 }

@@ -38,7 +38,7 @@ public sealed class WindowsForegroundWindowService : IForegroundWindowService, I
     private readonly IForegroundWindowNative _native;
     private readonly int _currentProcessId;
     private readonly bool _isCurrentProcessElevated;
-    private readonly WindowsMessageWindow? _messageWindow;
+    private readonly IWindowsMessageInvoker? _messageWindow;
     private readonly ILogger<WindowsForegroundWindowService> _logger;
     private Win32Api.WinEventDelegate? _winEventDelegate;
     private nint _foregroundWinEventHook;
@@ -54,7 +54,7 @@ public sealed class WindowsForegroundWindowService : IForegroundWindowService, I
 
     internal WindowsForegroundWindowService(
         IForegroundWindowNative native,
-        WindowsMessageWindow? messageWindow = null,
+        IWindowsMessageInvoker? messageWindow = null,
         ILogger<WindowsForegroundWindowService>? logger = null)
     {
         _native = native ?? throw new ArgumentNullException(nameof(native));
@@ -104,14 +104,7 @@ public sealed class WindowsForegroundWindowService : IForegroundWindowService, I
         try
         {
             _winEventDelegate = OnForegroundWinEvent;
-            _foregroundWinEventHook = _messageWindow.Invoke(_ => Win32Api.SetWinEventHook(
-                Win32Api.EVENT_SYSTEM_FOREGROUND,
-                Win32Api.EVENT_SYSTEM_FOREGROUND,
-                0,
-                _winEventDelegate,
-                0,
-                0,
-                Win32Api.WINEVENT_OUTOFCONTEXT | Win32Api.WINEVENT_SKIPOWNPROCESS));
+            _foregroundWinEventHook = _messageWindow.Invoke(_ => _native.SetForegroundWinEventHook(_winEventDelegate));
         }
         catch
         {
@@ -221,7 +214,7 @@ public sealed class WindowsForegroundWindowService : IForegroundWindowService, I
         {
             try
             {
-                _messageWindow.Invoke(_ => Win32Api.UnhookWinEvent(hook));
+                _messageWindow.Invoke(_ => _native.UnhookWinEvent(hook));
             }
             catch
             {

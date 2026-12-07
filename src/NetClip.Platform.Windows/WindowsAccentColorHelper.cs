@@ -1,7 +1,7 @@
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
-using Microsoft.Win32;
 using NetClip.Platform.Windows.Logging;
+using NetClip.Platform.Windows.Native;
 
 namespace NetClip.Platform.Windows;
 
@@ -12,28 +12,31 @@ namespace NetClip.Platform.Windows;
 public static class WindowsAccentColorHelper
 {
     public static string? TryGetSystemAccentColorHex(ILogger? logger = null)
+        => TryGetSystemAccentColorHex(Win32AccentColorNative.Instance, logger);
+
+    internal static string? TryGetSystemAccentColorHex(IWindowsAccentColorNative native, ILogger? logger = null)
     {
-        if (!OperatingSystem.IsWindows())
+        ArgumentNullException.ThrowIfNull(native);
+        if (!native.IsWindows)
         {
             return null;
         }
 
         try
         {
-            using var key = Registry.CurrentUser.OpenSubKey(@"Software\Microsoft\Windows\DWM");
-            if (key is null)
+            if (!native.TryReadDwmColorValues(out var accentValue, out var colorizationValue))
             {
                 return null;
             }
 
             // DWM AccentColor is stored as 0xAABBGGRR (ABGR)
-            if (key.GetValue("AccentColor") is int accentSigned)
+            if (accentValue is int accentSigned)
             {
                 return DecodeAbgrToHex(unchecked((uint)accentSigned));
             }
 
             // DWM ColorizationColor fallback is stored as 0xAARRGGBB (ARGB)
-            if (key.GetValue("ColorizationColor") is int colorizationSigned)
+            if (colorizationValue is int colorizationSigned)
             {
                 return DecodeArgbToHex(unchecked((uint)colorizationSigned));
             }

@@ -32,7 +32,14 @@ public static class OcrImagePreprocessor
         SKBitmap? decoded = null;
         try
         {
-            decoded = SKBitmap.Decode(sourceBytes);
+            using var decodeStream = new MemoryStream(sourceBytes, writable: false);
+            using var codec = SKCodec.Create(decodeStream);
+            if (codec is null)
+            {
+                return new PreparedOcrImage(sourceBytes, 0, 0, false, "raw");
+            }
+
+            decoded = SKBitmap.Decode(codec);
             if (decoded is null || decoded.Width <= 0 || decoded.Height <= 0)
             {
                 return new PreparedOcrImage(sourceBytes, 0, 0, false, "raw");

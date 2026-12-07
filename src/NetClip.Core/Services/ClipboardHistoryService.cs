@@ -533,7 +533,7 @@ public sealed class ClipboardHistoryService : IClipboardHistoryService, IDisposa
         }
         else
         {
-            var trimmed = newContent.Trim();
+            var trimmed = (newContent ?? string.Empty).Trim();
             if (string.IsNullOrEmpty(trimmed))
             {
                 return null;
@@ -654,6 +654,17 @@ public sealed class ClipboardHistoryService : IClipboardHistoryService, IDisposa
             return null;
         }
 
+        string? normalizedHotkey = null;
+        if (!string.IsNullOrWhiteSpace(hotkeyGesture))
+        {
+            if (!HotkeyParser.TryParseGesture(hotkeyGesture, out var mods, out var key))
+            {
+                throw new ArgumentException(Loc.F(LKeys.Core_History_InvalidHotkeyGesture, hotkeyGesture), nameof(hotkeyGesture));
+            }
+
+            normalizedHotkey = HotkeyParser.FormatGesture(mods, key);
+        }
+
         var targetId = id;
         if (existing.ContentType == ClipboardContentType.Text &&
             !string.IsNullOrEmpty(newTextContent) &&
@@ -683,18 +694,6 @@ public sealed class ClipboardHistoryService : IClipboardHistoryService, IDisposa
         await _repository.SetGroupAsync(targetId, groupId, ct).ConfigureAwait(false);
         await _repository.SetPinnedAsync(targetId, isPinned, ct).ConfigureAwait(false);
         await _repository.SetNeverAutoDeleteAsync(targetId, neverAutoDelete, ct).ConfigureAwait(false);
-
-        string? normalizedHotkey = null;
-        if (!string.IsNullOrWhiteSpace(hotkeyGesture))
-        {
-            if (!HotkeyParser.TryParseGesture(hotkeyGesture, out var mods, out var key))
-            {
-                throw new ArgumentException(Loc.F(LKeys.Core_History_InvalidHotkeyGesture, hotkeyGesture), nameof(hotkeyGesture));
-            }
-
-            normalizedHotkey = HotkeyParser.FormatGesture(mods, key);
-        }
-
         await _repository.SetHotkeyGestureAsync(targetId, normalizedHotkey, ct).ConfigureAwait(false);
         var result = await _repository.GetByIdAsync(targetId, ct).ConfigureAwait(false);
         HistoryChanged?.Invoke(this, EventArgs.Empty);
@@ -706,7 +705,7 @@ public sealed class ClipboardHistoryService : IClipboardHistoryService, IDisposa
         IReadOnlyList<string> newFilePaths,
         CancellationToken ct = default)
     {
-        var cleaned = newFilePaths.Where(p => !string.IsNullOrWhiteSpace(p)).Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
+        var cleaned = (newFilePaths ?? []).Where(p => !string.IsNullOrWhiteSpace(p)).Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
         if (cleaned.Length == 0)
         {
             return null;

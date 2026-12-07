@@ -520,7 +520,7 @@ public sealed class WindowsClipboardGateway : IClipboardGateway
         if (headerSize < 40 || headerSize > (uint)dibBytes.Length) return false;
 
         var width = BinaryPrimitives.ReadInt32LittleEndian(dibBytes.Slice(4, 4));
-        var height = Math.Abs(BinaryPrimitives.ReadInt32LittleEndian(dibBytes.Slice(8, 4)));
+        var height = Math.Abs((long)BinaryPrimitives.ReadInt32LittleEndian(dibBytes.Slice(8, 4)));
         var bitCount = BinaryPrimitives.ReadUInt16LittleEndian(dibBytes.Slice(14, 2));
         var compression = BinaryPrimitives.ReadUInt32LittleEndian(dibBytes.Slice(16, 4));
         var clrUsed = BinaryPrimitives.ReadUInt32LittleEndian(dibBytes.Slice(32, 4));

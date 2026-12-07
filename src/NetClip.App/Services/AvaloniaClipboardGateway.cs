@@ -177,12 +177,20 @@ public sealed class AvaloniaClipboardGateway : IClipboardGateway
 
                         if (!asPlainText && richFormats is { Count: > 0 })
                         {
-                            if (_richFormatService.TryWriteTextWithRichFormats(entry.TextContent, richFormats))
+                            var richWritten = false;
+                            try
+                            {
+                                richWritten = _richFormatService.TryWriteTextWithRichFormats(entry.TextContent, richFormats);
+                            }
+                            catch (Exception ex)
+                            {
+                                _logger.LogDebug(new EventId(2053, "AvaloniaRichFormatFallback"), ex, "Rich format write threw; falling back to plain text for entry #{EntryId}.", entry.Id);
+                            }
+
+                            if (richWritten)
                             {
                                 return true;
                             }
-
-                            _logger.LogDebug(new EventId(2053, "AvaloniaRichFormatFallback"), "Rich format write fallback to plain text for entry #{EntryId}.", entry.Id);
                         }
 
                         await clipboard.SetTextAsync(entry.TextContent);

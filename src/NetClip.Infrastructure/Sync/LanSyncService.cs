@@ -1352,7 +1352,7 @@ public sealed class LanSyncService : ILanSyncService
                             if (matchedPeer is { IsEnabled: false })
                             {
                                 _logger.LanSecurityPolicyBlocked(remoteIp, matchedPeer.DeviceName, "peer_disabled");
-                                await WritePlainErrorFrameAsync(stream, "DIRECTION_BLOCKED", Loc.T(LKeys.Infra_Lan_ServerPeerPaused), ioCts.Token).ConfigureAwait(false);
+                                await WritePlainErrorFrameAsync(stream, "PEER_DISABLED", Loc.T(LKeys.Infra_Lan_ServerPeerPaused), ioCts.Token).ConfigureAwait(false);
                                 return;
                             }
 
@@ -1976,7 +1976,7 @@ public sealed class LanSyncService : ILanSyncService
             }
 
             var metaLen = BinaryPrimitives.ReadInt32BigEndian(plain.AsSpan(0, 4));
-            if (metaLen <= 0 || 4 + metaLen > plain.Length)
+            if (metaLen <= 0 || metaLen > plain.Length - 4)
             {
                 return false;
             }

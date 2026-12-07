@@ -67,35 +67,43 @@ public sealed class SqliteConnectionFactory
             throw;
         }
 
-        if (!_walInitialized)
+        try
         {
-            await _walInitGate.WaitAsync(ct).ConfigureAwait(false);
-            try
+            if (!_walInitialized)
             {
-                if (!_walInitialized)
+                await _walInitGate.WaitAsync(ct).ConfigureAwait(false);
+                try
                 {
-                    var sw = Stopwatch.GetTimestamp();
-                    await using var walCmd = connection.CreateCommand();
-                    walCmd.CommandText = "PRAGMA journal_mode = WAL; PRAGMA synchronous = NORMAL; PRAGMA busy_timeout = 5000;";
-                    await walCmd.ExecuteNonQueryAsync(ct).ConfigureAwait(false);
-                    _walInitialized = true;
-                    _logger.SqliteWalInitialized(
-                        LogCorrelation.FileNameOnly(DatabasePath),
-                        _pooling,
-                        Stopwatch.GetElapsedTime(sw).TotalMilliseconds);
-                    return connection;
+                    if (!_walInitialized)
+                    {
+                        var sw = Stopwatch.GetTimestamp();
+                        await using var walCmd = connection.CreateCommand();
+                        walCmd.CommandText = "PRAGMA journal_mode = WAL; PRAGMA synchronous = NORMAL; PRAGMA busy_timeout = 5000;";
+                        await walCmd.ExecuteNonQueryAsync(ct).ConfigureAwait(false);
+                        _walInitialized = true;
+                        _logger.SqliteWalInitialized(
+                            LogCorrelation.FileNameOnly(DatabasePath),
+                            _pooling,
+                            Stopwatch.GetElapsedTime(sw).TotalMilliseconds);
+                        return connection;
+                    }
+                }
+                finally
+                {
+                    _walInitGate.Release();
                 }
             }
-            finally
-            {
-                _walInitGate.Release();
-            }
+
+            await using var pragma = connection.CreateCommand();
+            pragma.CommandText = "PRAGMA synchronous = NORMAL; PRAGMA busy_timeout = 5000;";
+            await pragma.ExecuteNonQueryAsync(ct).ConfigureAwait(false);
+
+            return connection;
         }
-
-        await using var pragma = connection.CreateCommand();
-        pragma.CommandText = "PRAGMA synchronous = NORMAL; PRAGMA busy_timeout = 5000;";
-        await pragma.ExecuteNonQueryAsync(ct).ConfigureAwait(false);
-
-        return connection;
+        catch
+        {
+            await connection.DisposeAsync().ConfigureAwait(false);
+            throw;
+        }
     }
 }

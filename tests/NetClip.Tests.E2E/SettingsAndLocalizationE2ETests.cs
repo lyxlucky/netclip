@@ -158,4 +158,45 @@ public sealed class SettingsAndLocalizationE2ETests
         var baiduCard = settings.Window.WaitById("Settings.Ocr.BaiduButton", TimeSpan.FromSeconds(6));
         baiduCard.Should().NotBeNull("invoking an OCR search result should jump to the OCR tab and materialize provider cards");
     }
+
+    [Fact]
+    public async Task Settings_ApplyWithoutClosing_LanAndCloudOcrTabs_AndStartMinimizedPersistence_WorksEndToEnd()
+    {
+        using var session = NetClipAppSession.Create();
+        await session.SeedDatabaseAsync(
+            settings: NetClipAppSession.CreateIsolatedWorkbenchSettings(AppLanguage.EnUs));
+
+        session.Launch();
+        var workbench = WorkbenchPage.WaitFor(session);
+
+        workbench.ClickOpenSettings();
+        var settings = SettingsPage.WaitFor(session);
+
+        // Exercise LAN Sync tab and all Cloud OCR provider sub-views (Tencent / Aliyun / Windows)
+        settings.SelectLanTab();
+        settings.SelectOcrTab();
+        settings.SelectOcrTencent();
+        settings.SelectOcrAliyun();
+        settings.SelectOcrWindows();
+
+        // Switch back to General tab, toggle StartMinimizedToTray, and click Apply (must persist while keeping dialog open)
+        settings.SelectGeneralTab();
+        settings.ToggleStartMinimized(true);
+
+        FlaUiExtensions.WaitUntil(() => settings.HasUnsavedChangesBadge(), TimeSpan.FromSeconds(5))
+            .Should().BeTrue("toggling StartMinimized should mark settings dirty");
+
+        settings.ClickApply();
+
+        FlaUiExtensions.WaitUntil(() => !settings.HasUnsavedChangesBadge(), TimeSpan.FromSeconds(6))
+            .Should().BeTrue("clicking Apply should clear the Unsaved Changes badge while keeping SettingsWindow open");
+
+        var applied = await session.ReadSettingsAsync();
+        applied.StartMinimizedToTray.Should().BeTrue("Apply should persist StartMinimizedToTray to SQLite immediately");
+
+        // Closing after Apply should not trigger discard prompt since changes are clean
+        settings.ClickCancel();
+        session.WaitForWindowClosed(SettingsPage.WindowAutomationId).Should().BeTrue(
+            "closing SettingsWindow after Apply should dismiss immediately without discard prompt");
+    }
 }

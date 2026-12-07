@@ -281,6 +281,8 @@ internal interface IForegroundWindowNative
     int DwmFlush();
     bool TryGetClientAreaAnimationsEnabled(out bool enabled);
     Task DelayAsync(int milliseconds, CancellationToken ct);
+    nint SetForegroundWinEventHook(Win32Api.WinEventDelegate callback) => 0;
+    bool UnhookWinEvent(nint hook) => true;
 }
 
 internal sealed class Win32ForegroundWindowNative : IForegroundWindowNative
@@ -470,6 +472,18 @@ internal sealed class Win32ForegroundWindowNative : IForegroundWindowNative
         => Win32Api.SystemParametersInfoW(Win32Api.SPI_GETCLIENTAREAANIMATION, 0, out enabled, 0);
 
     public Task DelayAsync(int milliseconds, CancellationToken ct) => Task.Delay(milliseconds, ct);
+
+    public nint SetForegroundWinEventHook(Win32Api.WinEventDelegate callback)
+        => Win32Api.SetWinEventHook(
+            Win32Api.EVENT_SYSTEM_FOREGROUND,
+            Win32Api.EVENT_SYSTEM_FOREGROUND,
+            0,
+            callback,
+            0,
+            0,
+            Win32Api.WINEVENT_OUTOFCONTEXT | Win32Api.WINEVENT_SKIPOWNPROCESS);
+
+    public bool UnhookWinEvent(nint hook) => Win32Api.UnhookWinEvent(hook);
 
     private static bool IsProcessHandleElevated(nint processHandle)
     {
@@ -714,14 +728,21 @@ internal sealed class Win32StartupRegistryNative : IWindowsStartupRegistryNative
 }
 
 /// <summary>
+/// Shared message-thread invoker seam implemented by WindowsMessageWindow.
+/// </summary>
+internal interface IWindowsMessageInvoker
+{
+    T Invoke<T>(Func<nint, T> action);
+    void Invoke(Action<nint> action);
+}
+
+/// <summary>
 /// Thin internal seam over WindowsMessageWindow &amp; Win32 RegisterHotKey/UnregisterHotKey syscalls
 /// so WindowsGlobalHotkeyService's ID allocation, rollback, prefix cleanup, and dispatch logic can be unit-tested.
 /// </summary>
-internal interface IWindowsHotkeyWindow
+internal interface IWindowsHotkeyWindow : IWindowsMessageInvoker
 {
     event EventHandler<int>? HotkeyTriggered;
-    T Invoke<T>(Func<nint, T> action);
-    void Invoke(Action<nint> action);
 }
 
 internal interface IWindowsHotkeyNative
@@ -742,4 +763,128 @@ internal sealed class Win32HotkeyNative : IWindowsHotkeyNative
     }
 
     public bool UnregisterHotKey(nint hwnd, int id) => Win32Api.UnregisterHotKey(hwnd, id);
+}
+
+internal interface IWindowsClipboardMonitorWindow : IWindowsMessageInvoker
+{
+    event EventHandler? ClipboardUpdated;
+}
+
+internal interface IWindowsClipboardListenerNative
+{
+    bool AddClipboardFormatListener(nint hwnd, out int lastWin32Error);
+    bool RemoveClipboardFormatListener(nint hwnd);
+}
+
+internal sealed class Win32ClipboardListenerNative : IWindowsClipboardListenerNative
+{
+    public static readonly Win32ClipboardListenerNative Instance = new();
+
+    public bool AddClipboardFormatListener(nint hwnd, out int lastWin32Error)
+    {
+        var ok = Win32Api.AddClipboardFormatListener(hwnd);
+        lastWin32Error = ok ? 0 : Marshal.GetLastWin32Error();
+        return ok;
+    }
+
+    public bool RemoveClipboardFormatListener(nint hwnd) => Win32Api.RemoveClipboardFormatListener(hwnd);
+}
+
+internal interface IWindowsAccentColorNative
+{
+    bool IsWindows { get; }
+    bool TryReadDwmColorValues(out object? accentColor, out object? colorizationColor);
+}
+
+internal sealed class Win32AccentColorNative : IWindowsAccentColorNative
+{
+    public static readonly Win32AccentColorNative Instance = new();
+
+    public bool IsWindows => OperatingSystem.IsWindows();
+
+    public bool TryReadDwmColorValues(out object? accentColor, out object? colorizationColor)
+    {
+        accentColor = null;
+        colorizationColor = null;
+        if (!OperatingSystem.IsWindows())
+        {
+            return false;
+        }
+
+        using var key = Registry.CurrentUser.OpenSubKey(@"Software\Microsoft\Windows\DWM");
+        if (key is null)
+        {
+            return false;
+        }
+
+        accentColor = key.GetValue("AccentColor");
+        colorizationColor = key.GetValue("ColorizationColor");
+        return true;
+    }
+}
+
+[StructLayout(LayoutKind.Sequential)]
+internal struct DpapiDataBlob
+{
+    public int cbData;
+    public IntPtr pbData;
+}
+
+internal interface IWindowsDpapiNative
+{
+    bool IsWindows { get; }
+    bool CryptProtectData(ref DpapiDataBlob dataIn, ref DpapiDataBlob entropy, uint flags, out DpapiDataBlob dataOut, out int lastWin32Error);
+    bool CryptUnprotectData(ref DpapiDataBlob dataIn, ref DpapiDataBlob entropy, uint flags, out DpapiDataBlob dataOut, out int lastWin32Error);
+    void LocalFree(IntPtr hMem);
+}
+
+internal sealed class Win32DpapiNative : IWindowsDpapiNative
+{
+    public static readonly Win32DpapiNative Instance = new();
+
+    public bool IsWindows => OperatingSystem.IsWindows();
+
+    public bool CryptProtectData(ref DpapiDataBlob dataIn, ref DpapiDataBlob entropy, uint flags, out DpapiDataBlob dataOut, out int lastWin32Error)
+    {
+        var ok = CryptProtectDataNative(ref dataIn, null, ref entropy, IntPtr.Zero, IntPtr.Zero, flags, out dataOut);
+        lastWin32Error = ok ? 0 : Marshal.GetLastWin32Error();
+        return ok;
+    }
+
+    public bool CryptUnprotectData(ref DpapiDataBlob dataIn, ref DpapiDataBlob entropy, uint flags, out DpapiDataBlob dataOut, out int lastWin32Error)
+    {
+        var ok = CryptUnprotectDataNative(ref dataIn, IntPtr.Zero, ref entropy, IntPtr.Zero, IntPtr.Zero, flags, out dataOut);
+        lastWin32Error = ok ? 0 : Marshal.GetLastWin32Error();
+        return ok;
+    }
+
+    public void LocalFree(IntPtr hMem) => LocalFreeNative(hMem);
+
+    [DllImport("crypt32.dll", EntryPoint = "CryptProtectData", SetLastError = true, CharSet = CharSet.Unicode)]
+    [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool CryptProtectDataNative(
+        ref DpapiDataBlob pDataIn,
+        string? szDataDescr,
+        ref DpapiDataBlob pOptionalEntropy,
+        IntPtr pvReserved,
+        IntPtr pPromptStruct,
+        uint dwFlags,
+        out DpapiDataBlob pDataOut);
+
+    [DllImport("crypt32.dll", EntryPoint = "CryptUnprotectData", SetLastError = true, CharSet = CharSet.Unicode)]
+    [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool CryptUnprotectDataNative(
+        ref DpapiDataBlob pDataIn,
+        IntPtr ppszDataDescr,
+        ref DpapiDataBlob pOptionalEntropy,
+        IntPtr pvReserved,
+        IntPtr pPromptStruct,
+        uint dwFlags,
+        out DpapiDataBlob pDataOut);
+
+    [DllImport("kernel32.dll", EntryPoint = "LocalFree", SetLastError = true)]
+    [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
+    private static extern IntPtr LocalFreeNative(IntPtr hMem);
 }

@@ -181,4 +181,92 @@ public sealed class WorkbenchClipLifecycleE2ETests
             () => string.Equals(workbench.MonitoringLabelText, initialLabel, StringComparison.Ordinal),
             TimeSpan.FromSeconds(5)).Should().BeTrue("toggling monitoring a second time should restore original label");
     }
+
+    [Fact]
+    public async Task RegexSearch_TodayFilter_AndInspectorTabSwitching_WorksEndToEnd()
+    {
+        using var session = NetClipAppSession.Create();
+        var now = DateTimeOffset.UtcNow;
+        await session.SeedDatabaseAsync(
+            settings: NetClipAppSession.CreateIsolatedWorkbenchSettings(AppLanguage.EnUs),
+            entries:
+            [
+                ClipboardEntryBuilder.Text("Legacy archive note").WithAlias("Old Archive").WithTimestamps(now.AddDays(-3)).Build(),
+                ClipboardEntryBuilder.Text("{\"orderId\":42,\"status\":\"ok\"}").WithSemanticKind(SemanticClipKind.Json).WithAlias("Order Payload").WithTimestamps(now.AddMinutes(-2)).Build(),
+                ClipboardEntryBuilder.Text("Invoice-2026-99 approved").WithAlias("Invoice Today").WithTimestamps(now.AddMinutes(-1)).Build()
+            ]);
+
+        session.Launch();
+        var workbench = WorkbenchPage.WaitFor(session);
+        workbench.WaitForClipCount(3).Should().BeTrue("all 3 seeded entries should appear under All");
+
+        // 1. Today smart filter excludes the 3-day-old clip
+        workbench.ClickNavToday();
+        workbench.WaitForClipCount(2).Should().BeTrue("Today filter should show only today's 2 entries");
+
+        workbench.ClickNavAll();
+        workbench.WaitForClipCount(3).Should().BeTrue("switching back to All should show all 3 entries");
+
+        // 2. Regex search mode matches structured pattern
+        workbench.ClickToggleRegexSearch();
+        workbench.SetSearchQuery(@"Invoice-\d{4}-\d+");
+        workbench.WaitForClipCount(1).Should().BeTrue("regex search should isolate the single matching invoice entry");
+        workbench.ClipListContainsText("Invoice Today").Should().BeTrue();
+
+        workbench.ClickClearSearch();
+        workbench.WaitForClipCount(3).Should().BeTrue("clearing search should restore all 3 entries");
+
+        // 3. Switch Inspector tabs (Source -> Hex -> Preview) on selected JSON entry
+        workbench.SelectClipContaining("Order Payload").Should().BeTrue();
+        workbench.ClickInspectorSourceTab();
+        workbench.ClickInspectorHexTab();
+        workbench.ClickInspectorPreviewTab();
+        workbench.TitleText.Should().NotBeNullOrWhiteSpace();
+    }
+
+    [Fact]
+    public async Task ClipEditor_FormatJson_Base64Toggle_AndCancelWithoutSaving_WorksEndToEnd()
+    {
+        using var session = NetClipAppSession.Create();
+        await session.SeedDatabaseAsync(
+            settings: NetClipAppSession.CreateIsolatedWorkbenchSettings(AppLanguage.EnUs));
+
+        session.Launch();
+        var workbench = WorkbenchPage.WaitFor(session);
+
+        workbench.ClickNewClip();
+        var editor = ClipEditorPage.WaitFor(session);
+
+        const string compactJson = "{\"b\":2,\"a\":1}";
+        editor.SetAlias("Unsaved Transform Draft");
+        editor.SetContent(compactJson);
+
+        // 1. Format JSON pretty-prints compact JSON across multiple lines
+        editor.ClickFormatSqlOrJson();
+        FlaUiExtensions.WaitUntil(
+            () => editor.GetContent().Contains('\n') && editor.GetContent().Contains("\"order\"", StringComparison.Ordinal) == false && editor.GetContent().Contains("\"a\": 1", StringComparison.Ordinal),
+            TimeSpan.FromSeconds(5)).Should().BeTrue("Format JSON button should pretty-print compact JSON");
+
+        var prettyJson = editor.GetContent();
+
+        // 2. Base64 toggle encodes, then decodes back cleanly
+        editor.ClickBase64();
+        FlaUiExtensions.WaitUntil(
+            () => !string.Equals(editor.GetContent(), prettyJson, StringComparison.Ordinal) &&
+                  !editor.GetContent().Contains('{'),
+            TimeSpan.FromSeconds(5)).Should().BeTrue("first Base64 toggle should encode content");
+
+        editor.ClickBase64();
+        FlaUiExtensions.WaitUntil(
+            () => editor.GetContent().Contains("\"a\": 1", StringComparison.Ordinal),
+            TimeSpan.FromSeconds(5)).Should().BeTrue("second Base64 toggle should decode content back");
+
+        // 3. Cancel closes editor without inserting anything into SQLite
+        editor.ClickCancel();
+        session.WaitForWindowClosed(ClipEditorPage.WindowAutomationId).Should().BeTrue(
+            "cancelling ClipEditorDialog should dismiss it cleanly");
+
+        var persisted = await session.ReadEntriesAsync();
+        persisted.Should().BeEmpty("cancelling a new clip draft must not persist any entry to SQLite");
+    }
 }

@@ -24,6 +24,7 @@ public sealed partial class TrayRecentClipItem : ObservableObject
             SemanticClipKind.Code => Loc.T(LKeys.TrayPopover_TypeCode),
             SemanticClipKind.Cli => "CLI",
             SemanticClipKind.Link => Loc.T(LKeys.TrayPopover_TypeLink),
+            SemanticClipKind.Latex => "LaTeX",
             _ => Loc.T(LKeys.TrayPopover_TypeText)
         }
     };

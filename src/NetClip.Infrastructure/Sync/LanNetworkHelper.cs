@@ -195,43 +195,50 @@ public static class LanNetworkHelper
 
     public static IReadOnlyList<(IPAddress LocalAddress, IPAddress BroadcastAddress)> GetDiscoveryInterfaceTargets()
     {
-        var results = new List<(IPAddress LocalAddress, IPAddress BroadcastAddress)>();
-        var seen = new HashSet<string>(StringComparer.Ordinal);
         try
         {
-            var candidates = EnumerateActiveIpv4Candidates();
-            // Prefer non-virtual interfaces; only include virtual adapters if no physical NIC exists
-            var physical = candidates
-                .Where(c => !IsApipa(c.Address) && !IsVirtualAdapter(c.Name, c.Description, c.InterfaceType))
-                .ToList();
-            var selected = physical.Count > 0
-                ? physical
-                : candidates.Where(c => !IsApipa(c.Address) && c.InterfaceType != NetworkInterfaceType.Tunnel).ToList();
-
-            foreach (var c in selected)
-            {
-                if (c.IPv4Mask is null) continue;
-                var ipBytes = c.Address.GetAddressBytes();
-                var maskBytes = c.IPv4Mask.GetAddressBytes();
-                if (ipBytes.Length != 4 || maskBytes.Length != 4) continue;
-
-                var broadcastBytes = new byte[4];
-                for (var i = 0; i < 4; i++)
-                {
-                    broadcastBytes[i] = (byte)(ipBytes[i] | ~maskBytes[i]);
-                }
-
-                var broadcastIp = new IPAddress(broadcastBytes);
-                var key = $"{c.Address}->{broadcastIp}";
-                if (seen.Add(key))
-                {
-                    results.Add((c.Address, broadcastIp));
-                }
-            }
+            return SelectDiscoveryInterfaceTargets(EnumerateActiveIpv4Candidates());
         }
         catch
         {
             // Fallback handled by caller via IPAddress.Broadcast
+            return [];
+        }
+    }
+
+    internal static IReadOnlyList<(IPAddress LocalAddress, IPAddress BroadcastAddress)> SelectDiscoveryInterfaceTargets(
+        IEnumerable<LanInterfaceCandidate> candidateSource)
+    {
+        var results = new List<(IPAddress LocalAddress, IPAddress BroadcastAddress)>();
+        var seen = new HashSet<string>(StringComparer.Ordinal);
+        var candidates = candidateSource as IReadOnlyList<LanInterfaceCandidate> ?? [.. candidateSource];
+        // Prefer non-virtual interfaces; only include virtual adapters if no physical NIC exists
+        var physical = candidates
+            .Where(c => !IsApipa(c.Address) && !IsVirtualAdapter(c.Name, c.Description, c.InterfaceType))
+            .ToList();
+        var selected = physical.Count > 0
+            ? physical
+            : candidates.Where(c => !IsApipa(c.Address) && c.InterfaceType != NetworkInterfaceType.Tunnel).ToList();
+
+        foreach (var c in selected)
+        {
+            if (c.IPv4Mask is null) continue;
+            var ipBytes = c.Address.GetAddressBytes();
+            var maskBytes = c.IPv4Mask.GetAddressBytes();
+            if (ipBytes.Length != 4 || maskBytes.Length != 4) continue;
+
+            var broadcastBytes = new byte[4];
+            for (var i = 0; i < 4; i++)
+            {
+                broadcastBytes[i] = (byte)(ipBytes[i] | ~maskBytes[i]);
+            }
+
+            var broadcastIp = new IPAddress(broadcastBytes);
+            var key = $"{c.Address}->{broadcastIp}";
+            if (seen.Add(key))
+            {
+                results.Add((c.Address, broadcastIp));
+            }
         }
 
         return results;

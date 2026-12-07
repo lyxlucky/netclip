@@ -21,6 +21,14 @@ public static class ClipboardDragDropHelper
         PointerPressedEventArgs triggerEvent,
         ClipboardEntryViewModel entry)
     {
+        var dataTransfer = await BuildEntryDataTransferAsync(topLevel, entry);
+        await DragDrop.DoDragDropAsync(triggerEvent, dataTransfer, DragDropEffects.Copy | DragDropEffects.Move);
+    }
+
+    internal static async Task<DataTransfer> BuildEntryDataTransferAsync(
+        TopLevel? topLevel,
+        ClipboardEntryViewModel entry)
+    {
         var dataTransfer = new DataTransfer();
 
         // Internal ID payload for dropping into sidebar custom groups
@@ -80,7 +88,7 @@ public static class ClipboardDragDropHelper
             dataTransfer.Add(textItem);
         }
 
-        await DragDrop.DoDragDropAsync(triggerEvent, dataTransfer, DragDropEffects.Copy | DragDropEffects.Move);
+        return dataTransfer;
     }
 
     public static bool TryReadDraggedEntryId(DragEventArgs e, out long entryId)
