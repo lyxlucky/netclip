@@ -231,7 +231,7 @@
             <TextBox Classes="FluentInput" FontFamily="{DynamicResource MonoFontFamily}"
                      AutomationProperties.AutomationId="Settings.Ocr.BaiduApiKeyTextBox"
                      PlaceholderText="{loc:Tr Settings.Ocr.BaiduApiKeyPlaceholder}"
-                     AutomationProperties.Name="Baidu OCR API Key"
+                     AutomationProperties.Name="{loc:Tr Settings.Ocr.BaiduApiKeyAria}"
                      Text="{Binding BaiduOcrApiKey}" />
           </StackPanel>
 
@@ -242,7 +242,7 @@
                        AutomationProperties.AutomationId="Settings.Ocr.BaiduSecretKeyTextBox"
                        PasswordChar="•" RevealPassword="{Binding IsBaiduSecretVisible}"
                        PlaceholderText="{loc:Tr Settings.Ocr.BaiduSecretPlaceholder}"
-                       AutomationProperties.Name="Baidu OCR Secret Key"
+                       AutomationProperties.Name="{loc:Tr Settings.Ocr.BaiduSecretKeyAria}"
                        Text="{Binding BaiduOcrSecretKey}" />
               <Button Grid.Column="1" Classes="BtnSubtle" Content="{Binding BaiduSecretToggleLabel}"
                       AutomationProperties.Name="{loc:Tr Settings.Ocr.ToggleBaiduSecretAria}"
@@ -322,7 +322,7 @@
             <TextBlock Text="SecretId" Classes="LabelMd" />
             <TextBox Classes="FluentInput" FontFamily="{DynamicResource MonoFontFamily}"
                      PlaceholderText="{loc:Tr Settings.Ocr.TencentSecretIdPlaceholder}"
-                     AutomationProperties.Name="Tencent OCR SecretId"
+                     AutomationProperties.Name="{loc:Tr Settings.Ocr.TencentSecretIdAria}"
                      Text="{Binding TencentOcrSecretId}" />
           </StackPanel>
 
@@ -332,7 +332,7 @@
               <TextBox Grid.Column="0" Classes="FluentInput" FontFamily="{DynamicResource MonoFontFamily}"
                        PasswordChar="•" RevealPassword="{Binding IsTencentSecretVisible}"
                        PlaceholderText="{loc:Tr Settings.Ocr.TencentSecretKeyPlaceholder}"
-                       AutomationProperties.Name="Tencent OCR SecretKey"
+                       AutomationProperties.Name="{loc:Tr Settings.Ocr.TencentSecretKeyAria}"
                        Text="{Binding TencentOcrSecretKey}" />
               <Button Grid.Column="1" Classes="BtnSubtle" Content="{Binding TencentSecretToggleLabel}"
                       AutomationProperties.Name="{loc:Tr Settings.Ocr.ToggleTencentSecretAria}"
@@ -386,7 +386,7 @@
             <TextBlock Text="AccessKey ID" Classes="LabelMd" />
             <TextBox Classes="FluentInput" FontFamily="{DynamicResource MonoFontFamily}"
                      PlaceholderText="{loc:Tr Settings.Ocr.AliyunAkPlaceholder}"
-                     AutomationProperties.Name="Aliyun OCR AccessKey ID"
+                     AutomationProperties.Name="{loc:Tr Settings.Ocr.AliyunAkAria}"
                      Text="{Binding AliyunOcrAccessKeyId}" />
           </StackPanel>
 
@@ -396,7 +396,7 @@
               <TextBox Grid.Column="0" Classes="FluentInput" FontFamily="{DynamicResource MonoFontFamily}"
                        PasswordChar="•" RevealPassword="{Binding IsAliyunSecretVisible}"
                        PlaceholderText="{loc:Tr Settings.Ocr.AliyunSkPlaceholder}"
-                       AutomationProperties.Name="Aliyun OCR AccessKey Secret"
+                       AutomationProperties.Name="{loc:Tr Settings.Ocr.AliyunSkAria}"
                        Text="{Binding AliyunOcrAccessKeySecret}" />
               <Button Grid.Column="1" Classes="BtnSubtle" Content="{Binding AliyunSecretToggleLabel}"
                       AutomationProperties.Name="{loc:Tr Settings.Ocr.ToggleAliyunSecretAria}"

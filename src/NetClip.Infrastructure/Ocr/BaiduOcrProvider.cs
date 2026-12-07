@@ -139,6 +139,17 @@ public sealed class BaiduOcrProvider : IOcrProvider
                 {
                     result = await ExecuteOcrCallAsync(prepared.Bytes, settings, refreshed.AccessToken, providerLabel, timeoutCts.Token).ConfigureAwait(false);
                 }
+                else
+                {
+                    result = new OcrExtractionResult(
+                        IsConfigured: true,
+                        Succeeded: false,
+                        ExtractedText: string.Empty,
+                        LineCount: 0,
+                        ProviderName: providerLabel,
+                        NoticeMessage: refreshed.ErrorMessage ?? Loc.T(LKeys.Infra_Ocr_Baidu_TokenFailedDefault),
+                        ErrorCode: refreshed.ErrorCode ?? "TOKEN_ERROR");
+                }
             }
 
             var totalMs = Stopwatch.GetElapsedTime(sw).TotalMilliseconds;

@@ -43,86 +43,107 @@ public sealed class AvaloniaClipboardGateway : IClipboardGateway
                 return null;
             }
 
-            // Retry briefly in case another process still holds the Windows clipboard lock
-            for (var attempt = 0; attempt < 4; attempt++)
+            return await ReadFromClipboardCoreAsync(
+                () => clipboard.TryGetFilesAsync(),
+                () => clipboard.TryGetBitmapAsync(),
+                () => clipboard.TryGetTextAsync(),
+                ct);
+        });
+    }
+
+    internal async Task<ClipboardPayload?> ReadFromClipboardCoreAsync(
+        Func<Task<IStorageItem[]?>> tryGetFilesAsync,
+        Func<Task<Bitmap?>> tryGetBitmapAsync,
+        Func<Task<string?>> tryGetTextAsync,
+        CancellationToken ct = default,
+        Func<int, CancellationToken, Task>? delayAsync = null)
+    {
+        var wait = delayAsync ?? Task.Delay;
+
+        // Retry briefly in case another process still holds the OS clipboard lock
+        for (var attempt = 0; attempt < 4; attempt++)
+        {
+            ct.ThrowIfCancellationRequested();
+            try
             {
-                ct.ThrowIfCancellationRequested();
-                try
+                var files = await tryGetFilesAsync();
+                if (files is { Length: > 0 })
                 {
-                    var files = await clipboard.TryGetFilesAsync();
-                    if (files is { Length: > 0 })
+                    var paths = files
+                        .Select(f => f.TryGetLocalPath() ?? f.Path.OriginalString)
+                        .Where(p => !string.IsNullOrWhiteSpace(p))
+                        .Distinct(StringComparer.OrdinalIgnoreCase)
+                        .ToArray();
+
+                    if (paths.Length > 0)
                     {
-                        var paths = files
-                            .Select(f => f.TryGetLocalPath() ?? f.Path.OriginalString)
-                            .Where(p => !string.IsNullOrWhiteSpace(p))
-                            .Distinct(StringComparer.OrdinalIgnoreCase)
-                            .ToArray();
-
-                        if (paths.Length > 0)
-                        {
-                            return new ClipboardPayload
-                            {
-                                ContentType = ClipboardContentType.Files,
-                                FilePaths = paths
-                            };
-                        }
-                    }
-
-                    using var bitmap = await clipboard.TryGetBitmapAsync();
-                    if (bitmap is not null)
-                    {
-                        using var ms = new MemoryStream();
-                        bitmap.Save(ms, PngBitmapEncoderOptions.Default);
-                        var bytes = ms.ToArray();
-                        if (bytes.Length > 0)
-                        {
-                            return new ClipboardPayload
-                            {
-                                ContentType = ClipboardContentType.Image,
-                                ImagePngBytes = bytes,
-                                ImageWidth = bitmap.PixelSize.Width,
-                                ImageHeight = bitmap.PixelSize.Height
-                            };
-                        }
-                    }
-
-                    var text = await clipboard.TryGetTextAsync();
-                    if (!string.IsNullOrWhiteSpace(text))
-                    {
-                        IReadOnlyList<ClipboardFormatData> richFormats = Array.Empty<ClipboardFormatData>();
-                        try
-                        {
-                            richFormats = _richFormatService.ReadRichFormats();
-                        }
-                        catch (Exception ex)
-                        {
-                            _logger.LogDebug(new EventId(2050, "OptionalRichFormatCaptureFailed"), "Optional rich format capture failed ({ErrorMessage}); proceeding with plain text.", ex.Message);
-                        }
-
                         return new ClipboardPayload
                         {
-                            ContentType = ClipboardContentType.Text,
-                            TextContent = text,
-                            AdditionalFormats = richFormats
+                            ContentType = ClipboardContentType.Files,
+                            FilePaths = paths,
+                            AllowLanBroadcast = false
                         };
                     }
+                }
 
-                    return null;
-                }
-                catch (Exception ex) when (attempt < 3)
+                using var bitmap = await tryGetBitmapAsync();
+                if (bitmap is not null)
                 {
-                    _logger.LogDebug(new EventId(2051, "AvaloniaClipboardReadRetry"), "Clipboard read attempt {Attempt} failed ({ExceptionType}: {ErrorMessage}); retrying.", attempt + 1, ex.GetType().Name, ex.Message);
-                    await Task.Delay(50 * (attempt + 1), ct);
+                    using var ms = new MemoryStream();
+                    bitmap.Save(ms, PngBitmapEncoderOptions.Default);
+                    var bytes = ms.ToArray();
+                    if (bytes.Length > 0)
+                    {
+                        return new ClipboardPayload
+                        {
+                            ContentType = ClipboardContentType.Image,
+                            ImagePngBytes = bytes,
+                            ImageWidth = bitmap.PixelSize.Width,
+                            ImageHeight = bitmap.PixelSize.Height
+                        };
+                    }
                 }
-                catch (Exception ex)
+
+                var text = await tryGetTextAsync();
+                if (!string.IsNullOrWhiteSpace(text))
                 {
-                    _logger.LogWarning(new EventId(2052, "AvaloniaClipboardReadFailed"), ex, "Clipboard read failed after retries.");
-                    return null;
+                    IReadOnlyList<ClipboardFormatData> richFormats = Array.Empty<ClipboardFormatData>();
+                    try
+                    {
+                        richFormats = _richFormatService.ReadRichFormats();
+                    }
+                    catch (Exception ex)
+                    {
+                        _logger.LogDebug(new EventId(2050, "OptionalRichFormatCaptureFailed"), "Optional rich format capture failed ({ErrorMessage}); proceeding with plain text.", ex.Message);
+                    }
+
+                    return new ClipboardPayload
+                    {
+                        ContentType = ClipboardContentType.Text,
+                        TextContent = text,
+                        AdditionalFormats = richFormats
+                    };
                 }
+
+                return null;
             }
+            catch (OperationCanceledException)
+            {
+                throw;
+            }
+            catch (Exception ex) when (attempt < 3)
+            {
+                _logger.LogDebug(new EventId(2051, "AvaloniaClipboardReadRetry"), "Clipboard read attempt {Attempt} failed ({ExceptionType}: {ErrorMessage}); retrying.", attempt + 1, ex.GetType().Name, ex.Message);
+                await wait(50 * (attempt + 1), ct);
+            }
+            catch (Exception ex)
+            {
+                _logger.LogWarning(new EventId(2052, "AvaloniaClipboardReadFailed"), ex, "Clipboard read failed after retries.");
+                return null;
+            }
+        }
 
-            return null;
-        });
+        return null;
     }
 
     public Task<bool> WriteAsync(ClipboardEntry entry, byte[]? imageBytes = null, CancellationToken ct = default)
@@ -222,6 +243,10 @@ public sealed class AvaloniaClipboardGateway : IClipboardGateway
                     default:
                         return false;
                 }
+            }
+            catch (OperationCanceledException)
+            {
+                throw;
             }
             catch (Exception ex)
             {

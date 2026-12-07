@@ -50,6 +50,7 @@ public sealed class WindowsMediaOcrService : IOcrService
 
         $file = Await-WinRT ([Windows.Storage.StorageFile]::GetFileFromPathAsync($imgPath)) ([Windows.Storage.StorageFile])
         $stream = Await-WinRT ($file.OpenAsync([Windows.Storage.FileAccessMode]::Read)) ([Windows.Storage.Streams.IRandomAccessStream])
+        $bitmap = $null
         try {
             $decoder = Await-WinRT ([Windows.Graphics.Imaging.BitmapDecoder]::CreateAsync($stream)) ([Windows.Graphics.Imaging.BitmapDecoder])
             $bitmap = Await-WinRT ($decoder.GetSoftwareBitmapAsync()) ([Windows.Graphics.Imaging.SoftwareBitmap])
@@ -59,19 +60,35 @@ public sealed class WindowsMediaOcrService : IOcrService
             }
         }
         finally {
+            if ($null -ne $bitmap) { $bitmap.Dispose() }
             if ($null -ne $stream) { $stream.Dispose() }
         }
         """;
 
     private readonly ILogger<WindowsMediaOcrService> _logger;
+    private readonly TimeSpan _timeout;
+    private readonly bool? _isConfiguredOverride;
+    private readonly Func<ProcessStartInfo, CancellationToken, Task<(bool Started, int ExitCode, string Stdout, string Stderr)>> _processRunner;
 
     public WindowsMediaOcrService(ILogger<WindowsMediaOcrService>? logger = null)
+        : this(OcrTimeout, RunProcessAsync, isConfiguredOverride: null, logger)
     {
+    }
+
+    internal WindowsMediaOcrService(
+        TimeSpan timeout,
+        Func<ProcessStartInfo, CancellationToken, Task<(bool Started, int ExitCode, string Stdout, string Stderr)>> processRunner,
+        bool? isConfiguredOverride = true,
+        ILogger<WindowsMediaOcrService>? logger = null)
+    {
+        _timeout = timeout;
+        _processRunner = processRunner ?? throw new ArgumentNullException(nameof(processRunner));
+        _isConfiguredOverride = isConfiguredOverride;
         _logger = logger ?? NullLogger<WindowsMediaOcrService>.Instance;
     }
 
     public string ProviderName => Loc.T(LKeys.Windows_Ocr_ProviderName);
-    public bool IsConfigured => OperatingSystem.IsWindowsVersionAtLeast(10, 0, 17763);
+    public bool IsConfigured => _isConfiguredOverride ?? OperatingSystem.IsWindowsVersionAtLeast(10, 0, 17763);
 
     public async Task<OcrExtractionResult> RecognizeAsync(byte[] imageBytes, CancellationToken ct = default)
     {
@@ -117,36 +134,21 @@ public sealed class WindowsMediaOcrService : IOcrService
             };
             psi.Environment["NETCLIP_OCR_IMAGE_PATH"] = tempFile;
 
-            using var proc = new Process { StartInfo = psi };
-            if (!proc.Start())
+            using var timeoutCts = CancellationTokenSource.CreateLinkedTokenSource(ct);
+            timeoutCts.CancelAfter(_timeout);
+
+            var (started, exitCode, rawStdout, rawStderr) = await _processRunner(psi, timeoutCts.Token).ConfigureAwait(false);
+            if (!started)
             {
                 return new OcrExtractionResult(true, false, string.Empty, 0, ProviderName, Loc.T(LKeys.Windows_Ocr_ProcessStartFailed));
             }
 
-            using var timeoutCts = CancellationTokenSource.CreateLinkedTokenSource(ct);
-            timeoutCts.CancelAfter(OcrTimeout);
+            var stdout = rawStdout.Trim();
+            var stderr = rawStderr.Trim();
 
-            var stdoutTask = proc.StandardOutput.ReadToEndAsync(timeoutCts.Token);
-            var stderrTask = proc.StandardError.ReadToEndAsync(timeoutCts.Token);
-
-            try
+            if (exitCode == 3)
             {
-                await proc.WaitForExitAsync(timeoutCts.Token).ConfigureAwait(false);
-            }
-            catch (OperationCanceledException)
-            {
-                try { if (!proc.HasExited) proc.Kill(entireProcessTree: true); } catch { }
-                if (ct.IsCancellationRequested) throw;
-                _logger.WindowsOcrTimedOut(OcrTimeout.TotalSeconds, imageBytes.Length);
-                return new OcrExtractionResult(true, false, string.Empty, 0, ProviderName, Loc.T(LKeys.Windows_Ocr_Timeout));
-            }
-
-            var stdout = (await stdoutTask.ConfigureAwait(false)).Trim();
-            var stderr = (await stderrTask.ConfigureAwait(false)).Trim();
-
-            if (proc.ExitCode == 3)
-            {
-                _logger.WindowsOcrFailed(proc.ExitCode, Stopwatch.GetElapsedTime(sw).TotalMilliseconds, "no_ocr_language_pack_installed");
+                _logger.WindowsOcrFailed(exitCode, Stopwatch.GetElapsedTime(sw).TotalMilliseconds, "no_ocr_language_pack_installed");
                 return new OcrExtractionResult(
                     IsConfigured: false,
                     Succeeded: false,
@@ -156,9 +158,9 @@ public sealed class WindowsMediaOcrService : IOcrService
                     NoticeMessage: Loc.T(LKeys.Windows_Ocr_NoLanguagePack));
             }
 
-            if (proc.ExitCode != 0)
+            if (exitCode != 0)
             {
-                _logger.WindowsOcrFailed(proc.ExitCode, Stopwatch.GetElapsedTime(sw).TotalMilliseconds, stderr.Length > 200 ? stderr[..200] : stderr);
+                _logger.WindowsOcrFailed(exitCode, Stopwatch.GetElapsedTime(sw).TotalMilliseconds, stderr.Length > 200 ? stderr[..200] : stderr);
                 return new OcrExtractionResult(true, false, string.Empty, 0, ProviderName, Loc.T(LKeys.Windows_Ocr_RecognitionFailed));
             }
 
@@ -178,6 +180,11 @@ public sealed class WindowsMediaOcrService : IOcrService
                 LineCount: lines.Length,
                 ProviderName: ProviderName);
         }
+        catch (OperationCanceledException) when (!ct.IsCancellationRequested)
+        {
+            _logger.WindowsOcrTimedOut(_timeout.TotalSeconds, imageBytes.Length);
+            return new OcrExtractionResult(true, false, string.Empty, 0, ProviderName, Loc.T(LKeys.Windows_Ocr_Timeout));
+        }
         catch (OperationCanceledException)
         {
             throw;
@@ -190,6 +197,33 @@ public sealed class WindowsMediaOcrService : IOcrService
         finally
         {
             try { if (File.Exists(tempFile)) File.Delete(tempFile); } catch { }
+        }
+    }
+
+    private static async Task<(bool Started, int ExitCode, string Stdout, string Stderr)> RunProcessAsync(
+        ProcessStartInfo psi,
+        CancellationToken ct)
+    {
+        using var proc = new Process { StartInfo = psi };
+        if (!proc.Start())
+        {
+            return (false, -1, string.Empty, string.Empty);
+        }
+
+        var stdoutTask = proc.StandardOutput.ReadToEndAsync(ct);
+        var stderrTask = proc.StandardError.ReadToEndAsync(ct);
+
+        try
+        {
+            await proc.WaitForExitAsync(ct).ConfigureAwait(false);
+            var stdout = await stdoutTask.ConfigureAwait(false);
+            var stderr = await stderrTask.ConfigureAwait(false);
+            return (true, proc.ExitCode, stdout, stderr);
+        }
+        catch (OperationCanceledException)
+        {
+            try { if (!proc.HasExited) proc.Kill(entireProcessTree: true); } catch { }
+            throw;
         }
     }
 }

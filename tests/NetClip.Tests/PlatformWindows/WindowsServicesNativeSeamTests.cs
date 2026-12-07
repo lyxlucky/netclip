@@ -329,6 +329,98 @@ public sealed class WindowsServicesNativeSeamTests
         svc.Register(HotkeyModifiers.Control, "V").Success.Should().BeFalse();
     }
 
+    [Fact]
+    public void WindowsGlobalHotkeyService_ConcurrentDisposeDuringRegisterNamed_NeverLeaksOsHotkey()
+    {
+        var window = new FakeHotkeyWindow();
+        var native = new FakeHotkeyNative();
+        var svc = new WindowsGlobalHotkeyService(window, native);
+
+        // Simulate Dispose() firing concurrently right while Win32 RegisterHotKey is executing
+        native.OnBeforeRegister = () => svc.Dispose();
+
+        var res = svc.Register(HotkeyModifiers.Control | HotkeyModifiers.Alt, "Z");
+        res.Success.Should().BeFalse("concurrent Dispose during RegisterHotKey must abort registration");
+        native.ActiveHotkeys.Should().BeEmpty("hotkey registered concurrently with Dispose must be unregistered immediately without leaking");
+    }
+
+    // =========================================================================
+    // 4. WindowsMediaOcrService — Timeout, Cancellation, Exit Codes & OS Guards
+    // =========================================================================
+
+    [Fact]
+    public async Task WindowsMediaOcrService_HandlesInternalTimeoutWithoutThrowing_CallerCancellation_AndAllExitCodes()
+    {
+        using var logs = new TestInMemoryLoggerProvider();
+        var logger = logs.CreateLogger<WindowsMediaOcrService>();
+        byte[] samplePng = [0x89, 0x50, 0x4E, 0x47];
+
+        // 1. OS unsupported
+        var unsupported = new WindowsMediaOcrService(
+            TimeSpan.FromSeconds(5),
+            (_, _) => Task.FromResult((true, 0, "ok", "")),
+            isConfiguredOverride: false,
+            logger);
+        (await unsupported.RecognizeAsync(samplePng)).IsConfigured.Should().BeFalse();
+
+        // 2. Empty image
+        var emptyCheck = new WindowsMediaOcrService(
+            TimeSpan.FromSeconds(5),
+            (_, _) => Task.FromResult((true, 0, "ok", "")),
+            isConfiguredOverride: true,
+            logger);
+        var emptyRes = await emptyCheck.RecognizeAsync([]);
+        emptyRes.IsConfigured.Should().BeTrue();
+        emptyRes.Succeeded.Should().BeFalse();
+
+        // 3. Internal timeout (OperationCanceledException while external ct is NOT canceled) -> friendly timeout result, NOT thrown!
+        var timedOutSvc = new WindowsMediaOcrService(
+            TimeSpan.FromMilliseconds(20),
+            async (_, token) =>
+            {
+                await Task.Delay(TimeSpan.FromSeconds(5), token);
+                return (true, 0, "late", "");
+            },
+            isConfiguredOverride: true,
+            logger);
+        var timeoutRes = await timedOutSvc.RecognizeAsync(samplePng, CancellationToken.None);
+        timeoutRes.Succeeded.Should().BeFalse();
+        timeoutRes.NoticeMessage.Should().NotBeNullOrWhiteSpace();
+        logs.Entries.Should().Contain(e => e.EventId.Name == "WindowsOcrTimedOut");
+
+        // 4. Caller cancellation MUST rethrow OperationCanceledException
+        using var callerCts = new CancellationTokenSource();
+        callerCts.Cancel();
+        var cancelAct = async () => await timedOutSvc.RecognizeAsync(samplePng, callerCts.Token);
+        await cancelAct.Should().ThrowAsync<OperationCanceledException>();
+
+        // 5. Process fails to start, ExitCode 3 (no language pack), non-zero exit code, empty stdout, multi-line stdout, exception
+        var startFail = new WindowsMediaOcrService(TimeSpan.FromSeconds(5), (_, _) => Task.FromResult((false, -1, "", "")), true, logger);
+        (await startFail.RecognizeAsync(samplePng)).Succeeded.Should().BeFalse();
+
+        var noLangPack = new WindowsMediaOcrService(TimeSpan.FromSeconds(5), (_, _) => Task.FromResult((true, 3, "", "")), true, logger);
+        var noLangRes = await noLangPack.RecognizeAsync(samplePng);
+        noLangRes.IsConfigured.Should().BeFalse();
+        noLangRes.Succeeded.Should().BeFalse();
+
+        var errExit = new WindowsMediaOcrService(TimeSpan.FromSeconds(5), (_, _) => Task.FromResult((true, 1, "", new string('E', 300))), true, logger);
+        (await errExit.RecognizeAsync(samplePng)).Succeeded.Should().BeFalse();
+
+        var emptyOut = new WindowsMediaOcrService(TimeSpan.FromSeconds(5), (_, _) => Task.FromResult((true, 0, "   \r\n ", "")), true, logger);
+        var emptyOutRes = await emptyOut.RecognizeAsync(samplePng);
+        emptyOutRes.Succeeded.Should().BeTrue();
+        emptyOutRes.LineCount.Should().Be(0);
+
+        var okOut = new WindowsMediaOcrService(TimeSpan.FromSeconds(5), (_, _) => Task.FromResult((true, 0, "Line 1\r\nLine 2\r\n", "")), true, logger);
+        var okRes = await okOut.RecognizeAsync(samplePng);
+        okRes.Succeeded.Should().BeTrue();
+        okRes.LineCount.Should().Be(2);
+        okRes.ExtractedText.Should().Be($"Line 1{Environment.NewLine}Line 2");
+
+        var throwingSvc = new WindowsMediaOcrService(TimeSpan.FromSeconds(5), (_, _) => throw new InvalidOperationException("proc boom"), true, logger);
+        (await throwingSvc.RecognizeAsync(samplePng)).Succeeded.Should().BeFalse();
+    }
+
     // =========================================================================
     // Fakes
     // =========================================================================
@@ -500,9 +592,14 @@ public sealed class WindowsServicesNativeSeamTests
         public int UnregisterCalls { get; private set; }
         public int FailNextRegisterWithError { get; set; }
         public int FailRegisterCount { get; set; }
+        public Action? OnBeforeRegister { get; set; }
 
         public bool RegisterHotKey(nint hwnd, int id, uint modifiers, uint vk, out int lastWin32Error)
         {
+            var hook = OnBeforeRegister;
+            OnBeforeRegister = null;
+            hook?.Invoke();
+
             if (FailNextRegisterWithError != 0)
             {
                 lastWin32Error = FailNextRegisterWithError;

@@ -9,64 +9,25 @@ namespace NetClip.App.Services;
 /// </summary>
 public static class ShellFileHelper
 {
+    private static readonly char[] UnsafePathControlChars = ['\0', '\r', '\n'];
+
     public static bool RevealInExplorer(string? path) => RevealInExplorer(path, out _);
 
     public static bool RevealInExplorer(string? path, out string? errorMessage)
     {
-        errorMessage = null;
-        if (string.IsNullOrWhiteSpace(path))
+        if (!TryBuildRevealStartInfo(
+                path,
+                OperatingSystem.IsWindows(),
+                OperatingSystem.IsMacOS(),
+                out var startInfo,
+                out errorMessage) || startInfo is null)
         {
-            errorMessage = Loc.T(LKeys.Shell_EmptyPath);
-            return false;
-        }
-
-        var fullPath = Path.GetFullPath(path);
-        var existsAsFile = File.Exists(fullPath);
-        var existsAsDir = Directory.Exists(fullPath);
-
-        if (!existsAsFile && !existsAsDir)
-        {
-            var parent = Path.GetDirectoryName(fullPath);
-            if (!string.IsNullOrWhiteSpace(parent) && Directory.Exists(parent))
-            {
-                return OpenDirectory(parent, out errorMessage);
-            }
-
-            errorMessage = Loc.T(LKeys.Shell_PathMissing);
             return false;
         }
 
         try
         {
-            if (OperatingSystem.IsWindows())
-            {
-                Process.Start(new ProcessStartInfo
-                {
-                    FileName = "explorer.exe",
-                    Arguments = $"/select,\"{fullPath}\"",
-                    UseShellExecute = true
-                });
-                return true;
-            }
-
-            if (OperatingSystem.IsMacOS())
-            {
-                Process.Start(new ProcessStartInfo
-                {
-                    FileName = "open",
-                    Arguments = $"-R \"{fullPath}\"",
-                    UseShellExecute = false
-                });
-                return true;
-            }
-
-            var targetDir = existsAsDir ? fullPath : (Path.GetDirectoryName(fullPath) ?? fullPath);
-            Process.Start(new ProcessStartInfo
-            {
-                FileName = "xdg-open",
-                Arguments = $"\"{targetDir}\"",
-                UseShellExecute = false
-            });
+            Process.Start(startInfo);
             return true;
         }
         catch (Exception ex)
@@ -81,21 +42,157 @@ public static class ShellFileHelper
 
     public static bool OpenDirectory(string directoryPath, out string? errorMessage)
     {
-        errorMessage = null;
+        if (!TryBuildOpenDirectoryStartInfo(
+                directoryPath,
+                OperatingSystem.IsWindows(),
+                OperatingSystem.IsMacOS(),
+                out var startInfo,
+                out errorMessage) || startInfo is null)
+        {
+            return false;
+        }
+
         try
         {
-            Process.Start(new ProcessStartInfo
-            {
-                FileName = OperatingSystem.IsWindows() ? "explorer.exe" : (OperatingSystem.IsMacOS() ? "open" : "xdg-open"),
-                Arguments = $"\"{directoryPath}\"",
-                UseShellExecute = OperatingSystem.IsWindows()
-            });
+            Process.Start(startInfo);
             return true;
         }
         catch (Exception ex)
         {
             AppLoggerHub.CreateLogger(nameof(ShellFileHelper)).ShellOperationFailed(ex, "OpenDirectory", ex.Message);
             errorMessage = Loc.F(LKeys.Shell_OpenDirFailed, ex.Message);
+            return false;
+        }
+    }
+
+    internal static bool TryBuildRevealStartInfo(
+        string? path,
+        bool isWindows,
+        bool isMacOs,
+        out ProcessStartInfo? startInfo,
+        out string? errorMessage)
+    {
+        startInfo = null;
+        errorMessage = null;
+
+        if (!TryNormalizeLocalPath(path, out var fullPath, out errorMessage))
+        {
+            return false;
+        }
+
+        var existsAsFile = File.Exists(fullPath);
+        var existsAsDir = Directory.Exists(fullPath);
+
+        if (!existsAsFile && !existsAsDir)
+        {
+            var parent = Path.GetDirectoryName(fullPath);
+            if (!string.IsNullOrWhiteSpace(parent) && Directory.Exists(parent))
+            {
+                return TryBuildOpenDirectoryStartInfo(parent, isWindows, isMacOs, out startInfo, out errorMessage);
+            }
+
+            errorMessage = Loc.T(LKeys.Shell_PathMissing);
+            return false;
+        }
+
+        if (isWindows)
+        {
+            // explorer.exe /select,"path" parses raw command-line quotes; reject embedded quotes defensively
+            if (fullPath.Contains('"'))
+            {
+                errorMessage = Loc.T(LKeys.Shell_PathMissing);
+                return false;
+            }
+
+            startInfo = new ProcessStartInfo
+            {
+                FileName = "explorer.exe",
+                Arguments = $"/select,\"{fullPath}\"",
+                UseShellExecute = true
+            };
+            return true;
+        }
+
+        if (isMacOs)
+        {
+            var macPsi = new ProcessStartInfo
+            {
+                FileName = "open",
+                UseShellExecute = false
+            };
+            macPsi.ArgumentList.Add("-R");
+            macPsi.ArgumentList.Add(fullPath);
+            startInfo = macPsi;
+            return true;
+        }
+
+        var targetDir = existsAsDir ? fullPath : (Path.GetDirectoryName(fullPath) ?? fullPath);
+        var linuxPsi = new ProcessStartInfo
+        {
+            FileName = "xdg-open",
+            UseShellExecute = false
+        };
+        linuxPsi.ArgumentList.Add(targetDir);
+        startInfo = linuxPsi;
+        return true;
+    }
+
+    internal static bool TryBuildOpenDirectoryStartInfo(
+        string? directoryPath,
+        bool isWindows,
+        bool isMacOs,
+        out ProcessStartInfo? startInfo,
+        out string? errorMessage)
+    {
+        startInfo = null;
+        errorMessage = null;
+
+        if (!TryNormalizeLocalPath(directoryPath, out var fullDir, out errorMessage))
+        {
+            return false;
+        }
+
+        if (!Directory.Exists(fullDir))
+        {
+            errorMessage = Loc.T(LKeys.Shell_PathMissing);
+            return false;
+        }
+
+        var psi = new ProcessStartInfo
+        {
+            FileName = isWindows ? "explorer.exe" : (isMacOs ? "open" : "xdg-open"),
+            UseShellExecute = false
+        };
+        psi.ArgumentList.Add(fullDir);
+        startInfo = psi;
+        return true;
+    }
+
+    private static bool TryNormalizeLocalPath(string? rawPath, out string fullPath, out string? errorMessage)
+    {
+        fullPath = string.Empty;
+        errorMessage = null;
+
+        if (string.IsNullOrWhiteSpace(rawPath))
+        {
+            errorMessage = Loc.T(LKeys.Shell_EmptyPath);
+            return false;
+        }
+
+        if (rawPath.IndexOfAny(UnsafePathControlChars) >= 0)
+        {
+            errorMessage = Loc.T(LKeys.Shell_PathMissing);
+            return false;
+        }
+
+        try
+        {
+            fullPath = Path.GetFullPath(rawPath.Trim());
+            return true;
+        }
+        catch (Exception ex) when (ex is ArgumentException or NotSupportedException or PathTooLongException)
+        {
+            errorMessage = Loc.F(LKeys.Shell_RevealFailed, ex.Message);
             return false;
         }
     }

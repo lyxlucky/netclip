@@ -93,6 +93,11 @@ public sealed class WindowsGlobalHotkeyService : IGlobalHotkeyService
 
                 lock (_lock)
                 {
+                    if (_disposed)
+                    {
+                        return new HotkeyRegistrationResult(false, Loc.T(LKeys.Windows_Hotkey_Disposed));
+                    }
+
                     if (_actionToId.TryGetValue(actionId, out var existingId))
                     {
                         if (_actionToBinding.TryGetValue(actionId, out var prev))
@@ -123,11 +128,25 @@ public sealed class WindowsGlobalHotkeyService : IGlobalHotkeyService
                 var gestureLabel = AppSettings.FormatHotkey(modifiers, key);
                 if (_native.RegisterHotKey(hwnd, targetId, nativeModifiers, vk, out var err))
                 {
+                    var disposedDuringRegister = false;
                     lock (_lock)
                     {
-                        _actionToId[actionId] = targetId;
-                        _idToAction[targetId] = actionId;
-                        _actionToBinding[actionId] = (nativeModifiers, vk);
+                        if (_disposed)
+                        {
+                            disposedDuringRegister = true;
+                        }
+                        else
+                        {
+                            _actionToId[actionId] = targetId;
+                            _idToAction[targetId] = actionId;
+                            _actionToBinding[actionId] = (nativeModifiers, vk);
+                        }
+                    }
+
+                    if (disposedDuringRegister)
+                    {
+                        _native.UnregisterHotKey(hwnd, targetId);
+                        return new HotkeyRegistrationResult(false, Loc.T(LKeys.Windows_Hotkey_Disposed));
                     }
 
                     _logger.HotkeyRegistered(actionId, gestureLabel, targetId);
@@ -404,12 +423,16 @@ public sealed class WindowsGlobalHotkeyService : IGlobalHotkeyService
 
     public void Dispose()
     {
-        if (_disposed)
+        lock (_lock)
         {
-            return;
+            if (_disposed)
+            {
+                return;
+            }
+
+            _disposed = true;
         }
 
-        _disposed = true;
         _messageWindow.HotkeyTriggered -= OnHotkeyTriggered;
         UnregisterAll();
     }

@@ -1430,6 +1430,7 @@ public static class LKeys
     public const string Settings_Nav_StartupWarningAria = "Settings.Nav.StartupWarningAria";
     public const string Settings_Nav_Storage = "Settings.Nav.Storage";
     public const string Settings_Nav_StorageAria = "Settings.Nav.StorageAria";
+    public const string Settings_Ocr_AliyunAkAria = "Settings.Ocr.AliyunAkAria";
     public const string Settings_Ocr_AliyunAkPlaceholder = "Settings.Ocr.AliyunAkPlaceholder";
     public const string Settings_Ocr_AliyunConfigTitle = "Settings.Ocr.AliyunConfigTitle";
     public const string Settings_Ocr_AliyunCredsMissing = "Settings.Ocr.AliyunCredsMissing";
@@ -1445,8 +1446,10 @@ public static class LKeys
     public const string Settings_Ocr_AliyunModeGeneral = "Settings.Ocr.AliyunModeGeneral";
     public const string Settings_Ocr_AliyunServiceEndpointAria = "Settings.Ocr.AliyunServiceEndpointAria";
     public const string Settings_Ocr_AliyunServiceEndpointLabel = "Settings.Ocr.AliyunServiceEndpointLabel";
+    public const string Settings_Ocr_AliyunSkAria = "Settings.Ocr.AliyunSkAria";
     public const string Settings_Ocr_AliyunSkPlaceholder = "Settings.Ocr.AliyunSkPlaceholder";
     public const string Settings_Ocr_AliyunTitle = "Settings.Ocr.AliyunTitle";
+    public const string Settings_Ocr_BaiduApiKeyAria = "Settings.Ocr.BaiduApiKeyAria";
     public const string Settings_Ocr_BaiduApiKeyPlaceholder = "Settings.Ocr.BaiduApiKeyPlaceholder";
     public const string Settings_Ocr_BaiduConfigTitle = "Settings.Ocr.BaiduConfigTitle";
     public const string Settings_Ocr_BaiduCredsMissing = "Settings.Ocr.BaiduCredsMissing";
@@ -1463,6 +1466,7 @@ public static class LKeys
     public const string Settings_Ocr_BaiduLangKor = "Settings.Ocr.BaiduLangKor";
     public const string Settings_Ocr_BaiduModeAccurate = "Settings.Ocr.BaiduModeAccurate";
     public const string Settings_Ocr_BaiduModeStandard = "Settings.Ocr.BaiduModeStandard";
+    public const string Settings_Ocr_BaiduSecretKeyAria = "Settings.Ocr.BaiduSecretKeyAria";
     public const string Settings_Ocr_BaiduSecretPlaceholder = "Settings.Ocr.BaiduSecretPlaceholder";
     public const string Settings_Ocr_BaiduTitle = "Settings.Ocr.BaiduTitle";
     public const string Settings_Ocr_CacheCleared = "Settings.Ocr.CacheCleared";
@@ -1531,7 +1535,9 @@ public static class LKeys
     public const string Settings_Ocr_TencentRegionAria = "Settings.Ocr.TencentRegionAria";
     public const string Settings_Ocr_TencentRegSg = "Settings.Ocr.TencentRegSg";
     public const string Settings_Ocr_TencentRegSh = "Settings.Ocr.TencentRegSh";
+    public const string Settings_Ocr_TencentSecretIdAria = "Settings.Ocr.TencentSecretIdAria";
     public const string Settings_Ocr_TencentSecretIdPlaceholder = "Settings.Ocr.TencentSecretIdPlaceholder";
+    public const string Settings_Ocr_TencentSecretKeyAria = "Settings.Ocr.TencentSecretKeyAria";
     public const string Settings_Ocr_TencentSecretKeyPlaceholder = "Settings.Ocr.TencentSecretKeyPlaceholder";
     public const string Settings_Ocr_TencentTitle = "Settings.Ocr.TencentTitle";
     public const string Settings_Ocr_TestCancelled = "Settings.Ocr.TestCancelled";

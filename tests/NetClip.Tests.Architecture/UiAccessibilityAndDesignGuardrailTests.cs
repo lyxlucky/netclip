@@ -64,6 +64,7 @@ public sealed class UiAccessibilityAndDesignGuardrailTests
             "all modular Settings tab views (General, Hotkeys, Privacy, LanSync, Appearance, Storage, Ocr) must be discovered");
 
         var missingA11y = new List<string>();
+        var hardcodedA11y = new List<string>();
         var missingFluentCombo = new List<string>();
 
         foreach (var fullPath in tabFiles)
@@ -71,13 +72,17 @@ public sealed class UiAccessibilityAndDesignGuardrailTests
             var fileName = Path.GetFileName(fullPath);
             var doc = XDocument.Load(fullPath);
 
-            // 100% WCAG AutomationProperties.Name coverage on interactive form controls
+            // 100% localized WCAG AutomationProperties.Name coverage on interactive form controls
             foreach (var elem in doc.Descendants().Where(e => InteractiveFormControlNames.Contains(e.Name.LocalName)))
             {
-                var autoName = elem.Attributes().FirstOrDefault(a => a.Name.LocalName == "AutomationProperties.Name")?.Value;
+                var autoName = elem.Attributes().FirstOrDefault(a => a.Name.LocalName == "AutomationProperties.Name")?.Value?.Trim();
                 if (string.IsNullOrWhiteSpace(autoName))
                 {
                     missingA11y.Add($"{fileName}: <{elem.Name.LocalName}>");
+                }
+                else if (!(autoName.StartsWith('{') && autoName.EndsWith('}')))
+                {
+                    hardcodedA11y.Add($"{fileName}: <{elem.Name.LocalName} AutomationProperties.Name=\"{autoName}\">");
                 }
             }
 
@@ -93,6 +98,7 @@ public sealed class UiAccessibilityAndDesignGuardrailTests
         }
 
         missingA11y.Should().BeEmpty("every interactive Settings form control must declare AutomationProperties.Name");
+        hardcodedA11y.Should().BeEmpty("Settings AutomationProperties.Name values must use {loc:Tr ...} or bindings instead of hardcoded text");
         missingFluentCombo.Should().BeEmpty("every Settings ComboBox must apply the FluentCombo style class");
     }
 

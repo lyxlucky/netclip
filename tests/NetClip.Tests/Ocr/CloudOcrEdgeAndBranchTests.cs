@@ -230,6 +230,45 @@ public sealed class CloudOcrEdgeAndBranchTests
         encoded.Should().EndWith("%2B%2F%3D");
     }
 
+    [Fact]
+    public async Task BaiduOcrProvider_SurfacesOAuthFailure_WhenTokenAutoRefreshAfter110Fails()
+    {
+        var tokenCalls = 0;
+        var handler = new FakeHttpMessageHandler((req, _) =>
+        {
+            if (req.RequestUri!.AbsolutePath.Contains("/oauth/2.0/token", StringComparison.Ordinal))
+            {
+                tokenCalls++;
+                if (tokenCalls == 1)
+                {
+                    return Task.FromResult(OkToken());
+                }
+
+                // Credentials revoked before auto-refresh -> OAuth fails with invalid_client
+                return Task.FromResult(new HttpResponseMessage(HttpStatusCode.Unauthorized)
+                {
+                    Content = new StringContent("""{"error":"invalid_client","error_description":"unknown client id"}""", Encoding.UTF8, "application/json")
+                });
+            }
+
+            // OCR call reports expired token (110) triggering forceRefresh
+            return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK)
+            {
+                Content = new StringContent("""{"error_code":110,"error_msg":"Access token invalid"}""", Encoding.UTF8, "application/json")
+            });
+        });
+
+        using var http = new HttpClient(handler);
+        var provider = new BaiduOcrProvider(http);
+        var settings = new AppSettings { BaiduOcrApiKey = "revoked_ak", BaiduOcrSecretKey = "revoked_sk" };
+
+        var res = await provider.RecognizeAsync(SmallPng, settings);
+        tokenCalls.Should().Be(2);
+        res.Succeeded.Should().BeFalse();
+        res.ErrorCode.Should().Be("invalid_client", "failed token auto-refresh must surface the real OAuth error instead of stale error 110");
+        res.NoticeMessage.Should().NotBeNullOrWhiteSpace();
+    }
+
     // =========================================================================
     // 2. TencentOcrProvider — Full Error Mapping, Empty Detections & Fault Matrix
     // =========================================================================
