@@ -38,9 +38,19 @@ public static class LanPairingCodeHelper
         var nameBytes = Encoding.UTF8.GetBytes(safeName);
         var keyBytes = Encoding.UTF8.GetBytes(safeKey);
 
-        if (hostBytes.Length > 255 || nameBytes.Length > 255 || keyBytes.Length > 255)
+        if (hostBytes.Length > 255)
         {
-            throw new ArgumentException("Pairing field exceeds maximum length of 255 UTF-8 bytes.");
+            throw new ArgumentException("Pairing field exceeds maximum length of 255 UTF-8 bytes.", nameof(host));
+        }
+
+        if (nameBytes.Length > 255)
+        {
+            throw new ArgumentException("Pairing field exceeds maximum length of 255 UTF-8 bytes.", nameof(deviceName));
+        }
+
+        if (keyBytes.Length > 255)
+        {
+            throw new ArgumentException("Pairing field exceeds maximum length of 255 UTF-8 bytes.", nameof(sharedKey));
         }
 
         // Format: [version=2][port:2][hostLen:1][host][nameLen:1][name][keyLen:1][key][checksum:4]

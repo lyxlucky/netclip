@@ -56,6 +56,7 @@ public static class StoragePathResolver
 
     private static readonly string[] DatabaseFileExtensions = [".db", ".sqlite", ".sqlite3", ".db3"];
     private static readonly byte[] SqliteHeaderMagic = "SQLite format 3\0"u8.ToArray();
+    private static readonly JsonSerializerOptions StoragePointerJsonOptions = new() { WriteIndented = true };
 
     private sealed record StoragePointerConfig(string? CustomDatabasePath);
 
@@ -120,7 +121,7 @@ public static class StoragePathResolver
             {
                 if (!TryResolveCustomDatabaseTarget(rawCustom, out var target, out var resolveError) || target is null)
                 {
-                    throw new ArgumentException(resolveError, nameof(rawCustom));
+                    throw new InvalidOperationException(resolveError);
                 }
 
                 return new ResolvedStoragePaths(
@@ -453,7 +454,7 @@ public static class StoragePathResolver
 
         var json = JsonSerializer.Serialize(
             new StoragePointerConfig(rawPath.Trim()),
-            new JsonSerializerOptions { WriteIndented = true });
+            StoragePointerJsonOptions);
 
         var tempPath = $"{pointerPath}.{Guid.NewGuid():N}.tmp";
         try

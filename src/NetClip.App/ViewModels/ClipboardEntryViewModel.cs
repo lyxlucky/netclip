@@ -484,11 +484,13 @@ public sealed partial class ClipboardEntryViewModel : ObservableObject, IDisposa
 
     private static readonly Regex HexColorRegex = new(
         @"^#(?:[0-9A-Fa-f]{3}|[0-9A-Fa-f]{6}|[0-9A-Fa-f]{8})$",
-        RegexOptions.Compiled);
+        RegexOptions.Compiled,
+        TimeSpan.FromSeconds(1));
 
     private static readonly Regex RgbColorRegex = new(
         @"^rgba?\(\s*(\d{1,3})\s*,\s*(\d{1,3})\s*,\s*(\d{1,3})(?:\s*,\s*(?:0|1|0?\.\d+))?\s*\)$",
-        RegexOptions.Compiled | RegexOptions.IgnoreCase);
+        RegexOptions.Compiled | RegexOptions.IgnoreCase,
+        TimeSpan.FromSeconds(1));
 
     public static string? TryDetectColorHex(string? text)
     {

@@ -411,7 +411,7 @@ public sealed class BaiduOcrProvider : IOcrProvider
         for (var offset = 0; offset < value.Length; offset += chunkSize)
         {
             var len = Math.Min(chunkSize, value.Length - offset);
-            sb.Append(Uri.EscapeDataString(value.Substring(offset, len)));
+            sb.Append(Uri.EscapeDataString(value.AsSpan(offset, len)));
         }
     }
 

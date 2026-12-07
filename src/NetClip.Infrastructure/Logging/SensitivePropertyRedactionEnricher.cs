@@ -14,7 +14,8 @@ public sealed partial class SensitivePropertyRedactionEnricher : ILogEventEnrich
 
     [GeneratedRegex(
         @"(password|passwd|secret|secretid|secretkey|accesskey|sharedkey|privatekey|apikey|accesstoken|refreshtoken|token|textcontent|previewtext|ocrtext|rawpayload|htmlcontent|rtfcontent|filepaths|clipboardtext|clipboardcontent|rawurl|fullurl|canonicalurl|finalurl|querystring|latexcontent|formulasource|latexexpression|pagetitle|pagedescription)",
-        RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+        RegexOptions.IgnoreCase | RegexOptions.CultureInvariant,
+        matchTimeoutMilliseconds: 1000)]
     private static partial Regex SensitivePropertyNameRegex();
 
     public void Enrich(LogEvent logEvent, ILogEventPropertyFactory propertyFactory)

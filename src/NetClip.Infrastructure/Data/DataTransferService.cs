@@ -312,10 +312,11 @@ public sealed class DataTransferService : IDataTransferService
         try
         {
             var addedImages = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-            using (var archive = ZipFile.Open(tempZipPath, ZipArchiveMode.Create))
+            await using (var archive = await ZipFile.OpenAsync(tempZipPath, ZipArchiveMode.Create, ct).ConfigureAwait(false))
             {
                 var manifestEntry = archive.CreateEntry(ManifestFileName, CompressionLevel.Optimal);
-                await using (var writer = new StreamWriter(manifestEntry.Open(), new UTF8Encoding(false)))
+                await using (var manifestStream = await manifestEntry.OpenAsync(ct).ConfigureAwait(false))
+                await using (var writer = new StreamWriter(manifestStream, new UTF8Encoding(false)))
                 {
                     await writer.WriteAsync(JsonSerializer.Serialize(manifest, JsonOptions)).ConfigureAwait(false);
                 }
@@ -340,7 +341,7 @@ public sealed class DataTransferService : IDataTransferService
                     }
 
                     var zipImg = archive.CreateEntry($"images/{safeImageFileName}", CompressionLevel.NoCompression);
-                    await using var imgStream = zipImg.Open();
+                    await using var imgStream = await zipImg.OpenAsync(ct).ConfigureAwait(false);
                     await imgStream.WriteAsync(bytes, ct).ConfigureAwait(false);
                 }
             }
@@ -553,12 +554,12 @@ public sealed class DataTransferService : IDataTransferService
 
     private async Task<DataImportResult> ImportZipAsync(string zipFilePath, CancellationToken ct)
     {
-        using var archive = ZipFile.OpenRead(zipFilePath);
+        await using var archive = await ZipFile.OpenReadAsync(zipFilePath, ct).ConfigureAwait(false);
         var manifestEntry = archive.GetEntry(ManifestFileName)
                             ?? throw new InvalidDataException(Loc.T(LKeys.Infra_Transfer_ZipMissingManifest));
 
         ExportManifest manifest;
-        await using (var stream = manifestEntry.Open())
+        await using (var stream = await manifestEntry.OpenAsync(ct).ConfigureAwait(false))
         {
             var manifestBytes = await ReadStreamBoundedAsync(stream, MaxManifestBytes, Loc.T(LKeys.Infra_Transfer_ZipManifestTooLarge), ct)
                 .ConfigureAwait(false);

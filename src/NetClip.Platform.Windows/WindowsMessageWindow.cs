@@ -65,13 +65,10 @@ public sealed class WindowsMessageWindow : IDisposable, IWindowsHotkeyWindow
         nint targetHwnd;
         lock (_stateGate)
         {
-            if (_disposed || _hwnd == 0)
-            {
-                throw new ObjectDisposedException(nameof(WindowsMessageWindow));
-            }
+            ObjectDisposedException.ThrowIf(_disposed || _hwnd == 0, nameof(WindowsMessageWindow));
 
             targetHwnd = _hwnd;
-            if (Thread.CurrentThread.ManagedThreadId == _thread.ManagedThreadId)
+            if (Environment.CurrentManagedThreadId == _thread.ManagedThreadId)
             {
                 return action(targetHwnd);
             }
@@ -81,10 +78,7 @@ public sealed class WindowsMessageWindow : IDisposable, IWindowsHotkeyWindow
         bool posted;
         lock (_stateGate)
         {
-            if (_disposed || _hwnd == 0)
-            {
-                throw new ObjectDisposedException(nameof(WindowsMessageWindow));
-            }
+            ObjectDisposedException.ThrowIf(_disposed || _hwnd == 0, nameof(WindowsMessageWindow));
 
             targetHwnd = _hwnd;
             _pendingActions.Enqueue(shutdownError =>
@@ -291,7 +285,7 @@ public sealed class WindowsMessageWindow : IDisposable, IWindowsHotkeyWindow
         if (hwndToClose != 0)
         {
             Win32Api.PostMessageW(hwndToClose, Win32Api.WM_CLOSE, 0, 0);
-            if (Thread.CurrentThread.ManagedThreadId != _thread.ManagedThreadId)
+            if (Environment.CurrentManagedThreadId != _thread.ManagedThreadId)
             {
                 _thread.Join(TimeSpan.FromSeconds(2));
             }

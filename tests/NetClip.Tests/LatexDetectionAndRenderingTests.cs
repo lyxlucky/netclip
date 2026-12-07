@@ -7,8 +7,8 @@ using NetClip.Core.Services;
 using NetClip.Infrastructure.Data;
 using NetClip.Infrastructure.Storage;
 using NetClip.TestKit.Harness;
-using SkiaSharp;
 using NetClip.TestKit.Traits;
+using SkiaSharp;
 using Xunit;
 
 namespace NetClip.Tests;

@@ -39,11 +39,14 @@ jobs:
           "semver=$semver" | Out-File -FilePath $env:GITHUB_OUTPUT -Append
           "assembly=$coreVer.0" | Out-File -FilePath $env:GITHUB_OUTPUT -Append
 
-      - name: Restore, audit, build & run layered tests (WarningsAsErrors)
+      - name: Restore, audit, format check, build & run layered tests (WarningsAsErrors)
         shell: pwsh
         run: |
+          $ErrorActionPreference = 'Stop'
+          $PSNativeCommandUseErrorActionPreference = $true
           dotnet restore NetClip.sln
-          dotnet list NetClip.sln package --vulnerable --include-transitive
+          ./scripts/lint.ps1 -Mode Audit -NoRestore
+          dotnet format NetClip.sln --verify-no-changes --no-restore
           dotnet build NetClip.sln --configuration Release --no-restore -p:TreatWarningsAsErrors=true
           ./scripts/test.ps1 -Configuration Release -NoBuild
 

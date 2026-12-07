@@ -36,14 +36,14 @@ public static class GlassAppearanceHelper
             return BlurIntensityTier.High;
         }
 
-        if (blurIntensity.Contains("低", StringComparison.Ordinal) ||
+        if (blurIntensity.Contains('低', StringComparison.Ordinal) ||
             blurIntensity.Contains("8px", StringComparison.OrdinalIgnoreCase) ||
             blurIntensity.Contains("low", StringComparison.OrdinalIgnoreCase))
         {
             return BlurIntensityTier.Low;
         }
 
-        if (blurIntensity.Contains("中", StringComparison.Ordinal) ||
+        if (blurIntensity.Contains('中', StringComparison.Ordinal) ||
             blurIntensity.Contains("16px", StringComparison.OrdinalIgnoreCase) ||
             blurIntensity.Contains("medium", StringComparison.OrdinalIgnoreCase))
         {

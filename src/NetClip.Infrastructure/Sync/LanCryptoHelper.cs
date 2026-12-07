@@ -360,8 +360,10 @@ public static class LanCryptoHelper
             throw new ArgumentException("Invalid master key length.", nameof(masterKey32));
         if (ecdheSharedSecret.Length == 0)
             throw new ArgumentException("Invalid ECDHE secret.", nameof(ecdheSharedSecret));
-        if (clientChallenge16.Length != ChallengeSize || serverChallenge16.Length != ChallengeSize)
-            throw new ArgumentException("Invalid handshake challenge length.");
+        if (clientChallenge16.Length != ChallengeSize)
+            throw new ArgumentException("Invalid handshake challenge length.", nameof(clientChallenge16));
+        if (serverChallenge16.Length != ChallengeSize)
+            throw new ArgumentException("Invalid handshake challenge length.", nameof(serverChallenge16));
         if (keyId8.Length != KeyIdSize)
             throw new ArgumentException("Invalid KeyId length.", nameof(keyId8));
 

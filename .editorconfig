@@ -1,0 +1,244 @@
+# EditorConfig for NetClip (.NET 10 + Avalonia)
+# https://editorconfig.org
+
+root = true
+
+# ==============================================================================
+# Global defaults
+# ==============================================================================
+[*]
+charset = utf-8
+end_of_line = lf
+indent_style = space
+indent_size = 4
+trim_trailing_whitespace = true
+insert_final_newline = true
+
+[*.{axaml,xaml,csproj,props,targets,runsettings,json,yml,yaml,xml,manifest}]
+indent_size = 2
+
+[*.{ps1,psm1,psd1,iss,isl}]
+indent_size = 4
+end_of_line = crlf
+
+[*.sln]
+end_of_line = crlf
+
+[*.md]
+trim_trailing_whitespace = false
+
+[.husky/*]
+end_of_line = lf
+
+# ==============================================================================
+# C# coding conventions & Roslyn analyzer rules
+# ==============================================================================
+[*.cs]
+# Indentation & formatting
+csharp_indent_case_contents = true
+csharp_indent_switch_labels = true
+csharp_new_line_before_open_brace = all
+csharp_new_line_before_else = true
+csharp_new_line_before_catch = true
+csharp_new_line_before_finally = true
+csharp_new_line_before_members_in_object_initializers = true
+csharp_new_line_before_members_in_anonymous_types = true
+csharp_preserve_single_line_statements = true
+csharp_preserve_single_line_blocks = true
+csharp_space_after_cast = false
+csharp_space_after_keywords_in_control_flow_statements = true
+csharp_space_between_method_declaration_parameter_list_parentheses = false
+csharp_space_between_method_call_parameter_list_parentheses = false
+
+# Namespace & using directives
+csharp_style_namespace_declarations = file_scoped:error
+csharp_using_directive_placement = outside_namespace:error
+dotnet_sort_system_directives_first = true
+dotnet_separate_import_directive_groups = false
+
+# var preferences
+csharp_style_var_for_built_in_types = true:suggestion
+csharp_style_var_when_type_is_apparent = true:suggestion
+csharp_style_var_elsewhere = true:suggestion
+
+# Code style preferences
+csharp_prefer_braces = true:suggestion
+dotnet_style_qualification_for_field = false:warning
+dotnet_style_qualification_for_property = false:warning
+dotnet_style_qualification_for_method = false:warning
+dotnet_style_qualification_for_event = false:warning
+dotnet_style_predefined_type_for_locals_parameters_members = true:warning
+dotnet_style_predefined_type_for_member_access = true:warning
+csharp_style_prefer_is_null_check_over_reference_equality_method = true:suggestion
+csharp_style_prefer_switch_expression = true:suggestion
+csharp_style_prefer_pattern_matching = true:suggestion
+csharp_style_prefer_not_pattern = true:suggestion
+csharp_style_prefer_null_check_over_type_check = true:suggestion
+
+# ==============================================================================
+# Naming conventions
+# ==============================================================================
+# Explicitly enable IDE1006 during CLI dotnet build (EnforceCodeStyleInBuild=true)
+dotnet_diagnostic.IDE1006.severity = warning
+
+dotnet_naming_style.interface_prefix_style.required_prefix = I
+dotnet_naming_style.interface_prefix_style.capitalization = pascal_case
+
+dotnet_naming_style.pascal_case_style.capitalization = pascal_case
+
+dotnet_naming_style.underscore_camel_case_style.required_prefix = _
+dotnet_naming_style.underscore_camel_case_style.capitalization = camel_case
+
+# 1. Interfaces must start with 'I'
+dotnet_naming_symbols.interfaces.applicable_kinds = interface
+dotnet_naming_symbols.interfaces.applicable_accessibilities = *
+dotnet_naming_rule.interfaces_must_start_with_i.symbols = interfaces
+dotnet_naming_rule.interfaces_must_start_with_i.style = interface_prefix_style
+dotnet_naming_rule.interfaces_must_start_with_i.severity = error
+
+# 2. Constants: PascalCase
+dotnet_naming_symbols.constants.applicable_kinds = field
+dotnet_naming_symbols.constants.applicable_accessibilities = *
+dotnet_naming_symbols.constants.required_modifiers = const
+dotnet_naming_rule.constants_should_be_pascal_case.symbols = constants
+dotnet_naming_rule.constants_should_be_pascal_case.style = pascal_case_style
+dotnet_naming_rule.constants_should_be_pascal_case.severity = warning
+
+# 3. Static readonly fields: PascalCase
+dotnet_naming_symbols.static_readonly_fields.applicable_kinds = field
+dotnet_naming_symbols.static_readonly_fields.applicable_accessibilities = *
+dotnet_naming_symbols.static_readonly_fields.required_modifiers = static, readonly
+dotnet_naming_rule.static_readonly_fields_should_be_pascal_case.symbols = static_readonly_fields
+dotnet_naming_rule.static_readonly_fields_should_be_pascal_case.style = pascal_case_style
+dotnet_naming_rule.static_readonly_fields_should_be_pascal_case.severity = warning
+
+# 4. Private instance / mutable static fields: _camelCase
+dotnet_naming_symbols.private_fields.applicable_kinds = field
+dotnet_naming_symbols.private_fields.applicable_accessibilities = private, private_protected
+dotnet_naming_rule.private_fields_must_be_underscore_camel_case.symbols = private_fields
+dotnet_naming_rule.private_fields_must_be_underscore_camel_case.style = underscore_camel_case_style
+dotnet_naming_rule.private_fields_must_be_underscore_camel_case.severity = error
+
+# 5. Types, properties, methods: PascalCase
+dotnet_naming_symbols.types_and_members.applicable_kinds = class, struct, enum, delegate, property, method, event
+dotnet_naming_symbols.types_and_members.applicable_accessibilities = *
+dotnet_naming_rule.types_and_members_should_be_pascal_case.symbols = types_and_members
+dotnet_naming_rule.types_and_members_should_be_pascal_case.style = pascal_case_style
+dotnet_naming_rule.types_and_members_should_be_pascal_case.severity = warning
+
+# ==============================================================================
+# .NET 10 Built-in Roslyn Analyzers (CA* / SYSLIB*)
+# ==============================================================================
+# Avalonia UI & ViewModel layers rely on SynchronizationContext; keep ConfigureAwait opt-in
+dotnet_diagnostic.CA2007.severity = none
+# Forward CancellationToken where supported (advisory)
+dotnet_diagnostic.CA2016.severity = suggestion
+# Prefer [LoggerMessage] source-generated logging (ratcheted by architecture test)
+dotnet_diagnostic.CA1848.severity = suggestion
+# Prefer [LibraryImport] over [DllImport] (gradual P/Invoke migration)
+dotnet_diagnostic.SYSLIB1054.severity = suggestion
+# Avalonia Application / singleton services clean up via app shutdown lifecycle
+dotnet_diagnostic.CA1001.severity = suggestion
+# Legacy public/internal methods with optional trailing ILogger/callback after CancellationToken
+dotnet_diagnostic.CA1068.severity = suggestion
+# Locale-neutral formatting advisory (e.g., Serilog File sink configuration)
+dotnet_diagnostic.CA1305.severity = suggestion
+# Domain naming exceptions (SequentialPasteQueue, *EventArgs, *Delegate, LKeys.*Ex)
+dotnet_diagnostic.CA1711.severity = none
+# C#-only codebase; no VB.NET reserved keyword conflicts
+dotnet_diagnostic.CA1716.severity = none
+# Allow SyntaxTokenKind.String enum member
+dotnet_diagnostic.CA1720.severity = none
+# Allow explicit self-documenting default property initializers (= false / = 0)
+dotnet_diagnostic.CA1805.severity = none
+# Avalonia compiled bindings require instance properties on ViewModels
+dotnet_diagnostic.CA1822.severity = suggestion
+# Micro-optimization advisories
+dotnet_diagnostic.CA1826.severity = suggestion
+dotnet_diagnostic.CA1859.severity = suggestion
+dotnet_diagnostic.CA1873.severity = suggestion
+
+# ==============================================================================
+# Meziantou.Analyzer calibration
+# (Security, ReDoS MA0009, MA0002, MA0015, MA0140, MA0147, etc. remain active warnings)
+# ==============================================================================
+dotnet_diagnostic.MA0004.severity = none
+dotnet_diagnostic.MA0006.severity = none
+dotnet_diagnostic.MA0008.severity = none
+dotnet_diagnostic.MA0011.severity = suggestion
+dotnet_diagnostic.MA0016.severity = suggestion
+dotnet_diagnostic.MA0023.severity = suggestion
+dotnet_diagnostic.MA0046.severity = none
+dotnet_diagnostic.MA0048.severity = none
+dotnet_diagnostic.MA0051.severity = suggestion
+dotnet_diagnostic.MA0158.severity = suggestion
+
+# ==============================================================================
+# AsyncFixer calibration
+# (AsyncFixer02 blocking calls, 03/04/05/06 async traps remain active warnings in src/)
+# ==============================================================================
+dotnet_diagnostic.AsyncFixer01.severity = suggestion
+
+# ==============================================================================
+# IDisposableAnalyzers calibration
+# (IDISP002, 005, 009, 010, 012, 014, 015, 017, 025 remain active warnings in src/)
+# ==============================================================================
+dotnet_diagnostic.IDISP001.severity = suggestion
+dotnet_diagnostic.IDISP003.severity = suggestion
+dotnet_diagnostic.IDISP004.severity = suggestion
+dotnet_diagnostic.IDISP006.severity = suggestion
+dotnet_diagnostic.IDISP007.severity = suggestion
+dotnet_diagnostic.IDISP008.severity = suggestion
+dotnet_diagnostic.IDISP011.severity = suggestion
+dotnet_diagnostic.IDISP013.severity = suggestion
+dotnet_diagnostic.IDISP016.severity = suggestion
+
+# ==============================================================================
+# Path-specific NetClip exemptions
+# ==============================================================================
+
+# Localization key constants (Section_Key convention)
+[src/NetClip.Core/Localization/LKeys.cs]
+dotnet_diagnostic.CA1707.severity = none
+
+# Win32 P/Invoke constants & native COM/interop signatures (WM_*, VK_*, CF_*, IAccessible::acc*)
+[src/NetClip.Platform.Windows/Native/**.cs]
+dotnet_diagnostic.CA1707.severity = none
+dotnet_diagnostic.IDE1006.severity = none
+
+# CSharpMath.Rendering.FrontEnd.Path.Dispose() is abstract; cannot call base.Dispose()
+[src/NetClip.App/Services/Latex/SkiaLatexGraphicsContext.cs]
+dotnet_diagnostic.IDISP010.severity = none
+
+# Avalonia Application entry class convention (NetClip.App.App) & UI event delegates
+[src/NetClip.App/App.axaml.cs]
+dotnet_diagnostic.MA0049.severity = none
+dotnet_diagnostic.MA0147.severity = none
+
+# Avalonia Views & Controls: allow UI event handler async void delegates
+[src/NetClip.App/{Views,Controls}/**.cs]
+dotnet_diagnostic.MA0147.severity = none
+
+# Tests & Benchmarks: relax high-noise production rules
+[{tests,benchmarks}/**.cs]
+dotnet_diagnostic.CA1707.severity = none
+dotnet_diagnostic.CA2007.severity = none
+dotnet_diagnostic.CA1822.severity = none
+dotnet_diagnostic.CA1062.severity = none
+dotnet_diagnostic.CA1852.severity = none
+dotnet_diagnostic.CA1031.severity = none
+dotnet_diagnostic.IDE0058.severity = none
+dotnet_diagnostic.CA1310.severity = none
+dotnet_diagnostic.CA1513.severity = none
+dotnet_diagnostic.CA1806.severity = none
+dotnet_diagnostic.CA1861.severity = none
+dotnet_diagnostic.CA2012.severity = none
+dotnet_diagnostic.AsyncFixer02.severity = none
+dotnet_diagnostic.MA0002.severity = none
+dotnet_diagnostic.MA0009.severity = none
+dotnet_diagnostic.MA0060.severity = none
+dotnet_diagnostic.MA0074.severity = none
+dotnet_diagnostic.MA0100.severity = none
+dotnet_diagnostic.MA0134.severity = none
+dotnet_diagnostic.IDISP002.severity = none
+dotnet_diagnostic.IDISP017.severity = none

@@ -67,7 +67,7 @@ function Resolve-IsccExecutable {
                 }
             }
             catch {
-                # Ignore missing InstallLocation
+                Write-Verbose "Skipping registry key '$regPath': $($_.Exception.Message)"
             }
         }
     }

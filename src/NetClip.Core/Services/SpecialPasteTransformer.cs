@@ -39,13 +39,19 @@ public enum SpecialPasteTransform
 /// </summary>
 public static partial class SpecialPasteTransformer
 {
-    [GeneratedRegex(@"[\r\n]+", RegexOptions.CultureInvariant)]
+    private static readonly System.Text.Json.JsonSerializerOptions IndentedRelaxedJsonOptions = new()
+    {
+        WriteIndented = true,
+        Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping
+    };
+
+    [GeneratedRegex(@"[\r\n]+", RegexOptions.CultureInvariant, matchTimeoutMilliseconds: 1000)]
     private static partial Regex LineBreakRegex();
 
-    [GeneratedRegex(@"[^a-zA-Z0-9\p{L}]+", RegexOptions.CultureInvariant)]
+    [GeneratedRegex(@"[^a-zA-Z0-9\p{L}]+", RegexOptions.CultureInvariant, matchTimeoutMilliseconds: 1000)]
     private static partial Regex WordSplitRegex();
 
-    [GeneratedRegex(@"[^a-z0-9]+", RegexOptions.CultureInvariant)]
+    [GeneratedRegex(@"[^a-z0-9]+", RegexOptions.CultureInvariant, matchTimeoutMilliseconds: 1000)]
     private static partial Regex SlugInvalidRegex();
 
     public static bool IsDynamicGenerator(SpecialPasteTransform transform)
@@ -137,11 +143,7 @@ public static partial class SpecialPasteTransformer
                 using var doc = System.Text.Json.JsonDocument.Parse(trimmed);
                 return System.Text.Json.JsonSerializer.Serialize(
                     doc.RootElement,
-                    new System.Text.Json.JsonSerializerOptions
-                    {
-                        WriteIndented = true,
-                        Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping
-                    });
+                    IndentedRelaxedJsonOptions);
             }
             catch
             {

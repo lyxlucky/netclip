@@ -398,6 +398,6 @@ public static partial class AppSettingsSanitizer
         return OcrProviderMetadata.DefaultAliyunEndpoint;
     }
 
-    [GeneratedRegex(@"^#([0-9A-F]{6}|[0-9A-F]{8})$", RegexOptions.CultureInvariant)]
+    [GeneratedRegex(@"^#([0-9A-F]{6}|[0-9A-F]{8})$", RegexOptions.CultureInvariant, matchTimeoutMilliseconds: 1000)]
     private static partial Regex HexColorRegex();
 }

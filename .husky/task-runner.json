@@ -1,0 +1,48 @@
+{
+  "$schema": "https://alirezanet.github.io/Husky.Net/schema.json",
+  "tasks": [
+    {
+      "name": "dotnet-format-staged",
+      "group": "pre-commit",
+      "command": "dotnet",
+      "args": [
+        "format",
+        "NetClip.sln",
+        "--verify-no-changes",
+        "--no-restore",
+        "--include",
+        "${staged}"
+      ],
+      "include": [
+        "**/*.cs"
+      ]
+    },
+    {
+      "name": "staged-encoding-and-eol-check",
+      "group": "pre-commit",
+      "command": "dotnet",
+      "args": [
+        "husky",
+        "exec",
+        ".husky/csx/check-staged-files.csx",
+        "--args",
+        "${staged}"
+      ],
+      "include": [
+        "**/*.cs",
+        "**/*.axaml"
+      ]
+    },
+    {
+      "name": "commit-message-linter",
+      "command": "dotnet",
+      "args": [
+        "husky",
+        "exec",
+        ".husky/csx/commit-lint.csx",
+        "--args",
+        "${args}"
+      ]
+    }
+  ]
+}

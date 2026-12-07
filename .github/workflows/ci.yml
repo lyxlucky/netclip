@@ -11,7 +11,7 @@ permissions:
 
 jobs:
   build-and-test:
-    name: Build, Audit, Test & Coverage Gate (Windows .NET 10)
+    name: Build, Audit, Compliance, Test & Coverage Gate (Windows .NET 10)
     runs-on: windows-latest
 
     steps:
@@ -23,16 +23,28 @@ jobs:
         with:
           dotnet-version: '10.0.x'
 
-      - name: Restore local dotnet tools (ReportGenerator)
+      - name: Restore local dotnet tools (ReportGenerator & Husky)
         run: dotnet tool restore
 
-      - name: Restore NuGet dependencies
+      - name: Restore NuGet dependencies (with NuGetAudit enforcement)
         run: dotnet restore NetClip.sln
 
-      - name: Audit vulnerable NuGet packages
-        run: dotnet list NetClip.sln package --vulnerable --include-transitive
+      - name: Enforce zero vulnerable NuGet packages (Audit gate)
+        shell: pwsh
+        run: ./scripts/lint.ps1 -Mode Audit -NoRestore
 
-      - name: Build solution (Release, WarningsAsErrors, incl. Benchmarks)
+      - name: Verify C# formatting (dotnet format)
+        run: dotnet format NetClip.sln --verify-no-changes --no-restore
+
+      - name: Lint PowerShell scripts (PSScriptAnalyzer)
+        shell: pwsh
+        run: |
+          if (-not (Get-Module -ListAvailable -Name PSScriptAnalyzer)) {
+            Install-Module -Name PSScriptAnalyzer -Scope CurrentUser -Force -Repository PSGallery
+          }
+          ./scripts/lint.ps1 -Mode Scripts
+
+      - name: Build solution (Release, WarningsAsErrors, EnforceCodeStyleInBuild, incl. Benchmarks)
         run: dotnet build NetClip.sln --configuration Release --no-restore -p:TreatWarningsAsErrors=true
 
       - name: Run layered tests, aggregate coverage & enforce gates

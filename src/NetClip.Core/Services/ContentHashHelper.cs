@@ -81,30 +81,30 @@ public static class ContentHashHelper
             case ClipboardContentType.Text:
                 return BuildCompactTextPreview(payload.TextContent, maxLength);
             case ClipboardContentType.Image:
-            {
-                var dims = payload.ImageWidth is > 0 && payload.ImageHeight is > 0
-                    ? $"{payload.ImageWidth} × {payload.ImageHeight}"
-                    : Loc.T(LKeys.Core_Payload_UnknownDimensions);
-                var kb = (payload.ImagePngBytes?.Length ?? 0) / 1024.0;
-                return Loc.F(LKeys.Core_Payload_ImagePreview, dims, kb);
-            }
+                {
+                    var dims = payload.ImageWidth is > 0 && payload.ImageHeight is > 0
+                        ? $"{payload.ImageWidth} × {payload.ImageHeight}"
+                        : Loc.T(LKeys.Core_Payload_UnknownDimensions);
+                    var kb = (payload.ImagePngBytes?.Length ?? 0) / 1024.0;
+                    return Loc.F(LKeys.Core_Payload_ImagePreview, dims, kb);
+                }
             case ClipboardContentType.Files:
-            {
-                if (payload.FilePaths.Count == 0)
                 {
-                    return Loc.T(LKeys.Core_Payload_EmptyFileList);
-                }
+                    if (payload.FilePaths.Count == 0)
+                    {
+                        return Loc.T(LKeys.Core_Payload_EmptyFileList);
+                    }
 
-                var firstName = Path.GetFileName(payload.FilePaths[0].TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar));
-                if (string.IsNullOrWhiteSpace(firstName))
-                {
-                    firstName = payload.FilePaths[0];
-                }
+                    var firstName = Path.GetFileName(payload.FilePaths[0].TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar));
+                    if (string.IsNullOrWhiteSpace(firstName))
+                    {
+                        firstName = payload.FilePaths[0];
+                    }
 
-                return payload.FilePaths.Count == 1
-                    ? firstName
-                    : Loc.F(LKeys.Core_Payload_MultiFilesPreview, firstName, payload.FilePaths.Count);
-            }
+                    return payload.FilePaths.Count == 1
+                        ? firstName
+                        : Loc.F(LKeys.Core_Payload_MultiFilesPreview, firstName, payload.FilePaths.Count);
+                }
             default:
                 return string.Empty;
         }

@@ -1277,6 +1277,9 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
 
         _richSourceCts?.Cancel();
         _richSourceCts?.Dispose();
+        _fileInspectCts?.Cancel();
+        _fileInspectCts?.Dispose();
+        _fileInspectCts = null;
         _richSourceCts = CancellationTokenSource.CreateLinkedTokenSource(ct);
         var token = _richSourceCts.Token;
 
@@ -1996,6 +1999,18 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
 
     // --- Detail Editor (_1) Transform & Save Commands ---
 
+    private static readonly JsonSerializerOptions IndentedRelaxedJsonOptions = new()
+    {
+        WriteIndented = true,
+        Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping
+    };
+
+    private static readonly JsonSerializerOptions CompactRelaxedJsonOptions = new()
+    {
+        WriteIndented = false,
+        Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping
+    };
+
     [RelayCommand]
     private void FormatJson()
     {
@@ -2003,11 +2018,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         try
         {
             using var doc = JsonDocument.Parse(EditBufferText);
-            EditBufferText = JsonSerializer.Serialize(doc.RootElement, new JsonSerializerOptions
-            {
-                WriteIndented = true,
-                Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping
-            });
+            EditBufferText = JsonSerializer.Serialize(doc.RootElement, IndentedRelaxedJsonOptions);
             ShowTransientStatus(Loc.T(LKeys.MainVm_JsonFormatted));
         }
         catch (JsonException)
@@ -2023,11 +2034,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         try
         {
             using var doc = JsonDocument.Parse(EditBufferText);
-            EditBufferText = JsonSerializer.Serialize(doc.RootElement, new JsonSerializerOptions
-            {
-                WriteIndented = false,
-                Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping
-            });
+            EditBufferText = JsonSerializer.Serialize(doc.RootElement, CompactRelaxedJsonOptions);
             ShowTransientStatus(Loc.T(LKeys.MainVm_MinifiedJson));
         }
         catch (JsonException)
@@ -2044,10 +2051,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
     private void EscapeJsonString()
     {
         if (string.IsNullOrEmpty(EditBufferText)) return;
-        EditBufferText = JsonSerializer.Serialize(EditBufferText, new JsonSerializerOptions
-        {
-            Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping
-        });
+        EditBufferText = JsonSerializer.Serialize(EditBufferText, CompactRelaxedJsonOptions);
         ShowTransientStatus(Loc.T(LKeys.MainVm_EscapedJson));
     }
 
@@ -2889,6 +2893,9 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         _statusCts?.Dispose();
         _richSourceCts?.Cancel();
         _richSourceCts?.Dispose();
+        _fileInspectCts?.Cancel();
+        _fileInspectCts?.Dispose();
+        _fileInspectCts = null;
         lock (_timerLock)
         {
             _undoBannerTimer?.Dispose();

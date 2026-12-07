@@ -8,6 +8,7 @@ public static partial class SemanticClassifier
 {
     private const int MaxJsonParseChars = 512 * 1024;
     private const int MaxHeuristicScanChars = 16 * 1024;
+    private static readonly char[] SourceAppFilterSeparators = [',', ';', '/'];
 
     private static readonly Regex SafeCodeKeywordRegex = new(
         @"\b((public|private|internal|protected|export)\s+((sealed|abstract|partial|static|async|default)\s+)*(class|record|interface|struct|function|const|void|Task)|function\s+\w+|const\s+\w+\s*=|SELECT\s+[^\r\n]{1,200}\s+FROM|import\s+[^\r\n]{1,200}\s+from|def\s+\w+\(|namespace\s+[\w\.]+)",
@@ -94,7 +95,7 @@ public static partial class SemanticClassifier
             if (!string.IsNullOrWhiteSpace(rule.SourceAppFilter))
             {
                 var allowed = rule.SourceAppFilter
-                    .Split(new[] { ',', ';', '/' }, StringSplitOptions.RemoveEmptyEntries)
+                    .Split(SourceAppFilterSeparators, StringSplitOptions.RemoveEmptyEntries)
                     .Select(s => s.Trim());
                 if (!allowed.Any(a => sourceApp.Contains(a, StringComparison.OrdinalIgnoreCase)))
                 {

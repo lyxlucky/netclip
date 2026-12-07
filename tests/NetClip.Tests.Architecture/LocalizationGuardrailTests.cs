@@ -143,8 +143,8 @@ public sealed partial class LocalizationGuardrailTests
             }
         }
 
-        totalRefs.Should().BeGreaterThan(100, "the UI must actively bind through {loc:Tr ...}");
-        missingRefs.Should().BeEmpty("every {loc:Tr Key} markup extension in AXAML must reference an existing catalog key");
+        totalRefs.Should().BeGreaterThan(100, "the UI must actively bind through {{loc:Tr ...}}");
+        missingRefs.Should().BeEmpty("every {{loc:Tr Key}} markup extension in AXAML must reference an existing catalog key");
     }
 
     [Fact]
@@ -191,7 +191,7 @@ public sealed partial class LocalizationGuardrailTests
             }
         }
 
-        violations.Should().BeEmpty("user-facing AXAML attributes must use {loc:Tr ...} or localized bindings instead of hardcoded CJK text");
+        violations.Should().BeEmpty("user-facing AXAML attributes must use {{loc:Tr ...}} or localized bindings instead of hardcoded CJK text");
     }
 
     private static Dictionary<string, string> LoadCatalog(string fileName)

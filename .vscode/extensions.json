@@ -1,0 +1,8 @@
+{
+  "recommendations": [
+    "ms-dotnettools.csdevkit",
+    "AvaloniaTeam.vscode-avalonia",
+    "editorconfig.editorconfig",
+    "ms-vscode.powershell"
+  ]
+}

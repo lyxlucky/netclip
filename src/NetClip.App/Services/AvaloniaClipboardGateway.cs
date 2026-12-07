@@ -205,40 +205,40 @@ public sealed class AvaloniaClipboardGateway : IClipboardGateway
                         return true;
 
                     case ClipboardContentType.Files:
-                    {
-                        var storageProvider = topLevel!.StorageProvider;
-                        var items = new List<IStorageItem>();
-                        foreach (var path in entry.FilePaths)
                         {
-                            if (File.Exists(path))
+                            var storageProvider = topLevel!.StorageProvider;
+                            var items = new List<IStorageItem>();
+                            foreach (var path in entry.FilePaths)
                             {
-                                var file = await storageProvider.TryGetFileFromPathAsync(path);
-                                if (file is not null) items.Add(file);
+                                if (File.Exists(path))
+                                {
+                                    var file = await storageProvider.TryGetFileFromPathAsync(path);
+                                    if (file is not null) items.Add(file);
+                                }
+                                else if (Directory.Exists(path))
+                                {
+                                    var folder = await storageProvider.TryGetFolderFromPathAsync(path);
+                                    if (folder is not null) items.Add(folder);
+                                }
                             }
-                            else if (Directory.Exists(path))
+
+                            if (items.Count > 0)
                             {
-                                var folder = await storageProvider.TryGetFolderFromPathAsync(path);
-                                if (folder is not null) items.Add(folder);
+                                await clipboard.SetFilesAsync(items);
+                                await clipboard.FlushAsync();
+                                return true;
                             }
-                        }
 
-                        if (items.Count > 0)
-                        {
-                            await clipboard.SetFilesAsync(items);
-                            await clipboard.FlushAsync();
-                            return true;
-                        }
+                            // Fallback to paths as text if files were moved/deleted
+                            if (!string.IsNullOrWhiteSpace(entry.TextContent))
+                            {
+                                await clipboard.SetTextAsync(entry.TextContent);
+                                await clipboard.FlushAsync();
+                                return true;
+                            }
 
-                        // Fallback to paths as text if files were moved/deleted
-                        if (!string.IsNullOrWhiteSpace(entry.TextContent))
-                        {
-                            await clipboard.SetTextAsync(entry.TextContent);
-                            await clipboard.FlushAsync();
-                            return true;
+                            return false;
                         }
-
-                        return false;
-                    }
 
                     default:
                         return false;

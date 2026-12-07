@@ -55,7 +55,7 @@ public static class ImageInspectionHelper
         {
             using var fb = bitmap.Lock();
             var stride = fb.RowBytes;
-            var bpp = bitmap.Format == PixelFormat.Bgra8888 || bitmap.Format == PixelFormat.Rgba8888 ? 4 : 4;
+            const int bpp = 4;
             var rowBytes = new byte[stride];
             Marshal.Copy(fb.Address + (py * stride), rowBytes, 0, stride);
             var offset = px * bpp;
@@ -209,7 +209,7 @@ public static class ImageInspectionHelper
             bodySb.Append('\n');
             bodySb.Append(Loc.F(LKeys.Inspector_CodeFoldedNotice, totalLines, totalLines - maxLines));
             gutterSb.Append('\n');
-            gutterSb.Append("…");
+            gutterSb.Append('…');
         }
 
         return (bodySb.ToString(), gutterSb.ToString());

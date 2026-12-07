@@ -94,7 +94,7 @@ public sealed class TencentOcrProvider : IOcrProvider
                 _logger.OcrImagePreprocessed(imageBytes.Length, prepared.Bytes.Length, prepared.Width, prepared.Height, prepared.Format);
             }
 
-            var payloadDict = new Dictionary<string, object>(2)
+            var payloadDict = new Dictionary<string, object>(2, StringComparer.Ordinal)
             {
                 ["ImageBase64"] = Convert.ToBase64String(prepared.Bytes)
             };

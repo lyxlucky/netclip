@@ -299,8 +299,8 @@ public sealed partial class LanPeerPairingViewModel : ObservableObject, IDisposa
             IsEnabled = _editingIsEnabled,
             IsOnline = IsHandshakeVerified,
             LatencyMs = VerifiedLatencyMs,
-            LastErrorCode = IsHandshakeVerified ? null : null,
-            LastErrorMessage = IsHandshakeVerified ? null : null,
+            LastErrorCode = null,
+            LastErrorMessage = null,
             LastAttemptUtc = DateTimeOffset.UtcNow,
             CreatedAtUtc = _editingCreatedAtUtc
         };

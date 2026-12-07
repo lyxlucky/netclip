@@ -8,7 +8,7 @@ param(
     [ValidateSet('Debug', 'Release')]
     [string]$Configuration = 'Release',
 
-    [ValidateSet('All', 'Fast', 'Unit', 'Integration', 'Security', 'Property', 'Snapshot', 'Ui', 'E2E', 'Architecture', 'PlatformWindows', 'Robustness', 'Performance')]
+    [ValidateSet('All', 'Fast', 'Unit', 'Integration', 'Security', 'Property', 'Snapshot', 'Ui', 'E2E', 'Architecture', 'Compliance', 'PlatformWindows', 'Robustness', 'Performance')]
     [string]$Category = 'All',
 
     [switch]$Coverage,
@@ -67,7 +67,7 @@ try {
     $e2eProject = 'tests/NetClip.Tests.E2E/NetClip.Tests.E2E.csproj'
     $e2eDiagDir = Join-Path $resultsRoot 'e2e-diagnostics'
 
-    function Clear-StaleE2EDiagnostics {
+    function Clear-StaleE2EDiagnostic {
         if (Test-Path $e2eDiagDir) {
             Remove-Item -Recurse -Force $e2eDiagDir -ErrorAction SilentlyContinue
         }
@@ -132,7 +132,7 @@ try {
 
             # Phase 2: Real Windows desktop FlaUI E2E suite (runs sequentially after in-process suites to avoid CPU/focus contention)
             if (-not $SkipE2E) {
-                Clear-StaleE2EDiagnostics
+                Clear-StaleE2EDiagnostic
                 Invoke-DotnetTestRun -TargetPath $e2eProject -FilterExpr '' -CollectCoverage:$false
             }
         }
@@ -145,11 +145,14 @@ try {
             Invoke-DotnetTestRun -TargetPath $uiTestsProject -FilterExpr '' -CollectCoverage:$Coverage.IsPresent
         }
         'E2E' {
-            Clear-StaleE2EDiagnostics
+            Clear-StaleE2EDiagnostic
             Invoke-DotnetTestRun -TargetPath $e2eProject -FilterExpr '' -CollectCoverage:$false
         }
         'Architecture' {
             Invoke-DotnetTestRun -TargetPath $archTestsProject -FilterExpr '' -CollectCoverage:$Coverage.IsPresent
+        }
+        'Compliance' {
+            Invoke-DotnetTestRun -TargetPath $archTestsProject -FilterExpr 'Category=Compliance' -CollectCoverage:$Coverage.IsPresent
         }
         'Security' {
             Invoke-DotnetTestRun -TargetPath $coreTestsProject -FilterExpr 'Category=Security' -CollectCoverage:$Coverage.IsPresent

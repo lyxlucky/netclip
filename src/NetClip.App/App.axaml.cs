@@ -943,7 +943,7 @@ public partial class App : Application
             if (_trayPopoverViewModel is not null)
             {
                 _ = RunUiTaskSafelyAsync(
-                    () => _trayPopoverViewModel.ExecuteLatestPlainTextAsync(
+                    async () => _ = await _trayPopoverViewModel.ExecuteLatestPlainTextAsync(
                         allowAutoPaste: targetHwnd != nint.Zero,
                         explicitTargetHwnd: targetHwnd != nint.Zero ? targetHwnd : null),
                     Loc.T(LKeys.App_Ctx_PlainTextLatest));

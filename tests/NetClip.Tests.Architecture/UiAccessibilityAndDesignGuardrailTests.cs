@@ -98,7 +98,7 @@ public sealed class UiAccessibilityAndDesignGuardrailTests
         }
 
         missingA11y.Should().BeEmpty("every interactive Settings form control must declare AutomationProperties.Name");
-        hardcodedA11y.Should().BeEmpty("Settings AutomationProperties.Name values must use {loc:Tr ...} or bindings instead of hardcoded text");
+        hardcodedA11y.Should().BeEmpty("Settings AutomationProperties.Name values must use {{loc:Tr ...}} or bindings instead of hardcoded text");
         missingFluentCombo.Should().BeEmpty("every Settings ComboBox must apply the FluentCombo style class");
     }
 

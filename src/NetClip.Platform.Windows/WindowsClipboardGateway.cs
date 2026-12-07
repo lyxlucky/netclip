@@ -162,97 +162,97 @@ public sealed class WindowsClipboardGateway : IClipboardGateway
 
     private ClipboardPayload? ReadAtomicLocked()
     {
-            // 1. Atomic privacy inspection inside the same clipboard lock
-            if (IsClipboardPrivacyBlockedLocked())
-            {
-                return null;
-            }
+        // 1. Atomic privacy inspection inside the same clipboard lock
+        if (IsClipboardPrivacyBlockedLocked())
+        {
+            return null;
+        }
 
-            var allowLanBroadcast = !IsCloudUploadBlockedLocked();
+        var allowLanBroadcast = !IsCloudUploadBlockedLocked();
 
-            // 2. CF_HDROP (File drop list)
-            if (_native.IsClipboardFormatAvailable(Win32Api.CF_HDROP))
+        // 2. CF_HDROP (File drop list)
+        if (_native.IsClipboardFormatAvailable(Win32Api.CF_HDROP))
+        {
+            var paths = _native.TryReadFileDropList(MaxDropFiles);
+            if (paths is { Length: > 0 })
             {
-                var paths = _native.TryReadFileDropList(MaxDropFiles);
-                if (paths is { Length: > 0 })
+                return new ClipboardPayload
                 {
-                    return new ClipboardPayload
-                    {
-                        ContentType = ClipboardContentType.Files,
-                        FilePaths = paths,
-                        AllowLanBroadcast = false // Local file paths are not LAN-synced
-                    };
-                }
+                    ContentType = ClipboardContentType.Files,
+                    FilePaths = paths,
+                    AllowLanBroadcast = false // Local file paths are not LAN-synced
+                };
             }
+        }
 
-            // 3. Text + optional CF_HTML / CF_RTF BEFORE decorative CF_DIB
-            //    (Excel/Word/PowerPoint publish both CF_UNICODETEXT and a decorative bitmap)
-            if (_native.IsClipboardFormatAvailable(Win32Api.CF_UNICODETEXT))
+        // 3. Text + optional CF_HTML / CF_RTF BEFORE decorative CF_DIB
+        //    (Excel/Word/PowerPoint publish both CF_UNICODETEXT and a decorative bitmap)
+        if (_native.IsClipboardFormatAvailable(Win32Api.CF_UNICODETEXT))
+        {
+            var text = _native.TryReadUnicodeText(MaxSingleFormatBytes);
+            if (!string.IsNullOrWhiteSpace(text))
             {
-                var text = _native.TryReadUnicodeText(MaxSingleFormatBytes);
-                if (!string.IsNullOrWhiteSpace(text))
+                var richFormats = ReadRichFormatsLocked();
+                return new ClipboardPayload
                 {
-                    var richFormats = ReadRichFormatsLocked();
-                    return new ClipboardPayload
-                    {
-                        ContentType = ClipboardContentType.Text,
-                        TextContent = text,
-                        AdditionalFormats = richFormats,
-                        AllowLanBroadcast = allowLanBroadcast
-                    };
-                }
+                    ContentType = ClipboardContentType.Text,
+                    TextContent = text,
+                    AdditionalFormats = richFormats,
+                    AllowLanBroadcast = allowLanBroadcast
+                };
+            }
+        }
+
+        // 4. Native "PNG" format (preserves full 32-bit RGBA alpha transparency)
+        if (_pngFormatId != 0 && _native.IsClipboardFormatAvailable(_pngFormatId))
+        {
+            if (_native.TryReadRawFormat(_pngFormatId, MaxSingleFormatBytes, out var pngBytes) &&
+                TryParsePngDimensions(pngBytes, out var width, out var height))
+            {
+                return new ClipboardPayload
+                {
+                    ContentType = ClipboardContentType.Image,
+                    ImagePngBytes = pngBytes,
+                    ImageWidth = width,
+                    ImageHeight = height,
+                    AllowLanBroadcast = allowLanBroadcast
+                };
+            }
+        }
+
+        // 5. Fallback CF_DIBV5 / CF_DIB -> BMP -> PNG conversion with dimension cap
+        if (_bmpToPngConverter is not null)
+        {
+            byte[]? dibBytes = null;
+            if (_native.IsClipboardFormatAvailable(Win32Api.CF_DIBV5) &&
+                _native.TryReadRawFormat(Win32Api.CF_DIBV5, MaxSingleFormatBytes, out var dibV5))
+            {
+                dibBytes = dibV5;
+            }
+            else if (_native.IsClipboardFormatAvailable(Win32Api.CF_DIB) &&
+                     _native.TryReadRawFormat(Win32Api.CF_DIB, MaxSingleFormatBytes, out var dib))
+            {
+                dibBytes = dib;
             }
 
-            // 4. Native "PNG" format (preserves full 32-bit RGBA alpha transparency)
-            if (_pngFormatId != 0 && _native.IsClipboardFormatAvailable(_pngFormatId))
+            if (dibBytes is not null && TryBuildBmpFromDib(dibBytes, out var bmpBytes))
             {
-                if (_native.TryReadRawFormat(_pngFormatId, MaxSingleFormatBytes, out var pngBytes) &&
-                    TryParsePngDimensions(pngBytes, out var width, out var height))
+                var converted = _bmpToPngConverter(bmpBytes);
+                if (converted.HasValue && converted.Value.PngBytes.Length > 0)
                 {
                     return new ClipboardPayload
                     {
                         ContentType = ClipboardContentType.Image,
-                        ImagePngBytes = pngBytes,
-                        ImageWidth = width,
-                        ImageHeight = height,
+                        ImagePngBytes = converted.Value.PngBytes,
+                        ImageWidth = converted.Value.Width,
+                        ImageHeight = converted.Value.Height,
                         AllowLanBroadcast = allowLanBroadcast
                     };
                 }
             }
+        }
 
-            // 5. Fallback CF_DIBV5 / CF_DIB -> BMP -> PNG conversion with dimension cap
-            if (_bmpToPngConverter is not null)
-            {
-                byte[]? dibBytes = null;
-                if (_native.IsClipboardFormatAvailable(Win32Api.CF_DIBV5) &&
-                    _native.TryReadRawFormat(Win32Api.CF_DIBV5, MaxSingleFormatBytes, out var dibV5))
-                {
-                    dibBytes = dibV5;
-                }
-                else if (_native.IsClipboardFormatAvailable(Win32Api.CF_DIB) &&
-                         _native.TryReadRawFormat(Win32Api.CF_DIB, MaxSingleFormatBytes, out var dib))
-                {
-                    dibBytes = dib;
-                }
-
-                if (dibBytes is not null && TryBuildBmpFromDib(dibBytes, out var bmpBytes))
-                {
-                    var converted = _bmpToPngConverter(bmpBytes);
-                    if (converted.HasValue && converted.Value.PngBytes.Length > 0)
-                    {
-                        return new ClipboardPayload
-                        {
-                            ContentType = ClipboardContentType.Image,
-                            ImagePngBytes = converted.Value.PngBytes,
-                            ImageWidth = converted.Value.Width,
-                            ImageHeight = converted.Value.Height,
-                            AllowLanBroadcast = allowLanBroadcast
-                        };
-                    }
-                }
-            }
-
-            return null;
+        return null;
     }
 
     private bool WriteAtomicInternal(

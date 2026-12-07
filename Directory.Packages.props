@@ -63,4 +63,10 @@
     <!-- Performance Benchmarks -->
     <PackageVersion Include="BenchmarkDotNet" Version="0.15.8" />
   </ItemGroup>
+
+  <ItemGroup Label="Static Analysis &amp; Code Compliance Analyzers">
+    <PackageVersion Include="Meziantou.Analyzer" Version="3.0.344" />
+    <PackageVersion Include="AsyncFixer" Version="2.1.0" />
+    <PackageVersion Include="IDisposableAnalyzers" Version="4.0.8" />
+  </ItemGroup>
 </Project>

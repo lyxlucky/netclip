@@ -53,7 +53,7 @@ public sealed partial class SettingsViewModel
     {
         if (string.IsNullOrWhiteSpace(raw)) return false;
         var candidate = raw.Trim().StartsWith('#') ? raw.Trim() : "#" + raw.Trim();
-        return Regex.IsMatch(candidate, @"^#([0-9A-Fa-f]{6}|[0-9A-Fa-f]{8})$");
+        return Regex.IsMatch(candidate, @"^#([0-9A-Fa-f]{6}|[0-9A-Fa-f]{8})$", RegexOptions.CultureInvariant, TimeSpan.FromSeconds(1));
     }
 
     [ObservableProperty]
@@ -295,7 +295,7 @@ public sealed partial class SettingsViewModel
                 : CustomPreviewSampleText.Trim();
             if (QuickPasteSummaryMaxLines <= 1)
             {
-                return Regex.Replace(raw, @"\s*\r?\n\s*", " ");
+                return Regex.Replace(raw, @"\s*\r?\n\s*", " ", RegexOptions.CultureInvariant, TimeSpan.FromSeconds(1));
             }
 
             return raw;
@@ -825,7 +825,7 @@ public sealed partial class SettingsViewModel
         var candidate = AccentColorHex.Trim().StartsWith('#')
             ? AccentColorHex.Trim().ToUpperInvariant()
             : "#" + AccentColorHex.Trim().ToUpperInvariant();
-        if (!Regex.IsMatch(candidate, @"^#([0-9A-F]{6}|[0-9A-F]{8})$"))
+        if (!Regex.IsMatch(candidate, @"^#([0-9A-F]{6}|[0-9A-F]{8})$", RegexOptions.CultureInvariant, TimeSpan.FromSeconds(1)))
         {
             SetStatus(Loc.T(LKeys.Settings_Appearance_AccentPreviewInvalidHex), SettingsStatusSeverity.Warning);
             return;
