@@ -208,6 +208,40 @@ public sealed class LocalizationServiceTests
         };
         levels[0].Should().Be(expectedTopLevel);
     }
+
+    [Fact]
+    public void ApplyLanguage_Auto_RespectsDefaultSystemCultureOverride_EvenOnEnglishThread()
+    {
+        var previousUiCulture = CultureInfo.CurrentUICulture;
+        try
+        {
+            // Simulate a GitHub Actions windows-latest runner thread whose UI culture is en-US
+            CultureInfo.CurrentUICulture = CultureInfo.GetCultureInfo("en-US");
+
+            var unpinned = new LocalizationService(AppLanguage.ZhCn);
+            unpinned.ApplyLanguage(AppLanguage.Auto);
+            unpinned.EffectiveLanguage.Should().Be(AppLanguage.EnUs);
+
+            var pinned = new LocalizationService(AppLanguage.ZhCn)
+            {
+                DefaultSystemCultureOverride = CultureInfo.GetCultureInfo("zh-CN")
+            };
+            pinned.ApplyLanguage(AppLanguage.Auto);
+            pinned.EffectiveLanguage.Should().Be(AppLanguage.ZhCn);
+            pinned.GetString(LKeys.Common_Save).Should().Be("保存");
+
+            using (pinned.BeginScopedLanguage(AppLanguage.Auto))
+            {
+                pinned.EffectiveLanguage.Should().Be(AppLanguage.ZhCn);
+            }
+
+            pinned.GetCatalog(AppLanguage.Auto)[LKeys.Common_Save].Should().Be("保存");
+        }
+        finally
+        {
+            CultureInfo.CurrentUICulture = previousUiCulture;
+        }
+    }
 }
 
 [Trait(TestCategories.Key, TestCategories.Unit)]

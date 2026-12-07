@@ -6,6 +6,7 @@
 
   <ItemGroup>
     <InternalsVisibleTo Include="NetClip.Tests" />
+    <InternalsVisibleTo Include="NetClip.Tests.Ui" />
     <InternalsVisibleTo Include="NetClip.Tests.Architecture" />
   </ItemGroup>
 

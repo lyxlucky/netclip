@@ -32,6 +32,7 @@ public sealed class LocalizationService : ILocalizationService
 
     private AppLanguage _configuredLanguage;
     private AppLanguage _effectiveLanguage;
+    private CultureInfo? _defaultSystemCultureOverride;
 
     public static LocalizationService Default { get; } = new(AppLanguage.Auto);
 
@@ -69,6 +70,24 @@ public sealed class LocalizationService : ILocalizationService
             lock (_stateLock)
             {
                 return _configuredLanguage;
+            }
+        }
+    }
+
+    internal CultureInfo? DefaultSystemCultureOverride
+    {
+        get
+        {
+            lock (_stateLock)
+            {
+                return _defaultSystemCultureOverride;
+            }
+        }
+        set
+        {
+            lock (_stateLock)
+            {
+                _defaultSystemCultureOverride = value;
             }
         }
     }
@@ -114,7 +133,8 @@ public sealed class LocalizationService : ILocalizationService
     public void ApplyLanguage(AppLanguage language, CultureInfo? systemCultureOverride = null)
     {
         var normalized = Enum.IsDefined(language) ? language : AppLanguage.Auto;
-        var nextEffective = ResolveEffectiveLanguage(normalized, systemCultureOverride);
+        var effectiveCulture = systemCultureOverride ?? DefaultSystemCultureOverride;
+        var nextEffective = ResolveEffectiveLanguage(normalized, effectiveCulture);
 
         bool changed;
         lock (_stateLock)
@@ -178,7 +198,7 @@ public sealed class LocalizationService : ILocalizationService
 
     public IDisposable BeginScopedLanguage(AppLanguage language)
     {
-        var resolved = ResolveEffectiveLanguage(language);
+        var resolved = ResolveEffectiveLanguage(language, DefaultSystemCultureOverride);
         var previous = _scopedLanguage.Value;
         _scopedLanguage.Value = resolved;
         return new ScopedLanguageReset(_scopedLanguage, previous);
@@ -186,7 +206,7 @@ public sealed class LocalizationService : ILocalizationService
 
     public IReadOnlyDictionary<string, string> GetCatalog(AppLanguage language)
     {
-        var effective = ResolveEffectiveLanguage(language);
+        var effective = ResolveEffectiveLanguage(language, DefaultSystemCultureOverride);
         return effective == AppLanguage.ZhCn ? _zhCn : _enUs;
     }
 
