@@ -174,7 +174,7 @@
       <SolidColorBrush x:Key="ShortcutStripBrush" Color="#EDEEEF" />
       <SolidColorBrush x:Key="BadgeNeutralBgBrush" Color="#FFFFFF" />
       <BoxShadows x:Key="DialogBoxShadow">0 12 32 0 #2E000000</BoxShadows>
-      <BoxShadows x:Key="MenuBoxShadow">0 8 24 0 #26000000</BoxShadows>
+      <BoxShadows x:Key="MenuBoxShadow">0 4 12 0 #26000000</BoxShadows>
 
       <!-- Compatibility aliases for existing controls (HotkeyRecorderBox, SearchHighlight) -->
       <SolidColorBrush x:Key="PrimaryTextBrush" Color="#191C1D" />
@@ -263,7 +263,7 @@
       <SolidColorBrush x:Key="ShortcutStripBrush" Color="#0C0F10" />
       <SolidColorBrush x:Key="BadgeNeutralBgBrush" Color="#1D2021" />
       <BoxShadows x:Key="DialogBoxShadow">0 16 36 0 #66000000</BoxShadows>
-      <BoxShadows x:Key="MenuBoxShadow">0 10 28 0 #5C000000</BoxShadows>
+      <BoxShadows x:Key="MenuBoxShadow">0 4 14 0 #58000000</BoxShadows>
 
       <!-- Compatibility aliases -->
       <SolidColorBrush x:Key="PrimaryTextBrush" Color="#E1E3E4" />

@@ -109,11 +109,24 @@ public partial class QuickPasteWindow : Window
             _ = vm.RefreshAsync();
         }
 
-        PositionWindow(targetWindowHandle, triggeredFromTray);
+        var wasVisible = IsVisible;
+        var targetScale = PositionWindow(targetWindowHandle, triggeredFromTray);
 
-        if (!IsVisible)
+        if (!wasVisible)
         {
             Show();
+
+            // Verify once at Loaded if the first show crossed a mixed-DPI monitor boundary
+            if (targetScale.HasValue && RenderScaling > 0.1 && Math.Abs(RenderScaling - targetScale.Value) > 0.01)
+            {
+                Avalonia.Threading.Dispatcher.UIThread.Post(() =>
+                {
+                    if (IsVisible)
+                    {
+                        PositionWindow(targetWindowHandle, triggeredFromTray);
+                    }
+                }, Avalonia.Threading.DispatcherPriority.Loaded);
+            }
         }
 
         Activate();
@@ -127,11 +140,11 @@ public partial class QuickPasteWindow : Window
         QuickSearchBox.SelectAll();
     }
 
-    private void PositionWindow(nint targetHwnd, bool triggeredFromTray)
+    private double? PositionWindow(nint targetHwnd, bool triggeredFromTray)
     {
         var settings = _historyService?.CurrentSettings;
         var primaryScreen = Screens.Primary ?? Screens.All.FirstOrDefault();
-        if (settings is null || primaryScreen is null) return;
+        if (settings is null || primaryScreen is null) return null;
 
         var mode = settings.WindowPositionMode;
         var caret = mode == NetClip.Core.Models.WindowPositionMode.AtCaret
@@ -224,6 +237,7 @@ public partial class QuickPasteWindow : Window
         }
 
         Position = WindowPlacementHelper.ClampToWorkingArea(x, y, pw, ph, work, marginPx);
+        return scale;
     }
 
     private void PersistQuickPastePositionIfRemembered()

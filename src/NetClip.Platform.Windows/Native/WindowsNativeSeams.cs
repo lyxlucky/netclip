@@ -266,6 +266,11 @@ internal interface IForegroundWindowNative
     bool ClientToScreen(nint hwnd, ref Win32Api.POINT point);
     bool GetWindowRect(nint hwnd, out Win32Api.RECT rect);
     bool GetCursorPos(out Win32Api.POINT point);
+    bool TryGetTaskbarRect(out Win32Api.RECT rect)
+    {
+        rect = default;
+        return false;
+    }
     (int Left, int Top, int Width, int Height)? TryGetMsaaCaretLocation(nint hwnd);
     bool ShowWindow(nint hwnd, int cmdShow);
     nint GetWindowLongPtr(nint hwnd, int index);
@@ -417,6 +422,22 @@ internal sealed class Win32ForegroundWindowNative : IForegroundWindowNative
     public bool ClientToScreen(nint hwnd, ref Win32Api.POINT point) => Win32Api.ClientToScreen(hwnd, ref point);
     public bool GetWindowRect(nint hwnd, out Win32Api.RECT rect) => Win32Api.GetWindowRect(hwnd, out rect);
     public bool GetCursorPos(out Win32Api.POINT point) => Win32Api.GetCursorPos(out point);
+
+    public bool TryGetTaskbarRect(out Win32Api.RECT rect)
+    {
+        var data = new Win32Api.APPBARDATA
+        {
+            cbSize = (uint)Marshal.SizeOf<Win32Api.APPBARDATA>()
+        };
+        if (Win32Api.SHAppBarMessage(Win32Api.ABM_GETTASKBARPOS, ref data) != 0)
+        {
+            rect = data.rc;
+            return true;
+        }
+
+        rect = default;
+        return false;
+    }
 
     public (int Left, int Top, int Width, int Height)? TryGetMsaaCaretLocation(nint hwnd)
     {

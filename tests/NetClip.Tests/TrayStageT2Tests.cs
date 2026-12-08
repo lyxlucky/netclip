@@ -99,6 +99,84 @@ public sealed class TrayStageT2Tests : IAsyncLifetime
     }
 
     [Fact]
+    public void TrayWindowAnchorHelper_BottomOverflowAlwaysGroundsAboveTaskbar_AndAdjustsAutoHideTaskbar()
+    {
+        var screen = new PixelRectBox(0, 0, 2560, 1440);
+        var dockedBottomWork = new PixelRectBox(0, 0, 2560, 1380);
+
+        // Tall Windows 11 tray overflow flyout / right-click menu click well above taskbar
+        // must still anchor neatly above the taskbar near cursor X (never float mid-screen).
+        var overflowPlacement = TrayWindowAnchorHelper.ComputeAnchoredPosition(
+            screen,
+            dockedBottomWork,
+            scaling: 1.25,
+            cursorPosition: new ScreenPoint(2235, 950),
+            windowWidthPx: 430,
+            windowHeightPx: 647,
+            marginDip: 0);
+
+        Assert.Equal(TaskbarEdge.Bottom, overflowPlacement.Edge);
+        Assert.Equal(2235 - 430 / 2, overflowPlacement.X);
+        Assert.Equal(dockedBottomWork.Bottom - 647, overflowPlacement.Y);
+
+        // Flush outer HWND placement (marginDip: 0) near right screen edge aligns flush to WorkingArea.Right
+        var rightEdgePlacement = TrayWindowAnchorHelper.ComputeAnchoredPosition(
+            screen,
+            dockedBottomWork,
+            scaling: 1.25,
+            cursorPosition: new ScreenPoint(2480, 1410),
+            windowWidthPx: 430,
+            windowHeightPx: 647,
+            marginDip: 0);
+
+        Assert.Equal(dockedBottomWork.Right - 430, rightEdgePlacement.X);
+        Assert.Equal(dockedBottomWork.Bottom - 647, rightEdgePlacement.Y);
+
+        // Auto-hide taskbar (workingArea == screenBounds): adjusts effective working area for all 4 edges
+        var autoHideBottom = TrayWindowAnchorHelper.AdjustWorkingAreaForAutoHideTaskbar(
+            screen, screen, new PixelRectBox(0, 1380, 2560, 60));
+        Assert.Equal(new PixelRectBox(0, 0, 2560, 1380), autoHideBottom);
+        Assert.Equal(TaskbarEdge.Bottom, TrayWindowAnchorHelper.DetectTaskbarEdge(screen, autoHideBottom));
+
+        // Even when auto-hide taskbar is slid partially off-screen, thickness and edge are preserved
+        var autoHideBottomSlid = TrayWindowAnchorHelper.AdjustWorkingAreaForAutoHideTaskbar(
+            screen, screen, new PixelRectBox(0, 1438, 2560, 60));
+        Assert.Equal(new PixelRectBox(0, 0, 2560, 1380), autoHideBottomSlid);
+
+        var autoHideTop = TrayWindowAnchorHelper.AdjustWorkingAreaForAutoHideTaskbar(
+            screen, screen, new PixelRectBox(0, 0, 2560, 60));
+        Assert.Equal(new PixelRectBox(0, 60, 2560, 1380), autoHideTop);
+        Assert.Equal(TaskbarEdge.Top, TrayWindowAnchorHelper.DetectTaskbarEdge(screen, autoHideTop));
+
+        var autoHideLeft = TrayWindowAnchorHelper.AdjustWorkingAreaForAutoHideTaskbar(
+            screen, screen, new PixelRectBox(0, 0, 80, 1440));
+        Assert.Equal(new PixelRectBox(80, 0, 2480, 1440), autoHideLeft);
+        Assert.Equal(TaskbarEdge.Left, TrayWindowAnchorHelper.DetectTaskbarEdge(screen, autoHideLeft));
+
+        var autoHideRight = TrayWindowAnchorHelper.AdjustWorkingAreaForAutoHideTaskbar(
+            screen, screen, new PixelRectBox(2480, 0, 80, 1440));
+        Assert.Equal(new PixelRectBox(0, 0, 2480, 1440), autoHideRight);
+        Assert.Equal(TaskbarEdge.Right, TrayWindowAnchorHelper.DetectTaskbarEdge(screen, autoHideRight));
+
+        // Taskbar on a different monitor does not shrink this monitor's working area
+        var secondMonitor = new PixelRectBox(2560, 0, 1920, 1080);
+        var untouchedSecond = TrayWindowAnchorHelper.AdjustWorkingAreaForAutoHideTaskbar(
+            secondMonitor, secondMonitor, new PixelRectBox(0, 1380, 2560, 60));
+        Assert.Equal(secondMonitor, untouchedSecond);
+
+        // Already-docked working area is never double-subtracted
+        var untouchedDocked = TrayWindowAnchorHelper.AdjustWorkingAreaForAutoHideTaskbar(
+            screen, dockedBottomWork, new PixelRectBox(0, 1380, 2560, 60));
+        Assert.Equal(dockedBottomWork, untouchedDocked);
+
+        // ClampToWorkingArea drops outer margin when window dimensions exceed available area so top stays >= workingArea.Y
+        var tightWork = new PixelRectBox(0, 40, 400, 300);
+        var (clampedX, clampedY) = TrayWindowAnchorHelper.ClampToWorkingArea(10, 50, 395, 310, tightWork, marginPx: 12);
+        Assert.Equal(5, clampedX);
+        Assert.Equal(40, clampedY);
+    }
+
+    [Fact]
     public void TrayWindowAnchorHelper_SubmenuSideAutoFlips_AndKeepsPrimaryCardStationary()
     {
         var work = new PixelRectBox(0, 0, 1920, 1032);

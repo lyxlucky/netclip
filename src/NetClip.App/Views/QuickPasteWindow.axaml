@@ -11,6 +11,7 @@
         Height="640"
         MinWidth="680"
         MinHeight="460"
+        WindowStartupLocation="Manual"
         CanResize="True"
         Topmost="True"
         ShowInTaskbar="False"

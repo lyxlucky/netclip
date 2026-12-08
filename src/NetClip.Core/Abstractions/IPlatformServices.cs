@@ -5,6 +5,8 @@ namespace NetClip.Core.Abstractions;
 
 public readonly record struct ScreenPoint(int X, int Y);
 
+public readonly record struct ScreenRect(int X, int Y, int Width, int Height);
+
 public sealed record PasteExecutionResult(
     bool Succeeded,
     bool BlockedByElevation = false,
@@ -123,6 +125,7 @@ public interface IForegroundWindowService
     ScreenPoint? TryGetCaretScreenPosition(nint targetWindowHandle) => null;
     ScreenPoint? TryGetCursorScreenPosition() => null;
     ScreenPoint? TryGetWindowCenterScreenPosition(nint targetWindowHandle) => null;
+    ScreenRect? TryGetTaskbarScreenBounds() => null;
     Task SendCopyShortcutAsync(CancellationToken ct = default) => Task.CompletedTask;
     Task RestoreAndPasteAsync(nint targetWindowHandle, CancellationToken ct = default);
     async Task<PasteExecutionResult> RestoreAndPasteAsync(

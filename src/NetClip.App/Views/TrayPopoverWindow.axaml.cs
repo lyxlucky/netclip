@@ -18,15 +18,16 @@ namespace NetClip.App.Views;
 
 /// <summary>
 /// Fluent System Tray Popover Menu with independent-Popup cascading LAN Peers submenu (Screen 07 / 15).
-/// Main popover keeps a constant 360px width so toggling the LAN submenu never resizes or flickers
-/// the DXGI transparent swap chain.
+/// Main popover keeps a constant 344px width (320px card + 12px uniform shadow/gap buffer) so toggling
+/// the LAN submenu never resizes or flickers the DXGI transparent swap chain.
 /// </summary>
 public partial class TrayPopoverWindow : Window
 {
-    private const double FixedPopoverWidth = 360; // 320px card + 40px horizontal shadow buffer
+    private const double FixedPopoverWidth = 344; // 320px card + 24px horizontal shadow buffer
+    private const int WindowEdgeMarginDip = 0; // outer 12px Grid margin provides the exact 12 DIP visible gap
     private const double SubmenuExpansionWidth = 270; // 260px submenu + 10px gap
-    private const double SubmenuLeftHorizontalOffset = 4; // aligns 20px popup shadow margin to 10px visible gap
-    private const double SubmenuRightHorizontalOffset = -4;
+    private const double SubmenuLeftHorizontalOffset = -4; // aligns 12px popup shadow margin + 6px item margin to 10px visible gap
+    private const double SubmenuRightHorizontalOffset = 4;
 
     private readonly IForegroundWindowService? _foregroundWindowService;
     private readonly DispatcherTimer _countdownTimer;
@@ -38,6 +39,12 @@ public partial class TrayPopoverWindow : Window
     private int _lastAnchoredHeightPx;
     private TaskbarEdge _currentTaskbarEdge = TaskbarEdge.Bottom;
     private TraySubmenuSide _activeSubmenuSide = TraySubmenuSide.Left;
+    private ScreenPoint? _anchorCursorPosition;
+    private PixelRectBox? _anchoredScreenBounds;
+    private PixelRectBox? _anchoredWorkingArea;
+    private double _anchoredScaling = 1.0;
+    private bool _isOpening;
+    private bool _hasCompletedFirstShow;
     private CancellationTokenSource? _autoHideCts;
     private WindowBase? _hookedSubmenuTopLevel;
     private bool _isTimedPauseFlyoutOpen;
@@ -71,9 +78,11 @@ public partial class TrayPopoverWindow : Window
 
         PropertyChanged += (_, args) =>
         {
-            if (args.Property == BoundsProperty && IsVisible)
+            if ((args.Property == BoundsProperty || args.Property == ClientSizeProperty) &&
+                IsVisible &&
+                !_isOpening)
             {
-                ReanchorIfHeightChanged();
+                ReanchorToCurrentAnchor(force: false);
             }
         };
 
@@ -141,7 +150,38 @@ public partial class TrayPopoverWindow : Window
         var animationsEnabled = _foregroundWindowService?.IsAnimationsEnabled() ?? true;
         PrepareCardEntranceAnimation(animationsEnabled);
 
-        Show();
+        // Cloak the HWND during first Show() so Win32 never reveals the transient CW_USEDEFAULT
+        // layout frame before SizeToContent updates ClientSize and we snap to exact final coordinates.
+        var cloakedHandle = nint.Zero;
+        if (!_hasCompletedFirstShow)
+        {
+            var preHandle = TryGetPlatformHandle()?.Handle ?? nint.Zero;
+            if (preHandle != nint.Zero)
+            {
+                _foregroundWindowService?.SetWindowCloaked(preHandle, true);
+                cloakedHandle = preHandle;
+            }
+        }
+
+        _isOpening = true;
+        try
+        {
+            Show();
+            _hasCompletedFirstShow = true;
+            // Flush the post-SizeToContent layout pass synchronously while still cloaked so Bounds
+            // (which held CW_USEDEFAULT during ShowCore's initial pass) matches ClientSize before reveal.
+            UpdateLayout();
+            ReanchorToCurrentAnchor(force: true);
+        }
+        finally
+        {
+            _isOpening = false;
+            if (cloakedHandle != nint.Zero)
+            {
+                _foregroundWindowService?.SetWindowCloaked(cloakedHandle, false);
+            }
+        }
+
         Activate();
         var handle = TryGetPlatformHandle()?.Handle ?? nint.Zero;
         if (handle != nint.Zero)
@@ -150,6 +190,13 @@ public partial class TrayPopoverWindow : Window
         }
 
         _countdownTimer.Start();
+        Dispatcher.UIThread.Post(() =>
+        {
+            if (IsVisible && !_isOpening)
+            {
+                ReanchorToCurrentAnchor(force: false);
+            }
+        }, DispatcherPriority.Loaded);
         if (animationsEnabled)
         {
             Dispatcher.UIThread.Post(PlayCardEntranceAnimation, DispatcherPriority.Render);
@@ -439,9 +486,8 @@ public partial class TrayPopoverWindow : Window
         });
     }
 
-    private Avalonia.Platform.Screen? ResolveTargetScreen()
+    private Avalonia.Platform.Screen? ResolveTargetScreen(ScreenPoint? cursor)
     {
-        var cursor = _foregroundWindowService?.TryGetCursorScreenPosition();
         if (cursor.HasValue)
         {
             var cursorScreen = Screens.ScreenFromPoint(new PixelPoint(cursor.Value.X, cursor.Value.Y));
@@ -451,19 +497,64 @@ public partial class TrayPopoverWindow : Window
             }
         }
 
-        return Screens.ScreenFromWindow(this) ?? Screens.Primary ?? Screens.All.FirstOrDefault();
+        return ResolveAnchoredScreen();
+    }
+
+    private Avalonia.Platform.Screen? ResolveAnchoredScreen()
+        => Screens.ScreenFromWindow(this)
+           ?? Screens.ScreenFromPoint(Position)
+           ?? Screens.Primary
+           ?? Screens.All.FirstOrDefault();
+
+    private PixelRectBox ResolveEffectiveWorkingArea(Avalonia.Platform.Screen screen)
+    {
+        var screenBox = ToPixelRectBox(screen.Bounds);
+        var rawWorkBox = ToPixelRectBox(screen.WorkingArea);
+        var taskbarRect = _foregroundWindowService?.TryGetTaskbarScreenBounds();
+        PixelRectBox? taskbarBox = taskbarRect is { } tr
+            ? new PixelRectBox(tr.X, tr.Y, tr.Width, tr.Height)
+            : null;
+        return TrayWindowAnchorHelper.AdjustWorkingAreaForAutoHideTaskbar(screenBox, rawWorkBox, taskbarBox);
+    }
+
+    private double ResolveRealizedHeightDip()
+    {
+        if (ClientSize.Height > 10)
+        {
+            return ClientSize.Height;
+        }
+
+        if (Bounds.Height > 10)
+        {
+            return Bounds.Height;
+        }
+
+        return _lastMeasuredHeightDip;
     }
 
     private void PositionNearTrayAndUpdateSubmenuSide()
     {
-        var screen = ResolveTargetScreen();
-        if (screen is null) return;
-
-        var scale = screen.Scaling;
-        var screenBox = ToPixelRectBox(screen.Bounds);
-        var workBox = ToPixelRectBox(screen.WorkingArea);
         var cursor = _foregroundWindowService?.TryGetCursorScreenPosition();
-        var estHeightDip = Bounds.Height > 10 ? Bounds.Height : _lastMeasuredHeightDip;
+        _anchorCursorPosition = cursor;
+
+        var screen = ResolveTargetScreen(cursor);
+        if (screen is null)
+        {
+            _anchoredScreenBounds = null;
+            _anchoredWorkingArea = null;
+            return;
+        }
+
+        var scale = screen.Scaling > 0.1 ? screen.Scaling : 1.0;
+        var screenBox = ToPixelRectBox(screen.Bounds);
+        var workBox = ResolveEffectiveWorkingArea(screen);
+        _anchoredScreenBounds = screenBox;
+        _anchoredWorkingArea = workBox;
+        _anchoredScaling = scale;
+
+        var estHeightDip = _hasCompletedFirstShow
+            ? ResolveRealizedHeightDip()
+            : _lastMeasuredHeightDip;
         var pw = (int)Math.Round(FixedPopoverWidth * scale);
         var ph = (int)Math.Round(estHeightDip * scale);
 
@@ -473,7 +564,8 @@ public partial class TrayPopoverWindow : Window
             scale,
             cursor,
             pw,
-            ph);
+            ph,
+            marginDip: WindowEdgeMarginDip);
 
         _currentTaskbarEdge = placement.Edge;
         _lastAnchoredHeightPx = ph;
@@ -485,52 +577,81 @@ public partial class TrayPopoverWindow : Window
             pw,
             expansionPx,
             workBox,
-            scale);
+            scale,
+            marginDip: WindowEdgeMarginDip);
         ApplySubmenuSideVisuals(preferredSide);
     }
 
-    private void ReanchorIfHeightChanged()
+    private void ReanchorToCurrentAnchor(bool force)
     {
-        if (Bounds.Height <= 10)
+        var realizedHeightDip = ResolveRealizedHeightDip();
+        if (realizedHeightDip <= 10)
         {
             return;
         }
 
-        var screen = ResolveTargetScreen();
-        if (screen is null)
+        PixelRectBox screenBox;
+        PixelRectBox workBox;
+        double scale;
+
+        if (_anchoredScreenBounds.HasValue && _anchoredWorkingArea.HasValue)
         {
-            return;
+            screenBox = _anchoredScreenBounds.Value;
+            workBox = _anchoredWorkingArea.Value;
+            scale = _anchoredScaling > 0.1 ? _anchoredScaling : (RenderScaling > 0.1 ? RenderScaling : 1.0);
+        }
+        else
+        {
+            var screen = ResolveAnchoredScreen();
+            if (screen is null)
+            {
+                return;
+            }
+
+            screenBox = ToPixelRectBox(screen.Bounds);
+            workBox = ResolveEffectiveWorkingArea(screen);
+            scale = screen.Scaling > 0.1 ? screen.Scaling : 1.0;
+            _anchoredScreenBounds = screenBox;
+            _anchoredWorkingArea = workBox;
+            _anchoredScaling = scale;
         }
 
-        var scale = screen.Scaling;
-        var newHeightPx = (int)Math.Round(Bounds.Height * scale);
-        if (_lastAnchoredHeightPx > 0 && Math.Abs(newHeightPx - _lastAnchoredHeightPx) < 2)
-        {
-            return;
-        }
-
-        var previousHeightPx = _lastAnchoredHeightPx > 0
-            ? _lastAnchoredHeightPx
-            : (int)Math.Round(_lastMeasuredHeightDip * scale);
-        _lastMeasuredHeightDip = Bounds.Height;
-        _lastAnchoredHeightPx = newHeightPx;
-
-        var workBox = ToPixelRectBox(screen.WorkingArea);
         var widthPx = (int)Math.Round(FixedPopoverWidth * scale);
-        var (newX, newY) = TrayWindowAnchorHelper.ReanchorForHeightChange(
-            Position.X,
-            Position.Y,
-            widthPx,
-            previousHeightPx,
-            newHeightPx,
-            _currentTaskbarEdge,
+        var newHeightPx = (int)Math.Round(realizedHeightDip * scale);
+        var placement = TrayWindowAnchorHelper.ComputeAnchoredPosition(
+            screenBox,
             workBox,
-            scale);
+            scale,
+            _anchorCursorPosition,
+            widthPx,
+            newHeightPx,
+            marginDip: WindowEdgeMarginDip);
 
-        if (newX != Position.X || newY != Position.Y)
+        var heightUnchanged = _lastAnchoredHeightPx > 0 && Math.Abs(newHeightPx - _lastAnchoredHeightPx) < 2;
+        var positionMatches = Math.Abs(placement.X - Position.X) <= 1 && Math.Abs(placement.Y - Position.Y) <= 1;
+        if (!force && heightUnchanged && positionMatches)
         {
-            Position = new PixelPoint(newX, newY);
+            return;
         }
+
+        _lastMeasuredHeightDip = realizedHeightDip;
+        _lastAnchoredHeightPx = newHeightPx;
+        _currentTaskbarEdge = placement.Edge;
+
+        if (placement.X != Position.X || placement.Y != Position.Y)
+        {
+            Position = new PixelPoint(placement.X, placement.Y);
+        }
+
+        var expansionPx = (int)Math.Round(SubmenuExpansionWidth * scale);
+        var preferredSide = TrayWindowAnchorHelper.ResolvePreferredSubmenuSide(
+            placement.X,
+            widthPx,
+            expansionPx,
+            workBox,
+            scale,
+            marginDip: WindowEdgeMarginDip);
+        ApplySubmenuSideVisuals(preferredSide);
     }
 
     private void ApplySubmenuSideVisuals(TraySubmenuSide side)
@@ -563,16 +684,27 @@ public partial class TrayPopoverWindow : Window
         var wasExpanded = LanSubmenuPopup.IsOpen;
         if (expanded && !wasExpanded)
         {
-            var screenForSide = ResolveTargetScreen();
-            if (screenForSide is not null)
+            PixelRectBox? workBoxForSide = _anchoredWorkingArea;
+            var sideScale = _anchoredScaling > 0.1 ? _anchoredScaling : 1.0;
+            if (!workBoxForSide.HasValue)
             {
-                var sideScale = screenForSide.Scaling;
+                var screenForSide = ResolveAnchoredScreen();
+                if (screenForSide is not null)
+                {
+                    sideScale = screenForSide.Scaling > 0.1 ? screenForSide.Scaling : 1.0;
+                    workBoxForSide = ResolveEffectiveWorkingArea(screenForSide);
+                }
+            }
+
+            if (workBoxForSide.HasValue)
+            {
                 var preferredSide = TrayWindowAnchorHelper.ResolvePreferredSubmenuSide(
                     Position.X,
                     (int)Math.Round(FixedPopoverWidth * sideScale),
                     (int)Math.Round(SubmenuExpansionWidth * sideScale),
-                    ToPixelRectBox(screenForSide.WorkingArea),
-                    sideScale);
+                    workBoxForSide.Value,
+                    sideScale,
+                    marginDip: WindowEdgeMarginDip);
                 ApplySubmenuSideVisuals(preferredSide);
             }
         }

@@ -324,10 +324,19 @@ public sealed class WindowsPlatformNativeSeamTests
         native.MsaaCarets[new nint(0x502)] = (300, 400, 2, 18);
         svc.TryGetCaretScreenPosition(new nint(0x500)).Should().Be(new ScreenPoint(300, 418));
 
-        // Window center & cursor position
+        // Window center, cursor position & taskbar bounds
         svc.TryGetWindowCenterScreenPosition(new nint(0x500)).Should().Be(new ScreenPoint(210, 170));
         svc.TryGetWindowCenterScreenPosition(nint.Zero).Should().BeNull();
         svc.TryGetCursorScreenPosition().Should().Be(new ScreenPoint(640, 480));
+
+        svc.TryGetTaskbarScreenBounds().Should().BeNull();
+        native.TaskbarRect = new Win32Api.RECT { Left = 0, Top = 1380, Right = 2560, Bottom = 1440 };
+        svc.TryGetTaskbarScreenBounds().Should().Be(new ScreenRect(0, 1380, 2560, 60));
+        native.TaskbarRect = new Win32Api.RECT { Left = 0, Top = 0, Right = 0, Bottom = 0 };
+        svc.TryGetTaskbarScreenBounds().Should().BeNull();
+        native.IsWindows = false;
+        svc.TryGetTaskbarScreenBounds().Should().BeNull();
+        native.IsWindows = true;
 
         // BringWindowToFront: non-topmost window gets HWND_TOPMOST then immediately HWND_NOTOPMOST
         native.Windows[new nint(0x500)].IsIconic = true;
@@ -636,6 +645,7 @@ public sealed class WindowsPlatformNativeSeamTests
         public long TickCount64 { get; set; } = 1000;
         public nint ForegroundHwnd { get; set; }
         public Win32Api.POINT CursorPoint { get; set; }
+        public Win32Api.RECT? TaskbarRect { get; set; }
         public (int Dx, int Dy) ClientToScreenOffset { get; set; }
         public bool AnimationsEnabled { get; set; } = true;
         public int SetForegroundFailuresBeforeSuccess { get; set; }
@@ -738,6 +748,18 @@ public sealed class WindowsPlatformNativeSeamTests
         {
             point = CursorPoint;
             return true;
+        }
+
+        public bool TryGetTaskbarRect(out Win32Api.RECT rect)
+        {
+            if (TaskbarRect.HasValue)
+            {
+                rect = TaskbarRect.Value;
+                return true;
+            }
+
+            rect = default;
+            return false;
         }
 
         public (int Left, int Top, int Width, int Height)? TryGetMsaaCaretLocation(nint hwnd)

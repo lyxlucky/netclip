@@ -279,6 +279,8 @@ public sealed class WindowPlacementHelperTests
     [InlineData("ClipEditorDialog.axaml", "CenterOwner")]
     [InlineData("LanPeerPairingDialog.axaml", "CenterOwner")]
     [InlineData("QuickPasteLightboxWindow.axaml", "CenterOwner")]
+    [InlineData("QuickPasteWindow.axaml", "Manual")]
+    [InlineData("TrayPopoverWindow.axaml", "Manual")]
     public void AllPrimaryAndDialogWindows_DeclareExplicitWindowStartupLocation(string xamlFileName, string expectedLocation)
     {
         var repoRoot = FindRepoRoot();

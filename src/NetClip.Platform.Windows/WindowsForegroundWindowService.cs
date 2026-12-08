@@ -373,6 +373,23 @@ public sealed class WindowsForegroundWindowService : IForegroundWindowService, I
             : null;
     }
 
+    public ScreenRect? TryGetTaskbarScreenBounds()
+    {
+        if (!_native.IsWindows || !_native.TryGetTaskbarRect(out var rect))
+        {
+            return null;
+        }
+
+        var width = rect.Right - rect.Left;
+        var height = rect.Bottom - rect.Top;
+        if (width <= 0 || height <= 0)
+        {
+            return null;
+        }
+
+        return new ScreenRect(rect.Left, rect.Top, width, height);
+    }
+
     public async Task SendCopyShortcutAsync(CancellationToken ct = default)
     {
         var inputs = new List<Win32Api.INPUT>(10);

@@ -8,8 +8,9 @@
         x:DataType="vm:TrayPopoverViewModel"
         Title="{loc:Tr TrayPopover.WindowTitle}"
         AutomationProperties.Name="{loc:Tr TrayPopover.WindowAria}"
-        Width="360"
+        Width="344"
         SizeToContent="Height"
+        WindowStartupLocation="Manual"
         CanResize="False"
         Topmost="True"
         ShowInTaskbar="False"
@@ -17,22 +18,22 @@
         TransparencyLevelHint="Transparent"
         Background="Transparent">
 
-  <!-- Fixed-width single-column shell (320px card + 20,16,20,24 shadow buffer):
+  <!-- Fixed-width single-column shell (320px card + 12px uniform shadow/gap buffer):
        LAN submenu lives in an independent Popup HWND so toggling never resizes or flickers the main popover -->
-  <Grid Margin="20,16,20,24">
+  <Grid Margin="12">
 
     <!-- Independent Cascading LAN Online Devices Submenu Popup (Zero Main-Window Resize/Flicker) -->
     <Popup x:Name="LanSubmenuPopup"
            PlacementTarget="{Binding #LanPeersToggleButton}"
            Placement="LeftEdgeAlignedBottom"
-           HorizontalOffset="4"
-           VerticalOffset="60"
+           HorizontalOffset="-4"
+           VerticalOffset="48"
            IsLightDismissEnabled="False"
            WindowManagerAddShadowHint="False"
            Topmost="True">
       <Border x:Name="LanSubmenuPanel"
               Width="260"
-              Margin="20,16,20,24"
+              Margin="12"
               CornerRadius="8"
               Background="{DynamicResource SurfaceContainerLowestBrush}"
               BorderBrush="{DynamicResource OutlineVariantBrush}"

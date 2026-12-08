@@ -136,4 +136,75 @@ public sealed class SettingsAndTrayDeepTests
             Dispatcher.UIThread.RunJobs();
         }
     }
+
+    [AvaloniaFact]
+    public async Task TrayPopoverWindow_StaysGroundedAtAnchorOnFirstOpen_AndDoesNotTeleportWhenCursorMovesBeforeHeightChange()
+    {
+        await using var ws = await NetClipWorkspaceFixture.CreateAsync("TrayAnchorStabilityUi");
+        await ws.HistoryService.CreateManualTextClipAsync("Anchored clip 1");
+        await ws.HistoryService.CreateManualTextClipAsync("Anchored clip 2");
+
+        var fg = SubstituteFactory.CreateForegroundWindowService(foregroundHwnd: 0x6666);
+        fg.IsAnimationsEnabled().Returns(false);
+
+        using var vm = new TrayPopoverViewModel(
+            ws.HistoryService,
+            ws.ImageStorage,
+            SubstituteFactory.CreateLanSyncService(isRunning: false),
+            SubstituteFactory.CreateUpdateCheckService(),
+            uiPost: action => action(),
+            timeProvider: ws.TimeProvider);
+        await vm.RefreshAsync();
+
+        var popover = new TrayPopoverWindow(vm, fg);
+        var primary = popover.Screens.Primary ?? popover.Screens.All.FirstOrDefault();
+
+        try
+        {
+            if (primary is not null)
+            {
+                var scale = primary.Scaling > 0.1 ? primary.Scaling : 1.0;
+                var clickX = primary.WorkingArea.Right - (int)Math.Round(100 * scale);
+                var clickY = primary.WorkingArea.Bottom + 10;
+                fg.TryGetCursorScreenPosition().Returns(new NetClip.Core.Abstractions.ScreenPoint(clickX, clickY));
+            }
+
+            popover.ToggleNearTray();
+            Dispatcher.UIThread.RunJobs();
+
+            popover.IsVisible.Should().BeTrue();
+            popover.ClientSize.Height.Should().BeGreaterThan(100);
+            popover.Bounds.Height.Should().BeApproximately(popover.ClientSize.Height, 1.0);
+
+            var initialX = popover.Position.X;
+            if (primary is not null)
+            {
+                var scale = primary.Scaling > 0.1 ? primary.Scaling : 1.0;
+                var heightPx = (int)Math.Round(popover.ClientSize.Height * scale);
+                var widthPx = (int)Math.Round(popover.ClientSize.Width * scale);
+                popover.Position.X.Should().BeGreaterThanOrEqualTo(primary.WorkingArea.X);
+                (popover.Position.X + widthPx).Should().BeLessThanOrEqualTo(primary.WorkingArea.Right);
+                (popover.Position.Y + heightPx).Should().BeInRange(primary.WorkingArea.Bottom - 2, primary.WorkingArea.Bottom);
+            }
+
+            // Move cursor far away before a live height change (Clear Confirmation banner) -> X must stay anchored
+            fg.TryGetCursorScreenPosition().Returns(new NetClip.Core.Abstractions.ScreenPoint(50, 50));
+            await vm.RequestClearUnpinnedCommand.ExecuteAsync(null);
+            Dispatcher.UIThread.RunJobs();
+
+            popover.Position.X.Should().Be(initialX);
+            if (primary is not null)
+            {
+                var scale = primary.Scaling > 0.1 ? primary.Scaling : 1.0;
+                var expandedHeightPx = (int)Math.Round(popover.ClientSize.Height * scale);
+                (popover.Position.Y + expandedHeightPx).Should().BeInRange(primary.WorkingArea.Bottom - 2, primary.WorkingArea.Bottom);
+            }
+        }
+        finally
+        {
+            popover.AllowFinalClose();
+            popover.Close();
+            Dispatcher.UIThread.RunJobs();
+        }
+    }
 }

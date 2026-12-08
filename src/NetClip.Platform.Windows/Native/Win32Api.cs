@@ -69,6 +69,7 @@ internal static class Win32Api
     public const uint WINEVENT_OUTOFCONTEXT = 0x0000;
     public const uint WINEVENT_SKIPOWNPROCESS = 0x0002;
     public const uint SPI_GETCLIENTAREAANIMATION = 0x1042;
+    public const uint ABM_GETTASKBARPOS = 0x00000005;
 
     [UnmanagedFunctionPointer(CallingConvention.StdCall)]
     public delegate nint WndProcDelegate(nint hWnd, uint msg, nuint wParam, nint lParam);
@@ -118,6 +119,17 @@ internal static class Win32Api
         public int Top;
         public int Right;
         public int Bottom;
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    public struct APPBARDATA
+    {
+        public uint cbSize;
+        public nint hWnd;
+        public uint uCallbackMessage;
+        public uint uEdge;
+        public RECT rc;
+        public nint lParam;
     }
 
     [StructLayout(LayoutKind.Sequential)]
@@ -420,4 +432,7 @@ internal static class Win32Api
 
     [DllImport("dwmapi.dll")]
     public static extern int DwmFlush();
+
+    [DllImport("shell32.dll")]
+    public static extern nuint SHAppBarMessage(uint dwMessage, ref APPBARDATA pData);
 }
