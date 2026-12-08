@@ -32,6 +32,17 @@ public partial class QuickPasteWindow : Window
         AddHandler(KeyDownEvent, OnWindowKeyDown, RoutingStrategies.Tunnel);
         AddHandler(PointerWheelChangedEvent, OnWindowPointerWheelChanged, RoutingStrategies.Tunnel);
         QuickClipList.AddHandler(ScrollViewer.ScrollChangedEvent, OnQuickListScrollChanged);
+        PropertyChanged += (_, args) =>
+        {
+            if (args.Property == IsVisibleProperty &&
+                args.OldValue is true &&
+                args.NewValue is false &&
+                !_allowClose &&
+                DataContext is MainWindowViewModel vm)
+            {
+                vm.ClearSearchOnHide();
+            }
+        };
         Deactivated += OnWindowDeactivated;
     }
 

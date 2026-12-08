@@ -255,10 +255,13 @@ public sealed class WorkbenchSettingsAndDialogsComprehensiveUiTests
             lightboxCount.Should().Be(0, "Space inside TextBox child visual must not open image lightbox");
             pasteCount.Should().Be(0, "Enter inside TextBox child visual must not trigger paste");
 
-            // Focus list outside TextBox -> Space opens lightbox, Shift+Enter plain-pastes, Enter pastes, Ctrl+P pins, Delete + Ctrl+Z undoes
+            // Focus list item outside TextBox -> Space opens lightbox, Shift+Enter plain-pastes, Enter pastes, Ctrl+P pins, Delete + Ctrl+Z undoes
             var clipList = workbench.FindControl<ListBox>("WorkbenchClipList")!;
-            clipList.Focus();
+            var selectedItem = clipList.ContainerFromItem(vm.SelectedEntry!) as Control
+                               ?? clipList.GetVisualDescendants().OfType<ListBoxItem>().First();
+            selectedItem.Focus();
             Dispatcher.UIThread.RunJobs();
+            searchBox.IsFocused.Should().BeFalse();
 
             window.KeyPressQwerty(PhysicalKey.Space, RawInputModifiers.None);
             Dispatcher.UIThread.RunJobs();

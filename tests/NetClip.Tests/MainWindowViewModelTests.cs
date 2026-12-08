@@ -143,6 +143,57 @@ public sealed class MainWindowViewModelTests : IAsyncLifetime
         Assert.False(_vm.IsActivelyListening);
     }
 
+    [Fact]
+    public async Task ClearSearchOnHide_ClearsSearchTextAndInvalidRegexAndRefreshesImmediately()
+    {
+        await SeedTextAsync("Alpha deployment token", "Code");
+        await SeedTextAsync("Beta release notes", "Notepad");
+
+        using var debouncedVm = new MainWindowViewModel(
+            _historyService,
+            _imageStorage,
+            uiPost: a => a(),
+            searchDebounceMs: 5000);
+
+        debouncedVm.SelectNavCommand.Execute("all");
+        debouncedVm.SearchMatchMode = SearchMatchMode.Regex;
+        debouncedVm.SearchText = "[unclosed";
+        Assert.True(debouncedVm.HasInvalidRegex);
+
+        // Switching to valid search narrows entries once refreshed
+        debouncedVm.SearchMatchMode = SearchMatchMode.Contains;
+        debouncedVm.SearchText = "Alpha";
+        await debouncedVm.RefreshAsync();
+        Assert.Single(debouncedVm.Entries);
+
+        // Set invalid regex again right before hide; ClearSearchOnHide must clear it and bypass the 5s debounce
+        debouncedVm.SearchMatchMode = SearchMatchMode.Regex;
+        debouncedVm.SearchText = "[broken";
+        Assert.True(debouncedVm.HasInvalidRegex);
+
+        debouncedVm.ClearSearchOnHide();
+
+        Assert.Equal(string.Empty, debouncedVm.SearchText);
+        Assert.False(debouncedVm.HasSearchText);
+        Assert.False(debouncedVm.HasInvalidRegex);
+        Assert.Equal(string.Empty, debouncedVm.RegexErrorMessage);
+        Assert.Equal("all", debouncedVm.ActiveNavKey);
+
+        // Immediate refresh restores both entries well before the 5000ms debounce window
+        var deadline = DateTime.UtcNow.AddSeconds(2);
+        while (debouncedVm.Entries.Count != 2 && DateTime.UtcNow < deadline)
+        {
+            await Task.Delay(15);
+        }
+
+        Assert.Equal(2, debouncedVm.Entries.Count);
+
+        // Calling ClearSearchOnHide when already empty or after Dispose is a safe no-op
+        debouncedVm.ClearSearchOnHide();
+        debouncedVm.Dispose();
+        debouncedVm.ClearSearchOnHide();
+    }
+
     private async Task SeedTextAsync(string text, string sourceApp)
     {
         _gateway.NextRead = new ClipboardPayload

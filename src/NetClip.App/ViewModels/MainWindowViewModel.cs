@@ -641,24 +641,6 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         OnPropertyChanged(nameof(ClearHistoryConfirmText));
     }
 
-    private void UpdateRegexValidation()
-    {
-        var parsed = QueryPrefixParser.Parse(SearchText, SearchMatchMode);
-        if (parsed.MatchMode == SearchMatchMode.Regex && !string.IsNullOrWhiteSpace(parsed.SearchText))
-        {
-            var valid = SearchHighlightMatcher.TryValidateRegex(parsed.SearchText.Trim(), out var error);
-            HasInvalidRegex = !valid;
-            RegexErrorMessage = valid
-                ? string.Empty
-                : Loc.F(LKeys.MainVm_RegexSyntaxError, error ?? Loc.T(LKeys.MainVm_RegexSyntaxFallback));
-        }
-        else
-        {
-            HasInvalidRegex = false;
-            RegexErrorMessage = string.Empty;
-        }
-    }
-
     partial void OnTargetAppNameChanged(string value)
     {
         OnPropertyChanged(nameof(HasTargetApp));
@@ -1415,31 +1397,6 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
 
         NotifyNavProperties();
         _ = RefreshAsync();
-    }
-
-    [RelayCommand]
-    private void ClearSearch() => SearchText = string.Empty;
-
-    [RelayCommand]
-    private void ToggleWildcardSearch()
-    {
-        SearchMatchMode = SearchMatchMode == SearchMatchMode.Wildcard
-            ? SearchMatchMode.Contains
-            : SearchMatchMode.Wildcard;
-        ShowTransientStatus(IsWildcardSearch
-            ? Loc.T(LKeys.MainVm_WildcardEnabled)
-            : Loc.T(LKeys.MainVm_StandardSearch));
-    }
-
-    [RelayCommand]
-    private void ToggleRegexSearch()
-    {
-        SearchMatchMode = SearchMatchMode == SearchMatchMode.Regex
-            ? SearchMatchMode.Contains
-            : SearchMatchMode.Regex;
-        ShowTransientStatus(IsRegexSearch
-            ? Loc.T(LKeys.MainVm_RegexEnabled)
-            : Loc.T(LKeys.MainVm_StandardSearch));
     }
 
     [RelayCommand]
@@ -2732,12 +2689,17 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
 
     private void ScheduleSearchRefresh()
     {
+        if (_disposed)
+        {
+            return;
+        }
+
         _searchCts?.Cancel();
         _searchCts?.Dispose();
         _searchCts = new CancellationTokenSource();
         var token = _searchCts.Token;
 
-        if (_searchDebounceMs <= 0)
+        if (_searchDebounceMs <= 0 || _suppressNextSearchDebounce)
         {
             _ = RefreshAsync(token);
             return;

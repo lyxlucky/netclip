@@ -132,4 +132,66 @@ public sealed class QuickPasteWindowTests
             Dispatcher.UIThread.RunJobs();
         }
     }
+
+    [AvaloniaFact]
+    public async Task QuickPasteWindow_HidingWindow_ClearsSearchTextForNextOpen()
+    {
+        await using var ws = await NetClipWorkspaceFixture.CreateAsync("QuickPasteClearSearchUi");
+        await ws.HistoryService.CreateManualTextClipAsync("First quick clip alpha");
+        ws.TimeProvider.Advance(TimeSpan.FromSeconds(1));
+        await ws.HistoryService.CreateManualTextClipAsync("Second quick clip beta");
+        ws.TimeProvider.Advance(TimeSpan.FromSeconds(1));
+        await ws.HistoryService.CreateManualTextClipAsync("Third quick clip gamma");
+
+        using var vm = ws.CreateMainWindowViewModel(
+            uiPost: action => Dispatcher.UIThread.Post(action),
+            searchDebounceMs: 0);
+        await vm.RefreshAsync();
+
+        var window = new QuickPasteWindow(vm, ws.ForegroundWindowService, ws.HistoryService);
+        try
+        {
+            window.ShowForQuickPaste(new nint(0x2223), "Code.exe");
+            Dispatcher.UIThread.RunJobs();
+
+            vm.SearchText = "beta";
+            await AsyncWaitHelper.EnsureUntilAsync(
+                () => vm.Entries.Count == 1,
+                "QuickPaste search did not narrow list to 1 entry.",
+                pump: () => Dispatcher.UIThread.RunJobs());
+
+            // Hiding via ToggleFromTray clears search so the next open shows full history
+            window.ToggleFromTray(new nint(0x2223), "Code.exe");
+            Dispatcher.UIThread.RunJobs();
+            window.IsVisible.Should().BeFalse();
+            vm.SearchText.Should().BeEmpty("hiding QuickPaste should clear active search text");
+
+            window.ShowForQuickPaste(new nint(0x2224), "Code.exe");
+            Dispatcher.UIThread.RunJobs();
+            window.IsVisible.Should().BeTrue();
+            vm.SearchText.Should().BeEmpty();
+            await AsyncWaitHelper.EnsureUntilAsync(
+                () => vm.Entries.Count == 3,
+                "Reopening QuickPaste did not show all 3 entries.",
+                pump: () => Dispatcher.UIThread.RunJobs());
+
+            // Closing without AllowFinalClose hides and clears search too
+            vm.SearchText = "gamma";
+            await AsyncWaitHelper.EnsureUntilAsync(
+                () => vm.Entries.Count == 1,
+                "QuickPaste search did not narrow list to gamma.",
+                pump: () => Dispatcher.UIThread.RunJobs());
+
+            window.Close();
+            Dispatcher.UIThread.RunJobs();
+            window.IsVisible.Should().BeFalse();
+            vm.SearchText.Should().BeEmpty("closing/hiding QuickPaste should clear active search text");
+        }
+        finally
+        {
+            window.AllowFinalClose();
+            window.Close();
+            Dispatcher.UIThread.RunJobs();
+        }
+    }
 }

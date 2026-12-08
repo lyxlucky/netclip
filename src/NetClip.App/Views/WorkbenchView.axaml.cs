@@ -53,6 +53,8 @@ public partial class WorkbenchView : UserControl
         WorkbenchSearchBox.SelectAll();
     }
 
+    public bool IsSearchTextBox(TextBox? textBox) => ReferenceEquals(textBox, WorkbenchSearchBox);
+
     public void UpdateMaximizeIcon(bool isMaximized)
     {
         MaximizeGlyph.IsVisible = !isMaximized;

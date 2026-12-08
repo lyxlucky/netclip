@@ -39,6 +39,14 @@ public partial class MainWindow : Window
             {
                 SyncMaximizedChrome();
             }
+            else if (args.Property == IsVisibleProperty &&
+                     args.OldValue is true &&
+                     args.NewValue is false &&
+                     !_allowClose &&
+                     DataContext is MainWindowViewModel vm)
+            {
+                vm.ClearSearchOnHide();
+            }
         };
         Deactivated += (_, _) =>
         {
@@ -125,6 +133,7 @@ public partial class MainWindow : Window
                 foregroundService: _foregroundWindowService,
                 fallbackTargetHwnd: previousForegroundHwnd);
             FlickerFreeWindowPresenter.Show(this, _foregroundWindowService);
+            FocusSearchAfterShow();
             return;
         }
 
@@ -149,6 +158,20 @@ public partial class MainWindow : Window
         {
             _foregroundWindowService?.BringWindowToFront(existingHandle);
         }
+
+        FocusSearchAfterShow();
+    }
+
+    private void FocusSearchAfterShow()
+    {
+        WorkbenchControl.FocusSearch();
+        Dispatcher.UIThread.Post(() =>
+        {
+            if (IsVisible)
+            {
+                WorkbenchControl.FocusSearch();
+            }
+        }, DispatcherPriority.Input);
     }
 
     protected override void OnClosing(WindowClosingEventArgs e)
@@ -227,8 +250,19 @@ public partial class MainWindow : Window
             return;
         }
 
-        var isEditingText = e.Source is TextBox || (e.Source as Visual)?.FindAncestorOfType<TextBox>() is not null;
+        var sourceTextBox = e.Source as TextBox ?? (e.Source as Visual)?.FindAncestorOfType<TextBox>();
+        var isEditingText = sourceTextBox is not null;
         var s = vm.CurrentSettingsSnapshot;
+
+        if (e.Key == Key.Escape &&
+            e.KeyModifiers == KeyModifiers.None &&
+            (!isEditingText || WorkbenchControl.IsSearchTextBox(sourceTextBox)) &&
+            !string.IsNullOrEmpty(vm.SearchText))
+        {
+            vm.ClearSearchInputCommand.Execute(null);
+            e.Handled = true;
+            return;
+        }
 
         if (e.KeyModifiers == KeyModifiers.Control && e.Key == Key.F)
         {

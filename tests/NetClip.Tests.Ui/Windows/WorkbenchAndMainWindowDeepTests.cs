@@ -167,4 +167,137 @@ public sealed class WorkbenchAndMainWindowDeepTests
             Dispatcher.UIThread.RunJobs();
         }
     }
+
+    [AvaloniaFact]
+    public async Task MainWindow_SearchLifecycle_ClearsOnHide_PreservesOnMinimize_HandlesEsc_AndFocusesOnShow()
+    {
+        await using var ws = await NetClipWorkspaceFixture.CreateAsync("WorkbenchSearchLifecycleUi");
+        await ws.HistoryService.CreateManualTextClipAsync("Alpha workbench search target");
+        ws.TimeProvider.Advance(TimeSpan.FromSeconds(1));
+        await ws.HistoryService.CreateManualTextClipAsync("Beta workbench other entry");
+        ws.TimeProvider.Advance(TimeSpan.FromSeconds(1));
+        await ws.HistoryService.CreateManualTextClipAsync("Gamma workbench third entry");
+
+        using var vm = ws.CreateMainWindowViewModel(
+            uiPost: action => Dispatcher.UIThread.Post(action),
+            searchDebounceMs: 0);
+        await vm.RefreshAsync();
+
+        var window = new MainWindow(vm, ws.ForegroundWindowService, ws.DataTransferService);
+        window.ShowWorkbench(new nint(0x5555));
+        Dispatcher.UIThread.RunJobs();
+
+        try
+        {
+            var workbench = window.GetVisualDescendants().OfType<WorkbenchView>().Single();
+            var searchBox = workbench.FindControl<TextBox>("WorkbenchSearchBox")!;
+            var clipList = workbench.FindControl<ListBox>("WorkbenchClipList")!;
+
+            // 1. Opening workbench focuses the search box
+            searchBox.IsFocused.Should().BeTrue("ShowWorkbench should focus the search box");
+
+            // 2. Minimizing and restoring preserves the active search query
+            vm.SearchText = "Alpha";
+            await AsyncWaitHelper.EnsureUntilAsync(
+                () => vm.Entries.Count == 1,
+                "Search filter did not narrow entries to 1 before minimize.",
+                pump: () => Dispatcher.UIThread.RunJobs());
+
+            window.WindowState = WindowState.Minimized;
+            Dispatcher.UIThread.RunJobs();
+            vm.SearchText.Should().Be("Alpha", "minimizing workbench should preserve active search text");
+
+            window.ShowWorkbench(new nint(0x5556));
+            Dispatcher.UIThread.RunJobs();
+            window.WindowState.Should().Be(WindowState.Normal);
+            vm.SearchText.Should().Be("Alpha", "restoring minimized workbench should preserve active search text");
+            searchBox.IsFocused.Should().BeTrue();
+
+            // 3. Pressing Esc inside search box clears search without hiding workbench
+            window.KeyPressQwerty(PhysicalKey.Escape, RawInputModifiers.None);
+            Dispatcher.UIThread.RunJobs();
+            vm.SearchText.Should().BeEmpty("Esc should clear active search text in workbench");
+            window.IsVisible.Should().BeTrue("Esc in workbench should not hide the main window");
+            await AsyncWaitHelper.EnsureUntilAsync(
+                () => vm.Entries.Count == 3,
+                "Clearing search via Esc did not restore all 3 entries.",
+                pump: () => Dispatcher.UIThread.RunJobs());
+
+            // 4. Pressing Esc while focused in another TextBox (inline New Group input) must not clear SearchText
+            vm.SearchText = "Beta";
+            await AsyncWaitHelper.EnsureUntilAsync(
+                () => vm.Entries.Count == 1,
+                "Search filter did not narrow entries to Beta.",
+                pump: () => Dispatcher.UIThread.RunJobs());
+
+            vm.IsSidebarNewGroupOpen = true;
+            Dispatcher.UIThread.RunJobs();
+            var newGroupBox = workbench.GetVisualDescendants()
+                .OfType<TextBox>()
+                .First(tb => !workbench.IsSearchTextBox(tb) && tb.IsEffectivelyVisible);
+            newGroupBox.Focus();
+            Dispatcher.UIThread.RunJobs();
+
+            window.KeyPressQwerty(PhysicalKey.Escape, RawInputModifiers.None);
+            Dispatcher.UIThread.RunJobs();
+            vm.SearchText.Should().Be("Beta", "Esc while typing in a non-search TextBox must not clear search text");
+            vm.IsSidebarNewGroupOpen = false;
+            Dispatcher.UIThread.RunJobs();
+
+            // 5. Pressing Esc while focused on a clip list item clears search without stealing focus back to search box
+            var clipItem = clipList.ContainerFromItem(vm.SelectedEntry!) as Control
+                           ?? clipList.GetVisualDescendants().OfType<ListBoxItem>().First();
+            clipItem.Focus();
+            Dispatcher.UIThread.RunJobs();
+            clipItem.IsFocused.Should().BeTrue();
+            window.KeyPressQwerty(PhysicalKey.Escape, RawInputModifiers.None);
+            Dispatcher.UIThread.RunJobs();
+            vm.SearchText.Should().BeEmpty();
+            window.IsVisible.Should().BeTrue();
+            searchBox.IsFocused.Should().BeFalse("clearing search from clip list should not steal focus away from list shortcuts");
+
+            // 6. Closing workbench (hides to tray) clears search so reopening shows all entries and focuses search box
+            vm.SearchText = "Gamma";
+            await AsyncWaitHelper.EnsureUntilAsync(
+                () => vm.Entries.Count == 1,
+                "Search filter did not narrow entries to Gamma.",
+                pump: () => Dispatcher.UIThread.RunJobs());
+
+            window.Close();
+            Dispatcher.UIThread.RunJobs();
+            window.IsVisible.Should().BeFalse();
+            vm.SearchText.Should().BeEmpty("closing/hiding workbench should clear search text");
+
+            window.ShowWorkbench(new nint(0x5557));
+            Dispatcher.UIThread.RunJobs();
+            window.IsVisible.Should().BeTrue();
+            vm.SearchText.Should().BeEmpty();
+            searchBox.IsFocused.Should().BeTrue("reopening workbench should focus the search box");
+            await AsyncWaitHelper.EnsureUntilAsync(
+                () => vm.Entries.Count == 3,
+                "Reopening workbench after close did not restore all 3 entries.",
+                pump: () => Dispatcher.UIThread.RunJobs());
+
+            // 7. Hiding directly via Hide() (e.g., titlebar X button, hotkey toggle, or auto-hide after paste) also clears search
+            vm.SearchText = "Alpha";
+            await AsyncWaitHelper.EnsureUntilAsync(
+                () => vm.Entries.Count == 1,
+                "Search filter did not narrow entries to Alpha.",
+                pump: () => Dispatcher.UIThread.RunJobs());
+
+            window.Hide();
+            Dispatcher.UIThread.RunJobs();
+            vm.SearchText.Should().BeEmpty("hiding workbench via Hide() should clear search text");
+            await AsyncWaitHelper.EnsureUntilAsync(
+                () => vm.Entries.Count == 3,
+                "Hiding workbench did not refresh entries back to full history.",
+                pump: () => Dispatcher.UIThread.RunJobs());
+        }
+        finally
+        {
+            window.AllowFinalClose();
+            window.Close();
+            Dispatcher.UIThread.RunJobs();
+        }
+    }
 }
