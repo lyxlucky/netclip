@@ -9,6 +9,7 @@ public interface IClipboardHistoryService
 
     AppSettings CurrentSettings { get; }
     DateTimeOffset? CapturePausedUntilUtc { get; }
+    long HistoryVersion => 0;
 
     Task InitializeAsync(CancellationToken ct = default);
     Task<ClipboardEntry?> CaptureCurrentClipboardAsync(CancellationToken ct = default);

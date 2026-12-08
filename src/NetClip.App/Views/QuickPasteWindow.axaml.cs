@@ -28,6 +28,7 @@ public partial class QuickPasteWindow : Window
     public QuickPasteWindow()
     {
         InitializeComponent();
+        ListBoxRowRecyclingHelper.EnableRowTemplateRecycling(QuickClipList);
         BorderlessWindowResizeHelper.Attach(this);
         AddHandler(KeyDownEvent, OnWindowKeyDown, RoutingStrategies.Tunnel);
         AddHandler(PointerWheelChangedEvent, OnWindowPointerWheelChanged, RoutingStrategies.Tunnel);
@@ -106,7 +107,7 @@ public partial class QuickPasteWindow : Window
         {
             vm.ScreenMode = AppScreenMode.QuickPaste;
             vm.TargetAppName = targetAppName ?? string.Empty;
-            _ = vm.RefreshAsync();
+            _ = vm.RefreshIfStaleAsync();
         }
 
         var wasVisible = IsVisible;

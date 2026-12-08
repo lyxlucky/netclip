@@ -245,6 +245,22 @@ public sealed class PerformanceAndScalabilityTests
         var tokAvgAllocKb = (GC.GetAllocatedBytesForCurrentThread() - tokAllocBefore) / (50.0 * 1024.0);
         var tokAvgMs = tokSw.Elapsed.TotalMilliseconds / 50.0;
 
+        // 3b. Zero-string-allocation SyntaxTokenizer.TokenizeSpans on 40 KB C# code
+        var spanAllocBefore = GC.GetAllocatedBytesForCurrentThread();
+        var spanSw = Stopwatch.StartNew();
+        IReadOnlyList<SyntaxTokenSpan> lastSpans = Array.Empty<SyntaxTokenSpan>();
+        for (var i = 0; i < 50; i++)
+        {
+            lastSpans = SyntaxTokenizer.TokenizeSpans(csharp40Kb, SemanticClipKind.Code);
+            lastSpans.Count.Should().BeGreaterThan(100);
+        }
+
+        spanSw.Stop();
+        var spanAvgAllocKb = (GC.GetAllocatedBytesForCurrentThread() - spanAllocBefore) / (50.0 * 1024.0);
+        var spanAvgMs = spanSw.Elapsed.TotalMilliseconds / 50.0;
+        spanAvgAllocKb.Should().BeLessThan(128.0, "TokenizeSpans must avoid per-token heap string allocations");
+        _output.WriteLine($"[Core] SyntaxTokenizer.TokenizeSpans(40KB C#): {spanAvgMs:F2}ms/op, Alloc={spanAvgAllocKb:F1} KB/op");
+
         // 4. TextDiffService on 600x600 lines (worst-case DP bound)
         var left600 = string.Join('\n', Enumerable.Range(0, 600).Select(i => $"line {i}: alpha beta gamma"));
         var right600 = string.Join('\n', Enumerable.Range(0, 600).Select(i => i % 7 == 0 ? $"line {i}: DELTA" : $"line {i}: alpha beta gamma"));

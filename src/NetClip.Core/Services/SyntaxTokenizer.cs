@@ -22,6 +22,8 @@ public enum SyntaxTokenKind
 
 public readonly record struct SyntaxToken(SyntaxTokenKind Kind, string Text);
 
+public readonly record struct SyntaxTokenSpan(SyntaxTokenKind Kind, int Start, int Length);
+
 /// <summary>
 /// Fast, zero-dependency, bounded syntax tokenizer for JSON, SQL, Code, CLI, URLs, and Unified Diffs.
 /// </summary>
@@ -46,6 +48,72 @@ public static class SyntaxTokenizer
         "package", "func", "type", "defer", "go", "bool", "int", "long", "string", "double", "Task"
     };
 
+    /// <summary>
+    /// Zero-string-allocation span tokenizer returning contiguous <see cref="SyntaxTokenSpan"/> slices
+    /// into <paramref name="text"/>. Used directly by <c>SyntaxHighlightedTextBlock</c> to style
+    /// <c>TextLayout</c> without creating thousands of heap strings or Avalonia <c>Run</c> elements.
+    /// </summary>
+    public static IReadOnlyList<SyntaxTokenSpan> TokenizeSpans(
+        string? text,
+        SemanticClipKind kind,
+        bool isDiffMode = false,
+        int maxTokens = MaxTokens)
+    {
+        if (string.IsNullOrEmpty(text))
+        {
+            return Array.Empty<SyntaxTokenSpan>();
+        }
+
+        var tokenLimit = Math.Clamp(maxTokens, 16, MaxTokens);
+        if (text.Length > MaxHighlightChars)
+        {
+            return [new SyntaxTokenSpan(SyntaxTokenKind.Plain, 0, MaxHighlightChars)];
+        }
+
+        var buffer = new SpanTokenBuffer(Math.Min(text.Length / 6 + 16, tokenLimit) + 4);
+        var span = text.AsSpan();
+        var pos = 0;
+
+        while (pos < span.Length && buffer.Count < tokenLimit - 1)
+        {
+            var lineEnd = pos;
+            while (lineEnd < span.Length && span[lineEnd] != '\n')
+            {
+                lineEnd++;
+            }
+
+            var hasNewline = lineEnd < span.Length && span[lineEnd] == '\n';
+            var rawLineLen = lineEnd - pos;
+            var hasCr = rawLineLen > 0 && span[lineEnd - 1] == '\r';
+            var contentLen = hasCr ? rawLineLen - 1 : rawLineLen;
+
+            if (isDiffMode)
+            {
+                TokenizeDiffLineSpans(span, pos, contentLen, ref buffer);
+            }
+            else
+            {
+                TokenizeLineSpans(span, pos, contentLen, kind, tokenLimit, ref buffer);
+            }
+
+            var nlStart = pos + contentLen;
+            var nlLen = (hasCr ? 1 : 0) + (hasNewline ? 1 : 0);
+            if (nlLen > 0)
+            {
+                buffer.Append(SyntaxTokenKind.Plain, nlStart, nlLen);
+            }
+
+            pos = hasNewline ? lineEnd + 1 : span.Length;
+        }
+
+        if (pos < span.Length)
+        {
+            buffer.Append(SyntaxTokenKind.Plain, pos, span.Length - pos);
+        }
+
+        return buffer.Build();
+    }
+
     public static IReadOnlyList<SyntaxToken> Tokenize(
         string? text,
         SemanticClipKind kind,
@@ -65,119 +133,92 @@ public static class SyntaxTokenizer
             ];
         }
 
-        var buffer = new TokenBuffer(Math.Min(text.Length / 6 + 16, MaxTokens));
-        var span = text.AsSpan();
-        var pos = 0;
-
-        while (pos < span.Length && buffer.Count < MaxTokens - 1)
+        var spans = TokenizeSpans(text, kind, isDiffMode, MaxTokens);
+        var result = new SyntaxToken[spans.Count];
+        for (var i = 0; i < spans.Count; i++)
         {
-            var lineEnd = pos;
-            while (lineEnd < span.Length && span[lineEnd] != '\n')
-            {
-                lineEnd++;
-            }
-
-            var hasNewline = lineEnd < span.Length && span[lineEnd] == '\n';
-            var rawLineLen = lineEnd - pos;
-            var hasCr = rawLineLen > 0 && span[lineEnd - 1] == '\r';
-            var contentLen = hasCr ? rawLineLen - 1 : rawLineLen;
-            var lineSpan = span.Slice(pos, contentLen);
-
-            if (isDiffMode)
-            {
-                TokenizeDiffLine(lineSpan, ref buffer);
-            }
-            else
-            {
-                TokenizeLine(lineSpan, kind, ref buffer);
-            }
-
-            if (hasCr || hasNewline)
-            {
-                var nl = hasCr && hasNewline ? "\r\n" : (hasNewline ? "\n" : "\r");
-                buffer.Append(SyntaxTokenKind.Plain, nl);
-            }
-
-            pos = hasNewline ? lineEnd + 1 : span.Length;
+            var s = spans[i];
+            result[i] = new SyntaxToken(s.Kind, text.Substring(s.Start, s.Length));
         }
 
-        if (pos < span.Length)
-        {
-            buffer.Append(SyntaxTokenKind.Plain, span[pos..]);
-        }
-
-        return buffer.Build();
+        return result;
     }
 
-    private static void TokenizeDiffLine(ReadOnlySpan<char> line, ref TokenBuffer tokens)
+    private static void TokenizeDiffLineSpans(ReadOnlySpan<char> full, int lineStart, int contentLen, ref SpanTokenBuffer tokens)
     {
-        if (line.StartsWith("@@") || line.StartsWith("---") || line.StartsWith("+++"))
+        if (contentLen <= 0)
         {
-            tokens.Append(SyntaxTokenKind.DiffHeader, line);
+            return;
         }
-        else if (line.StartsWith("+"))
-        {
-            tokens.Append(SyntaxTokenKind.DiffAdded, line);
-        }
-        else if (line.StartsWith("-"))
-        {
-            tokens.Append(SyntaxTokenKind.DiffRemoved, line);
-        }
-        else
-        {
-            tokens.Append(SyntaxTokenKind.Plain, line);
-        }
+
+        var line = full.Slice(lineStart, contentLen);
+        var kind = line.StartsWith("@@") || line.StartsWith("---") || line.StartsWith("+++")
+            ? SyntaxTokenKind.DiffHeader
+            : line.StartsWith("+")
+                ? SyntaxTokenKind.DiffAdded
+                : line.StartsWith("-")
+                    ? SyntaxTokenKind.DiffRemoved
+                    : SyntaxTokenKind.Plain;
+        tokens.Append(kind, lineStart, contentLen);
     }
 
-    private static void TokenizeLine(ReadOnlySpan<char> line, SemanticClipKind kind, ref TokenBuffer tokens)
+    private static void TokenizeLineSpans(ReadOnlySpan<char> full, int lineStart, int contentLen, SemanticClipKind kind, int tokenLimit, ref SpanTokenBuffer tokens)
     {
+        if (contentLen <= 0)
+        {
+            return;
+        }
+
+        var line = full.Slice(lineStart, contentLen);
         var i = 0;
 
         // Detect optional numbered-code gutter prefix e.g. " 1  " or " 12  "
         if (TryConsumeLineNumberPrefix(line, out var prefixLen))
         {
-            tokens.Append(SyntaxTokenKind.LineNumber, line[..prefixLen]);
+            tokens.Append(SyntaxTokenKind.LineNumber, lineStart, prefixLen);
             i = prefixLen;
         }
 
-        var content = line[i..];
-        if (content.IsEmpty)
+        var contentStart = lineStart + i;
+        var remainingLen = contentLen - i;
+        if (remainingLen <= 0)
         {
             return;
         }
 
+        var content = full.Slice(contentStart, remainingLen);
+
         if (kind == SemanticClipKind.Link)
         {
-            tokens.Append(SyntaxTokenKind.Url, content);
+            tokens.Append(SyntaxTokenKind.Url, contentStart, remainingLen);
             return;
         }
 
         if (kind == SemanticClipKind.Json)
         {
-            TokenizeJsonLine(content, ref tokens);
+            TokenizeJsonLineSpans(content, contentStart, tokenLimit, ref tokens);
             return;
         }
 
         if (kind == SemanticClipKind.Cli)
         {
-            TokenizeCliLine(content, ref tokens);
+            TokenizeCliLineSpans(content, contentStart, tokenLimit, ref tokens);
             return;
         }
 
         if (kind == SemanticClipKind.Code)
         {
-            TokenizeCodeLine(content, ref tokens);
+            TokenizeCodeLineSpans(content, contentStart, tokenLimit, ref tokens);
             return;
         }
 
         if (kind == SemanticClipKind.Latex)
         {
-            TokenizeLatexLine(content, ref tokens);
+            TokenizeLatexLineSpans(content, contentStart, tokenLimit, ref tokens);
             return;
         }
 
-        // Plain text: highlight embedded http(s):// URLs cleanly
-        TokenizePlainWithUrls(content, ref tokens);
+        TokenizePlainWithUrlsSpans(content, contentStart, ref tokens);
     }
 
     private static bool TryConsumeLineNumberPrefix(ReadOnlySpan<char> line, out int prefixLen)
@@ -196,10 +237,10 @@ public static class SyntaxTokenizer
         return false;
     }
 
-    private static void TokenizeJsonLine(ReadOnlySpan<char> line, ref TokenBuffer tokens)
+    private static void TokenizeJsonLineSpans(ReadOnlySpan<char> line, int baseOffset, int tokenLimit, ref SpanTokenBuffer tokens)
     {
         var i = 0;
-        while (i < line.Length && tokens.Count < MaxTokens - 1)
+        while (i < line.Length && tokens.Count < tokenLimit - 1)
         {
             var ch = line[i];
             if (ch == '"')
@@ -208,7 +249,7 @@ public static class SyntaxTokenizer
                 var nextNonSpace = end;
                 while (nextNonSpace < line.Length && line[nextNonSpace] == ' ') nextNonSpace++;
                 var isKey = nextNonSpace < line.Length && line[nextNonSpace] == ':';
-                tokens.Append(isKey ? SyntaxTokenKind.JsonKey : SyntaxTokenKind.String, line[i..end]);
+                tokens.Append(isKey ? SyntaxTokenKind.JsonKey : SyntaxTokenKind.String, baseOffset + i, end - i);
                 i = end;
                 continue;
             }
@@ -226,7 +267,7 @@ public static class SyntaxTokenizer
 
                 if (hasDigit)
                 {
-                    tokens.Append(SyntaxTokenKind.Number, line[start..i]);
+                    tokens.Append(SyntaxTokenKind.Number, baseOffset + start, i - start);
                     continue;
                 }
 
@@ -241,32 +282,37 @@ public static class SyntaxTokenizer
                 var tokenKind = wordSpan.SequenceEqual("true") || wordSpan.SequenceEqual("false") || wordSpan.SequenceEqual("null")
                     ? SyntaxTokenKind.Keyword
                     : SyntaxTokenKind.Plain;
-                tokens.Append(tokenKind, wordSpan);
+                tokens.Append(tokenKind, baseOffset + start, i - start);
                 continue;
             }
 
-            tokens.Append(SyntaxTokenKind.Plain, ch);
+            tokens.Append(SyntaxTokenKind.Plain, baseOffset + i, 1);
             i++;
+        }
+
+        if (i < line.Length)
+        {
+            tokens.Append(SyntaxTokenKind.Plain, baseOffset + i, line.Length - i);
         }
     }
 
-    private static void TokenizeCliLine(ReadOnlySpan<char> line, ref TokenBuffer tokens)
+    private static void TokenizeCliLineSpans(ReadOnlySpan<char> line, int baseOffset, int tokenLimit, ref SpanTokenBuffer tokens)
     {
         var i = 0;
         var seenCommand = false;
-        while (i < line.Length && tokens.Count < MaxTokens - 1)
+        while (i < line.Length && tokens.Count < tokenLimit - 1)
         {
             var ch = line[i];
             if (ch == '#')
             {
-                tokens.Append(SyntaxTokenKind.Comment, line[i..]);
+                tokens.Append(SyntaxTokenKind.Comment, baseOffset + i, line.Length - i);
                 return;
             }
 
             if (ch is '"' or '\'')
             {
                 var end = ScanQuoted(line, i, ch);
-                tokens.Append(SyntaxTokenKind.String, line[i..end]);
+                tokens.Append(SyntaxTokenKind.String, baseOffset + i, end - i);
                 i = end;
                 continue;
             }
@@ -275,7 +321,7 @@ public static class SyntaxTokenizer
             {
                 var start = i;
                 while (i < line.Length && char.IsWhiteSpace(line[i])) i++;
-                tokens.Append(SyntaxTokenKind.Plain, line[start..i]);
+                tokens.Append(SyntaxTokenKind.Plain, baseOffset + start, i - start);
                 continue;
             }
 
@@ -286,49 +332,54 @@ public static class SyntaxTokenizer
             if (!seenCommand)
             {
                 seenCommand = true;
-                tokens.Append(SyntaxTokenKind.Keyword, wordSpan);
+                tokens.Append(SyntaxTokenKind.Keyword, baseOffset + tokStart, i - tokStart);
             }
             else if (wordSpan.StartsWith('-'))
             {
-                tokens.Append(SyntaxTokenKind.Flag, wordSpan);
+                tokens.Append(SyntaxTokenKind.Flag, baseOffset + tokStart, i - tokStart);
             }
             else if (wordSpan.SequenceEqual("|") || wordSpan.SequenceEqual("&&") || wordSpan.SequenceEqual("||") ||
                      wordSpan.SequenceEqual(">") || wordSpan.SequenceEqual(">>") || wordSpan.SequenceEqual(";"))
             {
                 seenCommand = false;
-                tokens.Append(SyntaxTokenKind.Keyword, wordSpan);
+                tokens.Append(SyntaxTokenKind.Keyword, baseOffset + tokStart, i - tokStart);
             }
             else if (wordSpan.StartsWith("http://", StringComparison.OrdinalIgnoreCase) ||
                      wordSpan.StartsWith("https://", StringComparison.OrdinalIgnoreCase))
             {
-                tokens.Append(SyntaxTokenKind.Url, wordSpan);
+                tokens.Append(SyntaxTokenKind.Url, baseOffset + tokStart, i - tokStart);
             }
             else
             {
-                tokens.Append(SyntaxTokenKind.Plain, wordSpan);
+                tokens.Append(SyntaxTokenKind.Plain, baseOffset + tokStart, i - tokStart);
             }
+        }
+
+        if (i < line.Length)
+        {
+            tokens.Append(SyntaxTokenKind.Plain, baseOffset + i, line.Length - i);
         }
     }
 
-    private static void TokenizeCodeLine(ReadOnlySpan<char> line, ref TokenBuffer tokens)
+    private static void TokenizeCodeLineSpans(ReadOnlySpan<char> line, int baseOffset, int tokenLimit, ref SpanTokenBuffer tokens)
     {
         var i = 0;
         var keywordLookup = Keywords.GetAlternateLookup<ReadOnlySpan<char>>();
-        while (i < line.Length && tokens.Count < MaxTokens - 1)
+        while (i < line.Length && tokens.Count < tokenLimit - 1)
         {
             var ch = line[i];
             if ((ch == '/' && i + 1 < line.Length && line[i + 1] == '/') ||
                 (ch == '-' && i + 1 < line.Length && line[i + 1] == '-') ||
                 (ch == '#' && (i == 0 || char.IsWhiteSpace(line[i - 1]))))
             {
-                tokens.Append(SyntaxTokenKind.Comment, line[i..]);
+                tokens.Append(SyntaxTokenKind.Comment, baseOffset + i, line.Length - i);
                 return;
             }
 
             if (ch is '"' or '\'' or '`')
             {
                 var end = ScanQuoted(line, i, ch);
-                tokens.Append(SyntaxTokenKind.String, line[i..end]);
+                tokens.Append(SyntaxTokenKind.String, baseOffset + i, end - i);
                 i = end;
                 continue;
             }
@@ -337,7 +388,7 @@ public static class SyntaxTokenizer
             {
                 var start = i;
                 while (i < line.Length && (char.IsAsciiLetterOrDigit(line[i]) || line[i] is '.' or '_')) i++;
-                tokens.Append(SyntaxTokenKind.Number, line[start..i]);
+                tokens.Append(SyntaxTokenKind.Number, baseOffset + start, i - start);
                 continue;
             }
 
@@ -347,69 +398,68 @@ public static class SyntaxTokenizer
                 while (i < line.Length && (char.IsLetterOrDigit(line[i]) || line[i] == '_')) i++;
                 var wordSpan = line[start..i];
                 var tk = keywordLookup.Contains(wordSpan) ? SyntaxTokenKind.Keyword : SyntaxTokenKind.Plain;
-                tokens.Append(tk, wordSpan);
+                tokens.Append(tk, baseOffset + start, i - start);
                 continue;
             }
 
-            tokens.Append(SyntaxTokenKind.Plain, ch);
+            tokens.Append(SyntaxTokenKind.Plain, baseOffset + i, 1);
             i++;
+        }
+
+        if (i < line.Length)
+        {
+            tokens.Append(SyntaxTokenKind.Plain, baseOffset + i, line.Length - i);
         }
     }
 
-    private static void TokenizeLatexLine(ReadOnlySpan<char> line, ref TokenBuffer tokens)
+    private static void TokenizeLatexLineSpans(ReadOnlySpan<char> line, int baseOffset, int tokenLimit, ref SpanTokenBuffer tokens)
     {
         var i = 0;
-        while (i < line.Length && tokens.Count < MaxTokens - 1)
+        while (i < line.Length && tokens.Count < tokenLimit - 1)
         {
             var ch = line[i];
 
-            // Unescaped % starts a TeX comment until end of line
             if (ch == '%')
             {
-                tokens.Append(SyntaxTokenKind.Comment, line[i..]);
+                tokens.Append(SyntaxTokenKind.Comment, baseOffset + i, line.Length - i);
                 return;
             }
 
-            // Block/inline dollar delimiters ($ or $$)
             if (ch == '$')
             {
                 if (i + 1 < line.Length && line[i + 1] == '$')
                 {
-                    tokens.Append(SyntaxTokenKind.Flag, "$$");
+                    tokens.Append(SyntaxTokenKind.Flag, baseOffset + i, 2);
                     i += 2;
                 }
                 else
                 {
-                    tokens.Append(SyntaxTokenKind.Flag, "$");
+                    tokens.Append(SyntaxTokenKind.Flag, baseOffset + i, 1);
                     i++;
                 }
 
                 continue;
             }
 
-            // Alignment tab '&'
             if (ch == '&')
             {
-                tokens.Append(SyntaxTokenKind.Flag, "&");
+                tokens.Append(SyntaxTokenKind.Flag, baseOffset + i, 1);
                 i++;
                 continue;
             }
 
-            // Backslash macros and delimiters
             if (ch == '\\')
             {
                 if (i + 1 < line.Length)
                 {
                     var next = line[i + 1];
-                    // Delimiters \[ \] \( \) and TeX line break \\
                     if (next is '[' or ']' or '(' or ')' or '\\')
                     {
-                        tokens.Append(SyntaxTokenKind.Flag, line.Slice(i, 2));
+                        tokens.Append(SyntaxTokenKind.Flag, baseOffset + i, 2);
                         i += 2;
                         continue;
                     }
 
-                    // Named TeX macro command (\frac, \sum, \begin, \alpha, \begin*)
                     if (char.IsAsciiLetter(next))
                     {
                         var start = i;
@@ -424,30 +474,27 @@ public static class SyntaxTokenizer
                             i++;
                         }
 
-                        tokens.Append(SyntaxTokenKind.Keyword, line[start..i]);
+                        tokens.Append(SyntaxTokenKind.Keyword, baseOffset + start, i - start);
                         continue;
                     }
 
-                    // Escaped single-character symbol (\%, \$, \{, \}, \_, \,, \;, \!, etc.)
-                    tokens.Append(SyntaxTokenKind.Keyword, line.Slice(i, 2));
+                    tokens.Append(SyntaxTokenKind.Keyword, baseOffset + i, 2);
                     i += 2;
                     continue;
                 }
 
-                tokens.Append(SyntaxTokenKind.Keyword, "\\");
+                tokens.Append(SyntaxTokenKind.Keyword, baseOffset + i, 1);
                 i++;
                 continue;
             }
 
-            // Braces, brackets, subscript/superscript operators
             if (ch is '{' or '}' or '[' or ']' or '_' or '^')
             {
-                tokens.Append(SyntaxTokenKind.JsonKey, ch);
+                tokens.Append(SyntaxTokenKind.JsonKey, baseOffset + i, 1);
                 i++;
                 continue;
             }
 
-            // Numeric literals
             if (char.IsAsciiDigit(ch))
             {
                 var start = i;
@@ -456,29 +503,34 @@ public static class SyntaxTokenizer
                     i++;
                 }
 
-                tokens.Append(SyntaxTokenKind.Number, line[start..i]);
+                tokens.Append(SyntaxTokenKind.Number, baseOffset + start, i - start);
                 continue;
             }
 
-            tokens.Append(SyntaxTokenKind.Plain, ch);
+            tokens.Append(SyntaxTokenKind.Plain, baseOffset + i, 1);
             i++;
+        }
+
+        if (i < line.Length)
+        {
+            tokens.Append(SyntaxTokenKind.Plain, baseOffset + i, line.Length - i);
         }
     }
 
-    private static void TokenizePlainWithUrls(ReadOnlySpan<char> line, ref TokenBuffer tokens)
+    private static void TokenizePlainWithUrlsSpans(ReadOnlySpan<char> line, int baseOffset, ref SpanTokenBuffer tokens)
     {
         var idx = line.IndexOf("http://", StringComparison.OrdinalIgnoreCase);
         var idxS = line.IndexOf("https://", StringComparison.OrdinalIgnoreCase);
         var urlStart = idx >= 0 && idxS >= 0 ? Math.Min(idx, idxS) : Math.Max(idx, idxS);
         if (urlStart < 0)
         {
-            tokens.Append(SyntaxTokenKind.Plain, line);
+            tokens.Append(SyntaxTokenKind.Plain, baseOffset, line.Length);
             return;
         }
 
         if (urlStart > 0)
         {
-            tokens.Append(SyntaxTokenKind.Plain, line[..urlStart]);
+            tokens.Append(SyntaxTokenKind.Plain, baseOffset, urlStart);
         }
 
         var urlEnd = urlStart;
@@ -487,10 +539,10 @@ public static class SyntaxTokenizer
             urlEnd++;
         }
 
-        tokens.Append(SyntaxTokenKind.Url, line[urlStart..urlEnd]);
+        tokens.Append(SyntaxTokenKind.Url, baseOffset + urlStart, urlEnd - urlStart);
         if (urlEnd < line.Length)
         {
-            tokens.Append(SyntaxTokenKind.Plain, line[urlEnd..]);
+            tokens.Append(SyntaxTokenKind.Plain, baseOffset + urlEnd, line.Length - urlEnd);
         }
     }
 
@@ -517,79 +569,58 @@ public static class SyntaxTokenizer
     }
 
     /// <summary>
-    /// O(N) token accumulator that coalesces contiguous runs of the same <see cref="SyntaxTokenKind"/>
-    /// inside a single reusable <see cref="StringBuilder"/> (eliminating O(N^2) string reallocations).
+    /// Zero-string-allocation O(N) span accumulator that coalesces contiguous runs of the same
+    /// <see cref="SyntaxTokenKind"/> by simply extending <c>Length</c>.
     /// </summary>
-    private struct TokenBuffer
+    private struct SpanTokenBuffer
     {
-        private readonly List<SyntaxToken> _tokens;
-        private readonly StringBuilder _pending;
+        private readonly List<SyntaxTokenSpan> _spans;
         private SyntaxTokenKind _pendingKind;
-        private bool _hasPending;
+        private int _pendingStart;
+        private int _pendingLength;
 
-        public TokenBuffer(int initialCapacity)
+        public SpanTokenBuffer(int initialCapacity)
         {
-            _tokens = new List<SyntaxToken>(initialCapacity);
-            _pending = new StringBuilder(128);
+            _spans = new List<SyntaxTokenSpan>(initialCapacity);
             _pendingKind = SyntaxTokenKind.Plain;
-            _hasPending = false;
+            _pendingStart = 0;
+            _pendingLength = 0;
         }
 
-        public readonly int Count => _tokens.Count + (_hasPending ? 1 : 0);
+        public readonly int Count => _spans.Count + (_pendingLength > 0 ? 1 : 0);
 
-        public void Append(SyntaxTokenKind kind, char ch)
+        public void Append(SyntaxTokenKind kind, int start, int length)
         {
-            if (_hasPending && _pendingKind == kind)
+            if (length <= 0)
             {
-                _pending.Append(ch);
+                return;
+            }
+
+            if (_pendingLength > 0 && _pendingKind == kind && _pendingStart + _pendingLength == start)
+            {
+                _pendingLength += length;
                 return;
             }
 
             FlushPending();
             _pendingKind = kind;
-            _pending.Append(ch);
-            _hasPending = true;
+            _pendingStart = start;
+            _pendingLength = length;
         }
 
-        public void Append(SyntaxTokenKind kind, ReadOnlySpan<char> text)
-        {
-            if (text.IsEmpty)
-            {
-                return;
-            }
-
-            if (_hasPending && _pendingKind == kind)
-            {
-                _pending.Append(text);
-                return;
-            }
-
-            FlushPending();
-            _pendingKind = kind;
-            _pending.Append(text);
-            _hasPending = true;
-        }
-
-        public List<SyntaxToken> Build()
+        public List<SyntaxTokenSpan> Build()
         {
             FlushPending();
-            return _tokens;
+            return _spans;
         }
 
         private void FlushPending()
         {
-            if (!_hasPending)
+            if (_pendingLength > 0)
             {
-                return;
+                _spans.Add(new SyntaxTokenSpan(_pendingKind, _pendingStart, _pendingLength));
+                _pendingLength = 0;
             }
-
-            if (_pending.Length > 0)
-            {
-                _tokens.Add(new SyntaxToken(_pendingKind, _pending.ToString()));
-                _pending.Clear();
-            }
-
-            _hasPending = false;
         }
     }
 }

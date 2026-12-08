@@ -22,6 +22,7 @@ public partial class WorkbenchView : UserControl
     public WorkbenchView()
     {
         InitializeComponent();
+        ListBoxRowRecyclingHelper.EnableRowTemplateRecycling(WorkbenchClipList);
         WorkbenchClipList.AddHandler(PointerPressedEvent, OnClipListTunnelPointerPressed, RoutingStrategies.Tunnel);
         WorkbenchClipList.AddHandler(PointerMovedEvent, OnClipListTunnelPointerMoved, RoutingStrategies.Tunnel);
         WorkbenchClipList.AddHandler(PointerReleasedEvent, OnClipListTunnelPointerReleased, RoutingStrategies.Tunnel);

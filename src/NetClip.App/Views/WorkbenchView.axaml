@@ -910,7 +910,7 @@
                               Background="{DynamicResource SurfaceContainerLowBrush}"
                               BorderBrush="{DynamicResource OutlineVariantBrush}" BorderThickness="1">
                         <ScrollViewer HorizontalScrollBarVisibility="Auto" MaxHeight="140">
-                          <ctrl:SyntaxHighlightedTextBlock CodeText="{Binding SelectedFullText}"
+                          <ctrl:SyntaxHighlightedTextBlock CodeText="{Binding InspectorStandaloneLatexRawText}"
                                                            LanguageKind="Latex"
                                                            FontFamily="{DynamicResource MonoFontFamily}"
                                                            FontSize="{DynamicResource DynamicMonoFontSize}"

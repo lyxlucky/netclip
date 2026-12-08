@@ -387,4 +387,126 @@ public sealed class P2PerformanceAndWin11Tests : IAsyncLifetime
         var result = svc.SetLaunchAtStartup(true, @"C:\Program Files\dotnet\dotnet.exe");
         Assert.False(result);
     }
+
+    [Fact]
+    public async Task SchemaMigrator_V12_TopSourceAppsQueryUsesCoveringIndex_AndUpgradesFromV11()
+    {
+        Assert.True(SchemaMigrator.LatestSchemaVersion >= 12);
+
+        var dbPath = Path.Combine(_tempDir, "v12_source_app_cover.db");
+        var factory = new SqliteConnectionFactory(dbPath, pooling: false);
+        var repo = new SqliteClipboardRepository(factory);
+        await repo.InitializeAsync();
+
+        var now = DateTimeOffset.UtcNow;
+        await repo.UpsertAsync(new ClipboardEntry
+        {
+            ContentType = ClipboardContentType.Text,
+            SemanticKind = SemanticClipKind.Code,
+            ContentHash = ContentHashHelper.ComputeTextHash("var y = 2;"),
+            TextContent = "var y = 2;",
+            PreviewText = "var y = 2;",
+            ByteSize = 10,
+            SourceApp = "Code.exe",
+            CreatedAtUtc = now,
+            LastUsedAtUtc = now
+        });
+
+        await using (var conn = await factory.CreateOpenConnectionAsync())
+        {
+            var planLines = new List<string>();
+            await using (var planCmd = conn.CreateCommand())
+            {
+                planCmd.CommandText = """
+                    EXPLAIN QUERY PLAN
+                    SELECT source_app
+                    FROM clipboard_entries
+                    WHERE source_app IS NOT NULL AND source_app != ''
+                    GROUP BY source_app COLLATE NOCASE
+                    ORDER BY COUNT(*) DESC, MAX(last_used_at_utc) DESC
+                    LIMIT 12;
+                    """;
+                await using var reader = await planCmd.ExecuteReaderAsync();
+                while (await reader.ReadAsync())
+                {
+                    planLines.Add(reader.GetString(3));
+                }
+            }
+
+            Assert.Contains(planLines, line =>
+                line.Contains("COVERING INDEX", StringComparison.OrdinalIgnoreCase) &&
+                line.Contains("idx_entries_source_app_cover", StringComparison.OrdinalIgnoreCase));
+
+            // Verify clean V11 -> V12 upgrade
+            await using (var downgradeCmd = conn.CreateCommand())
+            {
+                downgradeCmd.CommandText = """
+                    DROP INDEX IF EXISTS idx_entries_source_app_cover;
+                    PRAGMA user_version = 11;
+                    """;
+                await downgradeCmd.ExecuteNonQueryAsync();
+            }
+
+            await SchemaMigrator.MigrateAsync(conn);
+
+            await using var verCmd = conn.CreateCommand();
+            verCmd.CommandText = "PRAGMA user_version;";
+            Assert.Equal((long)SchemaMigrator.LatestSchemaVersion, (long)(await verCmd.ExecuteScalarAsync())!);
+
+            await using var idxCmd = conn.CreateCommand();
+            idxCmd.CommandText = "SELECT COUNT(*) FROM sqlite_master WHERE type='index' AND name='idx_entries_source_app_cover';";
+            Assert.Equal(1L, Convert.ToInt64(await idxCmd.ExecuteScalarAsync()));
+        }
+
+        var topApps = await repo.GetTopSourceAppsAsync();
+        Assert.Contains("Code.exe", topApps);
+    }
+
+    [Fact]
+    public void SemanticClassifier_Classify40KbCodeAndJson_StaysWithinLowAllocationBudget()
+    {
+        var sbCode = new StringBuilder(42 * 1024);
+        for (var i = 0; i < 360; i++)
+        {
+            sbCode.Append("public sealed class Worker").Append(i).Append(" { public int Run() => ").Append(i).Append("; }\n");
+        }
+
+        var sbJson = new StringBuilder(42 * 1024);
+        sbJson.Append("{\"items\":[");
+        for (var i = 0; i < 550; i++)
+        {
+            if (i > 0) sbJson.Append(',');
+            sbJson.Append("{\"id\":").Append(i).Append(",\"name\":\"item-").Append(i).Append("\",\"enabled\":true}");
+        }
+
+        sbJson.Append("]}");
+
+        string[] samples =
+        [
+            "Plain English clipboard text with no special tokens",
+            sbCode.ToString(),
+            sbJson.ToString(),
+            "https://github.com/AvaloniaUI/Avalonia/issues/12345?utm_source=perf",
+            @"$$\int_{-\infty}^{\infty} e^{-x^2}\,dx = \sqrt{\pi}$$"
+        ];
+
+        // Warmup
+        foreach (var s in samples)
+        {
+            _ = SemanticClassifier.Classify(ClipboardContentType.Text, s);
+        }
+
+        var allocBefore = GC.GetAllocatedBytesForCurrentThread();
+        for (var iter = 0; iter < 50; iter++)
+        {
+            Assert.Equal(SemanticClipKind.Text, SemanticClassifier.Classify(ClipboardContentType.Text, samples[0]));
+            Assert.Equal(SemanticClipKind.Code, SemanticClassifier.Classify(ClipboardContentType.Text, samples[1]));
+            Assert.Equal(SemanticClipKind.Json, SemanticClassifier.Classify(ClipboardContentType.Text, samples[2]));
+            Assert.Equal(SemanticClipKind.Link, SemanticClassifier.Classify(ClipboardContentType.Text, samples[3]));
+            Assert.Equal(SemanticClipKind.Latex, SemanticClassifier.Classify(ClipboardContentType.Text, samples[4]));
+        }
+
+        var avgAllocBytes = (GC.GetAllocatedBytesForCurrentThread() - allocBefore) / 50.0;
+        Assert.True(avgAllocBytes < 16 * 1024, $"Expected streaming zero-DOM classification < 16 KB/batch, allocated {avgAllocBytes:N0} B/batch");
+    }
 }

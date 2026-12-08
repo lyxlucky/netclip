@@ -502,7 +502,7 @@
                     Background="{DynamicResource SurfaceContainerLowestBrush}"
                     BorderBrush="{DynamicResource OutlineVariantBrush}" BorderThickness="1">
               <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
-                <TextBlock Text="{Binding SelectedFullText}"
+                <TextBlock Text="{Binding QuickPasteSelectedPreviewText}"
                            Classes="QuickPreviewBody"
                            Classes.mono="{Binding SelectedIsMonoPreview}"
                            TextWrapping="Wrap" />

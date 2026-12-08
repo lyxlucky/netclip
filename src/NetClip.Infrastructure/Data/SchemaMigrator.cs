@@ -10,7 +10,7 @@ namespace NetClip.Infrastructure.Data;
 public static class SchemaMigrator
 {
     public const int FtsMaxIndexedChars = 65536;
-    public const int LatestSchemaVersion = 11;
+    public const int LatestSchemaVersion = 12;
 
     public static async Task MigrateAsync(
         SqliteConnection connection,
@@ -113,6 +113,13 @@ public static class SchemaMigrator
                     var stepSw = Stopwatch.GetTimestamp();
                     await ApplyVersion11Async(connection, tx, ct).ConfigureAwait(false);
                     log.SchemaMigrationStepApplied(11, Stopwatch.GetElapsedTime(stepSw).TotalMilliseconds);
+                }
+
+                if (currentVersion < 12)
+                {
+                    var stepSw = Stopwatch.GetTimestamp();
+                    await ApplyVersion12Async(connection, tx, ct).ConfigureAwait(false);
+                    log.SchemaMigrationStepApplied(12, Stopwatch.GetElapsedTime(stepSw).TotalMilliseconds);
                 }
 
                 await SetUserVersionAsync(connection, tx, LatestSchemaVersion, ct).ConfigureAwait(false);
@@ -678,6 +685,20 @@ public static class SchemaMigrator
         cmd.CommandText = """
             CREATE INDEX IF NOT EXISTS idx_entries_stats_cover
                 ON clipboard_entries (content_type, semantic_kind, is_pinned, is_from_lan, byte_size, created_at_utc);
+            """;
+        await cmd.ExecuteNonQueryAsync(ct).ConfigureAwait(false);
+    }
+
+    private static async Task ApplyVersion12Async(SqliteConnection connection, SqliteTransaction tx, CancellationToken ct)
+    {
+        // Partial covering index for GetTopSourceAppsAsync() so SQLite groups and aggregates
+        // source_app counts via an index-only scan without reading inline text_content pages or building a GROUP BY temp B-tree.
+        await using var cmd = connection.CreateCommand();
+        cmd.Transaction = tx;
+        cmd.CommandText = """
+            CREATE INDEX IF NOT EXISTS idx_entries_source_app_cover
+                ON clipboard_entries (source_app COLLATE NOCASE, last_used_at_utc)
+                WHERE source_app IS NOT NULL AND source_app != '';
             """;
         await cmd.ExecuteNonQueryAsync(ct).ConfigureAwait(false);
     }

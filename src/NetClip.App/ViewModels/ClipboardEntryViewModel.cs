@@ -22,6 +22,8 @@ public sealed partial class ClipboardEntryViewModel : ObservableObject, IDisposa
     private ParsedUrlDetails? _parsedUrl;
     private bool _parsedUrlComputed;
     private IReadOnlyList<ParsedUrlDetails>? _extractedUrls;
+    private string _shortFormatBadge;
+    private readonly string _mimeLabel;
     private bool _disposed;
 
     [ObservableProperty]
@@ -42,8 +44,8 @@ public sealed partial class ClipboardEntryViewModel : ObservableObject, IDisposa
     public ClipboardContentType ContentType => Model.ContentType;
     public SemanticClipKind SemanticKind => Model.SemanticKind;
     public string SemanticBadgeLabel => ClipboardConverters.FormatSemanticBadgeLabel(Model.SemanticKind);
-    public string ShortFormatBadge => NetClip.App.Services.ImageInspectionHelper.DetectShortFormatBadge(Model);
-    public string MimeLabel => NetClip.App.Services.ImageInspectionHelper.DetectMimeLabel(Model);
+    public string ShortFormatBadge => _shortFormatBadge;
+    public string MimeLabel => _mimeLabel;
     public string? Alias => Model.Alias;
     public bool HasAlias => !string.IsNullOrWhiteSpace(Model.Alias);
     public bool IsFromLan => Model.IsFromLan;
@@ -235,6 +237,11 @@ public sealed partial class ClipboardEntryViewModel : ObservableObject, IDisposa
 
     public void RefreshLocalization()
     {
+        if (Model.IsFromLan)
+        {
+            _shortFormatBadge = NetClip.App.Services.ImageInspectionHelper.DetectShortFormatBadge(Model);
+        }
+
         OnPropertyChanged(nameof(SemanticBadgeLabel));
         OnPropertyChanged(nameof(ShortFormatBadge));
         OnPropertyChanged(nameof(MimeLabel));
@@ -363,6 +370,8 @@ public sealed partial class ClipboardEntryViewModel : ObservableObject, IDisposa
             AppSettings.MinQuickPasteSummaryMaxLines,
             AppSettings.MaxQuickPasteSummaryMaxLines);
         _relativeTimeReferenceUtc = nowUtc;
+        _shortFormatBadge = NetClip.App.Services.ImageInspectionHelper.DetectShortFormatBadge(model);
+        _mimeLabel = NetClip.App.Services.ImageInspectionHelper.DetectMimeLabel(model);
 
         var fullText = model.TextContent ?? model.PreviewText;
         LineCount = CountLinesFast(fullText);

@@ -6,6 +6,7 @@ using Avalonia.Threading;
 using AwesomeAssertions;
 using NetClip.App.Controls;
 using NetClip.Core.Models;
+using NetClip.Core.Services;
 using NetClip.TestKit.Traits;
 using Xunit;
 
@@ -39,11 +40,18 @@ public sealed class HighlightControlsTests
 
         try
         {
-            codeBlock.Inlines.Should().NotBeNull();
-            codeBlock.Inlines!.OfType<Run>().Should().Contain(r => r.Text == "public" && r.Foreground != null);
+            codeBlock.Text.Should().Be("public static int Sum(int a, int b) => a + b; // ok");
+            var codeSpans = codeBlock.GetActiveTokenSpans();
+            codeSpans.Should().Contain(s =>
+                s.Kind == SyntaxTokenKind.Keyword &&
+                codeBlock.Text!.Substring(s.Start, s.Length) == "public");
+            SyntaxHighlightedTextBlock.ResolveBrush(SyntaxTokenKind.Keyword, isDark: false).Should().NotBeNull();
 
-            diffBlock.Inlines.Should().NotBeNull();
-            diffBlock.Inlines!.OfType<Run>().Should().Contain(r => r.Text != null && r.Text.Contains("+ new"));
+            diffBlock.Text.Should().Be("--- A\n+++ B\n@@ -1 +1 @@\n- old\n+ new");
+            var diffSpans = diffBlock.GetActiveTokenSpans();
+            diffSpans.Should().Contain(s =>
+                s.Kind == SyntaxTokenKind.DiffAdded &&
+                diffBlock.Text!.Substring(s.Start, s.Length).Contains("+ new"));
 
             window.CaptureRenderedFrame().Should().NotBeNull();
         }

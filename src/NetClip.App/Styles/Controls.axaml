@@ -958,7 +958,7 @@
     </Setter>
   </Style>
 
-  <!-- Fluent 2 80ms Micro-Interaction Transitions for Buttons (ListBoxItem selection stays crisp 0ms to avoid transition flash/lag) -->
+  <!-- Fluent 2 80ms Micro-Interaction Transitions for Buttons (ListBoxItem selection and virtualized list row buttons stay crisp 0ms to avoid transition flash/allocation churn) -->
   <Style Selector="Button /template/ ContentPresenter#PART_ContentPresenter">
     <Setter Property="Transitions">
       <Transitions>
@@ -967,6 +967,9 @@
         <DoubleTransition Property="Opacity" Duration="0:0:0.08" Easing="CubicEaseOut" />
       </Transitions>
     </Setter>
+  </Style>
+  <Style Selector="ListBox.ClipList Button /template/ ContentPresenter#PART_ContentPresenter">
+    <Setter Property="Transitions" Value="{x:Null}" />
   </Style>
   <Style Selector="Button:disabled">
     <Setter Property="Opacity" Value="0.45" />

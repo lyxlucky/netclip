@@ -1,3 +1,5 @@
+using System.Buffers;
+using System.Text;
 using System.Text.Json;
 using System.Text.RegularExpressions;
 using NetClip.Core.Models;
@@ -8,6 +10,7 @@ public static partial class SemanticClassifier
 {
     private const int MaxJsonParseChars = 512 * 1024;
     private const int MaxHeuristicScanChars = 16 * 1024;
+    private const int MaxStandaloneLatexCandidateChars = LatexFormulaDetector.MaxSingleFormulaChars + 64;
     private static readonly char[] SourceAppFilterSeparators = [',', ';', '/'];
 
     private static readonly Regex SafeCodeKeywordRegex = new(
@@ -28,17 +31,21 @@ public static partial class SemanticClassifier
             return SemanticClipKind.Text;
         }
 
-        var text = textContent.Trim();
+        var trimmed = textContent.AsSpan().Trim();
+        if (trimmed.IsEmpty)
+        {
+            return SemanticClipKind.Text;
+        }
 
-        if (IsValidJson(text))
+        if (IsValidJsonSpan(trimmed))
         {
             return SemanticClipKind.Json;
         }
 
-        // Bound heuristic regex scanning on very large clips (e.g. multi-MB logs) to prevent UI/capture stalls
-        var sample = text.Length <= MaxHeuristicScanChars ? text : text[..MaxHeuristicScanChars];
+        // Bound heuristic regex scanning on very large clips (e.g. multi-MB logs) without allocating substring copies
+        var sample = trimmed.Length <= MaxHeuristicScanChars ? trimmed : trimmed[..MaxHeuristicScanChars];
 
-        if (text.Length <= 2048 && UrlRegex().IsMatch(sample))
+        if (trimmed.Length <= 2048 && UrlRegex().IsMatch(sample))
         {
             return SemanticClipKind.Link;
         }
@@ -48,7 +55,10 @@ public static partial class SemanticClassifier
             return SemanticClipKind.Cli;
         }
 
-        if (LatexFormulaDetector.IsStandaloneFormula(sample, autoDetectBareLatex))
+        if (trimmed.Length <= MaxStandaloneLatexCandidateChars &&
+            LatexFormulaDetector.IsStandaloneFormula(
+                trimmed.Length == textContent.Length ? textContent : trimmed.ToString(),
+                autoDetectBareLatex))
         {
             return SemanticClipKind.Latex;
         }
@@ -63,22 +73,70 @@ public static partial class SemanticClassifier
 
     public static bool IsValidJson(string? text)
     {
-        if (string.IsNullOrWhiteSpace(text) || text.Length > MaxJsonParseChars) return false;
-        var trimmed = text.Trim();
-        if (!(trimmed.StartsWith('{') && trimmed.EndsWith('}')) &&
-            !(trimmed.StartsWith('[') && trimmed.EndsWith(']')))
+        if (string.IsNullOrWhiteSpace(text))
         {
             return false;
         }
 
+        return IsValidJsonSpan(text.AsSpan().Trim());
+    }
+
+    private static bool IsValidJsonSpan(ReadOnlySpan<char> trimmed)
+    {
+        if (trimmed.IsEmpty || trimmed.Length > MaxJsonParseChars)
+        {
+            return false;
+        }
+
+        var first = trimmed[0];
+        var last = trimmed[^1];
+        if (!((first == '{' && last == '}') || (first == '[' && last == ']')))
+        {
+            return false;
+        }
+
+        // Validate complete JSON syntax with a streaming Utf8JsonReader over a pooled buffer
+        // (avoids allocating a full JsonDocument DOM tree for every JSON clipboard entry).
+        var maxBytes = Encoding.UTF8.GetMaxByteCount(trimmed.Length);
+        var rented = ArrayPool<byte>.Shared.Rent(maxBytes);
         try
         {
-            using var _ = JsonDocument.Parse(trimmed);
+            var byteCount = Encoding.UTF8.GetBytes(trimmed, rented);
+            var reader = new Utf8JsonReader(
+                rented.AsSpan(0, byteCount),
+                isFinalBlock: true,
+                state: new JsonReaderState(new JsonReaderOptions
+                {
+                    AllowTrailingCommas = false,
+                    CommentHandling = JsonCommentHandling.Disallow,
+                    MaxDepth = 64
+                }));
+
+            if (!reader.Read())
+            {
+                return false;
+            }
+
+            if (!reader.TrySkip())
+            {
+                return false;
+            }
+
+            // Ensure no trailing non-whitespace tokens remain after the single root object/array
+            if (reader.Read())
+            {
+                return false;
+            }
+
             return true;
         }
         catch (JsonException)
         {
             return false;
+        }
+        finally
+        {
+            ArrayPool<byte>.Shared.Return(rented);
         }
     }
 
@@ -154,7 +212,7 @@ public static partial class SemanticClassifier
         }
     }
 
-    private static bool LooksLikeCode(string text)
+    private static bool LooksLikeCode(ReadOnlySpan<char> text)
     {
         try
         {

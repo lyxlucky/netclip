@@ -791,164 +791,6 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         }
     }
 
-    /// <summary>
-    /// When true (Fluent v2 desktop windows), RefreshAsync skips the 5 legacy single-window
-    /// SQLite queries (RecentTop4, AutoRules, CopyBuffers, TopSourceApps, DbSize).
-    /// </summary>
-    public bool IsFluentWindowMode { get; set; }
-
-    public async Task RefreshAsync(CancellationToken ct = default, long? preferredSelectedId = null)
-    {
-        var query = BuildActiveQuery(offset: 0, limit: _pageSize + 1);
-        var rawItems = await _historyService.QueryAsync(query, ct).ConfigureAwait(false);
-        var hasMore = rawItems.Count > _pageSize;
-        var items = hasMore ? rawItems.Take(_pageSize).ToArray() : rawItems;
-
-        var stats = await _historyService.GetStatsAsync(ct).ConfigureAwait(false);
-        var groups = await _historyService.GetGroupsAsync(ct).ConfigureAwait(false);
-
-        IReadOnlyList<ClipboardEntry> top4 = Array.Empty<ClipboardEntry>();
-        IReadOnlyList<CopyBufferItem> buffers = Array.Empty<CopyBufferItem>();
-        IReadOnlyList<string> topSourceApps = Array.Empty<string>();
-        long dbSize = 0;
-
-        if (!IsFluentWindowMode)
-        {
-            top4 = await _historyService.QueryAsync(new ClipboardQuery { Limit = 4 }, ct).ConfigureAwait(false);
-            buffers = await _historyService.GetCopyBuffersAsync(ct).ConfigureAwait(false);
-            topSourceApps = await _historyService.GetTopSourceAppsAsync(15, ct).ConfigureAwait(false);
-            dbSize = await _historyService.GetDatabaseSizeBytesAsync(ct).ConfigureAwait(false);
-        }
-        if (ct.IsCancellationRequested)
-        {
-            return;
-        }
-
-        _uiPost(() =>
-        {
-            if (_disposed) return;
-
-            var now = _timeProvider.GetUtcNow();
-            var keepId = preferredSelectedId ?? (ScreenMode == AppScreenMode.DetailEdit ? SelectedEntry?.Id : null);
-
-            var quickRange = CurrentSettingsSnapshot.InWindowQuickPasteRange;
-            var singleDigit = CurrentSettingsSnapshot.SingleDigitQuickPaste;
-            var summaryMaxLines = EffectiveQuickPasteSummaryMaxLines;
-
-            foreach (var old in Entries) old.Dispose();
-            Entries.Clear();
-            for (var i = 0; i < items.Count; i++)
-            {
-                var entry = items[i];
-                var imgPath = !string.IsNullOrWhiteSpace(entry.ImagePath)
-                    ? _imageStorage.GetFullPath(entry.ImagePath)
-                    : null;
-                Entries.Add(new ClipboardEntryViewModel(entry, imgPath, i + 1, now, quickRange, singleDigit, summaryMaxLines));
-            }
-
-            HasMoreEntries = hasMore;
-            IsLoadingMore = false;
-
-            foreach (var old in RecentTop4Entries) old.Dispose();
-            RecentTop4Entries.Clear();
-            for (var i = 0; i < top4.Count; i++)
-            {
-                var entry = top4[i];
-                var imgPath = !string.IsNullOrWhiteSpace(entry.ImagePath)
-                    ? _imageStorage.GetFullPath(entry.ImagePath)
-                    : null;
-                RecentTop4Entries.Add(new ClipboardEntryViewModel(entry, imgPath, i + 1, now, quickRange, singleDigit, summaryMaxLines));
-            }
-
-            Groups.Clear();
-            foreach (var g in groups)
-            {
-                var selected = ActiveNavKey == $"group:{g.Id}";
-                Groups.Add(new ClipGroupViewModel(g, selected));
-            }
-
-            CopyBuffers.Clear();
-            foreach (var b in buffers)
-            {
-                CopyBuffers.Add(new CopyBufferViewModel(b));
-            }
-
-            // Refresh top source app filter choices while preserving current selection
-            _isUpdatingFilterOptions = true;
-            try
-            {
-                var prevSourceApp = SelectedSourceAppFilter;
-                var desiredApps = new List<string>(topSourceApps.Count + 2) { AllSourceAppsOption };
-                foreach (var app in topSourceApps)
-                {
-                    if (!desiredApps.Contains(app, StringComparer.OrdinalIgnoreCase))
-                    {
-                        desiredApps.Add(app);
-                    }
-                }
-
-                if (!string.IsNullOrWhiteSpace(prevSourceApp) &&
-                    !string.Equals(prevSourceApp, AllSourceAppsOption, StringComparison.Ordinal) &&
-                    !desiredApps.Contains(prevSourceApp, StringComparer.OrdinalIgnoreCase))
-                {
-                    desiredApps.Add(prevSourceApp);
-                }
-
-                if (!SourceAppFilterOptions.SequenceEqual(desiredApps, StringComparer.Ordinal))
-                {
-                    SourceAppFilterOptions.Clear();
-                    foreach (var app in desiredApps)
-                    {
-                        SourceAppFilterOptions.Add(app);
-                    }
-                }
-
-                SelectedSourceAppFilter = desiredApps.FirstOrDefault(a =>
-                    string.Equals(a, prevSourceApp, StringComparison.OrdinalIgnoreCase)) ?? AllSourceAppsOption;
-            }
-            finally
-            {
-                _isUpdatingFilterOptions = false;
-            }
-
-            if (SelectedBatchGroup is null || Groups.All(g => g.Id != SelectedBatchGroup.Id))
-            {
-                SelectedBatchGroup = Groups.FirstOrDefault();
-            }
-
-            DatabaseSizeLabel = ClipboardConverters.FormatByteSize(dbSize);
-
-            SelectedEntries.Clear();
-            OnPropertyChanged(nameof(SelectedCount));
-            OnPropertyChanged(nameof(HasMultipleSelected));
-            OnPropertyChanged(nameof(MultiSelectionSummary));
-
-            AllCount = stats.TotalCount;
-            PinnedCount = stats.PinnedCount;
-            CodeJsonCount = stats.CodeJsonCount;
-            CliCount = stats.CliCount;
-            ImageCount = stats.ImageCount;
-            TextLinkCount = stats.TextLinkCount;
-            LinkCount = stats.LinkCount;
-            LatexCount = stats.LatexCount;
-
-            SelectedEntry = keepId.HasValue
-                ? Entries.FirstOrDefault(e => e.Id == keepId.Value) ?? Entries.FirstOrDefault()
-                : Entries.FirstOrDefault();
-
-            IsTemporarilyPaused = _historyService.CapturePausedUntilUtc.HasValue;
-
-            OnPropertyChanged(nameof(IsEmpty));
-            OnPropertyChanged(nameof(VisibleCountSummary));
-            OnPropertyChanged(nameof(LoadMoreButtonText));
-            OnPropertyChanged(nameof(RecordCapacitySummary));
-            OnPropertyChanged(nameof(TotalRecordsBadge));
-            OnPropertyChanged(nameof(GroupsHeaderTitle));
-            OnPropertyChanged(nameof(TrayStatusSubtitle));
-            NotifyFluentAfterRefresh(stats);
-        });
-    }
-
     [RelayCommand]
     public async Task LoadNextPageAsync(CancellationToken ct = default)
     {
@@ -2701,7 +2543,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
 
         if (_searchDebounceMs <= 0 || _suppressNextSearchDebounce)
         {
-            _ = RefreshAsync(token);
+            _ = RefreshCoreAsync(token, preferredSelectedId: null, allowMetadataCache: true);
             return;
         }
 
@@ -2712,7 +2554,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
                 await Task.Delay(_searchDebounceMs, token).ConfigureAwait(false);
                 if (!token.IsCancellationRequested)
                 {
-                    await RefreshAsync(token).ConfigureAwait(false);
+                    await RefreshCoreAsync(token, preferredSelectedId: null, allowMetadataCache: true).ConfigureAwait(false);
                 }
             }
             catch (OperationCanceledException)
@@ -2823,7 +2665,7 @@ public sealed partial class MainWindowViewModel : ObservableObject, IDisposable
         }, token);
     }
 
-    private void OnHistoryChanged(object? sender, EventArgs e) => _ = RefreshAsync();
+
     private void OnSettingsChanged(object? sender, AppSettings settings) => _uiPost(() =>
     {
         SyncFromSettings(settings);

@@ -225,7 +225,7 @@ public sealed partial class MainWindowViewModel
     [NotifyPropertyChangedFor(nameof(ShowInspectorLineGutter))]
     private bool _isInspectorWordWrap;
     [ObservableProperty] private string _inspectorHexText = string.Empty;
-    [ObservableProperty] private string _inspectorNumberedCode = string.Empty;
+    public string InspectorNumberedCode => SelectedEntry is { IsText: true } entry ? ImageInspectionHelper.BuildNumberedCode(entry.FullText) : string.Empty;
     [ObservableProperty] private string _inspectorPreviewCodeBody = string.Empty;
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(ShowInspectorLineGutter))]
@@ -419,6 +419,7 @@ public sealed partial class MainWindowViewModel
 
     // --- Null-safe SelectedEntry projections (eliminates Avalonia.Binding null-chain warnings when SelectedEntry is null) ---
     public string SelectedFullText => SelectedEntry?.FullText ?? string.Empty;
+    public string QuickPasteSelectedPreviewText => ImageInspectionHelper.BuildBoundedQuickPreviewText(SelectedEntry?.FullText);
     public bool SelectedIsMonoPreview => SelectedEntry?.IsMonoPreview ?? false;
     public string SelectedCharOrSizeLabel => SelectedEntry?.CharOrSizeLabel ?? string.Empty;
     public Avalonia.Media.Imaging.Bitmap? SelectedThumbnail => SelectedEntry?.Thumbnail;
@@ -450,6 +451,7 @@ public sealed partial class MainWindowViewModel
         }
 
         OnPropertyChanged(nameof(SelectedFullText));
+        OnPropertyChanged(nameof(QuickPasteSelectedPreviewText));
         OnPropertyChanged(nameof(SelectedIsMonoPreview));
         OnPropertyChanged(nameof(SelectedCharOrSizeLabel));
         OnPropertyChanged(nameof(SelectedThumbnail));
@@ -600,12 +602,7 @@ public sealed partial class MainWindowViewModel
     private void SyncFluentInspectorForEntry(ClipboardEntryViewModel? entry)
     {
         UpdateObservedSelectedEntry(entry);
-
-        // Sync IsSelectedInList across entries
-        foreach (var item in Entries)
-        {
-            item.IsSelectedInList = ReferenceEquals(item, entry);
-        }
+        SyncSelectedListEntryState(entry);
 
         _fileInspectCts?.Cancel();
         _fileInspectCts?.Dispose();
@@ -628,7 +625,7 @@ public sealed partial class MainWindowViewModel
 
         if (entry is null)
         {
-            InspectorNumberedCode = string.Empty;
+            _inspectorHexSourceEntry = null;
             InspectorPreviewCodeBody = string.Empty;
             InspectorLineNumbersText = string.Empty;
             InspectorRawSourceText = string.Empty;
@@ -642,12 +639,11 @@ public sealed partial class MainWindowViewModel
 
         if (entry.IsText)
         {
-            InspectorNumberedCode = ImageInspectionHelper.BuildNumberedCode(entry.FullText);
             var (codeBody, lineNums) = ImageInspectionHelper.BuildSeparatedCodeAndLineNumbers(entry.FullText);
             InspectorPreviewCodeBody = codeBody;
             InspectorLineNumbersText = lineNums;
             InspectorRawSourceText = entry.FullText;
-            InspectorHexText = ImageInspectionHelper.BuildHexDump(entry.FullText);
+            SyncInspectorHexForEntry(entry);
 
             RebuildInspectorFormatsList(entry);
         }

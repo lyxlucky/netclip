@@ -19,6 +19,12 @@ public static partial class UrlExtractionHelper
             return Array.Empty<ParsedUrlDetails>();
         }
 
+        var scanLen = Math.Min(text.Length, MaxScanChars);
+        if (text.AsSpan(0, scanLen).IndexOf("http", StringComparison.OrdinalIgnoreCase) < 0)
+        {
+            return Array.Empty<ParsedUrlDetails>();
+        }
+
         var sample = text.Length <= MaxScanChars ? text : text[..MaxScanChars];
         var results = new List<ParsedUrlDetails>(Math.Min(maxUrls, 8));
         var seenHashes = new HashSet<string>(StringComparer.Ordinal);

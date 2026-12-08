@@ -1,3 +1,4 @@
+using System.Buffers;
 using System.Runtime.InteropServices;
 using System.Text;
 using Avalonia;
@@ -105,6 +106,34 @@ public static class ImageInspectionHelper
         var offsetX = (controlSize.Width - renderedW) * 0.5;
         var offsetY = (controlSize.Height - renderedH) * 0.5;
         return new Rect(offsetX, offsetY, renderedW, renderedH);
+    }
+
+    public static string BuildBoundedQuickPreviewText(string? fullText, int maxChars = 2048, int maxLines = 32)
+    {
+        if (string.IsNullOrEmpty(fullText))
+        {
+            return string.Empty;
+        }
+
+        var span = fullText.AsSpan();
+        var limit = Math.Min(span.Length, maxChars);
+        var lineCount = 1;
+        var cut = limit;
+
+        for (var i = 0; i < limit; i++)
+        {
+            if (span[i] == '\n')
+            {
+                lineCount++;
+                if (lineCount > maxLines)
+                {
+                    cut = i;
+                    break;
+                }
+            }
+        }
+
+        return cut >= span.Length ? fullText : string.Concat(span.Slice(0, cut), "…");
     }
 
     public static string BuildNumberedCode(string? text, int maxLines = 400)
@@ -231,9 +260,12 @@ public static class ImageInspectionHelper
         }
         else
         {
-            // Only UTF-8 encode at most maxBytes characters instead of encoding a 50 MB string!
+            // Only UTF-8 encode at most maxBytes characters without allocating a char[] copy!
             var sliceLen = Math.Min(text.Length, maxBytes);
-            bytes = Encoding.UTF8.GetBytes(text.AsSpan(0, sliceLen).ToArray());
+            var slice = text.AsSpan(0, sliceLen);
+            var utf8Len = Encoding.UTF8.GetByteCount(slice);
+            bytes = new byte[utf8Len];
+            Encoding.UTF8.GetBytes(slice, bytes);
             totalByteLength = text.Length <= maxBytes ? bytes.Length : Encoding.UTF8.GetByteCount(text);
         }
 
@@ -283,10 +315,10 @@ public static class ImageInspectionHelper
     {
         if (entry.ContentType == ClipboardContentType.Image) return "image/png";
         if (entry.ContentType == ClipboardContentType.Files) return "application/x-windows-hdrop";
-        var text = entry.TextContent?.TrimStart() ?? string.Empty;
         if (entry.SemanticKind == SemanticClipKind.Json) return "application/json";
+        var text = entry.TextContent.AsSpan().TrimStart();
         if (LooksLikeSql(text)) return "application/sql";
-        if (text.StartsWith('<') && text.Contains('>')) return "application/xaml+xml";
+        if (!text.IsEmpty && text[0] == '<' && text.IndexOf('>') > 0) return "application/xaml+xml";
         if (entry.SemanticKind == SemanticClipKind.Cli) return "text/x-shellscript";
         if (entry.SemanticKind == SemanticClipKind.Code) return "text/x-source-code";
         if (entry.SemanticKind == SemanticClipKind.Link) return "text/uri-list";
@@ -299,10 +331,10 @@ public static class ImageInspectionHelper
         if (entry.IsFromLan) return Loc.T(LKeys.Inspector_BadgeSync);
         if (entry.ContentType == ClipboardContentType.Image) return "PNG";
         if (entry.ContentType == ClipboardContentType.Files) return "HDROP";
-        var text = entry.TextContent?.TrimStart() ?? string.Empty;
         if (entry.SemanticKind == SemanticClipKind.Json) return "JSON";
+        var text = entry.TextContent.AsSpan().TrimStart();
         if (LooksLikeSql(text)) return "SQL";
-        if (text.StartsWith('<') && text.Contains("Window", StringComparison.OrdinalIgnoreCase)) return "XAML";
+        if (!text.IsEmpty && text[0] == '<' && text.Slice(0, Math.Min(text.Length, 512)).Contains("Window", StringComparison.OrdinalIgnoreCase)) return "XAML";
         if (entry.SemanticKind == SemanticClipKind.Cli) return "CMD";
         if (entry.SemanticKind == SemanticClipKind.Code) return "CODE";
         if (entry.SemanticKind == SemanticClipKind.Link) return "URL";
@@ -311,15 +343,22 @@ public static class ImageInspectionHelper
     }
 
     public static bool LooksLikeSql(string text)
+        => !string.IsNullOrWhiteSpace(text) && LooksLikeSql(text.AsSpan());
+
+    public static bool LooksLikeSql(ReadOnlySpan<char> text)
     {
-        if (string.IsNullOrWhiteSpace(text)) return false;
-        var upper = text.TrimStart().ToUpperInvariant();
-        return upper.StartsWith("SELECT ", StringComparison.Ordinal) ||
-               upper.StartsWith("INSERT ", StringComparison.Ordinal) ||
-               upper.StartsWith("UPDATE ", StringComparison.Ordinal) ||
-               upper.StartsWith("DELETE ", StringComparison.Ordinal) ||
-               upper.StartsWith("CREATE TABLE", StringComparison.Ordinal) ||
-               upper.StartsWith("WITH ", StringComparison.Ordinal);
+        var trimmed = text.TrimStart();
+        if (trimmed.Length < 5)
+        {
+            return false;
+        }
+
+        return trimmed.StartsWith("SELECT ", StringComparison.OrdinalIgnoreCase) ||
+               trimmed.StartsWith("INSERT ", StringComparison.OrdinalIgnoreCase) ||
+               trimmed.StartsWith("UPDATE ", StringComparison.OrdinalIgnoreCase) ||
+               trimmed.StartsWith("DELETE ", StringComparison.OrdinalIgnoreCase) ||
+               trimmed.StartsWith("CREATE TABLE", StringComparison.OrdinalIgnoreCase) ||
+               trimmed.StartsWith("WITH ", StringComparison.OrdinalIgnoreCase);
     }
 
     public static IReadOnlyList<FileInspectItem> InspectFiles(IReadOnlyList<string> paths, CancellationToken ct = default)

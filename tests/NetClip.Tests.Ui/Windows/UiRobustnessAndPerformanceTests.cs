@@ -189,4 +189,187 @@ public sealed class UiRobustnessAndPerformanceTests
             try { Directory.Delete(tempDir, recursive: true); } catch { }
         }
     }
+
+    [AvaloniaFact]
+    public async Task Workbench_Selecting40KbCodeAndJson_AndThemeSwitch_AvoidsQuadraticInlineAllocationSpike()
+    {
+        var app = Application.Current!;
+        var originalTheme = app.RequestedThemeVariant;
+        await using var ws = await NetClipWorkspaceFixture.CreateAsync("UiLargeCodePerf");
+
+        var codeSb = new System.Text.StringBuilder(42 * 1024);
+        for (var i = 0; i < 360; i++)
+        {
+            codeSb.Append("public sealed class Worker").Append(i).Append(" { // comment\n  public async Task<int> RunAsync(string q) => q == \"ok\" ? ").Append(i).Append(" : 0;\n}\n");
+        }
+
+        var jsonSb = new System.Text.StringBuilder(42 * 1024);
+        jsonSb.Append("{\n  \"items\": [\n");
+        for (var i = 0; i < 550; i++)
+        {
+            jsonSb.Append("    {\"id\": ").Append(i).Append(", \"name\": \"item-").Append(i).Append("\", \"enabled\": true}");
+            jsonSb.Append(i + 1 < 550 ? ",\n" : "\n");
+        }
+
+        jsonSb.Append("  ]\n}");
+
+        var now = ws.TimeProvider.GetUtcNow();
+        await SeedEntryAsync(ws, "Plain text baseline entry", SemanticClipKind.Text, now);
+        await SeedEntryAsync(ws, codeSb.ToString(), SemanticClipKind.Code, now.AddSeconds(-1));
+        await SeedEntryAsync(ws, jsonSb.ToString(), SemanticClipKind.Json, now.AddSeconds(-2));
+        await SeedEntryAsync(ws, @"$$\sum_{k=1}^{n} k = \frac{n(n+1)}{2}$$", SemanticClipKind.Latex, now.AddSeconds(-3));
+
+        using var vm = ws.CreateMainWindowViewModel(
+            uiPost: action => Dispatcher.UIThread.Post(action),
+            searchDebounceMs: 0,
+            pageSize: 100);
+        vm.IsFluentWindowMode = true;
+        vm.ScreenMode = AppScreenMode.Workbench;
+        await vm.RefreshAsync();
+        Dispatcher.UIThread.RunJobs();
+
+        app.RequestedThemeVariant = ThemeVariant.Light;
+        var mainWindow = new MainWindow(vm, ws.ForegroundWindowService, ws.DataTransferService);
+        try
+        {
+            mainWindow.Show();
+            Dispatcher.UIThread.RunJobs();
+            mainWindow.CaptureRenderedFrame().Should().NotBeNull();
+
+            var plainEntry = vm.Entries.First(e => e.SemanticKind == SemanticClipKind.Text);
+            var codeEntry = vm.Entries.First(e => e.SemanticKind == SemanticClipKind.Code);
+            var jsonEntry = vm.Entries.First(e => e.SemanticKind == SemanticClipKind.Json);
+            var latexEntry = vm.Entries.First(e => e.SemanticKind == SemanticClipKind.Latex);
+
+            var allocBeforeCode = GC.GetAllocatedBytesForCurrentThread();
+            var swCode = Stopwatch.StartNew();
+            vm.SelectedEntry = codeEntry;
+            Dispatcher.UIThread.RunJobs();
+            mainWindow.CaptureRenderedFrame().Should().NotBeNull();
+            swCode.Stop();
+            var allocCodeBytes = GC.GetAllocatedBytesForCurrentThread() - allocBeforeCode;
+
+            var allocBeforeJson = GC.GetAllocatedBytesForCurrentThread();
+            var swJson = Stopwatch.StartNew();
+            vm.SelectedEntry = jsonEntry;
+            Dispatcher.UIThread.RunJobs();
+            mainWindow.CaptureRenderedFrame().Should().NotBeNull();
+            swJson.Stop();
+            var allocJsonBytes = GC.GetAllocatedBytesForCurrentThread() - allocBeforeJson;
+
+            var allocBeforeLatex = GC.GetAllocatedBytesForCurrentThread();
+            vm.SelectedEntry = latexEntry;
+            Dispatcher.UIThread.RunJobs();
+            mainWindow.CaptureRenderedFrame().Should().NotBeNull();
+            var allocLatexBytes = GC.GetAllocatedBytesForCurrentThread() - allocBeforeLatex;
+
+            // Theme switch while large code is active must not allocate hundreds of megabytes
+            vm.SelectedEntry = codeEntry;
+            Dispatcher.UIThread.RunJobs();
+            var allocBeforeTheme = GC.GetAllocatedBytesForCurrentThread();
+            var swTheme = Stopwatch.StartNew();
+            app.RequestedThemeVariant = ThemeVariant.Dark;
+            Dispatcher.UIThread.RunJobs();
+            mainWindow.CaptureRenderedFrame().Should().NotBeNull();
+            swTheme.Stop();
+            var allocThemeBytes = GC.GetAllocatedBytesForCurrentThread() - allocBeforeTheme;
+
+            // Switch back to plain and flip theme again
+            vm.SelectedEntry = plainEntry;
+            Dispatcher.UIThread.RunJobs();
+            app.RequestedThemeVariant = ThemeVariant.Light;
+            Dispatcher.UIThread.RunJobs();
+
+            // Deterministic allocation caps (prior quadratic InlineCollection bug allocated 700 MB - 2.3 GB!)
+            allocCodeBytes.Should().BeLessThan(30L * 1024 * 1024, "selecting 40KB code must not trigger quadratic InlineCollection allocations");
+            allocJsonBytes.Should().BeLessThan(30L * 1024 * 1024, "selecting 40KB JSON must not trigger quadratic InlineCollection allocations");
+            allocLatexBytes.Should().BeLessThan(30L * 1024 * 1024, "switching from 40KB JSON to LaTeX must not trigger quadratic Inline teardown allocations");
+            allocThemeBytes.Should().BeLessThan(30L * 1024 * 1024, "theme switch with 40KB code active must not rebuild 5,000 Run elements");
+
+            PerformanceSlaHelper.EnforceMaxMilliseconds(swCode.Elapsed.TotalMilliseconds, 300, "Workbench 40KB Code select");
+            PerformanceSlaHelper.EnforceMaxMilliseconds(swJson.Elapsed.TotalMilliseconds, 300, "Workbench 40KB JSON select");
+            PerformanceSlaHelper.EnforceMaxMilliseconds(swTheme.Elapsed.TotalMilliseconds, 250, "Workbench Theme switch w/40KB Code");
+        }
+        finally
+        {
+            mainWindow.AllowFinalClose();
+            mainWindow.Close();
+            app.RequestedThemeVariant = originalTheme;
+            Dispatcher.UIThread.RunJobs();
+        }
+    }
+
+    [AvaloniaFact]
+    public async Task QuickPaste_WarmReopenWithoutHistoryChanges_AvoidsContainerChurnAndMeetsAllocationBudget()
+    {
+        await using var ws = await NetClipWorkspaceFixture.CreateAsync("UiQpWarmPerf");
+        var now = ws.TimeProvider.GetUtcNow();
+        for (var i = 0; i < 60; i++)
+        {
+            await SeedEntryAsync(ws, $"QuickPaste warm reopen benchmark clip #{i}", SemanticClipKind.Text, now.AddSeconds(-i));
+        }
+
+        using var vm = ws.CreateMainWindowViewModel(
+            uiPost: action => Dispatcher.UIThread.Post(action),
+            searchDebounceMs: 0,
+            pageSize: 100);
+        vm.IsFluentWindowMode = true;
+        await vm.RefreshAsync();
+        Dispatcher.UIThread.RunJobs();
+
+        var quickWindow = new QuickPasteWindow(vm, ws.ForegroundWindowService, ws.HistoryService);
+        try
+        {
+            quickWindow.ShowForQuickPaste(new nint(0x1111), "Code.exe");
+            Dispatcher.UIThread.RunJobs();
+            quickWindow.CaptureRenderedFrame().Should().NotBeNull();
+
+            // Warmup hide/show once
+            quickWindow.Hide();
+            Dispatcher.UIThread.RunJobs();
+            quickWindow.ShowForQuickPaste(new nint(0x1111), "Code.exe");
+            Dispatcher.UIThread.RunJobs();
+            quickWindow.CaptureRenderedFrame().Should().NotBeNull();
+
+            var allocBefore = GC.GetAllocatedBytesForCurrentThread();
+            var sw = Stopwatch.StartNew();
+            const int opens = 5;
+            for (var i = 0; i < opens; i++)
+            {
+                quickWindow.Hide();
+                Dispatcher.UIThread.RunJobs();
+                quickWindow.ShowForQuickPaste(new nint(0x1111), "Code.exe");
+                Dispatcher.UIThread.RunJobs();
+                quickWindow.CaptureRenderedFrame().Should().NotBeNull();
+            }
+
+            sw.Stop();
+            var avgAllocKb = (GC.GetAllocatedBytesForCurrentThread() - allocBefore) / (opens * 1024.0);
+            var avgMs = sw.Elapsed.TotalMilliseconds / opens;
+
+            // Prior unconditional Clear()+100xAdd() allocated ~15,000 KB and took ~300 ms per warm open!
+            avgAllocKb.Should().BeLessThan(1500.0, "warm QuickPaste reopen with unchanged history must reuse existing list containers");
+            PerformanceSlaHelper.EnforceMaxMilliseconds(avgMs, 60, "QuickPaste warm reopen avg");
+        }
+        finally
+        {
+            quickWindow.AllowFinalClose();
+            quickWindow.Close();
+            Dispatcher.UIThread.RunJobs();
+        }
+    }
+
+    private static Task SeedEntryAsync(NetClipWorkspaceFixture ws, string text, SemanticClipKind kind, DateTimeOffset ts)
+        => ws.ClipboardRepository.UpsertAsync(new ClipboardEntry
+        {
+            ContentType = ClipboardContentType.Text,
+            SemanticKind = kind,
+            ContentHash = ContentHashHelper.ComputeTextHash(text),
+            TextContent = text,
+            PreviewText = ContentHashHelper.BuildCompactTextPreview(text),
+            ByteSize = System.Text.Encoding.UTF8.GetByteCount(text),
+            SourceApp = "Code.exe",
+            CreatedAtUtc = ts,
+            LastUsedAtUtc = ts
+        }, promoteOnDuplicate: false);
 }

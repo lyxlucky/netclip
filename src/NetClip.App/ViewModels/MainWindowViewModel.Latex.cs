@@ -130,6 +130,8 @@ public sealed partial class MainWindowViewModel
         !IsInspectorMixedLatexVisible &&
         !IsInspectorUrlPreviewVisible;
 
+    public string InspectorStandaloneLatexRawText => IsInspectorStandaloneLatexVisible ? SelectedFullText : string.Empty;
+
     public string QuickPreviewLatexExpression => SelectedEntry?.PrimaryLatexExpression ?? string.Empty;
     public bool QuickPreviewLatexIsDisplay => SelectedEntry?.IsPrimaryLatexDisplayMode ?? true;
 
@@ -217,6 +219,7 @@ public sealed partial class MainWindowViewModel
         OnPropertyChanged(nameof(InspectorLatexFontSize));
         OnPropertyChanged(nameof(InspectorLatexSubHeader));
         OnPropertyChanged(nameof(IsInspectorStandaloneLatexVisible));
+        OnPropertyChanged(nameof(InspectorStandaloneLatexRawText));
         OnPropertyChanged(nameof(IsInspectorEmbeddedLatexToggleVisible));
         OnPropertyChanged(nameof(IsInspectorMixedLatexVisible));
         OnPropertyChanged(nameof(IsInspectorLatexToolbarVisible));

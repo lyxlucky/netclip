@@ -14,7 +14,7 @@ using NetClip.Infrastructure.Logging;
 
 namespace NetClip.Infrastructure.Data;
 
-public sealed class SqliteClipboardRepository : IClipboardRepository
+public sealed partial class SqliteClipboardRepository : IClipboardRepository
 {
     private const string UnprotectedWhereClause =
         "is_pinned = 0 AND group_id IS NULL AND never_auto_delete = 0 AND (hotkey_gesture IS NULL OR hotkey_gesture = '')";
@@ -346,7 +346,26 @@ public sealed class SqliteClipboardRepository : IClipboardRepository
         }
 
         var sql = new StringBuilder();
-        sql.Append($"SELECT {EntryColumns} FROM clipboard_entries e LEFT JOIN clip_groups g ON g.id = e.group_id");
+        if (useRegex || useCaseSensitiveFilter)
+        {
+            // Two-phase scan: project only lightweight searchable text columns first (avoiding full 24-column
+            // row materialization, LEFT JOIN, DateTimeOffset parsing, and duplicate text_content allocation
+            // when preview_text == text_content), then hydrate full entries only for the matched IDs.
+            sql.Append("""
+                SELECT
+                    e.id,
+                    e.preview_text,
+                    e.alias,
+                    e.source_app,
+                    e.origin_device_name,
+                    CASE WHEN e.text_content = e.preview_text THEN NULL ELSE e.text_content END
+                FROM clipboard_entries e
+                """);
+        }
+        else
+        {
+            sql.Append($"SELECT {EntryColumns} FROM clipboard_entries e LEFT JOIN clip_groups g ON g.id = e.group_id");
+        }
 
         if (useFts)
         {
@@ -459,31 +478,48 @@ public sealed class SqliteClipboardRepository : IClipboardRepository
             sql.Append(';');
             cmd.CommandText = sql.ToString();
 
-            var matched = new List<ClipboardEntry>();
+            var matchedIds = new List<long>(Math.Min(limit, 128));
             var skipped = 0;
-            await using var reader = await cmd.ExecuteReaderAsync(ct).ConfigureAwait(false);
-            while (await reader.ReadAsync(ct).ConfigureAwait(false))
+            await using (var reader = await cmd.ExecuteReaderAsync(ct).ConfigureAwait(false))
             {
-                var entry = ReadEntry(reader);
-                var isMatch = useRegex
-                    ? MatchesRegex(compiledRegex!, entry)
-                    : MatchesCaseSensitive(search!, entry);
-                if (!isMatch)
+                while (await reader.ReadAsync(ct).ConfigureAwait(false))
                 {
-                    continue;
-                }
+                    var rowId = reader.GetInt64(0);
+                    var isMatch = useRegex
+                        ? MatchesRegexReader(compiledRegex!, reader, rowId)
+                        : MatchesCaseSensitiveReader(search!, reader);
+                    if (!isMatch)
+                    {
+                        continue;
+                    }
 
-                if (skipped < offset)
-                {
-                    skipped++;
-                    continue;
-                }
+                    if (skipped < offset)
+                    {
+                        skipped++;
+                        continue;
+                    }
 
-                matched.Add(entry);
-                if (matched.Count >= limit)
-                {
-                    break;
+                    matchedIds.Add(rowId);
+                    if (matchedIds.Count >= limit)
+                    {
+                        break;
+                    }
                 }
+            }
+
+            IReadOnlyList<ClipboardEntry> matched = matchedIds.Count == 0
+                ? Array.Empty<ClipboardEntry>()
+                : await LoadEntriesByIdsInOrderAsync(conn, matchedIds, ct).ConfigureAwait(false);
+
+            var scanElapsedMs = Stopwatch.GetElapsedTime(sw).TotalMilliseconds;
+            var scanModeName = useRegex ? "Regex" : "CaseSensitive";
+            if (scanElapsedMs > InfrastructureLogEvents.SlowQueryThresholdMs)
+            {
+                _logger.ClipboardQuerySlow(scanModeName, hasSearch, limit, offset, matched.Count, scanElapsedMs);
+            }
+            else
+            {
+                _logger.ClipboardQueryCompleted(scanModeName, hasSearch, limit, offset, matched.Count, scanElapsedMs);
             }
 
             return matched;
@@ -514,107 +550,6 @@ public sealed class SqliteClipboardRepository : IClipboardRepository
         }
 
         return results;
-    }
-
-    private static bool MatchesCaseSensitive(string search, ClipboardEntry entry)
-    {
-        return (!string.IsNullOrEmpty(entry.TextContent) && entry.TextContent.Contains(search, StringComparison.Ordinal)) ||
-               (!string.IsNullOrEmpty(entry.PreviewText) && entry.PreviewText.Contains(search, StringComparison.Ordinal)) ||
-               (!string.IsNullOrEmpty(entry.Alias) && entry.Alias.Contains(search, StringComparison.Ordinal)) ||
-               (!string.IsNullOrEmpty(entry.SourceApp) && entry.SourceApp.Contains(search, StringComparison.Ordinal)) ||
-               (!string.IsNullOrEmpty(entry.OriginDeviceName) && entry.OriginDeviceName.Contains(search, StringComparison.Ordinal));
-    }
-
-    private Regex? TryCompileSearchRegex(string pattern, bool caseSensitive)
-    {
-        var baseOptions = RegexOptions.CultureInvariant | (caseSensitive ? RegexOptions.None : RegexOptions.IgnoreCase);
-        try
-        {
-            return new Regex(pattern, baseOptions | RegexOptions.NonBacktracking, TimeSpan.FromMilliseconds(250));
-        }
-        catch (NotSupportedException)
-        {
-            try
-            {
-                return new Regex(pattern, baseOptions, TimeSpan.FromMilliseconds(250));
-            }
-            catch (ArgumentException ex)
-            {
-                _logger.ClipboardRegexSearchFallback(caseSensitive, pattern.Length, ex.Message);
-                return null;
-            }
-        }
-        catch (ArgumentException ex)
-        {
-            _logger.ClipboardRegexSearchFallback(caseSensitive, pattern.Length, ex.Message);
-            return null;
-        }
-    }
-
-    private bool MatchesRegex(Regex regex, ClipboardEntry entry)
-    {
-        try
-        {
-            if (!string.IsNullOrEmpty(entry.TextContent) && regex.IsMatch(entry.TextContent))
-            {
-                return true;
-            }
-
-            if (!string.IsNullOrEmpty(entry.PreviewText) && regex.IsMatch(entry.PreviewText))
-            {
-                return true;
-            }
-
-            if (!string.IsNullOrEmpty(entry.Alias) && regex.IsMatch(entry.Alias))
-            {
-                return true;
-            }
-
-            if (!string.IsNullOrEmpty(entry.SourceApp) && regex.IsMatch(entry.SourceApp))
-            {
-                return true;
-            }
-
-            if (!string.IsNullOrEmpty(entry.OriginDeviceName) && regex.IsMatch(entry.OriginDeviceName))
-            {
-                return true;
-            }
-
-            return false;
-        }
-        catch (RegexMatchTimeoutException)
-        {
-            _logger.ClipboardRegexSearchTimeout(entry.Id);
-            return false;
-        }
-    }
-
-    public async Task<IReadOnlyList<string>> GetTopSourceAppsAsync(int maxCount = 12, CancellationToken ct = default)
-    {
-        await using var conn = await _connectionFactory.CreateOpenConnectionAsync(ct).ConfigureAwait(false);
-        await using var cmd = conn.CreateCommand();
-        cmd.CommandText = """
-            SELECT source_app
-            FROM clipboard_entries
-            WHERE source_app IS NOT NULL AND TRIM(source_app) != ''
-            GROUP BY LOWER(TRIM(source_app))
-            ORDER BY COUNT(*) DESC, MAX(last_used_at_utc) DESC
-            LIMIT @limit;
-            """;
-        cmd.Parameters.AddWithValue("@limit", Math.Clamp(maxCount, 1, 50));
-
-        var apps = new List<string>();
-        await using var reader = await cmd.ExecuteReaderAsync(ct).ConfigureAwait(false);
-        while (await reader.ReadAsync(ct).ConfigureAwait(false))
-        {
-            var app = reader.GetString(0).Trim();
-            if (!string.IsNullOrEmpty(app))
-            {
-                apps.Add(app);
-            }
-        }
-
-        return apps;
     }
 
     public async Task<ClipboardEntry?> GetByIdAsync(long id, CancellationToken ct = default)

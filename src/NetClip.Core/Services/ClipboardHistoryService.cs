@@ -44,7 +44,7 @@ public sealed class ClipboardHistoryService : IClipboardHistoryService, IDisposa
 
     private readonly object _statsGate = new();
     private Task<ClipboardStats>? _inFlightStatsTask;
-
+    private long _historyVersion;
     private bool _disposed;
 
     public ClipboardHistoryService(
@@ -69,8 +69,9 @@ public sealed class ClipboardHistoryService : IClipboardHistoryService, IDisposa
 
     public event EventHandler? HistoryChanged;
     public event EventHandler<AppSettings>? SettingsChanged;
-
     public AppSettings CurrentSettings { get; private set; } = new();
+    public long HistoryVersion => Volatile.Read(ref _historyVersion);
+    private void NotifyHistoryChanged() { Interlocked.Increment(ref _historyVersion); HistoryChanged?.Invoke(this, EventArgs.Empty); }
 
     public DateTimeOffset? CapturePausedUntilUtc
     {
@@ -328,7 +329,7 @@ public sealed class ClipboardHistoryService : IClipboardHistoryService, IDisposa
                 saved.GroupId,
                 Stopwatch.GetElapsedTime(sw).TotalMilliseconds);
 
-            HistoryChanged?.Invoke(this, EventArgs.Empty);
+            NotifyHistoryChanged();
             return saved with { AllowLanBroadcast = payload.AllowLanBroadcast };
         }
         finally
@@ -425,7 +426,7 @@ public sealed class ClipboardHistoryService : IClipboardHistoryService, IDisposa
 
         await _repository.TouchLastUsedAsync(entry.Id, _timeProvider.GetUtcNow(), countAsPaste, ct).ConfigureAwait(false);
         _logger.EntryCopiedToClipboard(entry.Id, effectiveEntry.ContentType.ToString(), asPlainText, countAsPaste);
-        HistoryChanged?.Invoke(this, EventArgs.Empty);
+        NotifyHistoryChanged();
         return true;
     }
 
@@ -544,7 +545,7 @@ public sealed class ClipboardHistoryService : IClipboardHistoryService, IDisposa
 
         if (updated is not null)
         {
-            HistoryChanged?.Invoke(this, EventArgs.Empty);
+            NotifyHistoryChanged();
         }
 
         return updated;
@@ -634,7 +635,7 @@ public sealed class ClipboardHistoryService : IClipboardHistoryService, IDisposa
             .ConfigureAwait(false);
         await CleanupImagesAsync(removedImagePaths, ct).ConfigureAwait(false);
 
-        HistoryChanged?.Invoke(this, EventArgs.Empty);
+        NotifyHistoryChanged();
         return reloaded;
     }
 
@@ -696,7 +697,7 @@ public sealed class ClipboardHistoryService : IClipboardHistoryService, IDisposa
         await _repository.SetNeverAutoDeleteAsync(targetId, neverAutoDelete, ct).ConfigureAwait(false);
         await _repository.SetHotkeyGestureAsync(targetId, normalizedHotkey, ct).ConfigureAwait(false);
         var result = await _repository.GetByIdAsync(targetId, ct).ConfigureAwait(false);
-        HistoryChanged?.Invoke(this, EventArgs.Empty);
+        NotifyHistoryChanged();
         return result;
     }
 
@@ -722,7 +723,7 @@ public sealed class ClipboardHistoryService : IClipboardHistoryService, IDisposa
         var updated = await _repository.UpdateFilePathsAsync(id, cleaned, preview, hash, byteSize, ct).ConfigureAwait(false);
         if (updated is not null)
         {
-            HistoryChanged?.Invoke(this, EventArgs.Empty);
+            NotifyHistoryChanged();
         }
 
         return updated;
@@ -839,20 +840,20 @@ public sealed class ClipboardHistoryService : IClipboardHistoryService, IDisposa
             .ConfigureAwait(false);
         await CleanupImagesAsync(removedImagePaths, ct).ConfigureAwait(false);
 
-        HistoryChanged?.Invoke(this, EventArgs.Empty);
+        NotifyHistoryChanged();
         return saved with { AllowLanBroadcast = false };
     }
 
     public async Task TogglePinAsync(long id, bool isPinned, CancellationToken ct = default)
     {
         await _repository.SetPinnedAsync(id, isPinned, ct).ConfigureAwait(false);
-        HistoryChanged?.Invoke(this, EventArgs.Empty);
+        NotifyHistoryChanged();
     }
 
     public async Task ToggleNeverAutoDeleteAsync(long id, bool neverAutoDelete, CancellationToken ct = default)
     {
         await _repository.SetNeverAutoDeleteAsync(id, neverAutoDelete, ct).ConfigureAwait(false);
-        HistoryChanged?.Invoke(this, EventArgs.Empty);
+        NotifyHistoryChanged();
     }
 
     public async Task SetEntryHotkeyAsync(long id, string? hotkeyGesture, CancellationToken ct = default)
@@ -869,7 +870,7 @@ public sealed class ClipboardHistoryService : IClipboardHistoryService, IDisposa
         }
 
         await _repository.SetHotkeyGestureAsync(id, normalized, ct).ConfigureAwait(false);
-        HistoryChanged?.Invoke(this, EventArgs.Empty);
+        NotifyHistoryChanged();
     }
 
     public Task<IReadOnlyList<ClipboardEntry>> GetEntriesWithHotkeysAsync(CancellationToken ct = default)
@@ -881,7 +882,7 @@ public sealed class ClipboardHistoryService : IClipboardHistoryService, IDisposa
     public async Task AssignGroupAsync(long entryId, long? groupId, CancellationToken ct = default)
     {
         await _repository.SetGroupAsync(entryId, groupId, ct).ConfigureAwait(false);
-        HistoryChanged?.Invoke(this, EventArgs.Empty);
+        NotifyHistoryChanged();
     }
 
     public async Task BatchAssignGroupAsync(IEnumerable<long> entryIds, long? groupId, CancellationToken ct = default)
@@ -897,7 +898,7 @@ public sealed class ClipboardHistoryService : IClipboardHistoryService, IDisposa
             await _repository.SetGroupAsync(id, groupId, ct).ConfigureAwait(false);
         }
 
-        HistoryChanged?.Invoke(this, EventArgs.Empty);
+        NotifyHistoryChanged();
     }
 
     public async Task DeleteAsync(long id, CancellationToken ct = default)
@@ -908,7 +909,7 @@ public sealed class ClipboardHistoryService : IClipboardHistoryService, IDisposa
             await CleanupImagesAsync(new[] { imagePath }, ct).ConfigureAwait(false);
         }
 
-        HistoryChanged?.Invoke(this, EventArgs.Empty);
+        NotifyHistoryChanged();
     }
 
     public async Task BatchDeleteAsync(IEnumerable<long> entryIds, CancellationToken ct = default)
@@ -934,7 +935,7 @@ public sealed class ClipboardHistoryService : IClipboardHistoryService, IDisposa
             await CleanupImagesAsync(removedImages, ct).ConfigureAwait(false);
         }
 
-        HistoryChanged?.Invoke(this, EventArgs.Empty);
+        NotifyHistoryChanged();
     }
 
     public async Task<DeletedEntrySnapshot?> DeleteWithUndoAsync(
@@ -996,7 +997,7 @@ public sealed class ClipboardHistoryService : IClipboardHistoryService, IDisposa
 
         if (snapshots.Count > 0)
         {
-            HistoryChanged?.Invoke(this, EventArgs.Empty);
+            NotifyHistoryChanged();
         }
 
         return snapshots;
@@ -1024,7 +1025,7 @@ public sealed class ClipboardHistoryService : IClipboardHistoryService, IDisposa
             restored.Add(entry);
         }
 
-        HistoryChanged?.Invoke(this, EventArgs.Empty);
+        NotifyHistoryChanged();
         _logger.EntriesRestoredViaUndo(restored.Count);
         return restored;
     }
@@ -1036,7 +1037,7 @@ public sealed class ClipboardHistoryService : IClipboardHistoryService, IDisposa
     {
         var (deletedCount, removedImages) = await _repository.ClearUnpinnedAsync(ct).ConfigureAwait(false);
         await CleanupImagesAsync(removedImages, ct).ConfigureAwait(false);
-        HistoryChanged?.Invoke(this, EventArgs.Empty);
+        NotifyHistoryChanged();
         return deletedCount;
     }
 
@@ -1056,7 +1057,7 @@ public sealed class ClipboardHistoryService : IClipboardHistoryService, IDisposa
 
         if (deletedCount > 0)
         {
-            HistoryChanged?.Invoke(this, EventArgs.Empty);
+            NotifyHistoryChanged();
         }
 
         return deletedCount;
@@ -1129,7 +1130,7 @@ public sealed class ClipboardHistoryService : IClipboardHistoryService, IDisposa
         });
 
         var saved = await _repository.SaveCopyBufferAsync(slot, text, preview, _timeProvider.GetUtcNow(), ct).ConfigureAwait(false);
-        HistoryChanged?.Invoke(this, EventArgs.Empty);
+        NotifyHistoryChanged();
         return saved;
     }
 
@@ -1154,7 +1155,7 @@ public sealed class ClipboardHistoryService : IClipboardHistoryService, IDisposa
         });
 
         var saved = await _repository.SaveCopyBufferAsync(slot, text, preview, _timeProvider.GetUtcNow(), ct).ConfigureAwait(false);
-        HistoryChanged?.Invoke(this, EventArgs.Empty);
+        NotifyHistoryChanged();
         return saved;
     }
 
@@ -1175,7 +1176,7 @@ public sealed class ClipboardHistoryService : IClipboardHistoryService, IDisposa
     {
         ValidateCopyBufferSlot(slot);
         await _repository.ClearCopyBufferAsync(slot, ct).ConfigureAwait(false);
-        HistoryChanged?.Invoke(this, EventArgs.Empty);
+        NotifyHistoryChanged();
     }
 
     private static void ValidateCopyBufferSlot(int slot)
@@ -1214,7 +1215,7 @@ public sealed class ClipboardHistoryService : IClipboardHistoryService, IDisposa
         EnsurePeriodicExpirationTimer(normalized.AutoExpireDays);
 
         SettingsChanged?.Invoke(this, normalized);
-        HistoryChanged?.Invoke(this, EventArgs.Empty);
+        NotifyHistoryChanged();
     }
 
     public Task<IReadOnlyList<ClipGroup>> GetGroupsAsync(CancellationToken ct = default)
@@ -1228,7 +1229,7 @@ public sealed class ClipboardHistoryService : IClipboardHistoryService, IDisposa
         CancellationToken ct = default)
     {
         var created = await _repository.CreateGroupAsync(name.Trim(), description.Trim(), iconKey, accentKind, ct).ConfigureAwait(false);
-        HistoryChanged?.Invoke(this, EventArgs.Empty);
+        NotifyHistoryChanged();
         return created;
     }
 
@@ -1240,13 +1241,13 @@ public sealed class ClipboardHistoryService : IClipboardHistoryService, IDisposa
         }
 
         await _repository.RenameGroupAsync(groupId, newName.Trim(), ct).ConfigureAwait(false);
-        HistoryChanged?.Invoke(this, EventArgs.Empty);
+        NotifyHistoryChanged();
     }
 
     public async Task DeleteGroupAsync(long groupId, CancellationToken ct = default)
     {
         await _repository.DeleteGroupAsync(groupId, ct).ConfigureAwait(false);
-        HistoryChanged?.Invoke(this, EventArgs.Empty);
+        NotifyHistoryChanged();
     }
 
     public Task<IReadOnlyList<AutoRule>> GetAutoRulesAsync(CancellationToken ct = default)
@@ -1255,26 +1256,26 @@ public sealed class ClipboardHistoryService : IClipboardHistoryService, IDisposa
     public async Task<AutoRule> CreateAutoRuleAsync(AutoRule rule, CancellationToken ct = default)
     {
         var created = await _repository.CreateAutoRuleAsync(rule, ct).ConfigureAwait(false);
-        HistoryChanged?.Invoke(this, EventArgs.Empty);
+        NotifyHistoryChanged();
         return created;
     }
 
     public async Task UpdateAutoRuleAsync(AutoRule rule, CancellationToken ct = default)
     {
         await _repository.UpdateAutoRuleAsync(rule, ct).ConfigureAwait(false);
-        HistoryChanged?.Invoke(this, EventArgs.Empty);
+        NotifyHistoryChanged();
     }
 
     public async Task ToggleAutoRuleAsync(long ruleId, bool isEnabled, CancellationToken ct = default)
     {
         await _repository.SetAutoRuleEnabledAsync(ruleId, isEnabled, ct).ConfigureAwait(false);
-        HistoryChanged?.Invoke(this, EventArgs.Empty);
+        NotifyHistoryChanged();
     }
 
     public async Task DeleteAutoRuleAsync(long ruleId, CancellationToken ct = default)
     {
         await _repository.DeleteAutoRuleAsync(ruleId, ct).ConfigureAwait(false);
-        HistoryChanged?.Invoke(this, EventArgs.Empty);
+        NotifyHistoryChanged();
     }
 
     private void OnTemporaryPauseExpired(object? state)
@@ -1528,28 +1529,18 @@ public sealed class ClipboardHistoryService : IClipboardHistoryService, IDisposa
     {
         lock (_pauseLock)
         {
-            if (_disposed)
-            {
-                return;
-            }
-
+            if (_disposed) return;
             _disposed = true;
             _pauseResumeTimer?.Dispose();
             _pauseResumeTimer = null;
             _autoExpireTimer?.Dispose();
             _autoExpireTimer = null;
         }
-
         lock (_deferredImageLock)
         {
-            foreach (var entry in _deferredImageDeletes.Values)
-            {
-                entry.Timer.Dispose();
-            }
-
+            foreach (var entry in _deferredImageDeletes.Values) entry.Timer.Dispose();
             _deferredImageDeletes.Clear();
         }
-
         _captureGate.Dispose();
     }
 }

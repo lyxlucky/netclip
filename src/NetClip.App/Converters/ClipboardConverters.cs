@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using System.Globalization;
 using Avalonia;
 using Avalonia.Data.Converters;
@@ -9,6 +10,9 @@ namespace NetClip.App.Converters;
 
 public static class ClipboardConverters
 {
+    private static readonly SolidColorBrush DefaultHexFallbackBrush = new(Color.Parse("#146C2E"));
+    private static readonly ConcurrentDictionary<Color, SolidColorBrush> CachedHexBrushes = new();
+
     public static readonly IValueConverter BoolToWrap =
         new FuncValueConverter<bool, TextWrapping>(wrap => wrap ? TextWrapping.Wrap : TextWrapping.NoWrap);
 
@@ -17,10 +21,15 @@ public static class ClipboardConverters
         {
             if (!string.IsNullOrWhiteSpace(hex) && Color.TryParse(hex.Trim(), out var c))
             {
-                return new SolidColorBrush(c);
+                if (CachedHexBrushes.Count > 256)
+                {
+                    CachedHexBrushes.Clear();
+                }
+
+                return CachedHexBrushes.GetOrAdd(c, static color => new SolidColorBrush(color));
             }
 
-            return new SolidColorBrush(Color.Parse("#146C2E"));
+            return DefaultHexFallbackBrush;
         });
 
     public static readonly IValueConverter IconKeyToGeometry =
