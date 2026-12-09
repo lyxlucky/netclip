@@ -135,4 +135,34 @@ public sealed class FlickerFreeWindowPresenterTests
         Assert.True(uncloaked);
         Assert.False(activated);
     }
+
+    [Fact]
+    public async Task RunCloakedRevealCoreAsync_WithDefaultTimeouts_WaitsForSlowColdStartUiAndCompositionBeforeUncloaking()
+    {
+        var events = new List<string>();
+
+        await FlickerFreeWindowPresenter.RunCloakedRevealCoreAsync(
+            waitForUiRenderPassAsync: async ct =>
+            {
+                await Task.Delay(280, ct);
+                events.Add("ui_render_done");
+            },
+            waitForCompositionRenderedAsync: async ct =>
+            {
+                await Task.Delay(320, ct);
+                events.Add("composition_rendered");
+            },
+            flushDwmAsync: _ =>
+            {
+                events.Add("dwm_flush");
+                return Task.CompletedTask;
+            },
+            uncloak: () => events.Add("uncloak"),
+            isStillVisible: () => true,
+            activateAndBringToFront: () => events.Add("activate"));
+
+        Assert.Equal(
+            ["ui_render_done", "composition_rendered", "dwm_flush", "uncloak", "activate"],
+            events);
+    }
 }

@@ -88,7 +88,7 @@ public partial class TrayPopoverWindow : Window
 
         Deactivated += (_, _) =>
         {
-            if (!IsVisible || _isTimedPauseFlyoutOpen)
+            if (!IsVisible || _isTimedPauseFlyoutOpen || _isOpening || FlickerFreeWindowPresenter.IsCloakRevealPending(this))
             {
                 return;
             }
@@ -117,6 +117,11 @@ public partial class TrayPopoverWindow : Window
 
     public void ToggleNearTray()
     {
+        if (FlickerFreeWindowPresenter.IsCloakRevealPending(this))
+        {
+            return;
+        }
+
         if (IsVisible)
         {
             HidePopoverCleanly();
@@ -136,11 +141,12 @@ public partial class TrayPopoverWindow : Window
         ResetTransientStates();
         _capturedTargetWindowHandle = _foregroundWindowService?.GetLastExternalForegroundWindow() ?? nint.Zero;
 
+        Task? refreshTask = null;
         if (DataContext is TrayPopoverViewModel vm)
         {
             vm.ClearTrayFeedback();
             vm.RefreshCountdownTick();
-            _ = vm.RefreshAsync();
+            refreshTask = vm.RefreshAsync();
             _ = vm.RefreshLanPeersAsync();
         }
 
@@ -150,36 +156,65 @@ public partial class TrayPopoverWindow : Window
         var animationsEnabled = _foregroundWindowService?.IsAnimationsEnabled() ?? true;
         PrepareCardEntranceAnimation(animationsEnabled);
 
-        // Cloak the HWND during first Show() so Win32 never reveals the transient CW_USEDEFAULT
-        // layout frame before SizeToContent updates ClientSize and we snap to exact final coordinates.
-        var cloakedHandle = nint.Zero;
         if (!_hasCompletedFirstShow)
         {
-            var preHandle = TryGetPlatformHandle()?.Handle ?? nint.Zero;
-            if (preHandle != nint.Zero)
+            // Keep HWND cloaked via FlickerFreeWindowPresenter across first Show(), post-SizeToContent
+            // layout/re-anchoring, initial UI render, and GPU composition commit so neither transient
+            // CW_USEDEFAULT geometry nor an unpainted surface is ever exposed.
+            _isOpening = true;
+            try
             {
-                _foregroundWindowService?.SetWindowCloaked(preHandle, true);
-                cloakedHandle = preHandle;
+                FlickerFreeWindowPresenter.Show(
+                    this,
+                    _foregroundWindowService,
+                    afterShowWhileCloaked: () =>
+                    {
+                        _hasCompletedFirstShow = true;
+                        UpdateLayout();
+                        ReanchorToCurrentAnchor(force: true);
+                    },
+                    waitBeforeRenderAsync: refreshTask is null ? null : ct => refreshTask.WaitAsync(ct),
+                    onRevealed: () =>
+                    {
+                        if (!IsVisible)
+                        {
+                            return;
+                        }
+
+                        _countdownTimer.Start();
+                        if (animationsEnabled)
+                        {
+                            PlayCardEntranceAnimation();
+                        }
+
+                        OpenQuickPasteButton.Focus();
+                    });
             }
+            finally
+            {
+                _isOpening = false;
+            }
+
+            Dispatcher.UIThread.Post(() =>
+            {
+                if (IsVisible && !_isOpening)
+                {
+                    ReanchorToCurrentAnchor(force: false);
+                }
+            }, DispatcherPriority.Loaded);
+            return;
         }
 
         _isOpening = true;
         try
         {
             Show();
-            _hasCompletedFirstShow = true;
-            // Flush the post-SizeToContent layout pass synchronously while still cloaked so Bounds
-            // (which held CW_USEDEFAULT during ShowCore's initial pass) matches ClientSize before reveal.
             UpdateLayout();
             ReanchorToCurrentAnchor(force: true);
         }
         finally
         {
             _isOpening = false;
-            if (cloakedHandle != nint.Zero)
-            {
-                _foregroundWindowService?.SetWindowCloaked(cloakedHandle, false);
-            }
         }
 
         Activate();
@@ -263,7 +298,8 @@ public partial class TrayPopoverWindow : Window
 
         PrimaryMenuCard.Transitions = null;
         _primaryCardTranslate.Transitions = null;
-        PrimaryMenuCard.Opacity = 0;
+        // Keep full opacity on initial reveal and glide vertically (6 DIP -> 0) so Frame 0 is immediately solid
+        PrimaryMenuCard.Opacity = 1;
         _primaryCardTranslate.Y = _currentTaskbarEdge == TaskbarEdge.Top ? -6 : 6;
     }
 

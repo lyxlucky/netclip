@@ -19,6 +19,7 @@ public partial class QuickPasteWindow : Window
     private readonly IClipboardHistoryService? _historyService;
     private nint _previousForegroundHwnd;
     private long _lastDeactivatedTickMs;
+    private bool _hasCompletedFirstRender;
     private bool _allowClose;
     private bool _isQuickTypographyFlyoutOpen;
     private bool _isMenuFlyoutOpen;
@@ -82,6 +83,11 @@ public partial class QuickPasteWindow : Window
 
     public void ToggleFromTray(nint targetWindowHandle, string? targetAppName)
     {
+        if (FlickerFreeWindowPresenter.IsCloakRevealPending(this))
+        {
+            return;
+        }
+
         if (IsVisible)
         {
             PersistQuickPastePositionIfRemembered();
@@ -103,21 +109,49 @@ public partial class QuickPasteWindow : Window
     public void ShowForQuickPaste(nint targetWindowHandle, string? targetAppName, bool triggeredFromTray = false)
     {
         _previousForegroundHwnd = targetWindowHandle;
+        Task? refreshTask = null;
         if (DataContext is MainWindowViewModel vm)
         {
             vm.ScreenMode = AppScreenMode.QuickPaste;
             vm.TargetAppName = targetAppName ?? string.Empty;
-            _ = vm.RefreshIfStaleAsync();
+            refreshTask = vm.RefreshIfStaleAsync();
         }
 
         var wasVisible = IsVisible;
         var targetScale = PositionWindow(targetWindowHandle, triggeredFromTray);
 
+        var isFirstShow = !_hasCompletedFirstRender && !wasVisible;
+        if (isFirstShow)
+        {
+            _hasCompletedFirstRender = true;
+            FlickerFreeWindowPresenter.Show(
+                this,
+                _foregroundWindowService,
+                afterShowWhileCloaked: () =>
+                {
+                    // Verify once at Loaded (still cloaked) if the first show crossed a mixed-DPI monitor boundary
+                    if (targetScale.HasValue && RenderScaling > 0.1 && Math.Abs(RenderScaling - targetScale.Value) > 0.01)
+                    {
+                        Avalonia.Threading.Dispatcher.UIThread.Post(() =>
+                        {
+                            if (IsVisible)
+                            {
+                                PositionWindow(targetWindowHandle, triggeredFromTray);
+                            }
+                        }, Avalonia.Threading.DispatcherPriority.Loaded);
+                    }
+                },
+                waitBeforeRenderAsync: refreshTask is null ? null : ct => refreshTask.WaitAsync(ct),
+                onRevealed: FocusQuickSearchBox);
+            FocusQuickSearchBox();
+            return;
+        }
+
         if (!wasVisible)
         {
             Show();
 
-            // Verify once at Loaded if the first show crossed a mixed-DPI monitor boundary
+            // Verify once at Loaded if the show crossed a mixed-DPI monitor boundary
             if (targetScale.HasValue && RenderScaling > 0.1 && Math.Abs(RenderScaling - targetScale.Value) > 0.01)
             {
                 Avalonia.Threading.Dispatcher.UIThread.Post(() =>
@@ -135,6 +169,16 @@ public partial class QuickPasteWindow : Window
         if (handle != nint.Zero)
         {
             _foregroundWindowService?.BringWindowToFront(handle);
+        }
+
+        FocusQuickSearchBox();
+    }
+
+    private void FocusQuickSearchBox()
+    {
+        if (!IsVisible)
+        {
+            return;
         }
 
         QuickSearchBox.Focus();
@@ -264,6 +308,11 @@ public partial class QuickPasteWindow : Window
 
     private void OnWindowDeactivated(object? sender, EventArgs e)
     {
+        if (FlickerFreeWindowPresenter.IsCloakRevealPending(this))
+        {
+            return;
+        }
+
         if (DataContext is MainWindowViewModel { IsAlwaysOpenLocked: true })
         {
             return;

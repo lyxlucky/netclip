@@ -777,27 +777,17 @@ public partial class App : Application
             toggleQuickPaste: (targetHwnd, targetProcessName) => Dispatcher.UIThread.Post(() =>
             {
                 _trayPopoverWindow?.Hide();
-                if (_quickPasteWindow?.IsVisible == true)
-                {
-                    _quickPasteWindow.Hide();
-                }
-                else
-                {
-                    EnsureQuickPasteWindow()?.ShowForQuickPaste(targetHwnd, targetProcessName);
-                }
+                if (FlickerFreeWindowPresenter.IsCloakRevealPending(_quickPasteWindow)) return;
+                if (_quickPasteWindow?.IsVisible == true) _quickPasteWindow.Hide();
+                else EnsureQuickPasteWindow()?.ShowForQuickPaste(targetHwnd, targetProcessName);
             }),
             toggleWorkbench: targetHwnd => Dispatcher.UIThread.Post(() =>
             {
                 _trayPopoverWindow?.Hide();
                 _quickPasteWindow?.Hide();
-                if (_mainWindow?.IsVisible == true && _mainWindow.IsActive)
-                {
-                    _mainWindow.Hide();
-                }
-                else
-                {
-                    EnsureMainWindow()?.ShowWorkbench(targetHwnd);
-                }
+                if (FlickerFreeWindowPresenter.IsCloakRevealPending(_mainWindow)) return;
+                if (_mainWindow?.IsVisible == true && _mainWindow.IsActive) _mainWindow.Hide();
+                else EnsureMainWindow()?.ShowWorkbench(targetHwnd);
             }),
             executePlainTextPaste: targetHwnd =>
                 _ = _hotkeyOrchestrator.ExecutePlainTextGlobalPasteAsync(targetHwnd, _shutdownCts.Token),

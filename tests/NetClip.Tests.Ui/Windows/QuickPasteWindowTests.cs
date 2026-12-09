@@ -3,6 +3,7 @@ using Avalonia.Headless.XUnit;
 using Avalonia.Input;
 using Avalonia.Threading;
 using AwesomeAssertions;
+using NetClip.App.Services;
 using NetClip.App.ViewModels;
 using NetClip.App.Views;
 using NetClip.TestKit.Harness;
@@ -186,6 +187,35 @@ public sealed class QuickPasteWindowTests
             Dispatcher.UIThread.RunJobs();
             window.IsVisible.Should().BeFalse();
             vm.SearchText.Should().BeEmpty("closing/hiding QuickPaste should clear active search text");
+        }
+        finally
+        {
+            window.AllowFinalClose();
+            window.Close();
+            Dispatcher.UIThread.RunJobs();
+        }
+    }
+
+    [AvaloniaFact]
+    public async Task QuickPasteWindow_FirstColdShow_ArmsCloakedRevealPipeline_AndDoesNotExposeEmptyFrame()
+    {
+        await using var ws = await NetClipWorkspaceFixture.CreateAsync("QuickPasteColdCloakUi");
+        await ws.HistoryService.CreateManualTextClipAsync("Cold start clip");
+
+        using var vm = ws.CreateMainWindowViewModel(
+            uiPost: action => Dispatcher.UIThread.Post(action),
+            searchDebounceMs: 0);
+
+        var window = new QuickPasteWindow(vm, ws.ForegroundWindowService, ws.HistoryService);
+        try
+        {
+            window.ShowForQuickPaste(new nint(0x4444), "Code.exe");
+
+            FlickerFreeWindowPresenter.IsCloakRevealPending(window).Should().BeTrue(
+                "first cold ShowForQuickPaste must cloak via FlickerFreeWindowPresenter until initial render commits");
+
+            Dispatcher.UIThread.RunJobs();
+            window.IsVisible.Should().BeTrue();
         }
         finally
         {

@@ -86,6 +86,11 @@ public partial class MainWindow : Window
 
     public void ToggleFromTray(nint previousForegroundHwnd = 0)
     {
+        if (FlickerFreeWindowPresenter.IsCloakRevealPending(this))
+        {
+            return;
+        }
+
         if (IsVisible && WindowState != WindowState.Minimized &&
             (IsActive || TrayWindowAnchorHelper.ShouldSuppressToggleAfterDeactivate(
                 _lastDeactivatedTickMs,
@@ -114,12 +119,13 @@ public partial class MainWindow : Window
             }
         }
 
+        Task? refreshTask = null;
         if (DataContext is MainWindowViewModel vm)
         {
             vm.ScreenMode = AppScreenMode.Workbench;
             if (!skipRefresh)
             {
-                _ = vm.RefreshAsync();
+                refreshTask = vm.RefreshAsync();
             }
         }
 
@@ -132,7 +138,11 @@ public partial class MainWindow : Window
                 referenceWindow: null,
                 foregroundService: _foregroundWindowService,
                 fallbackTargetHwnd: previousForegroundHwnd);
-            FlickerFreeWindowPresenter.Show(this, _foregroundWindowService);
+            FlickerFreeWindowPresenter.Show(
+                this,
+                _foregroundWindowService,
+                waitBeforeRenderAsync: refreshTask is null ? null : ct => refreshTask.WaitAsync(ct),
+                onRevealed: FocusSearchAfterShow);
             FocusSearchAfterShow();
             return;
         }

@@ -4,6 +4,7 @@ using Avalonia.Headless.XUnit;
 using Avalonia.Input;
 using Avalonia.Threading;
 using AwesomeAssertions;
+using NetClip.App.Services;
 using NetClip.App.ViewModels;
 using NetClip.App.Views;
 using NetClip.TestKit.Fakes;
@@ -199,6 +200,41 @@ public sealed class SettingsAndTrayDeepTests
                 var expandedHeightPx = (int)Math.Round(popover.ClientSize.Height * scale);
                 (popover.Position.Y + expandedHeightPx).Should().BeInRange(primary.WorkingArea.Bottom - 2, primary.WorkingArea.Bottom);
             }
+        }
+        finally
+        {
+            popover.AllowFinalClose();
+            popover.Close();
+            Dispatcher.UIThread.RunJobs();
+        }
+    }
+
+    [AvaloniaFact]
+    public async Task TrayPopoverWindow_FirstColdOpen_ArmsCloakedRevealInsteadOfUncloakingSynchronouslyBeforeRender()
+    {
+        await using var ws = await NetClipWorkspaceFixture.CreateAsync("TrayColdCloakUi");
+        await ws.HistoryService.CreateManualTextClipAsync("Tray cold clip");
+
+        var fg = SubstituteFactory.CreateForegroundWindowService(foregroundHwnd: 0x6666);
+        using var vm = new TrayPopoverViewModel(
+            ws.HistoryService,
+            ws.ImageStorage,
+            SubstituteFactory.CreateLanSyncService(isRunning: false),
+            SubstituteFactory.CreateUpdateCheckService(),
+            uiPost: action => action(),
+            timeProvider: ws.TimeProvider);
+        await vm.RefreshAsync();
+
+        var popover = new TrayPopoverWindow(vm, fg);
+        try
+        {
+            popover.ToggleNearTray();
+
+            FlickerFreeWindowPresenter.IsCloakRevealPending(popover).Should().BeTrue(
+                "first cold ToggleNearTray must stay cloaked through FlickerFreeWindowPresenter instead of uncloaking synchronously before render");
+
+            Dispatcher.UIThread.RunJobs();
+            popover.IsVisible.Should().BeTrue();
         }
         finally
         {

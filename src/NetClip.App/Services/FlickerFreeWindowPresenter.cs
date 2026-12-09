@@ -15,9 +15,10 @@ namespace NetClip.App.Services;
 /// </summary>
 public static class FlickerFreeWindowPresenter
 {
-    public const int DefaultUiFrameTimeoutMs = 200;
-    public const int DefaultCompositionCommitTimeoutMs = 250;
-    public const int DefaultDwmFlushTimeoutMs = 45;
+    public const int DefaultDataPrewarmTimeoutMs = 350;
+    public const int DefaultUiFrameTimeoutMs = 1500;
+    public const int DefaultCompositionCommitTimeoutMs = 1500;
+    public const int DefaultDwmFlushTimeoutMs = 100;
 
     private sealed class RevealState
     {
@@ -36,7 +37,12 @@ public static class FlickerFreeWindowPresenter
     /// Shows a non-modal window cloaked via DWMWA_CLOAK until its first frame is rasterized and committed,
     /// then atomically uncloaks and activates it.
     /// </summary>
-    public static void Show(Window window, IForegroundWindowService? foregroundService)
+    public static void Show(
+        Window window,
+        IForegroundWindowService? foregroundService,
+        Action? afterShowWhileCloaked = null,
+        Func<CancellationToken, Task>? waitBeforeRenderAsync = null,
+        Action? onRevealed = null)
     {
         ArgumentNullException.ThrowIfNull(window);
 
@@ -55,6 +61,8 @@ public static class FlickerFreeWindowPresenter
                 {
                     foregroundService?.BringWindowToFront(visibleHandle);
                 }
+
+                onRevealed?.Invoke();
             }
 
             return;
@@ -63,14 +71,22 @@ public static class FlickerFreeWindowPresenter
         if (foregroundService is null)
         {
             window.Show();
+            afterShowWhileCloaked?.Invoke();
             window.Activate();
+            onRevealed?.Invoke();
             return;
         }
 
-        var session = ArmCloakedReveal(window, foregroundService);
+        var session = ArmCloakedReveal(
+            window,
+            foregroundService,
+            startRevealOnOpened: false,
+            waitBeforeRenderAsync: waitBeforeRenderAsync,
+            onRevealed: onRevealed);
         try
         {
             window.Show();
+            afterShowWhileCloaked?.Invoke();
             session.EnsureRevealStarted();
         }
         catch
@@ -137,12 +153,23 @@ public static class FlickerFreeWindowPresenter
         }
     }
 
-    private static CloakedRevealSession ArmCloakedReveal(Window window, IForegroundWindowService foregroundService)
+    private static CloakedRevealSession ArmCloakedReveal(
+        Window window,
+        IForegroundWindowService foregroundService,
+        bool startRevealOnOpened = true,
+        Func<CancellationToken, Task>? waitBeforeRenderAsync = null,
+        Action? onRevealed = null)
     {
         var state = RevealStates.GetOrCreateValue(window);
         state.IsPending = true;
 
-        var session = new CloakedRevealSession(window, foregroundService, state);
+        var session = new CloakedRevealSession(
+            window,
+            foregroundService,
+            state,
+            startRevealOnOpened,
+            waitBeforeRenderAsync,
+            onRevealed);
         session.CloakPreShow();
         return session;
     }
@@ -238,16 +265,28 @@ public static class FlickerFreeWindowPresenter
         private readonly Window _window;
         private readonly IForegroundWindowService _foregroundService;
         private readonly RevealState _state;
+        private readonly bool _startRevealOnOpened;
+        private readonly Func<CancellationToken, Task>? _waitBeforeRenderAsync;
+        private readonly Action? _onRevealed;
         private readonly CancellationTokenSource _closedCts = new();
         private nint _cloakedHandle;
         private int _revealStarted; // 0 = idle, 1 = running, -1 = aborted before start
         private int _uncloaked;
 
-        public CloakedRevealSession(Window window, IForegroundWindowService foregroundService, RevealState state)
+        public CloakedRevealSession(
+            Window window,
+            IForegroundWindowService foregroundService,
+            RevealState state,
+            bool startRevealOnOpened,
+            Func<CancellationToken, Task>? waitBeforeRenderAsync,
+            Action? onRevealed)
         {
             _window = window;
             _foregroundService = foregroundService;
             _state = state;
+            _startRevealOnOpened = startRevealOnOpened;
+            _waitBeforeRenderAsync = waitBeforeRenderAsync;
+            _onRevealed = onRevealed;
             _window.Opened += OnWindowOpened;
             _window.Closed += OnWindowClosed;
         }
@@ -305,7 +344,10 @@ public static class FlickerFreeWindowPresenter
                 }
             }
 
-            EnsureRevealStarted();
+            if (_startRevealOnOpened)
+            {
+                EnsureRevealStarted();
+            }
         }
 
         private void OnWindowClosed(object? sender, EventArgs e)
@@ -347,10 +389,24 @@ public static class FlickerFreeWindowPresenter
 
         private async Task WaitForInitialUiRenderPassAsync(CancellationToken ct)
         {
+            if (_waitBeforeRenderAsync is not null)
+            {
+                await WaitWithBoundedTimeoutAsync(_waitBeforeRenderAsync, DefaultDataPrewarmTimeoutMs, ct);
+            }
+
             // DispatcherPriority.Loaded runs strictly after Avalonia's initial DataBind, Layout, Render, and UiThreadRender passes
             await Dispatcher.UIThread.InvokeAsync(static () => { }, DispatcherPriority.Loaded, ct);
 
-            // Wait for the next compositor animation tick so newly realized templates/fonts are queued into the visual tree
+            // In headless tests or non-HWND hosts there is no native DWM cloak to synchronize against GPU/compositor ticks
+            if (_cloakedHandle == nint.Zero)
+            {
+                return;
+            }
+
+            // Guarantee the root visual (including any data populated above) is queued for the next compositor animation tick
+            _window.InvalidateVisual();
+
+            // Wait for the next compositor animation tick so newly realized templates/fonts are rendered into the composition batch
             var animFrameTcs = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
             using var reg = ct.Register(() => animFrameTcs.TrySetCanceled(ct));
             _window.RequestAnimationFrame(_ => animFrameTcs.TrySetResult());
@@ -359,20 +415,25 @@ public static class FlickerFreeWindowPresenter
 
         private Task WaitForCompositionBatchRenderedAsync(CancellationToken ct)
         {
+            if (_cloakedHandle == nint.Zero)
+            {
+                return Task.CompletedTask;
+            }
+
             var compositor = ElementComposition.GetElementVisual(_window)?.Compositor;
             if (compositor is null)
             {
                 return Task.CompletedTask;
             }
 
-            // Guarantee the root visual is marked dirty for this commit batch so batch.Rendered resolves on the immediate GPU pass
-            _window.InvalidateVisual();
             var batch = compositor.RequestCompositionBatchCommitAsync();
             return batch.Rendered;
         }
 
         private Task FlushDwmOffUiThreadAsync(CancellationToken ct)
-            => Task.Run(() => _foregroundService.FlushDesktopComposition(), ct);
+            => _cloakedHandle == nint.Zero
+                ? Task.CompletedTask
+                : Task.Run(() => _foregroundService.FlushDesktopComposition(), ct);
 
         private void UncloakOnce()
         {
@@ -401,6 +462,8 @@ public static class FlickerFreeWindowPresenter
             {
                 _foregroundService.BringWindowToFront(handle);
             }
+
+            _onRevealed?.Invoke();
         }
     }
 }
