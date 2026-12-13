@@ -50,6 +50,21 @@ public sealed partial class LocalizationGuardrailTests
     }
 
     [Fact]
+    public void LocalizationCatalogs_MustUseUtf8NoBomAndLfLineEndings()
+    {
+        foreach (var file in new[] { "zh-CN.json", "en-US.json" })
+        {
+            var path = Path.Combine(LocateRepoRoot(), "src", "NetClip.Core", "Localization", "Resources", file);
+            var bytes = File.ReadAllBytes(path);
+
+            var hasBom = bytes.Length >= 3 && bytes[0] == 0xEF && bytes[1] == 0xBB && bytes[2] == 0xBF;
+            hasBom.Should().BeFalse("{0} must be UTF-8 without BOM", file);
+            Array.IndexOf(bytes, (byte)'\r').Should().Be(-1, "{0} must use LF line endings (no CR/CRLF)", file);
+            Array.IndexOf(bytes, (byte)'\t').Should().Be(-1, "{0} must use spaces instead of tabs", file);
+        }
+    }
+
+    [Fact]
     public void LocalizationCatalogs_MustHaveNoEmptyOrWhitespaceValues()
     {
         foreach (var file in new[] { "zh-CN.json", "en-US.json" })

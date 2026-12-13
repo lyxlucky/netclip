@@ -7,9 +7,9 @@
       "command": "dotnet",
       "args": [
         "format",
-        "NetClip.sln",
+        "whitespace",
+        "--folder",
         "--verify-no-changes",
-        "--no-restore",
         "--include",
         "${staged}"
       ],
@@ -30,7 +30,8 @@
       ],
       "include": [
         "**/*.cs",
-        "**/*.axaml"
+        "**/*.axaml",
+        "src/NetClip.Core/Localization/Resources/*.json"
       ]
     },
     {
