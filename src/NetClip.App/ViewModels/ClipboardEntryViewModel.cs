@@ -25,7 +25,7 @@ public sealed partial class ClipboardEntryViewModel : ObservableObject, IDisposa
     private string _shortFormatBadge;
     private readonly string _mimeLabel;
     private readonly bool _isSqlText;
-    private readonly bool _isXmlMarkup;
+    private readonly bool _isXamlWindowMarkup;
     private bool _disposed;
 
     [ObservableProperty]
@@ -96,7 +96,7 @@ public sealed partial class ClipboardEntryViewModel : ObservableObject, IDisposa
     public bool IsSecondaryFormatBadge => !IsFromLan && (IsImage || _isSqlText || Model.SemanticKind is SemanticClipKind.Code or SemanticClipKind.Latex);
     public bool IsTertiaryFormatBadge => IsFromLan || IsFiles || Model.SemanticKind is SemanticClipKind.Json or SemanticClipKind.Cli or SemanticClipKind.Link;
     public bool IsPrimaryFormatBadge => IsSelectedInList && !IsFromLan && (_isSqlText || Model.SemanticKind is SemanticClipKind.Json or SemanticClipKind.Latex);
-    public bool IsMonoPreview => IsCodeOrCli || IsLatex || IsFromLan || _isSqlText || _isXmlMarkup;
+    public bool IsMonoPreview => IsCodeOrCli || IsLatex || IsFromLan || _isSqlText || _isXamlWindowMarkup;
     public string LeadingIconKey => IsFromLan
         ? "IconLan"
         : (IsPinned
@@ -230,7 +230,7 @@ public sealed partial class ClipboardEntryViewModel : ObservableObject, IDisposa
 
     public void RefreshLocalization()
     {
-        _shortFormatBadge = NetClip.App.Services.ImageInspectionHelper.DetectShortFormatBadge(Model);
+        _shortFormatBadge = ClipDisplayFormatter.Default.FormatClipBadgeLabel(Model, includeLanSyncBadge: true);
 
         OnPropertyChanged(nameof(SemanticBadgeLabel));
         OnPropertyChanged(nameof(ShortFormatBadge));
@@ -363,10 +363,8 @@ public sealed partial class ClipboardEntryViewModel : ObservableObject, IDisposa
         _relativeTimeReferenceUtc = nowUtc;
         var trimmedText = model.TextContent.AsSpan().TrimStart();
         _isSqlText = NetClip.App.Services.ImageInspectionHelper.LooksLikeSql(trimmedText);
-        _isXmlMarkup = !trimmedText.IsEmpty &&
-                       trimmedText[0] == '<' &&
-                       trimmedText.Slice(0, Math.Min(trimmedText.Length, 512)).Contains("Window", StringComparison.OrdinalIgnoreCase);
-        _shortFormatBadge = NetClip.App.Services.ImageInspectionHelper.DetectShortFormatBadge(model);
+        _isXamlWindowMarkup = NetClip.App.Services.ImageInspectionHelper.LooksLikeXamlWindow(trimmedText);
+        _shortFormatBadge = ClipDisplayFormatter.Default.FormatClipBadgeLabel(model, includeLanSyncBadge: true);
         _mimeLabel = NetClip.App.Services.ImageInspectionHelper.DetectMimeLabel(model);
 
         var fullText = model.TextContent ?? model.PreviewText;

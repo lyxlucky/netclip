@@ -6,7 +6,6 @@ using Avalonia.Media.Imaging;
 using Avalonia.Platform;
 using NetClip.Core.Localization;
 using NetClip.Core.Models;
-using NetClip.Core.Services;
 
 namespace NetClip.App.Services;
 
@@ -327,11 +326,16 @@ public static class ImageInspectionHelper
         return "text/plain";
     }
 
-    public static string DetectShortFormatBadge(ClipboardEntry entry)
-        => ClipDisplayFormatter.Default.FormatClipBadgeLabel(entry, includeLanSyncBadge: true);
-
     public static bool LooksLikeSql(string text)
         => !string.IsNullOrWhiteSpace(text) && LooksLikeSql(text.AsSpan());
+
+    public static bool LooksLikeXamlWindow(ReadOnlySpan<char> text)
+    {
+        var trimmed = text.TrimStart();
+        return !trimmed.IsEmpty &&
+               trimmed[0] == '<' &&
+               trimmed.Slice(0, Math.Min(trimmed.Length, 512)).Contains("Window", StringComparison.OrdinalIgnoreCase);
+    }
 
     public static bool LooksLikeSql(ReadOnlySpan<char> text)
     {

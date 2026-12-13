@@ -361,15 +361,11 @@ public sealed class DialogAndPopoverTests
             }
 
             mainVm.QuickPasteFooterStatus.Should().Be(language == AppLanguage.ZhCn ? "自动记录中" : "Auto-recording");
-            var quickPasteTexts = quickPaste.GetVisualDescendants()
-                .OfType<TextBlock>()
-                .Select(t => t.Text)
-                .Where(t => !string.IsNullOrWhiteSpace(t))
-                .ToList();
+            var quickPasteTexts = CollectVisibleTextBlocks(quickPaste);
             foreach (var noise in forbiddenQuickPasteNoise)
             {
                 quickPasteTexts.Should().NotContain(
-                    t => t!.Contains(noise, StringComparison.OrdinalIgnoreCase),
+                    t => t.Contains(noise, StringComparison.OrdinalIgnoreCase),
                     "QuickPasteWindow in {0} must not display technical noise '{1}'",
                     language,
                     noise);
@@ -377,25 +373,28 @@ public sealed class DialogAndPopoverTests
 
             // MainWindow sidebar has no AES-256 badge and uses plain filter chips
             mainVm.LanSidebarBadgeText.Should().Be(language == AppLanguage.ZhCn ? "已加密" : "Encrypted");
-            var mainTexts = mainWindow.GetVisualDescendants()
-                .OfType<TextBlock>()
-                .Select(t => t.Text)
-                .Where(t => !string.IsNullOrWhiteSpace(t))
-                .ToList();
-            mainTexts.Should().NotContain(t => t!.Contains("AES-256", StringComparison.OrdinalIgnoreCase));
+            var mainTexts = CollectVisibleTextBlocks(mainWindow);
+            mainTexts.Should().NotContain(t => t.Contains("AES-256", StringComparison.OrdinalIgnoreCase));
             mainTexts.Should().Contain(language == AppLanguage.ZhCn ? "数学公式" : "Math Formulas");
             mainTexts.Should().Contain(language == AppLanguage.ZhCn ? "网页链接" : "Web Links");
 
-            // TrayPopover rendered text contains no legacy terms
-            var trayPopoverTexts = trayPopover.GetVisualDescendants()
-                .OfType<TextBlock>()
-                .Select(t => t.Text)
-                .Where(t => !string.IsNullOrWhiteSpace(t))
-                .ToList();
+            // TrayPopover rendered text and LAN peer tooltips contain no legacy terms
+            var trayPopoverTexts = CollectVisibleTextBlocks(trayPopover);
+            var samplePeerTooltip = new LanPeer
+            {
+                DeviceName = "OfficePC",
+                Host = "192.168.1.20",
+                Port = 23443,
+                IsEnabled = true,
+                IsOnline = false,
+                Direction = LanSyncDirection.ReceiveOnly
+            }.TrayTooltipText;
+            samplePeerTooltip.Should().NotContain("节点").And.NotContain("对端").And.NotContainEquivalentOf("peer");
+
             foreach (var bad in forbiddenLegacyTerms)
             {
                 trayPopoverTexts.Should().NotContain(
-                    t => t!.Contains(bad, StringComparison.OrdinalIgnoreCase),
+                    t => t.Contains(bad, StringComparison.OrdinalIgnoreCase),
                     "TrayPopoverWindow in {0} must not display legacy term '{1}'",
                     language,
                     bad);
@@ -412,4 +411,12 @@ public sealed class DialogAndPopoverTests
             Dispatcher.UIThread.RunJobs();
         }
     }
+
+    private static List<string> CollectVisibleTextBlocks(Avalonia.Visual root)
+        => root.GetVisualDescendants()
+            .OfType<TextBlock>()
+            .Select(t => t.Text)
+            .Where(t => !string.IsNullOrWhiteSpace(t))
+            .Select(t => t!)
+            .ToList();
 }
