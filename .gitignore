@@ -66,8 +66,7 @@ project.fragment.lock.json
 portable.flag
 storage.json
 
-# Local docs & UI reference drafts
-docs/
+# UI reference drafts
 stitch_liquid_glass_clipboard_manager/
 stitch_avalonia_clipboard_manager/
 
