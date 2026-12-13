@@ -189,9 +189,7 @@ public sealed partial class MainWindowViewModel
     public string QuickPasteAllChipLabel => Loc.F(LKeys.MainFluent_QuickAllChip, AllCount);
     public string QuickPastePinnedChipLabel => Loc.F(LKeys.MainFluent_QuickPinnedChip, PinnedCount);
     public string QuickPasteMatchHint => Loc.F(LKeys.MainFluent_QuickMatchHint, Entries.Count);
-    public string QuickPasteFooterStatus => IsActivelyListening
-        ? Loc.T(LKeys.MainFluent_QuickFooterListening)
-        : Loc.T(LKeys.MainFluent_QuickFooterPaused);
+    public string QuickPasteFooterStatus => ClipDisplayFormatter.Default.FormatQuickPasteRecordingStatus(IsActivelyListening);
     public string QuickPasteTextPreviewTitle => SelectedEntry is not null
         ? Loc.F(LKeys.MainFluent_QuickTextPreviewItem, Math.Max(1, Entries.IndexOf(SelectedEntry) + 1), SelectedEntry.ShortFormatBadge)
         : Loc.T(LKeys.MainFluent_QuickTextPreview);
@@ -366,7 +364,7 @@ public sealed partial class MainWindowViewModel
         : Loc.T(LKeys.TrayPopover_NotEnabled);
     public bool HasAnyLanPeers => LanPeers.Count > 0;
     public bool IsLanSyncActive => _lanSyncService?.IsRunning == true;
-    public string LanSidebarBadgeText => IsLanSyncActive ? "AES-256" : Loc.T(LKeys.TrayPopover_NotEnabled);
+    public string LanSidebarBadgeText => ClipDisplayFormatter.Default.FormatLanSyncStatusBadge(IsLanSyncActive);
 
     // --- Inline New Group Creator inside Workbench Sidebar (02) ---
     [ObservableProperty] private bool _isSidebarNewGroupOpen;
@@ -534,6 +532,7 @@ public sealed partial class MainWindowViewModel
         var peers = await _lanSyncService.GetPeersAsync().ConfigureAwait(false);
         _uiPost(() =>
         {
+            if (_disposed || _lanSyncService is null) return;
             LanPeers.Clear();
             foreach (var p in peers)
             {

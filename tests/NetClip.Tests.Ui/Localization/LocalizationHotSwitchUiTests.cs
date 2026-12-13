@@ -146,8 +146,11 @@ public sealed class LocalizationHotSwitchUiTests
         Loc.ApplyLanguage(AppLanguage.ZhCn);
         await using var ws = await NetClipWorkspaceFixture.CreateAsync("I18nMultiWindowHotSwitch");
         await ws.HistoryService.CreateManualTextClipAsync("Hello localization world");
+        ws.TimeProvider.Advance(TimeSpan.FromSeconds(1));
+        await ws.HistoryService.CreateManualTextClipAsync(@"$$E = mc^2$$");
 
         using var mainVm = ws.CreateMainWindowViewModel();
+        mainVm.AttachFluentServices(SubstituteFactory.CreateLanSyncService(isRunning: true));
         await mainVm.RefreshAsync();
         using var trayVm = new TrayPopoverViewModel(
             ws.HistoryService,
@@ -173,22 +176,31 @@ public sealed class LocalizationHotSwitchUiTests
             Dispatcher.UIThread.RunJobs();
 
             // Verify initial zh-CN state across all 4 windows
-            mainWindow.Title.Should().Be("NetClip 工作台");
+            mainWindow.Title.Should().Be("NetClip 主窗口");
             quickPaste.Title.Should().Be("NetClip 快捷粘贴");
             trayPopover.Title.Should().Be("NetClip 托盘菜单");
             aboutDialog.Title.Should().Be("关于 NetClip");
-            trayVm.TrayStatusHeaderTitle.Should().Be("NetClip 正在监听");
+            trayVm.TrayStatusHeaderTitle.Should().Be("NetClip 自动记录中");
+            mainVm.MonitoringToggleLabel.Should().Be("自动记录中 (点击暂停)");
+            mainVm.QuickPasteFooterStatus.Should().Be("自动记录中");
+            mainVm.LanSidebarBadgeText.Should().Be("已加密");
+            mainVm.Entries.Should().Contain(e => e.ShortFormatBadge == "公式");
+            trayVm.RecentClips.Should().Contain(c => c.TypeLabel == "公式");
 
             // Hot-switch to en-US while all 4 windows are live and visible
             Loc.ApplyLanguage(AppLanguage.EnUs);
             Dispatcher.UIThread.RunJobs();
 
-            mainWindow.Title.Should().Be("NetClip Workbench");
+            mainWindow.Title.Should().Be("NetClip Main Window");
             quickPaste.Title.Should().Be("NetClip Quick Paste");
             trayPopover.Title.Should().Be("NetClip Tray Menu");
             aboutDialog.Title.Should().Be("About NetClip");
-            trayVm.TrayStatusHeaderTitle.Should().Be("NetClip Listening");
-            mainVm.MonitoringToggleLabel.Should().Be("Listening (Pause)");
+            trayVm.TrayStatusHeaderTitle.Should().Be("NetClip Recording");
+            mainVm.MonitoringToggleLabel.Should().Be("Recording (Pause)");
+            mainVm.QuickPasteFooterStatus.Should().Be("Auto-recording");
+            mainVm.LanSidebarBadgeText.Should().Be("Encrypted");
+            mainVm.Entries.Should().Contain(e => e.ShortFormatBadge == "Formula");
+            trayVm.RecentClips.Should().Contain(c => c.TypeLabel == "Formula");
 
             mainWindow.CaptureRenderedFrame().Should().NotBeNull();
             quickPaste.CaptureRenderedFrame().Should().NotBeNull();
@@ -201,17 +213,20 @@ public sealed class LocalizationHotSwitchUiTests
                 .Select(t => t.Text)
                 .Where(t => !string.IsNullOrEmpty(t))
                 .ToList();
-            workbenchTexts.Should().Contain("NetClip Workbench");
+            workbenchTexts.Should().Contain("NetClip Main Window");
             workbenchTexts.Should().Contain("New Clip");
+            workbenchTexts.Should().NotContain("AES-256");
 
             // Hot-switch back to zh-CN
             Loc.ApplyLanguage(AppLanguage.ZhCn);
             Dispatcher.UIThread.RunJobs();
 
-            mainWindow.Title.Should().Be("NetClip 工作台");
+            mainWindow.Title.Should().Be("NetClip 主窗口");
             quickPaste.Title.Should().Be("NetClip 快捷粘贴");
             trayPopover.Title.Should().Be("NetClip 托盘菜单");
             aboutDialog.Title.Should().Be("关于 NetClip");
+            mainVm.Entries.Should().Contain(e => e.ShortFormatBadge == "公式");
+            trayVm.RecentClips.Should().Contain(c => c.TypeLabel == "公式");
         }
         finally
         {

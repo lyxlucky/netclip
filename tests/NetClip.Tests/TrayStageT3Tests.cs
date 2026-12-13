@@ -75,8 +75,8 @@ public sealed class TrayStageT3Tests : IAsyncLifetime
             settings, isActivelyListening: true, isTemporarilyPaused: false, pausedUntilUtc: null, now,
             todayCount: 42, totalCount: 1248, isLanSyncActive: true, onlineLanPeerCount: 2,
             activeHotkeyConflictCount: 0, hasLanSyncError: false);
-        Assert.Contains("NetClip · 监听中 (Ctrl+~)", listeningTip);
-        Assert.Contains("今日 42 条 · 共 1,248 条 · LAN 2 台在线", listeningTip);
+        Assert.Contains("NetClip · 自动记录中 (Ctrl+~)", listeningTip);
+        Assert.Contains("今日 42 条 · 共 1,248 条 · 局域网 2 台在线", listeningTip);
         Assert.DoesNotContain("告警", listeningTip);
 
         var pausedTip = TrayStatusFormatter.BuildTrayToolTip(

@@ -14,6 +14,7 @@ public sealed class ClipDisplayFormatterTests
     private static readonly string[] ForbiddenTechnicalTokens =
     [
         "HDROP",
+        "CF_HDROP",
         "PNG",
         "LaTeX",
         "CLI",
@@ -21,6 +22,12 @@ public sealed class ClipDisplayFormatterTests
         "XAML",
         "Shell",
         "URL",
+        "HTML+RTF",
+        "HTML",
+        "RTF",
+        "AES-256",
+        "UTF-8",
+        "application/x-tex",
         ".NET",
         "Avalonia",
         "SQLite",
@@ -137,6 +144,137 @@ public sealed class ClipDisplayFormatterTests
         {
             _formatter.FormatClipboardRecordingStatus(isRecording: true).Should().Be("Recording");
             _formatter.FormatClipboardRecordingStatus(isRecording: false).Should().Be("Paused");
+        }
+    }
+
+    [Theory]
+    [InlineData(AppLanguage.ZhCn)]
+    [InlineData(AppLanguage.EnUs)]
+    public void FormatClipBadgeLabel_CoversAllEntryCategoriesAndRichText_WithoutTechnicalAbbreviations(AppLanguage language)
+    {
+        using var _ = Loc.BeginScopedLanguage(language);
+
+        var samples = new[]
+        {
+            new ClipboardEntry { ContentType = ClipboardContentType.Text, SemanticKind = SemanticClipKind.Text, TextContent = "Hello" },
+            new ClipboardEntry
+            {
+                ContentType = ClipboardContentType.Text,
+                SemanticKind = SemanticClipKind.Text,
+                TextContent = "Formatted text",
+                AvailableFormats = [ClipboardFormatNames.Html, ClipboardFormatNames.Rtf]
+            },
+            new ClipboardEntry { ContentType = ClipboardContentType.Text, SemanticKind = SemanticClipKind.Code, TextContent = "SELECT * FROM clips" },
+            new ClipboardEntry { ContentType = ClipboardContentType.Text, SemanticKind = SemanticClipKind.Code, TextContent = "<Window />" },
+            new ClipboardEntry { ContentType = ClipboardContentType.Text, SemanticKind = SemanticClipKind.Json, TextContent = "{\"ok\":true}" },
+            new ClipboardEntry { ContentType = ClipboardContentType.Text, SemanticKind = SemanticClipKind.Cli, TextContent = "git status" },
+            new ClipboardEntry { ContentType = ClipboardContentType.Text, SemanticKind = SemanticClipKind.Link, TextContent = "https://example.com" },
+            new ClipboardEntry { ContentType = ClipboardContentType.Text, SemanticKind = SemanticClipKind.Latex, TextContent = @"$$E=mc^2$$" },
+            new ClipboardEntry { ContentType = ClipboardContentType.Image, SemanticKind = SemanticClipKind.Image },
+            new ClipboardEntry { ContentType = ClipboardContentType.Files, SemanticKind = SemanticClipKind.Files, FilePaths = [@"C:\temp\a.txt"] },
+            new ClipboardEntry { ContentType = ClipboardContentType.Text, SemanticKind = SemanticClipKind.Text, IsFromLan = true, TextContent = "From peer" }
+        };
+
+        foreach (var entry in samples)
+        {
+            var badge = _formatter.FormatClipBadgeLabel(entry, includeLanSyncBadge: true);
+            badge.Should().NotBeNullOrWhiteSpace();
+            badge.Should().NotStartWith("[");
+            badge.Should().NotBe("TEXT");
+
+            foreach (var forbidden in ForbiddenTechnicalTokens)
+            {
+                badge.Should().NotContainEquivalentOf(forbidden);
+            }
+        }
+    }
+
+    [Fact]
+    public void FormatClipBadgeLabel_ReturnsExpectedBilingualPlainLabels()
+    {
+        var plainText = new ClipboardEntry { ContentType = ClipboardContentType.Text, SemanticKind = SemanticClipKind.Text };
+        var richText = new ClipboardEntry
+        {
+            ContentType = ClipboardContentType.Text,
+            SemanticKind = SemanticClipKind.Text,
+            AvailableFormats = [ClipboardFormatNames.Html, ClipboardFormatNames.Rtf]
+        };
+        var image = new ClipboardEntry { ContentType = ClipboardContentType.Image, SemanticKind = SemanticClipKind.Image };
+        var link = new ClipboardEntry { ContentType = ClipboardContentType.Text, SemanticKind = SemanticClipKind.Link };
+        var files = new ClipboardEntry { ContentType = ClipboardContentType.Files, SemanticKind = SemanticClipKind.Files };
+        var formula = new ClipboardEntry { ContentType = ClipboardContentType.Text, SemanticKind = SemanticClipKind.Latex };
+        var code = new ClipboardEntry { ContentType = ClipboardContentType.Text, SemanticKind = SemanticClipKind.Code };
+        var lanClip = new ClipboardEntry { ContentType = ClipboardContentType.Text, SemanticKind = SemanticClipKind.Text, IsFromLan = true };
+
+        using (Loc.BeginScopedLanguage(AppLanguage.ZhCn))
+        {
+            _formatter.FormatClipBadgeLabel(plainText).Should().Be("文本");
+            _formatter.FormatClipBadgeLabel(richText).Should().Be("富文本");
+            _formatter.FormatClipBadgeLabel(image).Should().Be("图片");
+            _formatter.FormatClipBadgeLabel(link).Should().Be("链接");
+            _formatter.FormatClipBadgeLabel(files).Should().Be("文件");
+            _formatter.FormatClipBadgeLabel(formula).Should().Be("公式");
+            _formatter.FormatClipBadgeLabel(code).Should().Be("代码");
+            _formatter.FormatClipBadgeLabel(lanClip, includeLanSyncBadge: true).Should().Be("同步");
+            _formatter.FormatClipBadgeLabel(lanClip, includeLanSyncBadge: false).Should().Be("文本");
+        }
+
+        using (Loc.BeginScopedLanguage(AppLanguage.EnUs))
+        {
+            _formatter.FormatClipBadgeLabel(plainText).Should().Be("Text");
+            _formatter.FormatClipBadgeLabel(richText).Should().Be("Rich Text");
+            _formatter.FormatClipBadgeLabel(image).Should().Be("Image");
+            _formatter.FormatClipBadgeLabel(link).Should().Be("Link");
+            _formatter.FormatClipBadgeLabel(files).Should().Be("Files");
+            _formatter.FormatClipBadgeLabel(formula).Should().Be("Formula");
+            _formatter.FormatClipBadgeLabel(code).Should().Be("Code");
+            _formatter.FormatClipBadgeLabel(lanClip, includeLanSyncBadge: true).Should().Be("Sync");
+            _formatter.FormatClipBadgeLabel(lanClip, includeLanSyncBadge: false).Should().Be("Text");
+        }
+    }
+
+    [Fact]
+    public void FormatRichFormatBadge_ReturnsPlainRichTextLabelOrEmpty()
+    {
+        var htmlAndRtf = new ClipboardEntry { AvailableFormats = [ClipboardFormatNames.Html, ClipboardFormatNames.Rtf] };
+        var htmlOnly = new ClipboardEntry { AvailableFormats = [ClipboardFormatNames.Html] };
+        var rtfOnly = new ClipboardEntry { AvailableFormats = [ClipboardFormatNames.Rtf] };
+        var plain = new ClipboardEntry { AvailableFormats = [ClipboardFormatNames.UnicodeText] };
+
+        using (Loc.BeginScopedLanguage(AppLanguage.ZhCn))
+        {
+            _formatter.FormatRichFormatBadge(htmlAndRtf).Should().Be("富文本");
+            _formatter.FormatRichFormatBadge(htmlOnly).Should().Be("富文本");
+            _formatter.FormatRichFormatBadge(rtfOnly).Should().Be("富文本");
+            _formatter.FormatRichFormatBadge(plain).Should().BeEmpty();
+        }
+
+        using (Loc.BeginScopedLanguage(AppLanguage.EnUs))
+        {
+            _formatter.FormatRichFormatBadge(htmlAndRtf).Should().Be("Rich Text");
+            _formatter.FormatRichFormatBadge(htmlOnly).Should().Be("Rich Text");
+            _formatter.FormatRichFormatBadge(rtfOnly).Should().Be("Rich Text");
+            _formatter.FormatRichFormatBadge(plain).Should().BeEmpty();
+        }
+    }
+
+    [Fact]
+    public void FormatQuickPasteRecordingStatus_And_LanSyncStatusBadge_ArePlainLanguageAndBilingual()
+    {
+        using (Loc.BeginScopedLanguage(AppLanguage.ZhCn))
+        {
+            _formatter.FormatQuickPasteRecordingStatus(isRecording: true).Should().Be("自动记录中");
+            _formatter.FormatQuickPasteRecordingStatus(isRecording: false).Should().Be("已暂停记录");
+            _formatter.FormatLanSyncStatusBadge(isLanSyncActive: true).Should().Be("已加密");
+            _formatter.FormatLanSyncStatusBadge(isLanSyncActive: false).Should().Be("未启用");
+        }
+
+        using (Loc.BeginScopedLanguage(AppLanguage.EnUs))
+        {
+            _formatter.FormatQuickPasteRecordingStatus(isRecording: true).Should().Be("Auto-recording");
+            _formatter.FormatQuickPasteRecordingStatus(isRecording: false).Should().Be("Recording paused");
+            _formatter.FormatLanSyncStatusBadge(isLanSyncActive: true).Should().Be("Encrypted");
+            _formatter.FormatLanSyncStatusBadge(isLanSyncActive: false).Should().Be("Disabled");
         }
     }
 }

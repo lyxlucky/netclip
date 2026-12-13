@@ -241,6 +241,7 @@ public static class LKeys
     public const string Core_Url_NuGetPackage = "Core.Url.NuGetPackage";
     public const string Core_Url_VideoLink = "Core.Url.VideoLink";
     public const string Core_Url_YouTubeVideo = "Core.Url.YouTubeVideo";
+    public const string Display_Lan_EncryptedSync = "Display.Lan.EncryptedSync";
     public const string Display_Recording_Active = "Display.Recording.Active";
     public const string Display_Recording_Paused = "Display.Recording.Paused";
     public const string Display_Semantic_Cli = "Display.Semantic.Cli";
@@ -250,6 +251,7 @@ public static class LKeys
     public const string Display_Semantic_Json = "Display.Semantic.Json";
     public const string Display_Semantic_Latex = "Display.Semantic.Latex";
     public const string Display_Semantic_Link = "Display.Semantic.Link";
+    public const string Display_Semantic_RichText = "Display.Semantic.RichText";
     public const string Display_Semantic_Text = "Display.Semantic.Text";
     public const string Editor_AddGroupBtn = "Editor.AddGroupBtn";
     public const string Editor_AliasLabel = "Editor.AliasLabel";

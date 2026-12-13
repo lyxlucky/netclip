@@ -434,7 +434,7 @@ public sealed class Phase0RobustnessTests : IAsyncLifetime
         Assert.Null(_service.CapturePausedUntilUtc);
         Assert.False(vm.IsTemporarilyPaused);
         Assert.True(vm.IsActivelyListening);
-        Assert.Equal("NetClip 正在监听", vm.TrayStatusHeaderTitle);
+        Assert.Equal("NetClip 自动记录中", vm.TrayStatusHeaderTitle);
         Assert.Equal("暂停", vm.TrayPauseButtonLabel);
         Assert.True(settingsFired >= 2);
     }

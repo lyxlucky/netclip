@@ -6,6 +6,7 @@ using Avalonia.Media.Imaging;
 using Avalonia.Platform;
 using NetClip.Core.Localization;
 using NetClip.Core.Models;
+using NetClip.Core.Services;
 
 namespace NetClip.App.Services;
 
@@ -327,20 +328,7 @@ public static class ImageInspectionHelper
     }
 
     public static string DetectShortFormatBadge(ClipboardEntry entry)
-    {
-        if (entry.IsFromLan) return Loc.T(LKeys.Inspector_BadgeSync);
-        if (entry.ContentType == ClipboardContentType.Image) return "PNG";
-        if (entry.ContentType == ClipboardContentType.Files) return "HDROP";
-        if (entry.SemanticKind == SemanticClipKind.Json) return "JSON";
-        var text = entry.TextContent.AsSpan().TrimStart();
-        if (LooksLikeSql(text)) return "SQL";
-        if (!text.IsEmpty && text[0] == '<' && text.Slice(0, Math.Min(text.Length, 512)).Contains("Window", StringComparison.OrdinalIgnoreCase)) return "XAML";
-        if (entry.SemanticKind == SemanticClipKind.Cli) return "CMD";
-        if (entry.SemanticKind == SemanticClipKind.Code) return "CODE";
-        if (entry.SemanticKind == SemanticClipKind.Link) return "URL";
-        if (entry.SemanticKind == SemanticClipKind.Latex) return "LaTeX";
-        return "TEXT";
-    }
+        => ClipDisplayFormatter.Default.FormatClipBadgeLabel(entry, includeLanSyncBadge: true);
 
     public static bool LooksLikeSql(string text)
         => !string.IsNullOrWhiteSpace(text) && LooksLikeSql(text.AsSpan());

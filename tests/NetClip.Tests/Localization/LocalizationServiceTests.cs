@@ -134,7 +134,7 @@ public sealed class LocalizationServiceTests
                 onlineLanPeerCount: 2,
                 activeHotkeyConflictCount: 0,
                 hasLanSyncError: false);
-            trayTip.Should().Contain("Listening");
+            trayTip.Should().Contain("Recording");
             trayTip.Should().Contain("Today 3");
             trayTip.Should().Contain("LAN 2 online");
 
@@ -260,11 +260,11 @@ public sealed class LocalizationGlobalSwitchTests
         {
             Loc.ApplyLanguage(AppLanguage.EnUs);
             Loc.EffectiveLanguage.Should().Be(AppLanguage.EnUs);
-            Loc.T(LKeys.Workbench_WindowTitle).Should().Be("NetClip Workbench");
+            Loc.T(LKeys.Workbench_WindowTitle).Should().Be("NetClip Main Window");
 
             Loc.ApplyLanguage(AppLanguage.ZhCn);
             Loc.EffectiveLanguage.Should().Be(AppLanguage.ZhCn);
-            Loc.T(LKeys.Workbench_WindowTitle).Should().Be("NetClip 工作台");
+            Loc.T(LKeys.Workbench_WindowTitle).Should().Be("NetClip 主窗口");
 
             observed.Should().Equal(AppLanguage.EnUs, AppLanguage.ZhCn);
         }

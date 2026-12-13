@@ -57,14 +57,14 @@ public sealed class AppVersionHelperAndConvertersTests
     }
 
     [Theory]
-    [InlineData(SemanticClipKind.Text, "纯文本")]
-    [InlineData(SemanticClipKind.Json, "JSON 片段")]
-    [InlineData(SemanticClipKind.Code, "代码片段")]
-    [InlineData(SemanticClipKind.Cli, "Shell 命令")]
+    [InlineData(SemanticClipKind.Text, "文本")]
+    [InlineData(SemanticClipKind.Json, "JSON")]
+    [InlineData(SemanticClipKind.Code, "代码")]
+    [InlineData(SemanticClipKind.Cli, "命令")]
     [InlineData(SemanticClipKind.Link, "网页链接")]
-    [InlineData(SemanticClipKind.Image, "图片资源")]
-    [InlineData(SemanticClipKind.Files, "文件列表")]
-    [InlineData(SemanticClipKind.Latex, "LaTeX 公式")]
+    [InlineData(SemanticClipKind.Image, "图片")]
+    [InlineData(SemanticClipKind.Files, "文件")]
+    [InlineData(SemanticClipKind.Latex, "数学公式")]
     public void FormatSemanticBadgeLabel_CoversAllSemanticKinds(SemanticClipKind kind, string expected)
     {
         ClipboardConverters.FormatSemanticBadgeLabel(kind).Should().Be(expected);

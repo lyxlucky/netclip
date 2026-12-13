@@ -223,4 +223,193 @@ public sealed class DialogAndPopoverTests
             Dispatcher.UIThread.RunJobs();
         }
     }
+
+    [AvaloniaTheory]
+    [InlineData(AppLanguage.ZhCn)]
+    [InlineData(AppLanguage.EnUs)]
+    public async Task MainWindow_QuickPaste_And_Tray_UseCanonicalTerminology_LocalizedBadges_AndDeclutteredSurfaces(AppLanguage language)
+    {
+        using var _ = Loc.BeginScopedLanguage(language);
+        await using var ws = await NetClipWorkspaceFixture.CreateAsync($"UnifiedTermsUi_{language}");
+
+        // Seed diverse clip categories (plain text, formula, link, code, CLI, image, files)
+        await ws.HistoryService.CreateManualTextClipAsync("Daily meeting summary");
+        ws.TimeProvider.Advance(TimeSpan.FromSeconds(1));
+        await ws.HistoryService.CreateManualTextClipAsync("https://example.com/guide");
+        ws.TimeProvider.Advance(TimeSpan.FromSeconds(1));
+        await ws.HistoryService.CreateManualTextClipAsync(@"$$\sum_{i=1}^{n} i$$");
+        ws.TimeProvider.Advance(TimeSpan.FromSeconds(1));
+        await ws.HistoryService.CreateManualTextClipAsync("git status --short");
+        ws.TimeProvider.Advance(TimeSpan.FromSeconds(1));
+        ws.Gateway.NextPayload = new ClipboardPayload
+        {
+            ContentType = ClipboardContentType.Text,
+            TextContent = "Formatted rich note",
+            AdditionalFormats =
+            [
+                new ClipboardFormatData(ClipboardFormatNames.Html, "<b>Formatted rich note</b>"u8.ToArray()),
+                new ClipboardFormatData(ClipboardFormatNames.Rtf, @"{\rtf1 Formatted rich note}"u8.ToArray())
+            ]
+        };
+        await ws.HistoryService.CaptureCurrentClipboardAsync();
+        ws.TimeProvider.Advance(TimeSpan.FromSeconds(1));
+        ws.Gateway.NextPayload = new ClipboardPayload
+        {
+            ContentType = ClipboardContentType.Image,
+            ImagePngBytes = TestPngFactory.CreateSolidPng(32, 24),
+            ImageWidth = 32,
+            ImageHeight = 24
+        };
+        await ws.HistoryService.CaptureCurrentClipboardAsync();
+        ws.TimeProvider.Advance(TimeSpan.FromSeconds(1));
+        ws.Gateway.NextPayload = new ClipboardPayload
+        {
+            ContentType = ClipboardContentType.Files,
+            FilePaths = [@"C:\Users\demo\report.docx"]
+        };
+        await ws.HistoryService.CaptureCurrentClipboardAsync();
+
+        var lanSync = SubstituteFactory.CreateLanSyncService(isRunning: true);
+        using var mainVm = ws.CreateMainWindowViewModel(
+            uiPost: action => Dispatcher.UIThread.Post(action),
+            searchDebounceMs: 0);
+        mainVm.AttachFluentServices(lanSync);
+        await mainVm.RefreshAsync();
+        await mainVm.RefreshLanPeersAsync();
+
+        using var trayVm = new TrayPopoverViewModel(
+            ws.HistoryService,
+            ws.ImageStorage,
+            lanSync,
+            SubstituteFactory.CreateAppUpdateService("1.0.0", hasUpdate: false),
+            uiPost: action => Dispatcher.UIThread.Post(action),
+            timeProvider: ws.TimeProvider);
+        await trayVm.RefreshAsync();
+        Dispatcher.UIThread.RunJobs();
+
+        string[] forbiddenBadgeTokens = ["HDROP", "PNG", "LaTeX", "HTML+RTF", "CLI", "CMD", "XAML", "URL"];
+        string[] forbiddenLegacyTerms = ["剪辑", "工作台", "监听", "捕获", "独立缓冲区", "Fluent 开发者剪贴板", "Fluent Developer Clipboard", "AES-256"];
+        string[] forbiddenQuickPasteNoise = ["/正则", "/regex", "type:json", "SQLite", "UTF-8", "CF_HDROP", "application/x-tex"];
+
+        // 1. Entry badges in list and tray recent clips must be plain localized labels
+        mainVm.Entries.Should().HaveCount(7);
+        mainVm.Entries.Should().Contain(e => e.ShortFormatBadge == (language == AppLanguage.ZhCn ? "富文本" : "Rich Text"));
+        foreach (var entry in mainVm.Entries)
+        {
+            foreach (var bad in forbiddenBadgeTokens)
+            {
+                entry.ShortFormatBadge.Should().NotContainEquivalentOf(bad);
+                entry.RichFormatBadgeLabel.Should().NotContainEquivalentOf(bad);
+            }
+        }
+
+        trayVm.RecentClips.Should().HaveCount(3);
+        foreach (var recent in trayVm.RecentClips)
+        {
+            foreach (var bad in forbiddenBadgeTokens)
+            {
+                recent.TypeLabel.Should().NotContainEquivalentOf(bad);
+            }
+        }
+
+        // 2. Native tray tooltip & menu headers use canonical terminology
+        var defaultToolTip = Loc.T(LKeys.Tray_DefaultToolTip);
+        var menuHeaders = AppSessionOrchestrator.BuildTrayMenuHeaders(
+            ws.HistoryService.CurrentSettings,
+            capturePausedUntilUtc: null,
+            onlineLanPeers: 1,
+            lastUpdateCheckResult: null,
+            ws.TimeProvider.GetUtcNow());
+        var trayStrings = new[]
+        {
+            defaultToolTip,
+            trayVm.BuildTrayToolTip(),
+            menuHeaders.OpenQuickPasteHeader,
+            menuHeaders.OpenWorkbenchHeader,
+            menuHeaders.PlainTextLatestHeader,
+            menuHeaders.BroadcastLanHeader,
+            menuHeaders.OpenPopoverHeader,
+            menuHeaders.TogglePauseHeader,
+            menuHeaders.Pause15MinHeader
+        };
+        foreach (var text in trayStrings)
+        {
+            foreach (var bad in forbiddenLegacyTerms)
+            {
+                text.Should().NotContainEquivalentOf(bad);
+            }
+        }
+
+        // 3. Mount MainWindow, QuickPasteWindow, and TrayPopoverWindow to inspect rendered UI
+        var mainWindow = new MainWindow(mainVm, ws.ForegroundWindowService, ws.DataTransferService);
+        var quickPaste = new QuickPasteWindow(mainVm, ws.ForegroundWindowService, ws.HistoryService);
+        var trayPopover = new TrayPopoverWindow(trayVm, ws.ForegroundWindowService);
+
+        try
+        {
+            mainWindow.Show();
+            quickPaste.Show();
+            trayPopover.Show();
+            Dispatcher.UIThread.RunJobs();
+
+            // QuickPaste search placeholder & footer & preview strips
+            var quickSearch = quickPaste.FindControl<TextBox>("QuickSearchBox");
+            quickSearch.Should().NotBeNull();
+            foreach (var noise in forbiddenQuickPasteNoise)
+            {
+                quickSearch!.PlaceholderText.Should().NotContainEquivalentOf(noise);
+            }
+
+            mainVm.QuickPasteFooterStatus.Should().Be(language == AppLanguage.ZhCn ? "自动记录中" : "Auto-recording");
+            var quickPasteTexts = quickPaste.GetVisualDescendants()
+                .OfType<TextBlock>()
+                .Select(t => t.Text)
+                .Where(t => !string.IsNullOrWhiteSpace(t))
+                .ToList();
+            foreach (var noise in forbiddenQuickPasteNoise)
+            {
+                quickPasteTexts.Should().NotContain(
+                    t => t!.Contains(noise, StringComparison.OrdinalIgnoreCase),
+                    "QuickPasteWindow in {0} must not display technical noise '{1}'",
+                    language,
+                    noise);
+            }
+
+            // MainWindow sidebar has no AES-256 badge and uses plain filter chips
+            mainVm.LanSidebarBadgeText.Should().Be(language == AppLanguage.ZhCn ? "已加密" : "Encrypted");
+            var mainTexts = mainWindow.GetVisualDescendants()
+                .OfType<TextBlock>()
+                .Select(t => t.Text)
+                .Where(t => !string.IsNullOrWhiteSpace(t))
+                .ToList();
+            mainTexts.Should().NotContain(t => t!.Contains("AES-256", StringComparison.OrdinalIgnoreCase));
+            mainTexts.Should().Contain(language == AppLanguage.ZhCn ? "数学公式" : "Math Formulas");
+            mainTexts.Should().Contain(language == AppLanguage.ZhCn ? "网页链接" : "Web Links");
+
+            // TrayPopover rendered text contains no legacy terms
+            var trayPopoverTexts = trayPopover.GetVisualDescendants()
+                .OfType<TextBlock>()
+                .Select(t => t.Text)
+                .Where(t => !string.IsNullOrWhiteSpace(t))
+                .ToList();
+            foreach (var bad in forbiddenLegacyTerms)
+            {
+                trayPopoverTexts.Should().NotContain(
+                    t => t!.Contains(bad, StringComparison.OrdinalIgnoreCase),
+                    "TrayPopoverWindow in {0} must not display legacy term '{1}'",
+                    language,
+                    bad);
+            }
+        }
+        finally
+        {
+            trayPopover.AllowFinalClose();
+            trayPopover.Close();
+            quickPaste.AllowFinalClose();
+            quickPaste.Close();
+            mainWindow.AllowFinalClose();
+            mainWindow.Close();
+            Dispatcher.UIThread.RunJobs();
+        }
+    }
 }

@@ -24,6 +24,8 @@ public sealed partial class ClipboardEntryViewModel : ObservableObject, IDisposa
     private IReadOnlyList<ParsedUrlDetails>? _extractedUrls;
     private string _shortFormatBadge;
     private readonly string _mimeLabel;
+    private readonly bool _isSqlText;
+    private readonly bool _isXmlMarkup;
     private bool _disposed;
 
     [ObservableProperty]
@@ -57,7 +59,9 @@ public sealed partial class ClipboardEntryViewModel : ObservableObject, IDisposa
     public string WorkbenchDisplayTitle => HasAlias
         ? Model.Alias!
         : (IsImage
-            ? Loc.F(LKeys.ClipItem_ScreenshotTitle, ImageDimensionsLabel ?? "PNG")
+            ? (ImageDimensionsLabel is not null
+                ? Loc.F(LKeys.ClipItem_ScreenshotTitle, ImageDimensionsLabel)
+                : ClipDisplayFormatter.Default.FormatSemanticTypeLabel(SemanticClipKind.Image))
             : (IsFiles
                 ? $"{FileCountLabel} · {(Model.FilePaths.Count > 0 ? Path.GetFileName(Model.FilePaths[0]) : Loc.T(LKeys.ClipItem_FileListFallback))}"
                 : TitleLine));
@@ -89,10 +93,10 @@ public sealed partial class ClipboardEntryViewModel : ObservableObject, IDisposa
     public string SizeAndPasteCount => Loc.F(LKeys.ClipItem_SizeAndPastes, SizeLabel, PasteCount);
     public int LineCount { get; }
     public string InspectorCodeSubHeader => Loc.F(LKeys.ClipItem_CodeSubHeader, MimeLabel, LineCount);
-    public bool IsSecondaryFormatBadge => ShortFormatBadge is "PNG" or "SQL" or "CODE" or "LaTeX";
-    public bool IsTertiaryFormatBadge => IsFromLan || ShortFormatBadge is "JSON" or "CMD" or "HDROP" or "URL";
-    public bool IsPrimaryFormatBadge => IsSelectedInList && ShortFormatBadge is "JSON" or "SQL" or "LaTeX";
-    public bool IsMonoPreview => IsCodeOrCli || IsLatex || IsFromLan || ShortFormatBadge is "SQL" or "JSON" or "CMD" or "XAML";
+    public bool IsSecondaryFormatBadge => !IsFromLan && (IsImage || _isSqlText || Model.SemanticKind is SemanticClipKind.Code or SemanticClipKind.Latex);
+    public bool IsTertiaryFormatBadge => IsFromLan || IsFiles || Model.SemanticKind is SemanticClipKind.Json or SemanticClipKind.Cli or SemanticClipKind.Link;
+    public bool IsPrimaryFormatBadge => IsSelectedInList && !IsFromLan && (_isSqlText || Model.SemanticKind is SemanticClipKind.Json or SemanticClipKind.Latex);
+    public bool IsMonoPreview => IsCodeOrCli || IsLatex || IsFromLan || _isSqlText || _isXmlMarkup;
     public string LeadingIconKey => IsFromLan
         ? "IconLan"
         : (IsPinned
@@ -188,18 +192,7 @@ public sealed partial class ClipboardEntryViewModel : ObservableObject, IDisposa
     public bool HasExtractedUrls => ExtractedUrls.Count > 0;
     public bool IsPinned => Model.IsPinned;
     public bool HasRichFormats => Model.HasRichFormats;
-    public string RichFormatBadgeLabel
-    {
-        get
-        {
-            var hasHtml = Model.AvailableFormats.Any(f => string.Equals(f, ClipboardFormatNames.Html, StringComparison.OrdinalIgnoreCase));
-            var hasRtf = Model.AvailableFormats.Any(f => string.Equals(f, ClipboardFormatNames.Rtf, StringComparison.OrdinalIgnoreCase));
-            if (hasHtml && hasRtf) return "HTML+RTF";
-            if (hasHtml) return "HTML";
-            if (hasRtf) return "RTF";
-            return string.Empty;
-        }
-    }
+    public string RichFormatBadgeLabel => ClipDisplayFormatter.Default.FormatRichFormatBadge(Model);
     public bool NeverAutoDelete => Model.NeverAutoDelete;
     public string? HotkeyGesture => Model.HotkeyGesture;
     public bool HasHotkey => Model.HasHotkey;
@@ -237,13 +230,11 @@ public sealed partial class ClipboardEntryViewModel : ObservableObject, IDisposa
 
     public void RefreshLocalization()
     {
-        if (Model.IsFromLan)
-        {
-            _shortFormatBadge = NetClip.App.Services.ImageInspectionHelper.DetectShortFormatBadge(Model);
-        }
+        _shortFormatBadge = NetClip.App.Services.ImageInspectionHelper.DetectShortFormatBadge(Model);
 
         OnPropertyChanged(nameof(SemanticBadgeLabel));
         OnPropertyChanged(nameof(ShortFormatBadge));
+        OnPropertyChanged(nameof(RichFormatBadgeLabel));
         OnPropertyChanged(nameof(MimeLabel));
         OnPropertyChanged(nameof(WorkbenchDisplayTitle));
         OnPropertyChanged(nameof(QuickPasteMetaLine));
@@ -370,6 +361,11 @@ public sealed partial class ClipboardEntryViewModel : ObservableObject, IDisposa
             AppSettings.MinQuickPasteSummaryMaxLines,
             AppSettings.MaxQuickPasteSummaryMaxLines);
         _relativeTimeReferenceUtc = nowUtc;
+        var trimmedText = model.TextContent.AsSpan().TrimStart();
+        _isSqlText = NetClip.App.Services.ImageInspectionHelper.LooksLikeSql(trimmedText);
+        _isXmlMarkup = !trimmedText.IsEmpty &&
+                       trimmedText[0] == '<' &&
+                       trimmedText.Slice(0, Math.Min(trimmedText.Length, 512)).Contains("Window", StringComparison.OrdinalIgnoreCase);
         _shortFormatBadge = NetClip.App.Services.ImageInspectionHelper.DetectShortFormatBadge(model);
         _mimeLabel = NetClip.App.Services.ImageInspectionHelper.DetectMimeLabel(model);
 

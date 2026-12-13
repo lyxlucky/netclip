@@ -112,7 +112,7 @@ public sealed partial class MainWindowViewModel
 
     public string QuickUrlHeaderBadge => SelectedEntry?.ParsedUrl is { } p
         ? $"{(p.IsHttps ? "HTTPS" : "HTTP")} · {InspectorUrlPreview.CacheStatusBadge}"
-        : "URL";
+        : ClipDisplayFormatter.Default.FormatSemanticTypeLabel(SemanticClipKind.Link);
 
     public Bitmap? QuickUrlThumbnail => InspectorUrlPreview.ThumbnailBitmap;
     public Bitmap? QuickUrlFavicon => InspectorUrlPreview.FaviconBitmap;

@@ -65,7 +65,7 @@ public sealed class GroupAndLightboxViewModelTests
         var emptySlot = new CopyBufferViewModel(new CopyBufferItem { Slot = 1, TextContent = null, PreviewText = "" });
         emptySlot.IsEmpty.Should().BeTrue();
         emptySlot.SlotBadge.Should().Be("B1");
-        emptySlot.DisplayText.Should().Be("（空缓冲区）");
+        emptySlot.DisplayText.Should().Be("（空暂存位）");
         emptySlot.CompactTrayText.Should().Be("空");
 
         var filledSlot = new CopyBufferViewModel(new CopyBufferItem { Slot = 2, TextContent = "git status", PreviewText = "git status" });

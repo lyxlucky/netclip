@@ -10,6 +10,10 @@ public interface IClipDisplayFormatter
 {
     string FormatSemanticTypeLabel(SemanticClipKind kind);
 
+    string FormatClipBadgeLabel(ClipboardEntry entry, bool includeLanSyncBadge = true);
+
+    string FormatRichFormatBadge(ClipboardEntry entry);
+
     string FormatVersionLabel(string? version);
 
     string FormatInstallModeLabel(UpdateInstallMode mode);
@@ -17,4 +21,8 @@ public interface IClipDisplayFormatter
     string FormatAboutSummary(string? version, UpdateInstallMode? installMode = null);
 
     string FormatClipboardRecordingStatus(bool isRecording);
+
+    string FormatQuickPasteRecordingStatus(bool isRecording);
+
+    string FormatLanSyncStatusBadge(bool isLanSyncActive);
 }

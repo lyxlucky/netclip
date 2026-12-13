@@ -89,7 +89,7 @@ public sealed class SettingsAndLocalizationE2ETests
 
         var switched = FlaUiExtensions.WaitUntil(
             () => !string.Equals(workbench.TitleText, englishTitle, StringComparison.Ordinal) &&
-                  workbench.TitleText.Contains("工作台", StringComparison.Ordinal),
+                  workbench.TitleText.Contains("主窗口", StringComparison.Ordinal),
             TimeSpan.FromSeconds(6));
         switched.Should().BeTrue(
             $"switching language to zh-CN should hot-update the live Workbench title to Chinese (actual='{workbench.TitleText}')");

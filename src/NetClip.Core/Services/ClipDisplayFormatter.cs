@@ -30,6 +30,47 @@ public sealed class ClipDisplayFormatter : IClipDisplayFormatter
         _ => _localization.GetString(LKeys.Display_Semantic_Text)
     };
 
+    public string FormatClipBadgeLabel(ClipboardEntry entry, bool includeLanSyncBadge = true)
+    {
+        ArgumentNullException.ThrowIfNull(entry);
+
+        if (includeLanSyncBadge && entry.IsFromLan)
+        {
+            return _localization.GetString(LKeys.Inspector_BadgeSync);
+        }
+
+        if (entry.ContentType == ClipboardContentType.Image)
+        {
+            return FormatSemanticTypeLabel(SemanticClipKind.Image);
+        }
+
+        if (entry.ContentType == ClipboardContentType.Files)
+        {
+            return FormatSemanticTypeLabel(SemanticClipKind.Files);
+        }
+
+        if (entry.SemanticKind != SemanticClipKind.Text)
+        {
+            return FormatSemanticTypeLabel(entry.SemanticKind);
+        }
+
+        if (entry.HasRichFormats)
+        {
+            return _localization.GetString(LKeys.Display_Semantic_RichText);
+        }
+
+        return FormatSemanticTypeLabel(SemanticClipKind.Text);
+    }
+
+    public string FormatRichFormatBadge(ClipboardEntry entry)
+    {
+        ArgumentNullException.ThrowIfNull(entry);
+
+        return entry.HasRichFormats
+            ? _localization.GetString(LKeys.Display_Semantic_RichText)
+            : string.Empty;
+    }
+
     public string FormatVersionLabel(string? version)
     {
         var normalized = TryNormalizeVersion(version);
@@ -81,4 +122,14 @@ public sealed class ClipDisplayFormatter : IClipDisplayFormatter
         => isRecording
             ? _localization.GetString(LKeys.Display_Recording_Active)
             : _localization.GetString(LKeys.Display_Recording_Paused);
+
+    public string FormatQuickPasteRecordingStatus(bool isRecording)
+        => isRecording
+            ? _localization.GetString(LKeys.MainFluent_QuickFooterListening)
+            : _localization.GetString(LKeys.MainFluent_QuickFooterPaused);
+
+    public string FormatLanSyncStatusBadge(bool isLanSyncActive)
+        => isLanSyncActive
+            ? _localization.GetString(LKeys.Display_Lan_EncryptedSync)
+            : _localization.GetString(LKeys.TrayPopover_NotEnabled);
 }

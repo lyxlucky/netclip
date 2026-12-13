@@ -186,7 +186,7 @@ public sealed class SettingsAndOtherViewModelsComprehensiveTests
         await trayVm.RefreshAsync();
 
         var latexRecent = new TrayRecentClipItem(ClipboardEntryBuilder.Latex().Build(), null, a => a());
-        latexRecent.TypeLabel.Should().Be("LaTeX");
+        latexRecent.TypeLabel.Should().Be("公式");
         latexRecent.TooltipText.Should().NotBeNullOrWhiteSpace();
         latexRecent.AutomationLabel.Should().NotBeNullOrWhiteSpace();
         latexRecent.RefreshLocalization();
@@ -277,7 +277,7 @@ public sealed class SettingsAndOtherViewModelsComprehensiveTests
             fullImagePath: null,
             quickIndex: 1,
             nowUtc: fx.TimeProvider.GetUtcNow());
-        richEntryVm.RichFormatBadgeLabel.Should().Be("HTML+RTF");
+        richEntryVm.RichFormatBadgeLabel.Should().Be("富文本");
         richEntryVm.CleanupProtectionLabel.Should().NotBeNullOrWhiteSpace();
         richEntryVm.ShortcutWithPinStatus.Should().NotBeNullOrWhiteSpace();
         richEntryVm.SourceAndKindLine.Should().NotBeNullOrWhiteSpace();

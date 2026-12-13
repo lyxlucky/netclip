@@ -14,20 +14,7 @@ public sealed partial class TrayRecentClipItem : ObservableObject
 {
     public ClipboardEntry Model { get; }
     public long Id => Model.Id;
-    public string TypeLabel => Model.ContentType switch
-    {
-        ClipboardContentType.Image => Loc.T(LKeys.TrayPopover_TypeImage),
-        ClipboardContentType.Files => Loc.T(LKeys.TrayPopover_TypeFiles),
-        _ => Model.SemanticKind switch
-        {
-            SemanticClipKind.Json => "JSON",
-            SemanticClipKind.Code => Loc.T(LKeys.TrayPopover_TypeCode),
-            SemanticClipKind.Cli => "CLI",
-            SemanticClipKind.Link => Loc.T(LKeys.TrayPopover_TypeLink),
-            SemanticClipKind.Latex => "LaTeX",
-            _ => Loc.T(LKeys.TrayPopover_TypeText)
-        }
-    };
+    public string TypeLabel => ClipDisplayFormatter.Default.FormatClipBadgeLabel(Model, includeLanSyncBadge: false);
 
     public string SingleLineSummary
     {
