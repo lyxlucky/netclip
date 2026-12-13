@@ -14,6 +14,10 @@ public interface IClipDisplayFormatter
 
     string FormatRichFormatBadge(ClipboardEntry entry);
 
+    string FormatContentTypeLabel(ClipboardEntry entry);
+
+    string FormatClipboardFormatName(string? rawFormatName);
+
     string FormatVersionLabel(string? version);
 
     string FormatInstallModeLabel(UpdateInstallMode mode);

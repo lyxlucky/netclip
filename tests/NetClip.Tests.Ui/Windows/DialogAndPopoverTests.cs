@@ -1,3 +1,4 @@
+using Avalonia.Automation;
 using Avalonia.Controls;
 using Avalonia.Headless;
 using Avalonia.Headless.XUnit;
@@ -46,6 +47,91 @@ public sealed class DialogAndPopoverTests
         {
             dialog.Close();
             Dispatcher.UIThread.RunJobs();
+        }
+    }
+
+    [AvaloniaFact]
+    public async Task ClipEditorDialog_DecluttersToolbarIntoMoreFormatsDropdown_AndRemovesDebounceJargon()
+    {
+        await using var ws = await NetClipWorkspaceFixture.CreateAsync("ClipEditorDeclutterUi");
+        var renderCache = new AsyncLatexRenderCache(new SkiaLatexRenderer(), maxEntries: 8);
+
+        foreach (var language in new[] { AppLanguage.ZhCn, AppLanguage.EnUs })
+        {
+            using var _ = Loc.BeginScopedLanguage(language);
+            var vm = new ClipEditorViewModel(ws.HistoryService, [], entryToEdit: null, latexRenderCache: renderCache)
+            {
+                ContentText = "{\"b\":2,\"a\":1}",
+                IsLatexPreviewVisible = true
+            };
+
+            var dialog = new ClipEditorDialog(vm);
+            dialog.Show();
+            Dispatcher.UIThread.RunJobs();
+
+            try
+            {
+                // Top toolbar only exposes Remove Empty Lines, Formula Preview, and More Formats dropdown
+                var visibleButtons = dialog.GetVisualDescendants()
+                    .OfType<Button>()
+                    .Where(b => b.IsEffectivelyVisible)
+                    .Select(AutomationProperties.GetAutomationId)
+                    .ToList();
+
+                visibleButtons.Should().Contain("ClipEditor.RemoveEmptyLinesButton");
+                visibleButtons.Should().Contain("ClipEditor.LatexPreviewButton");
+                visibleButtons.Should().Contain("ClipEditor.MoreFormatsButton");
+                visibleButtons.Should().NotContain(["ClipEditor.FormatSqlButton", "ClipEditor.Base64Button", "ClipEditor.WrapLatexButton"]);
+
+                var moreBtn = dialog.GetVisualDescendants()
+                    .OfType<Button>()
+                    .Single(b => AutomationProperties.GetAutomationId(b) == "ClipEditor.MoreFormatsButton");
+                var flyout = moreBtn.Flyout.Should().BeOfType<MenuFlyout>().Subject;
+                flyout.ShowAt(moreBtn);
+                Dispatcher.UIThread.RunJobs();
+                var menuItems = flyout.Items.OfType<MenuItem>().ToList();
+
+                var formatSqlItem = menuItems.Single(m => AutomationProperties.GetAutomationId(m) == "ClipEditor.FormatSqlButton");
+                var base64Item = menuItems.Single(m => AutomationProperties.GetAutomationId(m) == "ClipEditor.Base64Button");
+                var wrapLatexItem = menuItems.Single(m => AutomationProperties.GetAutomationId(m) == "ClipEditor.WrapLatexButton");
+
+                // Execute Format SQL/JSON from the dropdown and verify it formats content
+                formatSqlItem.Command.Should().NotBeNull();
+                formatSqlItem.Command!.Execute(formatSqlItem.CommandParameter);
+                vm.ContentText.Should().Contain("\n").And.Contain("\"a\": 1");
+
+                // Execute Base64 twice (encode + decode) and Wrap $$ from dropdown
+                base64Item.Command!.Execute(base64Item.CommandParameter);
+                vm.ContentText.Should().NotContain("{");
+                base64Item.Command.Execute(base64Item.CommandParameter);
+                vm.ContentText.Should().Contain("\"a\": 1");
+
+                vm.ContentText = @"\frac{1}{2}";
+                wrapLatexItem.Command!.Execute(wrapLatexItem.CommandParameter);
+                vm.ContentText.Should().StartWith("$$").And.EndWith("$$");
+                flyout.Hide();
+                Dispatcher.UIThread.RunJobs();
+
+                // No "(250ms 防抖)" / "(250ms debounce)" / "生产环境" / "Production SQL" / "剪辑" text visible
+                var allText = string.Join("\n", CollectVisibleTextBlocks(dialog));
+                allText.Should().NotContainEquivalentOf("250ms");
+                allText.Should().NotContain("防抖");
+                allText.Should().NotContainEquivalentOf("debounce");
+                allText.Should().NotContain("剪辑");
+
+                var aliasBox = dialog.GetVisualDescendants()
+                    .OfType<TextBox>()
+                    .Single(tb => AutomationProperties.GetAutomationId(tb) == "ClipEditor.AliasTextBox");
+                aliasBox.PlaceholderText.Should().NotBeNullOrWhiteSpace();
+                aliasBox.PlaceholderText.Should().NotContain("生产环境")
+                    .And.NotContainEquivalentOf("Production SQL")
+                    .And.NotContain("剪辑");
+            }
+            finally
+            {
+                dialog.Close();
+                Dispatcher.UIThread.RunJobs();
+            }
         }
     }
 

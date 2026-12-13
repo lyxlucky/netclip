@@ -27,9 +27,17 @@ internal sealed class ClipEditorPage
 
     public void ClickRemoveEmptyLines() => Window.InvokeButton("ClipEditor.RemoveEmptyLinesButton");
 
-    public void ClickFormatSqlOrJson() => Window.InvokeButton("ClipEditor.FormatSqlButton");
+    public void ClickFormatSqlOrJson()
+    {
+        Window.InvokeButton("ClipEditor.MoreFormatsButton");
+        Window.InvokeButton("ClipEditor.FormatSqlButton");
+    }
 
-    public void ClickBase64() => Window.InvokeButton("ClipEditor.Base64Button");
+    public void ClickBase64()
+    {
+        Window.InvokeButton("ClipEditor.MoreFormatsButton");
+        Window.InvokeButton("ClipEditor.Base64Button");
+    }
 
     public void ClickSaveChanges() => Window.InvokeButton("ClipEditor.SaveChangesButton");
 

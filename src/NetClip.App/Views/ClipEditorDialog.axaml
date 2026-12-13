@@ -115,20 +115,36 @@
                       Padding="10,6">
                 <Grid ColumnDefinitions="*,Auto">
                   <StackPanel Orientation="Horizontal" Spacing="6">
-                    <Button Classes="BtnSecondary" AutomationProperties.AutomationId="ClipEditor.FormatSqlButton" Content="{loc:Tr Editor.FormatSqlBtn}" Padding="8,3" FontSize="11"
-                            Command="{Binding FormatSqlOrJsonCommand}" />
                     <Button Classes="BtnSecondary" AutomationProperties.AutomationId="ClipEditor.RemoveEmptyLinesButton" Content="{loc:Tr Editor.RemoveEmptyLinesBtn}" Padding="8,3" FontSize="11"
                             Command="{Binding RemoveEmptyLinesCommand}" />
-                    <Button Classes="BtnSecondary" AutomationProperties.AutomationId="ClipEditor.Base64Button" Content="{loc:Tr Editor.Base64Btn}" Padding="8,3" FontSize="11"
-                            Command="{Binding ToggleBase64Command}" />
                     <Button Classes="ChipFilter" Classes.active="{Binding IsLatexPreviewVisible}"
                             AutomationProperties.AutomationId="ClipEditor.LatexPreviewButton"
                             Content="{loc:Tr Editor.LatexPreviewBtn}" Padding="8,3" FontSize="11"
                             ToolTip.Tip="{loc:Tr Editor.LatexPreviewTip}"
                             Command="{Binding ToggleLatexPreviewCommand}" />
-                    <Button Classes="BtnSecondary" AutomationProperties.AutomationId="ClipEditor.WrapLatexButton" Content="{loc:Tr Editor.WrapLatexBtn}" Padding="8,3" FontSize="11"
-                            ToolTip.Tip="{loc:Tr Editor.WrapLatexTip}"
-                            Command="{Binding WrapWithDisplayLatexCommand}" />
+                    <Button x:Name="MoreFormatsButton"
+                            Classes="BtnSecondary"
+                            AutomationProperties.AutomationId="ClipEditor.MoreFormatsButton"
+                            AutomationProperties.Name="{loc:Tr Editor.MoreFormatsBtn}"
+                            Padding="8,3" FontSize="11">
+                      <StackPanel Orientation="Horizontal" Spacing="4">
+                        <TextBlock Text="{loc:Tr Editor.MoreFormatsBtn}" FontSize="11" VerticalAlignment="Center" />
+                        <PathIcon Data="{StaticResource IconExpandMore}" Width="12" Height="12" />
+                      </StackPanel>
+                      <Button.Flyout>
+                        <MenuFlyout Placement="BottomEdgeAlignedLeft">
+                          <MenuItem AutomationProperties.AutomationId="ClipEditor.FormatSqlButton"
+                                    Header="{loc:Tr Editor.FormatSqlBtn}"
+                                    Command="{Binding FormatSqlOrJsonCommand}" />
+                          <MenuItem AutomationProperties.AutomationId="ClipEditor.Base64Button"
+                                    Header="{loc:Tr Editor.Base64Btn}"
+                                    Command="{Binding ToggleBase64Command}" />
+                          <MenuItem AutomationProperties.AutomationId="ClipEditor.WrapLatexButton"
+                                    Header="{loc:Tr Editor.WrapLatexBtn}"
+                                    Command="{Binding WrapWithDisplayLatexCommand}" />
+                        </MenuFlyout>
+                      </Button.Flyout>
+                    </Button>
                   </StackPanel>
                   <TextBlock Grid.Column="1" Text="{Binding CharCountLabel}" Classes="MonoSm"
                              Foreground="{DynamicResource OnSurfaceVariantBrush}" VerticalAlignment="Center" />

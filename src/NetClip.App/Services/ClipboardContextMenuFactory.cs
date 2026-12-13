@@ -41,7 +41,7 @@ public static class ClipboardContextMenuFactory
             items.Add(CreateFluentItem(Loc.T(LKeys.ContextMenu_CopyUrlMarkdown), null, "IconCode", "SecondaryBrush", vm.CopySelectedUrlAsMarkdownCommand, target, true));
         }
 
-        // Categorized Special Paste Submenu (4 logical sub-groups)
+        // Layered Special Paste Submenu (everyday transforms first, Developer Tools tucked in submenu)
         items.Add(new MenuItem
         {
             Header = BuildHeader(Loc.T(LKeys.ContextMenu_SpecialPaste), null, isDanger: false),
@@ -143,25 +143,6 @@ public static class ClipboardContextMenuFactory
             }
         };
 
-        var formatSubmenu = new MenuItem
-        {
-            Header = BuildHeader(Loc.T(LKeys.ContextMenu_Sub_Format), null, isDanger: false),
-            Icon = CreateIcon("IconCode", "SecondaryBrush"),
-            IsEnabled = isTextEntry,
-            ItemsSource = new object[]
-            {
-                CreateSpecialItem(vm, Loc.T(LKeys.ContextMenu_Sub_Trim), SpecialPasteTransform.TrimWhitespace, isTextEntry),
-                CreateSpecialItem(vm, Loc.T(LKeys.ContextMenu_Sub_RemoveEmptyLines), SpecialPasteTransform.RemoveEmptyLines, isTextEntry),
-                CreateSpecialItem(vm, Loc.T(LKeys.ContextMenu_Sub_JoinLines), SpecialPasteTransform.RemoveLineFeeds, isTextEntry),
-                new Separator(),
-                CreateSpecialItem(vm, Loc.T(LKeys.ContextMenu_Sub_FormatJsonSql), SpecialPasteTransform.FormatJsonOrSql, isTextEntry),
-                CreateSpecialItem(vm, Loc.T(LKeys.ContextMenu_Sub_Base64Toggle), SpecialPasteTransform.Base64Toggle, isTextEntry),
-                CreateSpecialItem(vm, Loc.T(LKeys.ContextMenu_Sub_Posixify), SpecialPasteTransform.PosixifyPaths, isTextEntry),
-                CreateSpecialItem(vm, Loc.T(LKeys.ContextMenu_Sub_Slugify), SpecialPasteTransform.Slugify, isTextEntry),
-                CreateSpecialItem(vm, Loc.T(LKeys.ContextMenu_Sub_AsciiOnly), SpecialPasteTransform.AsciiOnly, isTextEntry)
-            }
-        };
-
         var pasteBoostSubmenu = new MenuItem
         {
             Header = BuildHeader(Loc.T(LKeys.ContextMenu_Sub_PasteBoost), null, isDanger: false),
@@ -176,41 +157,41 @@ public static class ClipboardContextMenuFactory
             }
         };
 
-        var dynamicSubmenu = new MenuItem
+        var developerToolsSubmenu = new MenuItem
         {
-            Header = BuildHeader(Loc.T(LKeys.ContextMenu_Sub_Dynamic), null, isDanger: false),
-            Icon = CreateIcon("IconAutoFixHigh", "PrimaryBrush"),
+            Tag = "dev_tools",
+            Header = BuildHeader(Loc.T(LKeys.ContextMenu_Sub_DevTools), null, isDanger: false),
+            Icon = CreateIcon("IconCode", "SecondaryBrush"),
+            IsEnabled = true,
             ItemsSource = new object[]
             {
-                CreateSpecialItem(vm, Loc.T(LKeys.ContextMenu_Sub_ExpandTemplate), SpecialPasteTransform.ExpandTemplate, isTextEntry),
+                CreateSpecialItem(vm, Loc.T(LKeys.ContextMenu_Sub_FormatJsonSql), SpecialPasteTransform.FormatJsonOrSql, isTextEntry),
+                CreateSpecialItem(vm, Loc.T(LKeys.ContextMenu_Sub_Base64Toggle), SpecialPasteTransform.Base64Toggle, isTextEntry),
+                CreateSpecialItem(vm, Loc.T(LKeys.ContextMenu_Sub_Posixify), SpecialPasteTransform.PosixifyPaths, isTextEntry),
+                CreateSpecialItem(vm, Loc.T(LKeys.ContextMenu_Sub_Slugify), SpecialPasteTransform.Slugify, isTextEntry),
+                CreateSpecialItem(vm, Loc.T(LKeys.ContextMenu_Sub_AsciiOnly), SpecialPasteTransform.AsciiOnly, isTextEntry),
                 new Separator(),
+                CreateSpecialItem(vm, Loc.T(LKeys.ContextMenu_Sub_ExpandTemplate), SpecialPasteTransform.ExpandTemplate, isTextEntry),
                 CreateSpecialItem(vm, Loc.T(LKeys.ContextMenu_Sub_InsertGuid), SpecialPasteTransform.NewGuid, true),
-                CreateSpecialItem(vm, Loc.T(LKeys.ContextMenu_Sub_InsertDateTime), SpecialPasteTransform.CurrentDateTime, true)
-            }
-        };
-
-        var formulaLinkSubmenu = new MenuItem
-        {
-            Header = BuildHeader(Loc.T(LKeys.ContextMenu_Sub_FormulaLink), null, isDanger: false),
-            Icon = CreateIcon("IconFunctions", "SecondaryBrush"),
-            IsEnabled = isTextEntry,
-            ItemsSource = new object[]
-            {
+                new Separator(),
                 CreateSpecialItem(vm, Loc.T(LKeys.ContextMenu_Sub_WrapLatexInline), SpecialPasteTransform.WrapLatexInline, isTextEntry),
                 CreateSpecialItem(vm, Loc.T(LKeys.ContextMenu_Sub_WrapLatexDisplay), SpecialPasteTransform.WrapLatexDisplay, isTextEntry),
-                CreateSpecialItem(vm, Loc.T(LKeys.ContextMenu_Sub_StripLatex), SpecialPasteTransform.StripLatexDelimiters, isTextEntry),
-                new Separator(),
-                CreateSpecialItem(vm, Loc.T(LKeys.ContextMenu_Sub_CleanUrl), SpecialPasteTransform.CleanUrlTrackingParams, isTextEntry)
+                CreateSpecialItem(vm, Loc.T(LKeys.ContextMenu_Sub_StripLatex), SpecialPasteTransform.StripLatexDelimiters, isTextEntry)
             }
         };
 
         return
         [
+            CreateFluentItem(Loc.T(LKeys.ContextMenu_PastePlainText), null, "IconTextFields", "SecondaryBrush", vm.CopyPlainSelectedCommand, null, hasEntry),
+            CreateSpecialItem(vm, Loc.T(LKeys.ContextMenu_Sub_RemoveEmptyLines), SpecialPasteTransform.RemoveEmptyLines, isTextEntry),
+            CreateSpecialItem(vm, Loc.T(LKeys.ContextMenu_Sub_JoinLines), SpecialPasteTransform.RemoveLineFeeds, isTextEntry),
+            CreateSpecialItem(vm, Loc.T(LKeys.ContextMenu_Sub_Trim), SpecialPasteTransform.TrimWhitespace, isTextEntry),
             caseSubmenu,
-            formatSubmenu,
-            formulaLinkSubmenu,
+            CreateSpecialItem(vm, Loc.T(LKeys.ContextMenu_Sub_CleanUrl), SpecialPasteTransform.CleanUrlTrackingParams, isTextEntry),
+            CreateSpecialItem(vm, Loc.T(LKeys.ContextMenu_Sub_InsertDateTime), SpecialPasteTransform.CurrentDateTime, true),
             pasteBoostSubmenu,
-            dynamicSubmenu
+            new Separator(),
+            developerToolsSubmenu
         ];
     }
 

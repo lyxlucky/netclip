@@ -100,12 +100,12 @@ public sealed class LatexAndUrlPreviewUiTests : IDisposable
 
         Assert.Equal("IconLink", linkVm.LeadingIconKey);
         Assert.Equal("链接", linkVm.ShortFormatBadge);
-        Assert.Equal("text/uri-list", linkVm.MimeLabel);
+        Assert.Equal("网页链接", linkVm.MimeLabel);
         Assert.Equal("网页链接", ClipboardConverters.FormatSemanticBadgeLabel(SemanticClipKind.Link));
 
         Assert.Equal("IconFunctions", latexVm.LeadingIconKey);
         Assert.Equal("公式", latexVm.ShortFormatBadge);
-        Assert.Equal("application/x-tex", latexVm.MimeLabel);
+        Assert.Equal("数学公式", latexVm.MimeLabel);
         Assert.Equal("数学公式", ClipboardConverters.FormatSemanticBadgeLabel(SemanticClipKind.Latex));
         Assert.True(latexVm.IsLatex);
     }

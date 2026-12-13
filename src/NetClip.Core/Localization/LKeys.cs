@@ -124,6 +124,7 @@ public static class LKeys
     public const string ContextMenu_Sub_CaseTitle = "ContextMenu.Sub.CaseTitle";
     public const string ContextMenu_Sub_CaseUpper = "ContextMenu.Sub.CaseUpper";
     public const string ContextMenu_Sub_CleanUrl = "ContextMenu.Sub.CleanUrl";
+    public const string ContextMenu_Sub_DevTools = "ContextMenu.Sub.DevTools";
     public const string ContextMenu_Sub_Dynamic = "ContextMenu.Sub.Dynamic";
     public const string ContextMenu_Sub_ExpandTemplate = "ContextMenu.Sub.ExpandTemplate";
     public const string ContextMenu_Sub_Format = "ContextMenu.Sub.Format";
@@ -241,6 +242,18 @@ public static class LKeys
     public const string Core_Url_NuGetPackage = "Core.Url.NuGetPackage";
     public const string Core_Url_VideoLink = "Core.Url.VideoLink";
     public const string Core_Url_YouTubeVideo = "Core.Url.YouTubeVideo";
+    public const string Display_Content_Code = "Display.Content.Code";
+    public const string Display_Content_Command = "Display.Content.Command";
+    public const string Display_Content_FileList = "Display.Content.FileList";
+    public const string Display_Content_Json = "Display.Content.Json";
+    public const string Display_Content_Markup = "Display.Content.Markup";
+    public const string Display_Content_MathFormula = "Display.Content.MathFormula";
+    public const string Display_Content_PlainText = "Display.Content.PlainText";
+    public const string Display_Content_Sql = "Display.Content.Sql";
+    public const string Display_Content_WebLink = "Display.Content.WebLink";
+    public const string Display_Format_Additional = "Display.Format.Additional";
+    public const string Display_Format_StyledText = "Display.Format.StyledText";
+    public const string Display_Format_WebText = "Display.Format.WebText";
     public const string Display_Lan_EncryptedSync = "Display.Lan.EncryptedSync";
     public const string Display_Recording_Active = "Display.Recording.Active";
     public const string Display_Recording_Paused = "Display.Recording.Paused";
@@ -267,6 +280,7 @@ public static class LKeys
     public const string Editor_LatexLiveHeader = "Editor.LatexLiveHeader";
     public const string Editor_LatexPreviewBtn = "Editor.LatexPreviewBtn";
     public const string Editor_LatexPreviewTip = "Editor.LatexPreviewTip";
+    public const string Editor_MoreFormatsBtn = "Editor.MoreFormatsBtn";
     public const string Editor_NeverAutoDelete = "Editor.NeverAutoDelete";
     public const string Editor_NewGroupPlaceholder = "Editor.NewGroupPlaceholder";
     public const string Editor_QuickKeyLabel = "Editor.QuickKeyLabel";
@@ -558,6 +572,10 @@ public static class LKeys
     public const string LanPairing_TitleCreate = "LanPairing.TitleCreate";
     public const string LanPairing_TitleEdit = "LanPairing.TitleEdit";
     public const string LanPairing_WindowTitle = "LanPairing.WindowTitle";
+    public const string Latex_Error_InvalidCommand = "Latex.Error.InvalidCommand";
+    public const string Latex_Error_InvalidDelimiter = "Latex.Error.InvalidDelimiter";
+    public const string Latex_Error_MissingToken = "Latex.Error.MissingToken";
+    public const string Latex_Error_UnexpectedToken = "Latex.Error.UnexpectedToken";
     public const string Latex_Render_CanvasFailed = "Latex.Render.CanvasFailed";
     public const string Latex_Render_Empty = "Latex.Render.Empty";
     public const string Latex_Render_EmptyMeasure = "Latex.Render.EmptyMeasure";
@@ -639,6 +657,8 @@ public static class LKeys
     public const string MainFluent_FmtBitmapFallback = "MainFluent.FmtBitmapFallback";
     public const string MainFluent_FmtCached = "MainFluent.FmtCached";
     public const string MainFluent_FmtFilesDesc = "MainFluent.FmtFilesDesc";
+    public const string MainFluent_FmtImageDesc = "MainFluent.FmtImageDesc";
+    public const string MainFluent_FmtImageWithDimensions = "MainFluent.FmtImageWithDimensions";
     public const string MainFluent_FmtRichDesc = "MainFluent.FmtRichDesc";
     public const string MainFluent_FmtUnicodeDesc = "MainFluent.FmtUnicodeDesc";
     public const string MainFluent_FontZoomChanged = "MainFluent.FontZoomChanged";
@@ -2136,6 +2156,7 @@ public static class LKeys
     public const string Windows_Ocr_RecognitionFailed = "Windows.Ocr.RecognitionFailed";
     public const string Windows_Ocr_Timeout = "Windows.Ocr.Timeout";
     public const string Workbench_AddLanPeerTip = "Workbench.AddLanPeerTip";
+    public const string Workbench_BackToPreviewBtn = "Workbench.BackToPreviewBtn";
     public const string Workbench_BrokenFileDesc = "Workbench.BrokenFileDesc";
     public const string Workbench_BrokenFileErrCode = "Workbench.BrokenFileErrCode";
     public const string Workbench_BrokenFileHeader = "Workbench.BrokenFileHeader";
@@ -2173,6 +2194,7 @@ public static class LKeys
     public const string Workbench_CreateBtn = "Workbench.CreateBtn";
     public const string Workbench_CustomGroupsHeader = "Workbench.CustomGroupsHeader";
     public const string Workbench_DeleteGroupMenu = "Workbench.DeleteGroupMenu";
+    public const string Workbench_DeveloperViewBtn = "Workbench.DeveloperViewBtn";
     public const string Workbench_DragFailed = "Workbench.DragFailed";
     public const string Workbench_EmptyLibDesc = "Workbench.EmptyLibDesc";
     public const string Workbench_EmptyLibTitle = "Workbench.EmptyLibTitle";
@@ -2191,6 +2213,7 @@ public static class LKeys
     public const string Workbench_GlobalSettingsAria = "Workbench.GlobalSettingsAria";
     public const string Workbench_GlobalSettingsTip = "Workbench.GlobalSettingsTip";
     public const string Workbench_ImageInspectorTitle = "Workbench.ImageInspectorTitle";
+    public const string Workbench_InspectorPreviewHeader = "Workbench.InspectorPreviewHeader";
     public const string Workbench_JsonFileType = "Workbench.JsonFileType";
     public const string Workbench_LanErrorStatusLine = "Workbench.LanErrorStatusLine";
     public const string Workbench_LanNodesHeader = "Workbench.LanNodesHeader";
@@ -2263,6 +2286,7 @@ public static class LKeys
     public const string Workbench_SmartViewsHeader = "Workbench.SmartViewsHeader";
     public const string Workbench_SpecialPasteDropdown = "Workbench.SpecialPasteDropdown";
     public const string Workbench_TabFormats = "Workbench.TabFormats";
+    public const string Workbench_TabHex = "Workbench.TabHex";
     public const string Workbench_TabPreview = "Workbench.TabPreview";
     public const string Workbench_TabSource = "Workbench.TabSource";
     public const string Workbench_TogglePinBtn = "Workbench.TogglePinBtn";

@@ -23,7 +23,7 @@ public sealed partial class ClipboardEntryViewModel : ObservableObject, IDisposa
     private bool _parsedUrlComputed;
     private IReadOnlyList<ParsedUrlDetails>? _extractedUrls;
     private string _shortFormatBadge;
-    private readonly string _mimeLabel;
+    private string _mimeLabel;
     private readonly bool _isSqlText;
     private readonly bool _isXamlWindowMarkup;
     private bool _disposed;
@@ -231,6 +231,7 @@ public sealed partial class ClipboardEntryViewModel : ObservableObject, IDisposa
     public void RefreshLocalization()
     {
         _shortFormatBadge = ClipDisplayFormatter.Default.FormatClipBadgeLabel(Model, includeLanSyncBadge: true);
+        _mimeLabel = ClipDisplayFormatter.Default.FormatContentTypeLabel(Model);
 
         OnPropertyChanged(nameof(SemanticBadgeLabel));
         OnPropertyChanged(nameof(ShortFormatBadge));
@@ -365,7 +366,7 @@ public sealed partial class ClipboardEntryViewModel : ObservableObject, IDisposa
         _isSqlText = NetClip.App.Services.ImageInspectionHelper.LooksLikeSql(trimmedText);
         _isXamlWindowMarkup = NetClip.App.Services.ImageInspectionHelper.LooksLikeXamlWindow(trimmedText);
         _shortFormatBadge = ClipDisplayFormatter.Default.FormatClipBadgeLabel(model, includeLanSyncBadge: true);
-        _mimeLabel = NetClip.App.Services.ImageInspectionHelper.DetectMimeLabel(model);
+        _mimeLabel = ClipDisplayFormatter.Default.FormatContentTypeLabel(model);
 
         var fullText = model.TextContent ?? model.PreviewText;
         LineCount = CountLinesFast(fullText);

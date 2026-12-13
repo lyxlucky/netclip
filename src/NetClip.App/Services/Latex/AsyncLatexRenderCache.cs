@@ -3,7 +3,6 @@ using System.Globalization;
 using Avalonia.Media.Imaging;
 using Microsoft.Extensions.Logging;
 using NetClip.Core.Abstractions;
-using NetClip.Core.Localization;
 using NetClip.Core.Logging;
 using NetClip.Core.Models;
 using NetClip.Core.Services;
@@ -17,7 +16,9 @@ public sealed record LatexRenderCacheEntry(
     int PixelWidth,
     int PixelHeight,
     string? ErrorMessage,
-    double ElapsedMs);
+    double ElapsedMs,
+    LatexErrorKind? ErrorKind = null,
+    int? ErrorLimit = null);
 
 /// <summary>
 /// Thread-safe bounded LRU cache (default 64 entries) with in-flight deduplication
@@ -77,7 +78,15 @@ public sealed class AsyncLatexRenderCache
     {
         if (string.IsNullOrWhiteSpace(latexExpression))
         {
-            return Task.FromResult(new LatexRenderCacheEntry(false, null, null, 0, 0, Loc.T(LKeys.Latex_Render_Empty), 0));
+            return Task.FromResult(new LatexRenderCacheEntry(
+                false,
+                null,
+                null,
+                0,
+                0,
+                UserErrorMessageMapper.Default.MapLatexError(LatexErrorKind.Empty),
+                0,
+                LatexErrorKind.Empty));
         }
 
         var key = BuildCacheKey(latexExpression, options, out var hashHex);
@@ -138,14 +147,17 @@ public sealed class AsyncLatexRenderCache
             var result = await _renderer.RenderToPngAsync(latexExpression, options, CancellationToken.None).ConfigureAwait(false);
             if (!result.Succeeded || result.PngBytes is null || result.PngBytes.Length == 0)
             {
+                var errorKind = result.ErrorKind ?? UserErrorMessageMapper.ClassifyLatexError(result.ErrorMessage);
                 return new LatexRenderCacheEntry(
                     Succeeded: false,
                     Bitmap: null,
                     PngBytes: null,
                     PixelWidth: 0,
                     PixelHeight: 0,
-                    ErrorMessage: result.ErrorMessage ?? Loc.T(LKeys.Latex_Render_GenericFailed),
-                    ElapsedMs: result.ElapsedMs);
+                    ErrorMessage: UserErrorMessageMapper.Default.MapLatexError(errorKind, result.ErrorLimit),
+                    ElapsedMs: result.ElapsedMs,
+                    ErrorKind: errorKind,
+                    ErrorLimit: result.ErrorLimit);
             }
 
             Bitmap? bitmap = null;

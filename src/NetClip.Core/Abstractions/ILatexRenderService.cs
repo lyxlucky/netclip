@@ -1,5 +1,5 @@
-using NetClip.Core.Localization;
 using NetClip.Core.Models;
+using NetClip.Core.Services;
 
 namespace NetClip.Core.Abstractions;
 
@@ -23,5 +23,7 @@ public sealed class NullLatexRenderService : ILatexRenderService
         string latexExpression,
         LatexRenderOptions options,
         CancellationToken ct = default)
-        => Task.FromResult(LatexRenderResult.Failure(Loc.T(LKeys.Core_Latex_EngineNotInitialized)));
+        => Task.FromResult(LatexRenderResult.Failure(
+            UserErrorMessageMapper.Default.MapLatexError(LatexErrorKind.RenderFailed),
+            errorKind: LatexErrorKind.RenderFailed));
 }

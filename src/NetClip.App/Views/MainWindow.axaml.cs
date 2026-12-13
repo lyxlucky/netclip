@@ -10,6 +10,7 @@ using NetClip.App.Services;
 using NetClip.App.ViewModels;
 using NetClip.Core.Abstractions;
 using NetClip.Core.Localization;
+using NetClip.Core.Services;
 
 namespace NetClip.App.Views;
 
@@ -387,7 +388,10 @@ public partial class MainWindow : Window
             var rendered = await vm.RenderLatexForExportAsync(req.FormulaExpression, req.Options);
             if (!rendered.Succeeded || rendered.PngBytes is null || rendered.PngBytes.Length == 0)
             {
-                vm.NotifyStatus(Loc.F(LKeys.Workbench_LatexPngExportFailed, rendered.ErrorMessage ?? Loc.T(LKeys.Common_Unknown)));
+                var reason = rendered.ErrorKind.HasValue
+                    ? UserErrorMessageMapper.Default.MapLatexError(rendered.ErrorKind.Value, rendered.ErrorLimit)
+                    : UserErrorMessageMapper.Default.MapLatexErrorFromRaw(rendered.ErrorMessage, rendered.ErrorLimit);
+                vm.NotifyStatus(Loc.F(LKeys.Workbench_LatexPngExportFailed, reason));
                 return;
             }
 
@@ -411,7 +415,7 @@ public partial class MainWindow : Window
             AppLoggerHub.CreateLogger<MainWindow>().ViewActionFailed(ex, nameof(MainWindow), "SaveLatexPng");
             if (DataContext is MainWindowViewModel vm)
             {
-                vm.NotifyStatus(Loc.F(LKeys.Workbench_SaveLatexPngFailed, ex.Message));
+                vm.NotifyStatus(UserErrorMessageMapper.Default.MapActionFailure(Loc.T(LKeys.Workbench_SaveLatexPngBtn), ex));
             }
         }
     }

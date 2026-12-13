@@ -1,3 +1,5 @@
+using NetClip.Core.Abstractions;
+
 namespace NetClip.Core.Models;
 
 public enum LatexMatchKind
@@ -59,8 +61,14 @@ public sealed record LatexRenderResult(
     int PixelWidth,
     int PixelHeight,
     string? ErrorMessage,
-    double ElapsedMs)
+    double ElapsedMs,
+    LatexErrorKind? ErrorKind = null,
+    int? ErrorLimit = null)
 {
-    public static LatexRenderResult Failure(string errorMessage, double elapsedMs = 0)
-        => new(false, null, 0, 0, errorMessage, elapsedMs);
+    public static LatexRenderResult Failure(
+        string errorMessage,
+        double elapsedMs = 0,
+        LatexErrorKind? errorKind = null,
+        int? errorLimit = null)
+        => new(false, null, 0, 0, errorMessage, elapsedMs, errorKind, errorLimit);
 }

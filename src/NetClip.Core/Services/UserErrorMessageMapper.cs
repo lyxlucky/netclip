@@ -53,6 +53,77 @@ public sealed class UserErrorMessageMapper : IUserErrorMessageMapper
         };
     }
 
+    public string MapLatexError(LatexErrorKind kind, int? limit = null)
+    {
+        return kind switch
+        {
+            LatexErrorKind.Empty => _localization.GetString(LKeys.Latex_Render_Empty),
+            LatexErrorKind.TooLong => _localization.Format(
+                LKeys.Latex_Render_TooLong,
+                limit ?? LatexFormulaDetector.MaxSingleFormulaChars),
+            LatexErrorKind.NestingLimitExceeded => _localization.Format(
+                LKeys.Latex_Render_NestingLimit,
+                limit ?? LatexFormulaDetector.MaxBraceNestingDepth),
+            LatexErrorKind.InvalidCommand => _localization.GetString(LKeys.Latex_Error_InvalidCommand),
+            LatexErrorKind.MissingToken => _localization.GetString(LKeys.Latex_Error_MissingToken),
+            LatexErrorKind.UnexpectedToken => _localization.GetString(LKeys.Latex_Error_UnexpectedToken),
+            LatexErrorKind.InvalidDelimiter => _localization.GetString(LKeys.Latex_Error_InvalidDelimiter),
+            LatexErrorKind.EmptyLayout => _localization.GetString(LKeys.Latex_Render_EmptyMeasure),
+            LatexErrorKind.RenderFailed => _localization.GetString(LKeys.Latex_Render_GenericFailed),
+            _ => _localization.GetString(LKeys.Latex_View_FallbackGeneric)
+        };
+    }
+
+    public string MapLatexErrorFromRaw(string? rawParserError, int? limit = null)
+        => MapLatexError(ClassifyLatexError(rawParserError), limit);
+
+    public static LatexErrorKind ClassifyLatexError(string? rawError)
+    {
+        if (string.IsNullOrWhiteSpace(rawError))
+        {
+            return LatexErrorKind.SyntaxError;
+        }
+
+        if (rawError.Contains("Invalid command", StringComparison.OrdinalIgnoreCase))
+        {
+            return LatexErrorKind.InvalidCommand;
+        }
+
+        if (rawError.Contains("Missing", StringComparison.OrdinalIgnoreCase))
+        {
+            return LatexErrorKind.MissingToken;
+        }
+
+        if (rawError.Contains("Unexpected", StringComparison.OrdinalIgnoreCase) ||
+            rawError.Contains("Extra ", StringComparison.OrdinalIgnoreCase))
+        {
+            return LatexErrorKind.UnexpectedToken;
+        }
+
+        if (rawError.Contains("delimiter", StringComparison.OrdinalIgnoreCase))
+        {
+            return LatexErrorKind.InvalidDelimiter;
+        }
+
+        if (rawError.Contains("Skia", StringComparison.OrdinalIgnoreCase) ||
+            rawError.Contains("canvas", StringComparison.OrdinalIgnoreCase) ||
+            rawError.Contains("画布", StringComparison.Ordinal) ||
+            rawError.Contains("PNG", StringComparison.OrdinalIgnoreCase) ||
+            rawError.Contains("0x", StringComparison.OrdinalIgnoreCase) ||
+            rawError.Contains("Exception", StringComparison.OrdinalIgnoreCase))
+        {
+            return LatexErrorKind.RenderFailed;
+        }
+
+        if (rawError.Contains("empty", StringComparison.OrdinalIgnoreCase) ||
+            rawError.Contains("为空", StringComparison.Ordinal))
+        {
+            return LatexErrorKind.Empty;
+        }
+
+        return LatexErrorKind.SyntaxError;
+    }
+
     public string MapUnhandledException(Exception? exception = null)
         => _localization.GetString(LKeys.App_Status_OperationException);
 

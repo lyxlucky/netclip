@@ -54,11 +54,23 @@ internal sealed class WorkbenchPage
 
     public void ClickToggleCaseSensitiveSearch() => Window.InvokeButton("Workbench.CaseSensitiveButton");
 
-    public void ClickInspectorSourceTab() => Window.InvokeButton("Workbench.InspectorTabSource");
+    public void ClickInspectorSourceTab()
+    {
+        Window.InvokeButton("Workbench.DeveloperViewButton");
+        Window.InvokeButton("Workbench.InspectorTabSource");
+    }
 
-    public void ClickInspectorHexTab() => Window.InvokeButton("Workbench.InspectorTabHex");
+    public void ClickInspectorHexTab()
+    {
+        Window.InvokeButton("Workbench.DeveloperViewButton");
+        Window.InvokeButton("Workbench.InspectorTabHex");
+    }
 
-    public void ClickInspectorPreviewTab() => Window.InvokeButton("Workbench.InspectorTabPreview");
+    public void ClickInspectorPreviewTab()
+    {
+        Window.InvokeButton("Workbench.DeveloperViewButton");
+        Window.InvokeButton("Workbench.InspectorTabPreview");
+    }
 
     public void SetSearchQuery(string query) => Window.SetTextValue("Workbench.SearchTextBox", query);
 

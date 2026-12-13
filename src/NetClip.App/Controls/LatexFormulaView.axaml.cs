@@ -7,8 +7,10 @@ using Avalonia.Styling;
 using Avalonia.Threading;
 using NetClip.App.Localization;
 using NetClip.App.Services.Latex;
+using NetClip.Core.Abstractions;
 using NetClip.Core.Localization;
 using NetClip.Core.Models;
+using NetClip.Core.Services;
 
 namespace NetClip.App.Controls;
 
@@ -52,6 +54,8 @@ public partial class LatexFormulaView : UserControl
     private Point? _panOrigin;
     private Vector _panStartOffset;
     private string? _lastErrorRawMessage;
+    private LatexErrorKind? _lastErrorKind;
+    private int? _lastErrorLimit;
 
     public string? LatexText
     {
@@ -153,14 +157,14 @@ public partial class LatexFormulaView : UserControl
         if (!_isAttached || !ErrorBanner.IsVisible) return;
         UiLoc.DispatchToUi(() =>
         {
-            ErrorMessageText.Text = FormatFallbackErrorMessage(_lastErrorRawMessage);
+            ErrorMessageText.Text = FormatFallbackErrorMessage(_lastErrorKind, _lastErrorRawMessage, _lastErrorLimit);
         });
     }
 
-    private static string FormatFallbackErrorMessage(string? rawError) =>
-        string.IsNullOrWhiteSpace(rawError)
-            ? Loc.T(LKeys.Latex_View_FallbackGeneric)
-            : Loc.F(LKeys.Latex_View_FallbackSyntax, rawError);
+    private static string FormatFallbackErrorMessage(LatexErrorKind? errorKind, string? rawError, int? limit) =>
+        errorKind.HasValue
+            ? UserErrorMessageMapper.Default.MapLatexError(errorKind.Value, limit)
+            : UserErrorMessageMapper.Default.MapLatexErrorFromRaw(rawError, limit);
 
     private void OnThemeVariantChanged(object? sender, EventArgs e)
     {
@@ -382,7 +386,9 @@ public partial class LatexFormulaView : UserControl
         CompactHost.IsVisible = false;
 
         _lastErrorRawMessage = entry.ErrorMessage;
-        ErrorMessageText.Text = FormatFallbackErrorMessage(entry.ErrorMessage);
+        _lastErrorKind = entry.ErrorKind;
+        _lastErrorLimit = entry.ErrorLimit;
+        ErrorMessageText.Text = FormatFallbackErrorMessage(entry.ErrorKind, entry.ErrorMessage, entry.ErrorLimit);
         ErrorBanner.IsVisible = !CompactMode;
         FallbackSourceText.CodeText = rawText;
         FallbackSourceHost.IsVisible = true;

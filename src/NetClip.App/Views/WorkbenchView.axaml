@@ -726,22 +726,32 @@
           <!-- =============================================================== -->
           <Grid RowDefinitions="*,Auto" IsVisible="{Binding IsSelectedEntryText}">
             <Grid Grid.Row="0" RowDefinitions="Auto,*,Auto" Margin="16" RowSpacing="12">
-              <!-- Inspector Tabs & Right Actions -->
+              <!-- Inspector Header & Right Actions (Developer Views tucked in dropdown) -->
               <Grid Grid.Row="0" ColumnDefinitions="*,Auto">
-                <Border Background="{DynamicResource SurfaceContainerBrush}"
-                        BorderBrush="{DynamicResource OutlineVariantBrush}"
-                        BorderThickness="1" CornerRadius="6" Padding="2" HorizontalAlignment="Left">
-                  <StackPanel Orientation="Horizontal" Spacing="2">
-                    <Button Classes="TabBtn" Classes.active="{Binding IsInspectorTabPreview}" AutomationProperties.AutomationId="Workbench.InspectorTabPreview" Content="{loc:Tr Workbench.TabPreview}"
-                            Command="{Binding SelectInspectorTabCommand}" CommandParameter="preview" />
-                    <Button Classes="TabBtn" Classes.active="{Binding IsInspectorTabSource}" AutomationProperties.AutomationId="Workbench.InspectorTabSource" Content="{loc:Tr Workbench.TabSource}"
-                            Command="{Binding SelectInspectorTabCommand}" CommandParameter="source" />
-                    <Button Classes="TabBtn" Classes.active="{Binding IsInspectorTabHex}" AutomationProperties.AutomationId="Workbench.InspectorTabHex" Content="Hex"
-                            Command="{Binding SelectInspectorTabCommand}" CommandParameter="hex" />
-                    <Button Classes="TabBtn" Classes.active="{Binding IsInspectorTabFormats}" AutomationProperties.AutomationId="Workbench.InspectorTabFormats" Content="{loc:Tr Workbench.TabFormats}"
-                            Command="{Binding SelectInspectorTabCommand}" CommandParameter="formats" />
-                  </StackPanel>
-                </Border>
+                <StackPanel Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+                  <TextBlock Text="{loc:Tr Workbench.InspectorPreviewHeader}" Classes="HeadlineSm"
+                             IsVisible="{Binding IsInspectorTabPreview}" VerticalAlignment="Center" />
+                  <Border IsVisible="{Binding !IsInspectorTabPreview}"
+                          Background="{DynamicResource SecondaryContainerBrush}"
+                          CornerRadius="4" Padding="8,2" VerticalAlignment="Center">
+                    <Panel>
+                      <TextBlock Text="{loc:Tr Workbench.TabSource}" Classes="LabelSm"
+                                 Foreground="{DynamicResource OnSecondaryContainerBrush}"
+                                 IsVisible="{Binding IsInspectorTabSource}" />
+                      <TextBlock Text="{loc:Tr Workbench.TabHex}" Classes="LabelSm"
+                                 Foreground="{DynamicResource OnSecondaryContainerBrush}"
+                                 IsVisible="{Binding IsInspectorTabHex}" />
+                      <TextBlock Text="{loc:Tr Workbench.TabFormats}" Classes="LabelSm"
+                                 Foreground="{DynamicResource OnSecondaryContainerBrush}"
+                                 IsVisible="{Binding IsInspectorTabFormats}" />
+                    </Panel>
+                  </Border>
+                  <Button Classes="BtnTertiary" Padding="8,2"
+                          AutomationProperties.AutomationId="Workbench.BackToPreviewButton"
+                          IsVisible="{Binding !IsInspectorTabPreview}"
+                          Content="{loc:Tr Workbench.BackToPreviewBtn}"
+                          Command="{Binding SelectInspectorTabCommand}" CommandParameter="preview" />
+                </StackPanel>
 
                 <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="6">
                   <!-- Mixed-text embedded LaTeX toggle pill -->
@@ -819,6 +829,47 @@
                       <TextBlock Text="{loc:Tr Common.Copy}" Classes="LabelSm" />
                     </StackPanel>
                   </Button>
+                  <Button x:Name="DeveloperViewMenuButton"
+                          Classes="BtnSecondary"
+                          AutomationProperties.AutomationId="Workbench.DeveloperViewButton"
+                          AutomationProperties.Name="{loc:Tr Workbench.DeveloperViewBtn}"
+                          Padding="8,4">
+                    <StackPanel Orientation="Horizontal" Spacing="4">
+                      <PathIcon Data="{StaticResource IconMoreVert}" Width="13" Height="13" />
+                      <TextBlock Text="{loc:Tr Workbench.DeveloperViewBtn}" Classes="LabelSm" />
+                      <PathIcon Data="{StaticResource IconExpandMore}" Width="12" Height="12" />
+                    </StackPanel>
+                    <Button.Flyout>
+                      <MenuFlyout Placement="BottomEdgeAlignedRight">
+                        <MenuItem AutomationProperties.AutomationId="Workbench.InspectorTabPreview"
+                                  Header="{loc:Tr Workbench.TabPreview}"
+                                  Command="{Binding SelectInspectorTabCommand}"
+                                  CommandParameter="preview" />
+                        <MenuItem AutomationProperties.AutomationId="Workbench.InspectorTabSource"
+                                  Header="{loc:Tr Workbench.TabSource}"
+                                  Command="{Binding SelectInspectorTabCommand}"
+                                  CommandParameter="source" />
+                        <MenuItem AutomationProperties.AutomationId="Workbench.InspectorTabHex"
+                                  Header="{loc:Tr Workbench.TabHex}"
+                                  Command="{Binding SelectInspectorTabCommand}"
+                                  CommandParameter="hex" />
+                        <MenuItem AutomationProperties.AutomationId="Workbench.InspectorTabFormats"
+                                  Header="{loc:Tr Workbench.TabFormats}"
+                                  Command="{Binding SelectInspectorTabCommand}"
+                                  CommandParameter="formats" />
+                        <Separator />
+                        <MenuItem AutomationProperties.AutomationId="Workbench.DeveloperExpandTemplateItem"
+                                  Header="{loc:Tr Workbench.ExpandTemplateBtn}"
+                                  Command="{Binding InspectorExpandTemplateCommand}" />
+                        <MenuItem AutomationProperties.AutomationId="Workbench.DeveloperMinifyItem"
+                                  Header="{loc:Tr Workbench.MinifyBtn}"
+                                  Command="{Binding InspectorMinifyJsonCommand}" />
+                        <MenuItem AutomationProperties.AutomationId="Workbench.DeveloperEscapeItem"
+                                  Header="{loc:Tr Workbench.EscapeBtn}"
+                                  Command="{Binding InspectorEscapeTextCommand}" />
+                      </MenuFlyout>
+                    </Button.Flyout>
+                  </Button>
                 </StackPanel>
               </Grid>
 
@@ -865,22 +916,12 @@
                         </Button>
                       </StackPanel>
 
-                      <!-- Standard Code/Text Sub-Actions -->
+                      <!-- Standard Code/Text Sub-Actions (Developer transforms moved to Developer View menu) -->
                       <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="4"
                                   IsVisible="{Binding IsInspectorStandardCodeVisible}">
                         <Button Classes="BtnTertiary" Padding="8,2" IsVisible="{Binding IsInspectorDiffActive}"
                                 Command="{Binding CloseInspectorDiffCommand}">
                           <TextBlock Text="{loc:Tr Workbench.CloseDiffBtn}" Classes="LabelSm" Foreground="{DynamicResource PrimaryBrush}" />
-                        </Button>
-                        <Button Classes="BtnTertiary" Padding="8,2" Command="{Binding InspectorExpandTemplateCommand}"
-                                ToolTip.Tip="{loc:Tr Workbench.ExpandTemplateTip}">
-                          <TextBlock Text="{loc:Tr Workbench.ExpandTemplateBtn}" Classes="LabelSm" Foreground="{DynamicResource SecondaryBrush}" />
-                        </Button>
-                        <Button Classes="BtnTertiary" Padding="8,2" Command="{Binding InspectorMinifyJsonCommand}">
-                          <TextBlock Text="{loc:Tr Workbench.MinifyBtn}" Classes="LabelSm" Foreground="{DynamicResource SecondaryBrush}" />
-                        </Button>
-                        <Button Classes="BtnTertiary" Padding="8,2" Command="{Binding InspectorEscapeTextCommand}">
-                          <TextBlock Text="{loc:Tr Workbench.EscapeBtn}" Classes="LabelSm" Foreground="{DynamicResource SecondaryBrush}" />
                         </Button>
                       </StackPanel>
                     </Grid>
@@ -1085,14 +1126,14 @@
                 </Grid>
               </Border>
 
-              <!-- 3-Column Metadata Property Card -->
+              <!-- 2x2 Basic Metadata Property Card (SHA-256 removed for everyday clarity) -->
               <Border Grid.Row="2"
                       CornerRadius="8"
                       Background="{DynamicResource SurfaceContainerLowestBrush}"
                       BorderBrush="{DynamicResource OutlineVariantBrush}"
                       BorderThickness="1"
                       Padding="12">
-                <Grid ColumnDefinitions="*,*,*" RowDefinitions="Auto,Auto" RowSpacing="10" ColumnSpacing="10">
+                <Grid ColumnDefinitions="*,*" RowDefinitions="Auto,Auto" RowSpacing="10" ColumnSpacing="14">
                   <StackPanel Grid.Row="0" Grid.Column="0" Spacing="2">
                     <TextBlock Text="{loc:Tr Workbench.MetaSourceApp}" Classes="LabelSm" />
                     <TextBlock Text="{Binding SelectedSourceApp}" Classes="MonoSm" TextTrimming="CharacterEllipsis" />
@@ -1101,19 +1142,14 @@
                     <TextBlock Text="{loc:Tr Workbench.MetaCapturedAt}" Classes="LabelSm" />
                     <TextBlock Text="{Binding SelectedExactTimestampDisplay}" Classes="MonoSm" />
                   </StackPanel>
-                  <StackPanel Grid.Row="0" Grid.Column="2" Spacing="2">
+                  <StackPanel Grid.Row="1" Grid.Column="0" Spacing="2">
                     <TextBlock Text="{loc:Tr Workbench.MetaSizePastes}" Classes="LabelSm" />
                     <TextBlock Text="{Binding SelectedSizeAndPasteCount}" Classes="MonoSm" />
                   </StackPanel>
-
-                  <StackPanel Grid.Row="1" Grid.Column="0" Spacing="2">
+                  <StackPanel Grid.Row="1" Grid.Column="1" Spacing="2">
                     <TextBlock Text="{loc:Tr Workbench.MetaGroup}" Classes="LabelSm" />
                     <TextBlock Text="{Binding SelectedGroupNameDisplay}" Classes="BodySm"
                                Foreground="{DynamicResource SecondaryBrush}" />
-                  </StackPanel>
-                  <StackPanel Grid.Row="1" Grid.Column="1" Grid.ColumnSpan="2" Spacing="2">
-                    <TextBlock Text="{loc:Tr Workbench.MetaSha256}" Classes="LabelSm" />
-                    <TextBlock Text="{Binding SelectedSha256Summary}" Classes="MonoSm" TextTrimming="CharacterEllipsis" />
                   </StackPanel>
                 </Grid>
               </Border>

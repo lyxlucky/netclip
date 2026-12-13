@@ -3,7 +3,9 @@ using Avalonia.Headless.XUnit;
 using Avalonia.Threading;
 using AwesomeAssertions;
 using NetClip.App.Services;
+using NetClip.Core.Localization;
 using NetClip.Core.Models;
+using NetClip.Core.Services;
 using NetClip.TestKit.Builders;
 using NetClip.TestKit.Fakes;
 using NetClip.TestKit.Harness;
@@ -58,5 +60,99 @@ public sealed class ContextMenuFactoryHeadlessTests
         vm.SelectedEntry = null;
         var nullMenu = ClipboardContextMenuFactory.BuildForEntry(vm, null);
         nullMenu.ItemsSource.Should().NotBeNull();
+    }
+
+    [AvaloniaFact]
+    public async Task SpecialPasteSubmenu_PlacesEverydayTransformsFirst_AndGroupsDeveloperTransformsInDeveloperToolsSubmenu()
+    {
+        await using var ws = await NetClipWorkspaceFixture.CreateAsync("CtxSpecialPasteUi");
+        var entry = await ws.HistoryService.CreateManualTextClipAsync("{\"b\":2,\"a\":1}");
+
+        using var vm = ws.CreateMainWindowViewModel(uiPost: action => action());
+        await vm.RefreshAsync();
+        Dispatcher.UIThread.RunJobs();
+
+        var entryVm = vm.Entries.Single(e => e.Id == entry!.Id);
+        vm.SelectedEntry = entryVm;
+
+        foreach (var language in new[] { AppLanguage.ZhCn, AppLanguage.EnUs })
+        {
+            using var _ = Loc.BeginScopedLanguage(language);
+            var specialItems = ClipboardContextMenuFactory.BuildSpecialPasteItems(vm, entryVm, hasEntry: true)
+                .OfType<MenuItem>()
+                .ToList();
+
+            var topLevelTransforms = specialItems
+                .Select(m => m.CommandParameter as string)
+                .Where(p => !string.IsNullOrEmpty(p))
+                .ToList();
+
+            topLevelTransforms.Should().Contain(
+            [
+                nameof(SpecialPasteTransform.RemoveEmptyLines),
+                nameof(SpecialPasteTransform.RemoveLineFeeds),
+                nameof(SpecialPasteTransform.TrimWhitespace),
+                nameof(SpecialPasteTransform.CleanUrlTrackingParams),
+                nameof(SpecialPasteTransform.CurrentDateTime)
+            ]);
+
+            var devToolsItem = specialItems.Single(m => Equals(m.Tag, "dev_tools"));
+            var devHeaderText = ExtractMenuItemHeaderText(devToolsItem);
+            devHeaderText.Should().Be(language == AppLanguage.ZhCn ? "开发者工具" : "Developer Tools");
+
+            var devTransforms = devToolsItem.ItemsSource!
+                .OfType<MenuItem>()
+                .Select(m => m.CommandParameter as string)
+                .ToList();
+
+            devTransforms.Should().BeEquivalentTo(
+            [
+                nameof(SpecialPasteTransform.FormatJsonOrSql),
+                nameof(SpecialPasteTransform.Base64Toggle),
+                nameof(SpecialPasteTransform.PosixifyPaths),
+                nameof(SpecialPasteTransform.Slugify),
+                nameof(SpecialPasteTransform.AsciiOnly),
+                nameof(SpecialPasteTransform.ExpandTemplate),
+                nameof(SpecialPasteTransform.NewGuid),
+                nameof(SpecialPasteTransform.WrapLatexInline),
+                nameof(SpecialPasteTransform.WrapLatexDisplay),
+                nameof(SpecialPasteTransform.StripLatexDelimiters)
+            ]);
+
+            // None of the developer transforms appear directly at the top level
+            topLevelTransforms.Should().NotIntersectWith(devTransforms);
+        }
+
+        // Verify a developer transform item actually executes and formats JSON to clipboard
+        var zhSpecialItems = ClipboardContextMenuFactory.BuildSpecialPasteItems(vm, entryVm, hasEntry: true)
+            .OfType<MenuItem>()
+            .ToList();
+        var devTools = zhSpecialItems.Single(m => Equals(m.Tag, "dev_tools"));
+        var formatJsonItem = devTools.ItemsSource!
+            .OfType<MenuItem>()
+            .Single(m => Equals(m.CommandParameter, nameof(SpecialPasteTransform.FormatJsonOrSql)));
+
+        formatJsonItem.Command!.CanExecute(formatJsonItem.CommandParameter).Should().BeTrue();
+        formatJsonItem.Command.Execute(formatJsonItem.CommandParameter);
+        await AsyncWaitHelper.WaitUntilAsync(
+            () => ws.Gateway.LastWrittenEntry?.TextContent?.Contains('\n') == true,
+            timeout: TimeSpan.FromSeconds(3),
+            pump: () => Dispatcher.UIThread.RunJobs());
+        ws.Gateway.LastWrittenEntry?.TextContent.Should().Contain("\"a\": 1");
+    }
+
+    private static string ExtractMenuItemHeaderText(MenuItem item)
+    {
+        if (item.Header is string s)
+        {
+            return s;
+        }
+
+        if (item.Header is Panel panel)
+        {
+            return panel.Children.OfType<TextBlock>().FirstOrDefault()?.Text ?? string.Empty;
+        }
+
+        return item.Header?.ToString() ?? string.Empty;
     }
 }

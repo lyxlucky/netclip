@@ -154,20 +154,35 @@ public sealed class UiP2FixesTests : IAsyncLifetime
         var textItems = ClipboardContextMenuFactory.BuildSpecialPasteItems(vm, textEntry, hasEntry: true)
             .OfType<MenuItem>()
             .ToList();
-        Assert.Equal(5, textItems.Count);
-        Assert.True(textItems[0].IsEnabled); // 大小写转换
-        Assert.True(textItems[1].IsEnabled); // 空白与代码整理
-        Assert.True(textItems[2].IsEnabled); // 公式与链接整理
+        Assert.Equal(9, textItems.Count);
+        Assert.True(textItems[0].IsEnabled); // 纯文本粘贴
+        Assert.True(textItems[1].IsEnabled); // 去除空行
+        Assert.True(textItems[2].IsEnabled); // 合并为单行
+        Assert.True(textItems[3].IsEnabled); // 去除首尾空格
+        Assert.True(textItems[4].IsEnabled); // 大小写转换
+        Assert.True(textItems[5].IsEnabled); // 去除链接追踪参数
+        Assert.True(textItems[6].IsEnabled); // 插入当前日期时间
+        Assert.True(textItems[7].IsEnabled); // 粘贴增强
+        Assert.True(textItems[8].IsEnabled); // 开发者工具
 
         var imageItems = ClipboardContextMenuFactory.BuildSpecialPasteItems(vm, imageEntry, hasEntry: true)
             .OfType<MenuItem>()
             .ToList();
-        Assert.Equal(5, imageItems.Count);
-        Assert.False(imageItems[0].IsEnabled); // 大小写转换 disabled for image
-        Assert.False(imageItems[1].IsEnabled); // 空白与代码整理 disabled for image
-        Assert.False(imageItems[2].IsEnabled); // 公式与链接整理 disabled for image
-        Assert.True(imageItems[3].IsEnabled);  // 粘贴增强 (PasteAndMoveToTop) stays enabled
-        Assert.True(imageItems[4].IsEnabled);  // 动态生成 (GUID / DateTime) stays enabled
+        Assert.Equal(9, imageItems.Count);
+        Assert.True(imageItems[0].IsEnabled);  // 纯文本粘贴 stays enabled when entry exists
+        Assert.False(imageItems[1].IsEnabled); // 去除空行 disabled for image
+        Assert.False(imageItems[2].IsEnabled); // 合并为单行 disabled for image
+        Assert.False(imageItems[3].IsEnabled); // 去除首尾空格 disabled for image
+        Assert.False(imageItems[4].IsEnabled); // 大小写转换 disabled for image
+        Assert.False(imageItems[5].IsEnabled); // 去除链接追踪参数 disabled for image
+        Assert.True(imageItems[6].IsEnabled);  // 插入当前日期时间 stays enabled
+        Assert.True(imageItems[7].IsEnabled);  // 粘贴增强 (PasteAndMoveToTop) stays enabled
+        Assert.True(imageItems[8].IsEnabled);  // 开发者工具 (Insert GUID) stays enabled
+
+        var devToolsItems = imageItems[8].ItemsSource!.OfType<MenuItem>().ToList();
+        Assert.Equal(10, devToolsItems.Count);
+        Assert.True(devToolsItems.Single(m => Equals(m.CommandParameter, nameof(SpecialPasteTransform.NewGuid))).IsEnabled);
+        Assert.False(devToolsItems.Single(m => Equals(m.CommandParameter, nameof(SpecialPasteTransform.FormatJsonOrSql))).IsEnabled);
     }
 
     [Fact]

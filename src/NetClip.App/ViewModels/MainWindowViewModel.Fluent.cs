@@ -1876,27 +1876,13 @@ public sealed partial class MainWindowViewModel
         InspectorFormatsList.Clear();
         if (entry is null) return;
 
-        if (entry.IsText)
+        foreach (var row in ImageInspectionHelper.BuildInspectorFormatRows(
+                     entry.Model,
+                     entry.SizeLabel,
+                     entry.ImageDimensionsLabel,
+                     FileTotalSizeLabel))
         {
-            InspectorFormatsList.Add(new FormatListRow("CF_UNICODETEXT", Loc.T(LKeys.MainFluent_FmtUnicodeDesc), entry.SizeLabel));
-            foreach (var fmt in entry.Model.AvailableFormats)
-            {
-                InspectorFormatsList.Add(new FormatListRow(fmt, Loc.T(LKeys.MainFluent_FmtRichDesc), Loc.T(LKeys.MainFluent_FmtCached)));
-            }
-        }
-        else if (entry.IsImage)
-        {
-            InspectorFormatsList.Add(new FormatListRow(
-                "PNG / CF_DIB",
-                $"{entry.ImageDimensionsLabel ?? Loc.T(LKeys.MainFluent_FmtBitmapFallback)} · 32-bit RGBA",
-                entry.SizeLabel));
-        }
-        else if (entry.IsFiles)
-        {
-            InspectorFormatsList.Add(new FormatListRow(
-                "CF_HDROP",
-                Loc.F(LKeys.MainFluent_FmtFilesDesc, entry.FilePaths.Count),
-                FileTotalSizeLabel));
+            InspectorFormatsList.Add(row);
         }
     }
 

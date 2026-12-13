@@ -5,7 +5,6 @@ using CSharpMath.Rendering.FrontEnd;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 using NetClip.Core.Abstractions;
-using NetClip.Core.Localization;
 using NetClip.Core.Logging;
 using NetClip.Core.Models;
 using NetClip.Core.Services;
@@ -28,10 +27,12 @@ public sealed class SkiaLatexRenderer : ILatexRenderService
     private static readonly object CSharpMathRenderLock = new();
 
     private readonly ILogger<SkiaLatexRenderer> _logger;
+    private readonly IUserErrorMessageMapper _errorMapper;
 
-    public SkiaLatexRenderer(ILogger<SkiaLatexRenderer>? logger = null)
+    public SkiaLatexRenderer(ILogger<SkiaLatexRenderer>? logger = null, IUserErrorMessageMapper? errorMapper = null)
     {
         _logger = logger ?? NullLogger<SkiaLatexRenderer>.Instance;
+        _errorMapper = errorMapper ?? UserErrorMessageMapper.Default;
     }
 
     public Task<LatexRenderResult> RenderToPngAsync(
@@ -41,19 +42,25 @@ public sealed class SkiaLatexRenderer : ILatexRenderService
     {
         if (string.IsNullOrWhiteSpace(latexExpression))
         {
-            return Task.FromResult(LatexRenderResult.Failure(Loc.T(LKeys.Latex_Render_Empty)));
+            return Task.FromResult(LatexRenderResult.Failure(
+                _errorMapper.MapLatexError(LatexErrorKind.Empty),
+                errorKind: LatexErrorKind.Empty));
         }
 
         if (latexExpression.Length > LatexFormulaDetector.MaxSingleFormulaChars)
         {
             return Task.FromResult(LatexRenderResult.Failure(
-                Loc.F(LKeys.Latex_Render_TooLong, LatexFormulaDetector.MaxSingleFormulaChars)));
+                _errorMapper.MapLatexError(LatexErrorKind.TooLong, LatexFormulaDetector.MaxSingleFormulaChars),
+                errorKind: LatexErrorKind.TooLong,
+                errorLimit: LatexFormulaDetector.MaxSingleFormulaChars));
         }
 
         if (LatexFormulaDetector.ExceedsBraceNestingLimit(latexExpression.AsSpan()))
         {
             return Task.FromResult(LatexRenderResult.Failure(
-                Loc.F(LKeys.Latex_Render_NestingLimit, LatexFormulaDetector.MaxBraceNestingDepth)));
+                _errorMapper.MapLatexError(LatexErrorKind.NestingLimitExceeded, LatexFormulaDetector.MaxBraceNestingDepth),
+                errorKind: LatexErrorKind.NestingLimitExceeded,
+                errorLimit: LatexFormulaDetector.MaxBraceNestingDepth));
         }
 
         return Task.Run(() => RenderCore(latexExpression, options, ct), ct);
@@ -71,7 +78,10 @@ public sealed class SkiaLatexRenderer : ILatexRenderService
             var normalized = LatexNormalizer.NormalizeForRender(rawExpression, out var normalizedDisplay);
             if (string.IsNullOrWhiteSpace(normalized))
             {
-                return LatexRenderResult.Failure(Loc.T(LKeys.Latex_Render_NormalizedEmpty), Stopwatch.GetElapsedTime(sw).TotalMilliseconds);
+                return LatexRenderResult.Failure(
+                    _errorMapper.MapLatexError(LatexErrorKind.Empty),
+                    Stopwatch.GetElapsedTime(sw).TotalMilliseconds,
+                    LatexErrorKind.Empty);
             }
 
             var isDisplay = options.IsDisplayMode || normalizedDisplay;
@@ -102,7 +112,8 @@ public sealed class SkiaLatexRenderer : ILatexRenderService
                 {
                     var elapsed = Stopwatch.GetElapsedTime(sw).TotalMilliseconds;
                     _logger.LatexRenderSyntaxFailed(formulaHash8, rawExpression.Length, SummarizeErrorForLog(painter.ErrorMessage));
-                    return LatexRenderResult.Failure(painter.ErrorMessage, elapsed);
+                    var kind = UserErrorMessageMapper.ClassifyLatexError(painter.ErrorMessage);
+                    return LatexRenderResult.Failure(_errorMapper.MapLatexError(kind), elapsed, kind);
                 }
 
                 ct.ThrowIfCancellationRequested();
@@ -111,11 +122,12 @@ public sealed class SkiaLatexRenderer : ILatexRenderService
                     measure.Width <= 0f || measure.Height <= 0f)
                 {
                     var elapsed = Stopwatch.GetElapsedTime(sw).TotalMilliseconds;
-                    var msg = string.IsNullOrWhiteSpace(painter.ErrorMessage)
-                        ? Loc.T(LKeys.Latex_Render_EmptyMeasure)
-                        : painter.ErrorMessage!;
-                    _logger.LatexRenderSyntaxFailed(formulaHash8, rawExpression.Length, SummarizeErrorForLog(msg));
-                    return LatexRenderResult.Failure(msg, elapsed);
+                    var rawMsg = painter.ErrorMessage;
+                    var kind = string.IsNullOrWhiteSpace(rawMsg)
+                        ? LatexErrorKind.EmptyLayout
+                        : UserErrorMessageMapper.ClassifyLatexError(rawMsg);
+                    _logger.LatexRenderSyntaxFailed(formulaHash8, rawExpression.Length, SummarizeErrorForLog(rawMsg));
+                    return LatexRenderResult.Failure(_errorMapper.MapLatexError(kind), elapsed, kind);
                 }
 
                 // Add small safety margin for italic overhang / tall integral limits
@@ -148,7 +160,10 @@ public sealed class SkiaLatexRenderer : ILatexRenderService
                 using var surface = SKSurface.Create(imageInfo);
                 if (surface is null)
                 {
-                    return LatexRenderResult.Failure(Loc.T(LKeys.Latex_Render_CanvasFailed), Stopwatch.GetElapsedTime(sw).TotalMilliseconds);
+                    return LatexRenderResult.Failure(
+                        _errorMapper.MapLatexError(LatexErrorKind.RenderFailed),
+                        Stopwatch.GetElapsedTime(sw).TotalMilliseconds,
+                        LatexErrorKind.RenderFailed);
                 }
 
                 var canvas = surface.Canvas;
@@ -168,7 +183,10 @@ public sealed class SkiaLatexRenderer : ILatexRenderService
             {
                 if (encoded is null || encoded.Size == 0)
                 {
-                    return LatexRenderResult.Failure(Loc.T(LKeys.Latex_Render_PngEncodeFailed), Stopwatch.GetElapsedTime(sw).TotalMilliseconds);
+                    return LatexRenderResult.Failure(
+                        _errorMapper.MapLatexError(LatexErrorKind.RenderFailed),
+                        Stopwatch.GetElapsedTime(sw).TotalMilliseconds,
+                        LatexErrorKind.RenderFailed);
                 }
 
                 var pngBytes = encoded.ToArray();
@@ -200,7 +218,10 @@ public sealed class SkiaLatexRenderer : ILatexRenderService
         {
             var elapsedMs = Stopwatch.GetElapsedTime(sw).TotalMilliseconds;
             _logger.LatexRenderUnexpectedError(ex, formulaHash8, elapsedMs);
-            return LatexRenderResult.Failure(Loc.F(LKeys.Latex_Render_UnexpectedError, ex.Message), elapsedMs);
+            return LatexRenderResult.Failure(
+                _errorMapper.MapLatexError(LatexErrorKind.RenderFailed),
+                elapsedMs,
+                LatexErrorKind.RenderFailed);
         }
     }
 

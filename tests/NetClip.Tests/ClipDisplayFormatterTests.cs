@@ -277,4 +277,147 @@ public sealed class ClipDisplayFormatterTests
             _formatter.FormatLanSyncStatusBadge(isLanSyncActive: false).Should().Be("Disabled");
         }
     }
+
+    [Theory]
+    [InlineData(AppLanguage.ZhCn)]
+    [InlineData(AppLanguage.EnUs)]
+    public void FormatContentTypeLabel_MapsAllEntriesToPlainLanguageWithoutMimeOrEncodingTokens(AppLanguage language)
+    {
+        using var _ = Loc.BeginScopedLanguage(language);
+
+        string[] forbiddenMimeTokens =
+        [
+            "text/plain",
+            "text/uri-list",
+            "text/x-",
+            "application/",
+            "image/png",
+            "UTF-8",
+            "CF_HDROP",
+            "XAML",
+            "LaTeX"
+        ];
+
+        var entries = new[]
+        {
+            new ClipboardEntry { ContentType = ClipboardContentType.Text, SemanticKind = SemanticClipKind.Text, TextContent = "Hello world" },
+            new ClipboardEntry
+            {
+                ContentType = ClipboardContentType.Text,
+                SemanticKind = SemanticClipKind.Text,
+                TextContent = "Styled text",
+                AvailableFormats = [ClipboardFormatNames.Html]
+            },
+            new ClipboardEntry { ContentType = ClipboardContentType.Text, SemanticKind = SemanticClipKind.Json, TextContent = "{\"a\":1}" },
+            new ClipboardEntry { ContentType = ClipboardContentType.Text, SemanticKind = SemanticClipKind.Code, TextContent = "SELECT * FROM users" },
+            new ClipboardEntry { ContentType = ClipboardContentType.Text, SemanticKind = SemanticClipKind.Code, TextContent = "<Window Title=\"Test\" />" },
+            new ClipboardEntry { ContentType = ClipboardContentType.Text, SemanticKind = SemanticClipKind.Code, TextContent = "var x = 42;" },
+            new ClipboardEntry { ContentType = ClipboardContentType.Text, SemanticKind = SemanticClipKind.Cli, TextContent = "git status" },
+            new ClipboardEntry { ContentType = ClipboardContentType.Text, SemanticKind = SemanticClipKind.Link, TextContent = "https://example.com" },
+            new ClipboardEntry { ContentType = ClipboardContentType.Text, SemanticKind = SemanticClipKind.Latex, TextContent = @"$$E=mc^2$$" },
+            new ClipboardEntry { ContentType = ClipboardContentType.Image, SemanticKind = SemanticClipKind.Image },
+            new ClipboardEntry { ContentType = ClipboardContentType.Files, SemanticKind = SemanticClipKind.Files, FilePaths = [@"C:\a.txt"] }
+        };
+
+        foreach (var entry in entries)
+        {
+            var label = _formatter.FormatContentTypeLabel(entry);
+            label.Should().NotBeNullOrWhiteSpace();
+            label.Should().NotStartWith("[");
+
+            foreach (var forbidden in forbiddenMimeTokens)
+            {
+                label.Should().NotContainEquivalentOf(
+                    forbidden,
+                    "content type label for {0}/{1} in {2} must not expose '{3}'",
+                    entry.ContentType,
+                    entry.SemanticKind,
+                    language,
+                    forbidden);
+            }
+        }
+    }
+
+    [Theory]
+    [InlineData(AppLanguage.ZhCn)]
+    [InlineData(AppLanguage.EnUs)]
+    public void FormatClipboardFormatName_MapsWin32AndMimeIdentifiersToPlainNames(AppLanguage language)
+    {
+        using var _ = Loc.BeginScopedLanguage(language);
+
+        string[] rawFormats =
+        [
+            "CF_UNICODETEXT",
+            "CF_TEXT",
+            "CF_HDROP",
+            "PNG / CF_DIB",
+            "CF_DIB",
+            "HTML Format",
+            "Rich Text Format",
+            "text/plain",
+            "application/x-tex",
+            "image/png",
+            "CF_CUSTOM_UNKNOWN"
+        ];
+
+        string[] forbiddenFormatTokens =
+        [
+            "CF_UNICODETEXT",
+            "CF_TEXT",
+            "CF_HDROP",
+            "CF_DIB",
+            "CF_CUSTOM",
+            "PNG",
+            "HTML",
+            "RTF",
+            "UTF-8",
+            "UTF-16",
+            "text/",
+            "application/",
+            "image/",
+            "32-bit RGBA",
+            "位图",
+            "载荷",
+            "payload"
+        ];
+
+        foreach (var raw in rawFormats)
+        {
+            var label = _formatter.FormatClipboardFormatName(raw);
+            label.Should().NotBeNullOrWhiteSpace();
+            label.Should().NotStartWith("[");
+
+            foreach (var forbidden in forbiddenFormatTokens)
+            {
+                label.Should().NotContainEquivalentOf(
+                    forbidden,
+                    "format name for '{0}' in {1} must not expose '{2}'",
+                    raw,
+                    language,
+                    forbidden);
+            }
+        }
+    }
+
+    [Fact]
+    public void FormatClipboardFormatName_ReturnsExpectedBilingualLabels()
+    {
+        using (Loc.BeginScopedLanguage(AppLanguage.ZhCn))
+        {
+            _formatter.FormatClipboardFormatName("CF_UNICODETEXT").Should().Be("纯文本");
+            _formatter.FormatClipboardFormatName("CF_HDROP").Should().Be("文件列表");
+            _formatter.FormatClipboardFormatName("PNG / CF_DIB").Should().Be("图片");
+            _formatter.FormatClipboardFormatName("HTML Format").Should().Be("网页格式文本");
+            _formatter.FormatClipboardFormatName("Rich Text Format").Should().Be("富文本样式");
+        }
+
+        using (Loc.BeginScopedLanguage(AppLanguage.EnUs))
+        {
+            _formatter.FormatClipboardFormatName("CF_UNICODETEXT").Should().Be("Plain Text");
+            _formatter.FormatClipboardFormatName("CF_HDROP").Should().Be("File List");
+            _formatter.FormatClipboardFormatName("PNG / CF_DIB").Should().Be("Image");
+            _formatter.FormatClipboardFormatName("HTML Format").Should().Be("Web Formatted Text");
+            _formatter.FormatClipboardFormatName("Rich Text Format").Should().Be("Styled Rich Text");
+        }
+    }
 }

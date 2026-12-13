@@ -4,8 +4,10 @@ using System.Text;
 using Avalonia;
 using Avalonia.Media.Imaging;
 using Avalonia.Platform;
+using NetClip.Core.Abstractions;
 using NetClip.Core.Localization;
 using NetClip.Core.Models;
+using NetClip.Core.Services;
 
 namespace NetClip.App.Services;
 
@@ -311,19 +313,55 @@ public static class ImageInspectionHelper
         return sb.ToString().TrimEnd();
     }
 
-    public static string DetectMimeLabel(ClipboardEntry entry)
+    public static IReadOnlyList<FormatListRow> BuildInspectorFormatRows(
+        ClipboardEntry entry,
+        string sizeLabel,
+        string? imageDimensionsLabel,
+        string fileTotalSizeLabel,
+        IClipDisplayFormatter? formatter = null)
     {
-        if (entry.ContentType == ClipboardContentType.Image) return "image/png";
-        if (entry.ContentType == ClipboardContentType.Files) return "application/x-windows-hdrop";
-        if (entry.SemanticKind == SemanticClipKind.Json) return "application/json";
-        var text = entry.TextContent.AsSpan().TrimStart();
-        if (LooksLikeSql(text)) return "application/sql";
-        if (!text.IsEmpty && text[0] == '<' && text.IndexOf('>') > 0) return "application/xaml+xml";
-        if (entry.SemanticKind == SemanticClipKind.Cli) return "text/x-shellscript";
-        if (entry.SemanticKind == SemanticClipKind.Code) return "text/x-source-code";
-        if (entry.SemanticKind == SemanticClipKind.Link) return "text/uri-list";
-        if (entry.SemanticKind == SemanticClipKind.Latex) return "application/x-tex";
-        return "text/plain";
+        var display = formatter ?? ClipDisplayFormatter.Default;
+        var rows = new List<FormatListRow>();
+
+        if (entry.ContentType == ClipboardContentType.Text)
+        {
+            rows.Add(new FormatListRow(
+                display.FormatClipboardFormatName(ClipboardFormatNames.UnicodeText),
+                Loc.T(LKeys.MainFluent_FmtUnicodeDesc),
+                sizeLabel));
+
+            foreach (var fmt in entry.AvailableFormats)
+            {
+                if (string.Equals(fmt, ClipboardFormatNames.UnicodeText, StringComparison.OrdinalIgnoreCase))
+                {
+                    continue;
+                }
+
+                rows.Add(new FormatListRow(
+                    display.FormatClipboardFormatName(fmt),
+                    Loc.T(LKeys.MainFluent_FmtRichDesc),
+                    Loc.T(LKeys.MainFluent_FmtCached)));
+            }
+        }
+        else if (entry.ContentType == ClipboardContentType.Image)
+        {
+            var imageDesc = imageDimensionsLabel is not null
+                ? Loc.F(LKeys.MainFluent_FmtImageWithDimensions, imageDimensionsLabel)
+                : Loc.T(LKeys.MainFluent_FmtImageDesc);
+            rows.Add(new FormatListRow(
+                display.FormatClipboardFormatName("PNG / CF_DIB"),
+                imageDesc,
+                sizeLabel));
+        }
+        else if (entry.ContentType == ClipboardContentType.Files)
+        {
+            rows.Add(new FormatListRow(
+                display.FormatClipboardFormatName("CF_HDROP"),
+                Loc.F(LKeys.MainFluent_FmtFilesDesc, entry.FilePaths.Count),
+                fileTotalSizeLabel));
+        }
+
+        return rows;
     }
 
     public static bool LooksLikeSql(string text)
