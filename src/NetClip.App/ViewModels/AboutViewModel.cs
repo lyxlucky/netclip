@@ -6,6 +6,7 @@ using NetClip.App.Services;
 using NetClip.Core.Abstractions;
 using NetClip.Core.Localization;
 using NetClip.Core.Models;
+using NetClip.Core.Services;
 using NetClip.Infrastructure.Data;
 
 namespace NetClip.App.ViewModels;
@@ -26,6 +27,8 @@ public sealed partial class AboutViewModel : ObservableObject, IDisposable
     private readonly ResolvedStoragePaths? _storagePaths;
     private readonly TryLaunchUpdateInstallerDelegate? _launchInstaller;
     private readonly UpdateInstallCapability? _installCapability;
+    private readonly IUserErrorMessageMapper _errorMapper;
+    private readonly IClipDisplayFormatter _displayFormatter;
 
     private UpdateCheckResult? _latestUpdateResult;
     private string? _downloadedInstallerPath;
@@ -35,20 +38,15 @@ public sealed partial class AboutViewModel : ObservableObject, IDisposable
 
     public event EventHandler? RequestClose;
 
-    public string CurrentVersionLabel => $"v{_updateCheckService?.CurrentVersion ?? AppVersionHelper.GetAppVersion()}";
-    public string RuntimeSummary => AppVersionHelper.BuildRuntimeSummary();
+    public string CurrentVersionLabel => _displayFormatter.FormatVersionLabel(_updateCheckService?.CurrentVersion ?? AppVersionHelper.GetAppVersion());
+    public string RuntimeSummary => _displayFormatter.FormatAboutSummary(_updateCheckService?.CurrentVersion ?? AppVersionHelper.GetAppVersion(), _installCapability?.Mode);
     public string DataDirectoryPath => _storagePaths?.DataDirectory ?? string.Empty;
     public string LogsDirectoryPath => _storagePaths?.LogsDirectory ?? string.Empty;
     public bool HasStoragePaths => _storagePaths is not null;
 
-    public string InstallModeBadgeText => _installCapability?.Mode switch
-    {
-        UpdateInstallMode.InnoUser => Loc.T(LKeys.About_BadgeInnoUser),
-        UpdateInstallMode.InnoMachine => Loc.T(LKeys.About_BadgeInnoMachine),
-        UpdateInstallMode.Portable => Loc.T(LKeys.About_BadgePortable),
-        UpdateInstallMode.Development => Loc.T(LKeys.About_BadgeDev),
-        _ => string.Empty
-    };
+    public string InstallModeBadgeText => _installCapability is { } capability
+        ? _displayFormatter.FormatInstallModeLabel(capability.Mode)
+        : string.Empty;
 
     public bool HasInstallModeBadge => !string.IsNullOrWhiteSpace(InstallModeBadgeText);
 
@@ -142,12 +140,16 @@ public sealed partial class AboutViewModel : ObservableObject, IDisposable
     public AboutViewModel(
         IUpdateCheckService? updateCheckService = null,
         ResolvedStoragePaths? storagePaths = null,
-        TryLaunchUpdateInstallerDelegate? launchInstaller = null)
+        TryLaunchUpdateInstallerDelegate? launchInstaller = null,
+        IUserErrorMessageMapper? errorMapper = null,
+        IClipDisplayFormatter? displayFormatter = null)
     {
         _updateCheckService = updateCheckService;
         _appUpdateService = updateCheckService as IAppUpdateService;
         _storagePaths = storagePaths;
         _launchInstaller = launchInstaller;
+        _errorMapper = errorMapper ?? UserErrorMessageMapper.Default;
+        _displayFormatter = displayFormatter ?? ClipDisplayFormatter.Default;
         _installCapability = _appUpdateService?.GetInstallCapability();
 
         if (_appUpdateService?.LatestCheckResult is { Succeeded: true } cached)
@@ -170,6 +172,7 @@ public sealed partial class AboutViewModel : ObservableObject, IDisposable
             }
 
             _lastInitialUpdateHint = nextInitialHint;
+            OnPropertyChanged(nameof(RuntimeSummary));
             OnPropertyChanged(nameof(InstallModeBadgeText));
             OnPropertyChanged(nameof(InstallModeHintText));
             OnPropertyChanged(nameof(AutoInstallButtonText));
@@ -194,7 +197,7 @@ public sealed partial class AboutViewModel : ObservableObject, IDisposable
         catch (Exception ex)
         {
             AppLoggerHub.CreateLogger<AboutViewModel>().ViewModelOperationFailed(ex, nameof(AboutViewModel), "CheckForUpdates");
-            UpdateStatusText = Loc.F(LKeys.About_CheckFailed, ex.Message);
+            UpdateStatusText = _errorMapper.MapUpdateError(UpdateErrorKind.CheckUnexpectedFailure, _updateCheckService.CurrentVersion);
             ClearUpdateState();
         }
         finally
@@ -283,7 +286,7 @@ public sealed partial class AboutViewModel : ObservableObject, IDisposable
         catch (Exception ex)
         {
             AppLoggerHub.CreateLogger<AboutViewModel>().ViewModelOperationFailed(ex, nameof(AboutViewModel), "DownloadAndInstallUpdate");
-            UpdateStatusText = Loc.F(LKeys.About_AutoUpdateFailed, ex.Message);
+            UpdateStatusText = _errorMapper.MapUpdateError(UpdateErrorKind.DownloadFailed);
             DownloadProgressText = string.Empty;
         }
         finally
@@ -307,18 +310,18 @@ public sealed partial class AboutViewModel : ObservableObject, IDisposable
     [RelayCommand]
     private void OpenLatestRelease()
     {
-        if (!ShellFileHelper.OpenExternalUrl(LatestReleaseUrl, out var error) && !string.IsNullOrWhiteSpace(error))
+        if (!ShellFileHelper.OpenExternalUrl(LatestReleaseUrl, out _))
         {
-            UpdateStatusText = error;
+            UpdateStatusText = _errorMapper.MapExternalOpenFailure(isUrl: true);
         }
     }
 
     [RelayCommand]
     private void OpenProjectRepository()
     {
-        if (!ShellFileHelper.OpenExternalUrl(ProjectRepositoryUrl, out var error) && !string.IsNullOrWhiteSpace(error))
+        if (!ShellFileHelper.OpenExternalUrl(ProjectRepositoryUrl, out _))
         {
-            UpdateStatusText = error;
+            UpdateStatusText = _errorMapper.MapExternalOpenFailure(isUrl: true);
         }
     }
 
@@ -326,10 +329,9 @@ public sealed partial class AboutViewModel : ObservableObject, IDisposable
     private void OpenDataDirectory()
     {
         if (!string.IsNullOrWhiteSpace(DataDirectoryPath) &&
-            !ShellFileHelper.OpenDirectory(DataDirectoryPath, out var error) &&
-            !string.IsNullOrWhiteSpace(error))
+            !ShellFileHelper.OpenDirectory(DataDirectoryPath, out _))
         {
-            UpdateStatusText = error;
+            UpdateStatusText = _errorMapper.MapExternalOpenFailure(isUrl: false);
         }
     }
 
@@ -337,10 +339,9 @@ public sealed partial class AboutViewModel : ObservableObject, IDisposable
     private void OpenLogsDirectory()
     {
         if (!string.IsNullOrWhiteSpace(LogsDirectoryPath) &&
-            !ShellFileHelper.OpenDirectory(LogsDirectoryPath, out var error) &&
-            !string.IsNullOrWhiteSpace(error))
+            !ShellFileHelper.OpenDirectory(LogsDirectoryPath, out _))
         {
-            UpdateStatusText = error;
+            UpdateStatusText = _errorMapper.MapExternalOpenFailure(isUrl: false);
         }
     }
 

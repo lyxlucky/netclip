@@ -7,6 +7,7 @@ using Avalonia.VisualTree;
 using NetClip.App.Services;
 using NetClip.App.ViewModels;
 using NetClip.Core.Localization;
+using NetClip.Core.Services;
 
 namespace NetClip.App.Views;
 
@@ -90,7 +91,8 @@ public partial class OnboardingWindow : Window
         }
         catch (Exception ex)
         {
-            vm.ImportStatusText = Loc.F(LKeys.Onboarding_ImportDittoFailed, ex.Message);
+            AppLoggerHub.CreateLogger<OnboardingWindow>().ViewActionFailed(ex, nameof(OnboardingWindow), "ImportDitto");
+            vm.ImportStatusText = UserErrorMessageMapper.Default.MapDittoImportFailure(ex);
         }
     }
 }

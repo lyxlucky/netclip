@@ -9,7 +9,10 @@ using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 using NetClip.Core.Abstractions;
 using NetClip.Core.Localization;
+using NetClip.Core.Logging;
+using NetClip.Core.Services;
 using NetClip.Infrastructure.Data;
+using NetClip.Infrastructure.Logging;
 
 namespace NetClip.Infrastructure.Updates;
 
@@ -42,6 +45,7 @@ public sealed class GitHubUpdateCheckService : IAppUpdateService
     private readonly string _updatesStagingDirectory;
     private readonly Func<UpdateInstallCapability> _installCapabilityDetector;
     private readonly bool _enforceAllowedDownloadHosts;
+    private readonly IUserErrorMessageMapper _errorMapper;
     private volatile UpdateCheckResult? _latestCheckResult;
 
     public string CurrentVersion { get; }
@@ -55,7 +59,8 @@ public sealed class GitHubUpdateCheckService : IAppUpdateService
         ILogger<GitHubUpdateCheckService>? logger = null,
         string? updatesStagingDirectory = null,
         Func<UpdateInstallCapability>? installCapabilityDetector = null,
-        bool enforceAllowedDownloadHosts = true)
+        bool enforceAllowedDownloadHosts = true,
+        IUserErrorMessageMapper? errorMapper = null)
     {
         CurrentVersion = NormalizeVersion(currentVersion ?? ResolveAssemblyVersion());
         _endpointUrl = string.IsNullOrWhiteSpace(endpointUrl) ? DefaultLatestReleaseEndpoint : endpointUrl;
@@ -66,6 +71,7 @@ public sealed class GitHubUpdateCheckService : IAppUpdateService
             : Path.GetFullPath(updatesStagingDirectory);
         _installCapabilityDetector = installCapabilityDetector ?? DetectCurrentInstallCapability;
         _enforceAllowedDownloadHosts = enforceAllowedDownloadHosts;
+        _errorMapper = errorMapper ?? UserErrorMessageMapper.Default;
     }
 
     public UpdateInstallCapability GetInstallCapability() => _installCapabilityDetector();
@@ -99,11 +105,11 @@ public sealed class GitHubUpdateCheckService : IAppUpdateService
                     LatestVersion: null,
                     ReleaseUrl: null,
                     ReleaseNotes: null,
-                    Message: Loc.F(LKeys.Infra_Update_CheckHttpFailed, (int)response.StatusCode, CurrentVersion));
+                    Message: _errorMapper.MapUpdateError(UpdateErrorKind.CheckHttpError, CurrentVersion));
             }
 
             var json = await response.Content.ReadAsStringAsync(timeoutCts.Token).ConfigureAwait(false);
-            var parsed = ParseLatestReleaseJson(json, CurrentVersion);
+            var parsed = ParseLatestReleaseJson(json, CurrentVersion, _errorMapper);
             if (parsed.Succeeded)
             {
                 _latestCheckResult = parsed;
@@ -142,7 +148,7 @@ public sealed class GitHubUpdateCheckService : IAppUpdateService
                 LatestVersion: null,
                 ReleaseUrl: null,
                 ReleaseNotes: null,
-                Message: Loc.F(LKeys.Infra_Update_CheckTimeout, CurrentVersion));
+                Message: _errorMapper.MapUpdateError(UpdateErrorKind.CheckTimeout, CurrentVersion));
         }
         catch (Exception ex)
         {
@@ -159,7 +165,7 @@ public sealed class GitHubUpdateCheckService : IAppUpdateService
                 LatestVersion: null,
                 ReleaseUrl: null,
                 ReleaseNotes: null,
-                Message: Loc.F(LKeys.Infra_Update_CheckConnectFailed, ex.Message));
+                Message: _errorMapper.MapUpdateError(UpdateErrorKind.CheckNetworkError, CurrentVersion));
         }
     }
 
@@ -172,30 +178,20 @@ public sealed class GitHubUpdateCheckService : IAppUpdateService
 
         if (!update.Succeeded || !update.HasUpdate || update.InstallerAsset is null)
         {
-            return new UpdateDownloadResult(
-                Succeeded: false,
-                InstallerFilePath: null,
-                VerifiedSha256: null,
-                Message: Loc.T(LKeys.Infra_Update_NoWindowsInstaller));
+            return FailedDownload(UpdateErrorKind.NoWindowsInstaller);
         }
 
         var asset = update.InstallerAsset;
         if (!IsSafeInstallerFileName(asset.FileName))
         {
-            return new UpdateDownloadResult(
-                Succeeded: false,
-                InstallerFilePath: null,
-                VerifiedSha256: null,
-                Message: Loc.T(LKeys.Infra_Update_InvalidFileName));
+            _logger.UpdateDownloadRejected("invalid_filename", LogCorrelation.FileNameOnly(asset.FileName));
+            return FailedDownload(UpdateErrorKind.InvalidPackageFileName);
         }
 
         if (asset.SizeBytes > MaxInstallerBytes)
         {
-            return new UpdateDownloadResult(
-                Succeeded: false,
-                InstallerFilePath: null,
-                VerifiedSha256: null,
-                Message: Loc.T(LKeys.Infra_Update_PackageTooLarge));
+            _logger.UpdateDownloadRejected("asset_too_large", asset.FileName);
+            return FailedDownload(UpdateErrorKind.InvalidPackage);
         }
 
         if (!IsAllowedDownloadUrl(asset.DownloadUrl, _enforceAllowedDownloadHosts))
@@ -204,11 +200,7 @@ public sealed class GitHubUpdateCheckService : IAppUpdateService
                 new EventId(8010, "UpdateDownloadUrlRejected"),
                 "Rejected update download URL outside allowed HTTPS GitHub hosts (FileName={FileName}).",
                 asset.FileName);
-            return new UpdateDownloadResult(
-                Succeeded: false,
-                InstallerFilePath: null,
-                VerifiedSha256: null,
-                Message: Loc.T(LKeys.Infra_Update_UnsafeDownloadHost));
+            return FailedDownload(UpdateErrorKind.UntrustedSource);
         }
 
         var sw = Stopwatch.GetTimestamp();
@@ -223,11 +215,8 @@ public sealed class GitHubUpdateCheckService : IAppUpdateService
             {
                 if (!IsAllowedDownloadUrl(update.ChecksumsUrl, _enforceAllowedDownloadHosts))
                 {
-                    return new UpdateDownloadResult(
-                        Succeeded: false,
-                        InstallerFilePath: null,
-                        VerifiedSha256: null,
-                        Message: Loc.T(LKeys.Infra_Update_UnsafeChecksumsHost));
+                    _logger.UpdateDownloadRejected("untrusted_checksums_host", asset.FileName);
+                    return FailedDownload(UpdateErrorKind.UntrustedSource);
                 }
 
                 expectedSha256 = await FetchExpectedSha256Async(update.ChecksumsUrl, asset.FileName, effectiveCt).ConfigureAwait(false);
@@ -239,11 +228,7 @@ public sealed class GitHubUpdateCheckService : IAppUpdateService
                     new EventId(8012, "UpdateMissingChecksum"),
                     "Aborted auto-update because release v{LatestVersion} lacks SHA-256 verification metadata.",
                     update.LatestVersion ?? "unknown");
-                return new UpdateDownloadResult(
-                    Succeeded: false,
-                    InstallerFilePath: null,
-                    VerifiedSha256: null,
-                    Message: Loc.T(LKeys.Infra_Update_MissingSha256));
+                return FailedDownload(UpdateErrorKind.VerificationUnavailable);
             }
 
             var versionDirName = SanitizeVersionDirectoryName(update.LatestVersion ?? "latest");
@@ -277,21 +262,15 @@ public sealed class GitHubUpdateCheckService : IAppUpdateService
             using var response = await SendGetWithValidatedRedirectsAsync(asset.DownloadUrl, effectiveCt).ConfigureAwait(false);
             if (!response.IsSuccessStatusCode)
             {
-                return new UpdateDownloadResult(
-                    Succeeded: false,
-                    InstallerFilePath: null,
-                    VerifiedSha256: null,
-                    Message: Loc.F(LKeys.Infra_Update_DownloadHttpFailed, (int)response.StatusCode));
+                _logger.UpdateDownloadHttpFailed((int)response.StatusCode, update.LatestVersion ?? "unknown", asset.FileName);
+                return FailedDownload(UpdateErrorKind.DownloadHttpError);
             }
 
             var contentLength = response.Content.Headers.ContentLength ?? (asset.SizeBytes > 0 ? asset.SizeBytes : null);
             if (contentLength.HasValue && contentLength.Value > MaxInstallerBytes)
             {
-                return new UpdateDownloadResult(
-                    Succeeded: false,
-                    InstallerFilePath: null,
-                    VerifiedSha256: null,
-                    Message: Loc.T(LKeys.Infra_Update_DownloadSizeAborted));
+                _logger.UpdateDownloadRejected("content_length_too_large", asset.FileName);
+                return FailedDownload(UpdateErrorKind.InvalidPackage);
             }
 
             long totalReceived = 0;
@@ -316,7 +295,7 @@ public sealed class GitHubUpdateCheckService : IAppUpdateService
                     totalReceived += read;
                     if (totalReceived > MaxInstallerBytes)
                     {
-                        throw new InvalidDataException(Loc.T(LKeys.Infra_Update_DownloadSizeLimitEx));
+                        throw new UpdateDownloadBlockedException(UpdateErrorKind.InvalidPackage, "Installer download exceeded MaxInstallerBytes.");
                     }
 
                     await fileStream.WriteAsync(buffer.AsMemory(0, read), effectiveCt).ConfigureAwait(false);
@@ -342,11 +321,8 @@ public sealed class GitHubUpdateCheckService : IAppUpdateService
             if (totalReceived < 2 || !HasPeMzHeader(partPath))
             {
                 TryDeleteFileSafe(partPath);
-                return new UpdateDownloadResult(
-                    Succeeded: false,
-                    InstallerFilePath: null,
-                    VerifiedSha256: null,
-                    Message: Loc.T(LKeys.Infra_Update_InvalidPeHeader));
+                _logger.UpdateInvalidPeHeader(update.LatestVersion ?? "unknown", asset.FileName, totalReceived);
+                return FailedDownload(UpdateErrorKind.VerificationFailed);
             }
 
             var expectedBytes = Convert.FromHexString(expectedSha256);
@@ -359,11 +335,7 @@ public sealed class GitHubUpdateCheckService : IAppUpdateService
                     update.LatestVersion,
                     asset.FileName,
                     totalReceived);
-                return new UpdateDownloadResult(
-                    Succeeded: false,
-                    InstallerFilePath: null,
-                    VerifiedSha256: null,
-                    Message: Loc.T(LKeys.Infra_Update_Sha256Mismatch));
+                return FailedDownload(UpdateErrorKind.VerificationFailed);
             }
 
             File.Move(partPath, finalPath, overwrite: true);
@@ -387,11 +359,7 @@ public sealed class GitHubUpdateCheckService : IAppUpdateService
         catch (OperationCanceledException) when (ct.IsCancellationRequested)
         {
             TryDeleteFileSafe(partPath);
-            return new UpdateDownloadResult(
-                Succeeded: false,
-                InstallerFilePath: null,
-                VerifiedSha256: null,
-                Message: Loc.T(LKeys.Infra_Update_DownloadCanceled));
+            return FailedDownload(UpdateErrorKind.DownloadCancelled);
         }
         catch (OperationCanceledException)
         {
@@ -401,11 +369,13 @@ public sealed class GitHubUpdateCheckService : IAppUpdateService
                 "Update installer download timed out after {ElapsedMs:F1}ms (Version={LatestVersion}).",
                 Stopwatch.GetElapsedTime(sw).TotalMilliseconds,
                 update.LatestVersion);
-            return new UpdateDownloadResult(
-                Succeeded: false,
-                InstallerFilePath: null,
-                VerifiedSha256: null,
-                Message: Loc.T(LKeys.Infra_Update_DownloadTimeout));
+            return FailedDownload(UpdateErrorKind.DownloadTimeout);
+        }
+        catch (UpdateDownloadBlockedException ex)
+        {
+            TryDeleteFileSafe(partPath);
+            _logger.UpdateDownloadBlocked(ex, Stopwatch.GetElapsedTime(sw).TotalMilliseconds, update.LatestVersion ?? "unknown");
+            return FailedDownload(ex.ErrorKind);
         }
         catch (Exception ex)
         {
@@ -416,11 +386,7 @@ public sealed class GitHubUpdateCheckService : IAppUpdateService
                 "Update installer download failed after {ElapsedMs:F1}ms (Version={LatestVersion}).",
                 Stopwatch.GetElapsedTime(sw).TotalMilliseconds,
                 update.LatestVersion);
-            return new UpdateDownloadResult(
-                Succeeded: false,
-                InstallerFilePath: null,
-                VerifiedSha256: null,
-                Message: Loc.F(LKeys.Infra_Update_DownloadFailed, ex.Message));
+            return FailedDownload(UpdateErrorKind.DownloadFailed);
         }
     }
 
@@ -443,7 +409,8 @@ public sealed class GitHubUpdateCheckService : IAppUpdateService
 
         if (string.IsNullOrWhiteSpace(installerPath))
         {
-            error = Loc.T(LKeys.Infra_Update_InstallerPathEmpty);
+            _logger.UpdateLaunchPlanRejected(null, "empty_path", string.Empty);
+            error = _errorMapper.MapUpdateError(UpdateErrorKind.LaunchInvalidInstaller);
             return false;
         }
 
@@ -454,25 +421,29 @@ public sealed class GitHubUpdateCheckService : IAppUpdateService
         }
         catch (Exception ex)
         {
-            error = Loc.F(LKeys.Infra_Update_InstallerPathInvalid, ex.Message);
+            _logger.UpdateLaunchPlanRejected(ex, "invalid_path", LogCorrelation.FileNameOnly(installerPath));
+            error = _errorMapper.MapUpdateError(UpdateErrorKind.LaunchInvalidInstaller);
             return false;
         }
 
         if (!IsPathInsideDirectory(fullPath, _updatesStagingDirectory))
         {
-            error = Loc.T(LKeys.Infra_Update_InstallerOutsideStaging);
+            _logger.UpdateLaunchPlanRejected(null, "outside_staging", LogCorrelation.FileNameOnly(fullPath));
+            error = _errorMapper.MapUpdateError(UpdateErrorKind.LaunchInvalidInstaller);
             return false;
         }
 
         if (!fullPath.EndsWith(".exe", StringComparison.OrdinalIgnoreCase) || !File.Exists(fullPath))
         {
-            error = Loc.T(LKeys.Infra_Update_InstallerMissingOrBadExt);
+            _logger.UpdateLaunchPlanRejected(null, "missing_or_bad_extension", LogCorrelation.FileNameOnly(fullPath));
+            error = _errorMapper.MapUpdateError(UpdateErrorKind.LaunchInvalidInstaller);
             return false;
         }
 
         if (!HasPeMzHeader(fullPath))
         {
-            error = Loc.T(LKeys.Infra_Update_InstallerPeVerifyFailed);
+            _logger.UpdateLaunchPlanRejected(null, "invalid_pe_header", LogCorrelation.FileNameOnly(fullPath));
+            error = _errorMapper.MapUpdateError(UpdateErrorKind.VerificationFailed);
             return false;
         }
 
@@ -675,8 +646,12 @@ public sealed class GitHubUpdateCheckService : IAppUpdateService
             Reason: Loc.T(LKeys.Infra_Update_InstallModePerUser));
     }
 
-    public static UpdateCheckResult ParseLatestReleaseJson(string json, string currentVersion)
+    public static UpdateCheckResult ParseLatestReleaseJson(
+        string json,
+        string currentVersion,
+        IUserErrorMessageMapper? errorMapper = null)
     {
+        var mapper = errorMapper ?? UserErrorMessageMapper.Default;
         var normalizedCurrent = NormalizeVersion(currentVersion);
         try
         {
@@ -695,7 +670,7 @@ public sealed class GitHubUpdateCheckService : IAppUpdateService
                     LatestVersion: null,
                     ReleaseUrl: htmlUrl,
                     ReleaseNotes: null,
-                    Message: Loc.T(LKeys.Infra_Update_MissingTagName));
+                    Message: mapper.MapUpdateError(UpdateErrorKind.CheckInvalidResponse, normalizedCurrent));
             }
 
             var (installerAsset, checksumsUrl) = ParseReleaseAssets(root);
@@ -726,7 +701,7 @@ public sealed class GitHubUpdateCheckService : IAppUpdateService
                 LatestVersion: null,
                 ReleaseUrl: null,
                 ReleaseNotes: null,
-                Message: Loc.T(LKeys.Infra_Update_InvalidJsonResponse));
+                Message: mapper.MapUpdateError(UpdateErrorKind.CheckInvalidResponse, normalizedCurrent));
         }
     }
 
@@ -1060,7 +1035,7 @@ public sealed class GitHubUpdateCheckService : IAppUpdateService
         {
             if (!IsAllowedDownloadUrl(currentUrl, _enforceAllowedDownloadHosts))
             {
-                throw new InvalidOperationException(Loc.T(LKeys.Infra_Update_RedirectUntrustedHost));
+                throw new UpdateDownloadBlockedException(UpdateErrorKind.UntrustedSource, "Redirect target host failed allowlist validation.");
             }
 
             using var request = new HttpRequestMessage(HttpMethod.Get, currentUrl);
@@ -1076,7 +1051,7 @@ public sealed class GitHubUpdateCheckService : IAppUpdateService
 
                 if (hop == MaxRedirects)
                 {
-                    throw new InvalidOperationException(Loc.T(LKeys.Infra_Update_RedirectLimitExceeded));
+                    throw new UpdateDownloadBlockedException(UpdateErrorKind.TooManyRedirects, "Download redirect limit exceeded.");
                 }
 
                 currentUrl = nextUri.AbsoluteUri;
@@ -1087,13 +1062,13 @@ public sealed class GitHubUpdateCheckService : IAppUpdateService
             if (finalUri is not null && !IsAllowedDownloadUrl(finalUri.AbsoluteUri, _enforceAllowedDownloadHosts))
             {
                 response.Dispose();
-                throw new InvalidOperationException(Loc.T(LKeys.Infra_Update_FinalHostUntrusted));
+                throw new UpdateDownloadBlockedException(UpdateErrorKind.UntrustedSource, "Final download response host failed allowlist validation.");
             }
 
             return response;
         }
 
-        throw new InvalidOperationException(Loc.T(LKeys.Infra_Update_RedirectLimitExceeded));
+        throw new UpdateDownloadBlockedException(UpdateErrorKind.TooManyRedirects, "Download redirect limit exceeded.");
     }
 
     private static bool IsRedirectStatusCode(HttpStatusCode code)
@@ -1213,6 +1188,14 @@ public sealed class GitHubUpdateCheckService : IAppUpdateService
 
         var ver = entry.GetName().Version;
         return ver is not null ? $"{ver.Major}.{ver.Minor}.{Math.Max(0, ver.Build)}" : "1.0.0";
+    }
+
+    private UpdateDownloadResult FailedDownload(UpdateErrorKind kind)
+        => new(false, null, null, _errorMapper.MapUpdateError(kind));
+
+    private sealed class UpdateDownloadBlockedException(UpdateErrorKind errorKind, string message) : Exception(message)
+    {
+        public UpdateErrorKind ErrorKind { get; } = errorKind;
     }
 
     private static HttpClient CreateDefaultClient()

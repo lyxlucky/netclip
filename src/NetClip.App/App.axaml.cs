@@ -580,7 +580,7 @@ public partial class App : Application
         }
 
         var referenceWindow = GetBestActiveOwner();
-        var vm = new AboutViewModel(_updateCheckService, _storagePaths, TryLaunchDownloadedUpdateInstaller);
+        var vm = new AboutViewModel(_updateCheckService, _storagePaths, TryLaunchDownloadedUpdateInstaller, _serviceProvider?.GetService<IUserErrorMessageMapper>(), _serviceProvider?.GetService<IClipDisplayFormatter>());
         _aboutDialog = new AboutDialog(vm);
         if (_historyService is not null)
         {
@@ -600,7 +600,7 @@ public partial class App : Application
         }
 
         var referenceWindow = GetBestActiveOwner();
-        var vm = new OnboardingViewModel(_historyService, _startupService, _lanSyncService, _dataTransferService, _updateCheckService);
+        var vm = new OnboardingViewModel(_historyService, _startupService, _lanSyncService, _dataTransferService, _updateCheckService, _serviceProvider?.GetService<IUserErrorMessageMapper>(), _serviceProvider?.GetService<IClipDisplayFormatter>());
         var win = new OnboardingWindow(vm);
         ThemeAppearanceService.RegisterWindow(win, _historyService.CurrentSettings);
 
@@ -809,7 +809,8 @@ public partial class App : Application
     private void OnUiThreadUnhandledException(object? sender, DispatcherUnhandledExceptionEventArgs e)
     {
         _logger?.UiThreadUnhandledException(e.Exception);
-        _mainViewModel?.NotifyStatus(Loc.F(LKeys.App_Status_OperationException, e.Exception.Message));
+        var errorMapper = _serviceProvider?.GetService<IUserErrorMessageMapper>() ?? UserErrorMessageMapper.Default;
+        _mainViewModel?.NotifyStatus(errorMapper.MapUnhandledException(e.Exception));
         e.Handled = true;
     }
 

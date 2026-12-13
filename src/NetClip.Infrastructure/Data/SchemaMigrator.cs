@@ -270,44 +270,44 @@ public static class SchemaMigrator
             await idxCmd.ExecuteNonQueryAsync(ct).ConfigureAwait(false);
         }
 
-        // Seed default Stitch design groups & auto-rules if clip_groups is empty
+        // Seed default everyday sample groups & auto-rules only on a fresh empty database
         await using var countCmd = connection.CreateCommand();
         countCmd.Transaction = tx;
-        countCmd.CommandText = "SELECT COUNT(*) FROM clip_groups;";
-        var groupCount = (long)(await countCmd.ExecuteScalarAsync(ct).ConfigureAwait(false) ?? 0L);
-        if (groupCount == 0)
+        countCmd.CommandText = "SELECT (SELECT COUNT(*) FROM clip_groups) + (SELECT COUNT(*) FROM clipboard_entries);";
+        var existingCount = (long)(await countCmd.ExecuteScalarAsync(ct).ConfigureAwait(false) ?? 0L);
+        if (existingCount == 0)
         {
             var now = DateTimeOffset.UtcNow.ToString("O");
-            var apiGroupName = Loc.T(LKeys.Infra_Seed_GroupApiName);
-            var cliGroupName = Loc.T(LKeys.Infra_Seed_GroupCliName);
-            var docsGroupName = Loc.T(LKeys.Infra_Seed_GroupDocsName);
+            var linksGroupName = Loc.T(LKeys.Infra_Seed_GroupApiName);
+            var snippetsGroupName = Loc.T(LKeys.Infra_Seed_GroupCliName);
+            var workGroupName = Loc.T(LKeys.Infra_Seed_GroupDocsName);
             await using var seedCmd = connection.CreateCommand();
             seedCmd.Transaction = tx;
             seedCmd.CommandText = """
                 INSERT INTO clip_groups (name, description, icon_key, accent_kind, created_at_utc) VALUES
-                    (@apiName, @apiDesc, 'data_object', 'secondary', @now),
-                    (@cliName, @cliDesc, 'terminal', 'tertiary', @now),
-                    (@docsName, @docsDesc, 'description', 'neutral', @now);
+                    (@linksName, @linksDesc, 'link', 'secondary', @now),
+                    (@snippetsName, @snippetsDesc, 'description', 'tertiary', @now),
+                    (@workName, @workDesc, 'folder', 'neutral', @now);
 
                 INSERT INTO auto_rules (name, condition_type, pattern, source_app_filter, target_group_id, is_enabled, priority)
-                SELECT @ruleJson, 0, '', 'Code,Cursor', id, 1, 10 FROM clip_groups WHERE name = @apiName;
+                SELECT @ruleLinks, 2, 'https://', NULL, id, 1, 10 FROM clip_groups WHERE name = @linksName;
 
                 INSERT INTO auto_rules (name, condition_type, pattern, source_app_filter, target_group_id, is_enabled, priority)
-                SELECT @ruleCli, 1, '^(docker|git|kubectl|npm|dotnet)\s+', NULL, id, 1, 20 FROM clip_groups WHERE name = @cliName;
+                SELECT @ruleWork, 3, 'WINWORD', NULL, id, 1, 20 FROM clip_groups WHERE name = @workName;
 
                 INSERT INTO auto_rules (name, condition_type, pattern, source_app_filter, target_group_id, is_enabled, priority)
-                SELECT @ruleDocs, 2, 'developer.apple.com', NULL, id, 0, 30 FROM clip_groups WHERE name = @docsName;
+                SELECT @ruleSnippets, 1, '^(回复模板|会议纪要|常用话术|Template|Note)[:：]', NULL, id, 0, 30 FROM clip_groups WHERE name = @snippetsName;
                 """;
             seedCmd.Parameters.AddWithValue("@now", now);
-            seedCmd.Parameters.AddWithValue("@apiName", apiGroupName);
-            seedCmd.Parameters.AddWithValue("@apiDesc", Loc.T(LKeys.Infra_Seed_GroupApiDesc));
-            seedCmd.Parameters.AddWithValue("@cliName", cliGroupName);
-            seedCmd.Parameters.AddWithValue("@cliDesc", Loc.T(LKeys.Infra_Seed_GroupCliDesc));
-            seedCmd.Parameters.AddWithValue("@docsName", docsGroupName);
-            seedCmd.Parameters.AddWithValue("@docsDesc", Loc.T(LKeys.Infra_Seed_GroupDocsDesc));
-            seedCmd.Parameters.AddWithValue("@ruleJson", Loc.T(LKeys.Infra_Seed_RuleJsonName));
-            seedCmd.Parameters.AddWithValue("@ruleCli", Loc.T(LKeys.Infra_Seed_RuleCliName));
-            seedCmd.Parameters.AddWithValue("@ruleDocs", Loc.T(LKeys.Infra_Seed_RuleDocsName));
+            seedCmd.Parameters.AddWithValue("@linksName", linksGroupName);
+            seedCmd.Parameters.AddWithValue("@linksDesc", Loc.T(LKeys.Infra_Seed_GroupApiDesc));
+            seedCmd.Parameters.AddWithValue("@snippetsName", snippetsGroupName);
+            seedCmd.Parameters.AddWithValue("@snippetsDesc", Loc.T(LKeys.Infra_Seed_GroupCliDesc));
+            seedCmd.Parameters.AddWithValue("@workName", workGroupName);
+            seedCmd.Parameters.AddWithValue("@workDesc", Loc.T(LKeys.Infra_Seed_GroupDocsDesc));
+            seedCmd.Parameters.AddWithValue("@ruleLinks", Loc.T(LKeys.Infra_Seed_RuleJsonName));
+            seedCmd.Parameters.AddWithValue("@ruleWork", Loc.T(LKeys.Infra_Seed_RuleCliName));
+            seedCmd.Parameters.AddWithValue("@ruleSnippets", Loc.T(LKeys.Infra_Seed_RuleDocsName));
             await seedCmd.ExecuteNonQueryAsync(ct).ConfigureAwait(false);
         }
     }

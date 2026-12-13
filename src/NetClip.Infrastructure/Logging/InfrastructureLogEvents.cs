@@ -152,4 +152,25 @@ internal static partial class InfrastructureLogEvents
     [LoggerMessage(EventId = 4065, Level = LogLevel.Information,
         Message = "Settings JSON {Operation} completed (File='{TargetFile}').")]
     public static partial void SettingsTransferCompleted(this ILogger logger, string operation, string targetFile);
+
+    // --- 8017-8021: GitHubUpdateCheckService additional structured diagnostics ---
+    [LoggerMessage(EventId = 8017, Level = LogLevel.Warning,
+        Message = "Update installer download returned HTTP {StatusCode} (Version={LatestVersion}, FileName={FileName}).")]
+    public static partial void UpdateDownloadHttpFailed(this ILogger logger, int statusCode, string latestVersion, string fileName);
+
+    [LoggerMessage(EventId = 8018, Level = LogLevel.Warning,
+        Message = "Update installer rejected due to invalid PE MZ header (Version={LatestVersion}, FileName={FileName}, Bytes={Bytes}).")]
+    public static partial void UpdateInvalidPeHeader(this ILogger logger, string latestVersion, string fileName, long bytes);
+
+    [LoggerMessage(EventId = 8019, Level = LogLevel.Warning,
+        Message = "Rejected update installer launch plan (Reason={Reason}, FileName={FileName}).")]
+    public static partial void UpdateLaunchPlanRejected(this ILogger logger, Exception? exception, string reason, string fileName);
+
+    [LoggerMessage(EventId = 8020, Level = LogLevel.Warning,
+        Message = "Rejected update installer download (Reason={Reason}, FileName={FileName}).")]
+    public static partial void UpdateDownloadRejected(this ILogger logger, string reason, string fileName);
+
+    [LoggerMessage(EventId = 8021, Level = LogLevel.Warning,
+        Message = "Update installer download blocked after {ElapsedMs:F1}ms (Version={LatestVersion}).")]
+    public static partial void UpdateDownloadBlocked(this ILogger logger, Exception exception, double elapsedMs, string latestVersion);
 }

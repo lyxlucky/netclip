@@ -250,11 +250,11 @@ public sealed class AutoUpdateAndInstallerTests : IDisposable
 
         var mismatchRes = await mismatchSvc.DownloadAndVerifyUpdateAsync(mismatchUpdate);
         mismatchRes.Succeeded.Should().BeFalse();
-        mismatchRes.Message.Should().Contain("SHA-256");
+        mismatchRes.Message.Should().Contain("校验").And.NotContain("SHA-256");
         loggerProvider.Entries.Should().Contain(r => r.EventId.Id == 8013);
         Directory.GetFiles(stagingDir, "*", SearchOption.AllDirectories).Should().BeEmpty();
 
-        // 2. Missing SHA-256 metadata fails safe
+        // 2. Missing SHA-256 metadata fails safe without exposing SHA-256 jargon
         var missingHashUpdate = mismatchUpdate with
         {
             InstallerAsset = mismatchUpdate.InstallerAsset! with { ExpectedSha256 = null },
@@ -262,10 +262,10 @@ public sealed class AutoUpdateAndInstallerTests : IDisposable
         };
         var missingRes = await mismatchSvc.DownloadAndVerifyUpdateAsync(missingHashUpdate);
         missingRes.Succeeded.Should().BeFalse();
-        missingRes.Message.Should().Contain("SHA-256");
+        missingRes.Message.Should().Contain("校验").And.NotContain("SHA-256");
         loggerProvider.Entries.Should().Contain(r => r.EventId.Id == 8012);
 
-        // 3. Redirect to disallowed third-party host is blocked
+        // 3. Redirect to disallowed third-party host is blocked without exposing allowlist jargon
         var badRedirectHandler = new FakeHttpMessageHandler((_, _) =>
         {
             var r = new HttpResponseMessage(HttpStatusCode.Found);
@@ -273,24 +273,25 @@ public sealed class AutoUpdateAndInstallerTests : IDisposable
             return Task.FromResult(r);
         });
         using var badRedirectHttp = new HttpClient(badRedirectHandler);
-        var badRedirectSvc = new GitHubUpdateCheckService("1.0.0", httpClient: badRedirectHttp, updatesStagingDirectory: stagingDir);
+        var badRedirectSvc = new GitHubUpdateCheckService("1.0.0", httpClient: badRedirectHttp, logger: loggerProvider.CreateLogger<GitHubUpdateCheckService>(), updatesStagingDirectory: stagingDir);
         var validHash = Convert.ToHexString(SHA256.HashData(fakePe)).ToLowerInvariant();
         var redirectRes = await badRedirectSvc.DownloadAndVerifyUpdateAsync(
             mismatchUpdate with { InstallerAsset = mismatchUpdate.InstallerAsset! with { ExpectedSha256 = validHash } });
         redirectRes.Succeeded.Should().BeFalse();
-        redirectRes.Message.Should().Contain("白名单");
+        redirectRes.Message.Should().Contain("安全").And.NotContain("白名单").And.NotContain("HTTPS");
+        loggerProvider.Entries.Should().Contain(r => r.EventId.Id == 8021);
 
-        // 4. Non-PE payload is rejected even if SHA-256 matches
+        // 4. Non-PE payload is rejected even if SHA-256 matches without exposing PE header jargon
         var nonPeBytes = Encoding.UTF8.GetBytes("<html>not a windows executable</html>");
         var nonPeHash = Convert.ToHexString(SHA256.HashData(nonPeBytes)).ToLowerInvariant();
         var nonPeHandler = new FakeHttpMessageHandler((_, _) =>
             Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK) { Content = new ByteArrayContent(nonPeBytes) }));
         using var nonPeHttp = new HttpClient(nonPeHandler);
-        var nonPeSvc = new GitHubUpdateCheckService("1.0.0", httpClient: nonPeHttp, updatesStagingDirectory: stagingDir);
+        var nonPeSvc = new GitHubUpdateCheckService("1.0.0", httpClient: nonPeHttp, logger: loggerProvider.CreateLogger<GitHubUpdateCheckService>(), updatesStagingDirectory: stagingDir);
         var nonPeRes = await nonPeSvc.DownloadAndVerifyUpdateAsync(
             mismatchUpdate with { InstallerAsset = mismatchUpdate.InstallerAsset! with { SizeBytes = nonPeBytes.Length, ExpectedSha256 = nonPeHash } });
         nonPeRes.Succeeded.Should().BeFalse();
-        nonPeRes.Message.Should().Contain("PE");
+        nonPeRes.Message.Should().Contain("校验").And.NotContain("PE");
     }
 
     [Fact]
@@ -355,7 +356,7 @@ public sealed class AutoUpdateAndInstallerTests : IDisposable
         svc.TryCreateInstallerLaunchPlan(outsideExe, 1234, false, out var plan, out var err)
             .Should().BeFalse();
         plan.Should().BeNull();
-        err.Should().Contain("暂存目录");
+        err.Should().NotBeNullOrWhiteSpace().And.NotContain("暂存目录");
     }
 
     [Fact]

@@ -61,8 +61,8 @@ public sealed class MainWindowViewModelTests : IAsyncLifetime
     [Fact]
     public async Task WorkbenchNavigationGroupsAndQuickPaste_WorkEndToEnd()
     {
-        await SeedTextAsync("{\"workspace\":\"glassclip\",\"sync\":true}", "Code");
-        await SeedTextAsync("docker compose up -d --build", "WindowsTerminal");
+        await SeedTextAsync("https://docs.example.com/project-plan", "msedge");
+        await SeedTextAsync("Q4 项目进度与交付清单", "WINWORD");
         await SeedTextAsync("普通中文会议纪要", "Notepad");
 
         await _vm.RefreshAsync();
@@ -72,9 +72,9 @@ public sealed class MainWindowViewModelTests : IAsyncLifetime
         Assert.Equal(3, _vm.Groups.Count);
         Assert.Equal(3, (await _historyService.GetAutoRulesAsync()).Count);
 
-        // Auto-rules should have classified JSON from Code into "API 调试集" and docker into "常用部署命令"
-        Assert.Contains(_vm.Entries, e => e.GroupName == "API 调试集");
-        Assert.Contains(_vm.Entries, e => e.GroupName == "常用部署命令");
+        // Auto-rules should have classified web links into "常用链接" and Word clips into "工作资料"
+        Assert.Contains(_vm.Entries, e => e.GroupName == "常用链接");
+        Assert.Contains(_vm.Entries, e => e.GroupName == "工作资料");
 
         // Switch to Workbench & filter by Pinned
         _vm.OpenWorkbenchCommand.Execute(null);

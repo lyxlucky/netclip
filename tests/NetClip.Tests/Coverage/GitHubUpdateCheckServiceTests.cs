@@ -69,33 +69,33 @@ public sealed class GitHubUpdateCheckServiceTests
             res.Message.Should().Contain("最新");
         }
 
-        // 2. HTTP 403 rate limit -> EventId 8002
+        // 2. HTTP 403 rate limit -> EventId 8002 logged, plain-language UI message without raw HTTP status
         using (var c2 = new HttpClient(FakeHttpMessageHandler.FromJson("{}", HttpStatusCode.Forbidden)))
         {
             var svc = new GitHubUpdateCheckService("1.5.0", "https://api.github.test/latest", c2, logger);
             var res = await svc.CheckForUpdatesAsync();
             res.Succeeded.Should().BeFalse();
-            res.Message.Should().Contain("HTTP 403");
+            res.Message.Should().Contain("1.5.0").And.NotContain("HTTP 403");
             loggerProvider.Entries.Should().Contain(e => e.EventId.Id == 8002);
         }
 
-        // 3. Missing tag_name -> EventId 8005
+        // 3. Missing tag_name -> EventId 8005 logged, plain-language UI message without tag_name
         using (var c3 = new HttpClient(FakeHttpMessageHandler.FromJson("""{"html_url":"https://example.com"}""")))
         {
             var svc = new GitHubUpdateCheckService("1.5.0", "https://api.github.test/latest", c3, logger);
             var res = await svc.CheckForUpdatesAsync();
             res.Succeeded.Should().BeFalse();
-            res.Message.Should().Contain("tag_name");
+            res.Message.Should().NotBeNullOrWhiteSpace().And.NotContain("tag_name");
             loggerProvider.Entries.Should().Contain(e => e.EventId.Id == 8005);
         }
 
-        // 4. Malformed JSON -> EventId 8005
+        // 4. Malformed JSON -> EventId 8005 logged, plain-language UI message without JSON jargon
         using (var c4 = new HttpClient(FakeHttpMessageHandler.FromJson("{not-valid-json")))
         {
             var svc = new GitHubUpdateCheckService("1.5.0", "https://api.github.test/latest", c4, logger);
             var res = await svc.CheckForUpdatesAsync();
             res.Succeeded.Should().BeFalse();
-            res.Message.Should().Contain("无效的 JSON");
+            res.Message.Should().NotBeNullOrWhiteSpace().And.NotContain("JSON");
         }
 
         // 5. Internal timeout (OperationCanceledException while caller token not cancelled) -> EventId 8003
@@ -104,18 +104,18 @@ public sealed class GitHubUpdateCheckServiceTests
             var svc = new GitHubUpdateCheckService("1.5.0", "https://api.github.test/latest", c5, logger);
             var res = await svc.CheckForUpdatesAsync();
             res.Succeeded.Should().BeFalse();
-            res.Message.Should().Contain("超时");
+            res.Message.Should().Contain("超时").And.NotContain("simulated timeout");
             loggerProvider.Entries.Should().Contain(e => e.EventId.Id == 8003);
         }
 
-        // 6. Network exception -> EventId 8004
+        // 6. Network exception -> EventId 8004 logged with exception, UI hides raw exception text
         using (var c6 = new HttpClient(new FakeHttpMessageHandler((_, _) => throw new HttpRequestException("dns failed"))))
         {
             var svc = new GitHubUpdateCheckService("1.5.0", "https://api.github.test/latest", c6, logger);
             var res = await svc.CheckForUpdatesAsync();
             res.Succeeded.Should().BeFalse();
-            res.Message.Should().Contain("dns failed");
-            loggerProvider.Entries.Should().Contain(e => e.EventId.Id == 8004);
+            res.Message.Should().NotBeNullOrWhiteSpace().And.NotContain("dns failed");
+            loggerProvider.Entries.Should().Contain(e => e.EventId.Id == 8004 && e.Exception is HttpRequestException);
         }
     }
 

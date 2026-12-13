@@ -125,7 +125,7 @@
             </Grid>
           </Border>
 
-          <!-- Card 3: LAN E2E Sync (Bare 20px Info/Tertiary Icon + Neutral Badge) -->
+          <!-- Card 3: LAN Device Sync (Bare 20px Info Icon) -->
           <Border Grid.Column="2" CornerRadius="8" Padding="12"
                   Background="{DynamicResource SurfaceContainerLowBrush}"
                   BorderBrush="{DynamicResource OutlineVariantBrush}" BorderThickness="1">
@@ -133,11 +133,6 @@
               <Grid Grid.Row="0" ColumnDefinitions="*,Auto">
                 <PathIcon Data="{StaticResource IconLan}" Width="20" Height="20"
                           HorizontalAlignment="Left" Foreground="{DynamicResource InfoIconBrush}" />
-                <Border Grid.Column="1" Background="{DynamicResource BadgeNeutralBgBrush}"
-                        BorderBrush="{DynamicResource OutlineVariantBrush}" BorderThickness="1"
-                        CornerRadius="4" Padding="4,2" VerticalAlignment="Center">
-                  <TextBlock Text="AES-256" Classes="MonoSm" />
-                </Border>
               </Grid>
 
               <StackPanel Grid.Row="1" Spacing="4">

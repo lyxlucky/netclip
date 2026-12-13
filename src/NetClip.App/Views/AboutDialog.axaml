@@ -68,8 +68,6 @@
               </Border>
             </WrapPanel>
             <TextBlock Text="{loc:Tr About.Tagline}" Classes="BodySm" />
-            <TextBlock Text="{Binding RuntimeSummary}" Classes="MonoSm"
-                       Foreground="{DynamicResource OnSurfaceVariantBrush}" />
           </StackPanel>
         </Grid>
 

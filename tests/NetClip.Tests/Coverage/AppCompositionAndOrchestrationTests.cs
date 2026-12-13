@@ -92,6 +92,8 @@ public sealed class AppCompositionAndOrchestrationTests : IDisposable
         sp.GetRequiredService<IUrlPreviewRepository>().Should().NotBeNull();
         sp.GetRequiredService<IImageStorageService>().Should().BeOfType<LocalImageStorageService>();
         sp.GetRequiredService<IDataTransferService>().Should().BeOfType<DataTransferService>();
+        sp.GetRequiredService<IUserErrorMessageMapper>().Should().BeOfType<UserErrorMessageMapper>();
+        sp.GetRequiredService<IClipDisplayFormatter>().Should().BeOfType<ClipDisplayFormatter>();
         sp.GetRequiredService<ILatexRenderService>().Should().BeOfType<SkiaLatexRenderer>();
         sp.GetRequiredService<AsyncLatexRenderCache>().Should().NotBeNull();
 
@@ -586,8 +588,8 @@ public sealed class AppCompositionAndOrchestrationTests : IDisposable
 
         await AppSessionOrchestrator.RunUiTaskSafelyAsync(
             () => throw new InvalidOperationException("boom"), "OpenDialog", logger, uiStatuses.Add);
-        uiStatuses.Should().ContainSingle().Which.Should().Contain("boom");
-        logProvider.Entries.Should().Contain(e => e.EventId.Id == 1093);
+        uiStatuses.Should().ContainSingle().Which.Should().Contain("OpenDialog").And.NotContain("boom");
+        logProvider.Entries.Should().Contain(e => e.EventId.Id == 1093 && e.Exception is InvalidOperationException && e.Exception.Message == "boom");
     }
 
     [Fact]
@@ -711,7 +713,7 @@ public sealed class AppCompositionAndOrchestrationTests : IDisposable
             fileExists: _ => true);
         failOutcome.Started.Should().BeFalse();
         rolledBack.Should().BeTrue();
-        failOutcome.ErrorMessage.Should().Contain("spawn failed");
+        failOutcome.ErrorMessage.Should().NotBeNullOrWhiteSpace().And.NotContain("spawn failed");
         flag.Should().Be(0);
 
         // 3. Restart success & single-flight re-entrancy block
@@ -782,7 +784,8 @@ public sealed class AppCompositionAndOrchestrationTests : IDisposable
             () => { }, _ => throw new InvalidOperationException("uac cancelled"), () => { }, () => updateRolledBack = true,
             logger, out var launchErr).Should().BeFalse();
         updateRolledBack.Should().BeTrue();
-        launchErr.Should().Contain("uac cancelled");
+        launchErr.Should().NotBeNullOrWhiteSpace().And.NotContain("uac cancelled");
+        logProvider.Entries.Should().Contain(e => e.EventId.Id == 1026 && e.Exception is InvalidOperationException && e.Exception.Message == "uac cancelled");
         flag.Should().Be(0);
 
         // Spawn succeeds -> shutdown called & re-entrant call blocked

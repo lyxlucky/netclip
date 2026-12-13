@@ -32,6 +32,8 @@ public static class LKeys
     public const string About_InstallNowNoVer = "About.InstallNowNoVer";
     public const string About_InstallNowVer = "About.InstallNowVer";
     public const string About_OpenDataDirBtn = "About.OpenDataDirBtn";
+    public const string About_OpenFolderFailed = "About.OpenFolderFailed";
+    public const string About_OpenLinkFailed = "About.OpenLinkFailed";
     public const string About_Sha256Launching = "About.Sha256Launching";
     public const string About_Tagline = "About.Tagline";
     public const string About_UpdatesCardTitle = "About.UpdatesCardTitle";
@@ -239,6 +241,16 @@ public static class LKeys
     public const string Core_Url_NuGetPackage = "Core.Url.NuGetPackage";
     public const string Core_Url_VideoLink = "Core.Url.VideoLink";
     public const string Core_Url_YouTubeVideo = "Core.Url.YouTubeVideo";
+    public const string Display_Recording_Active = "Display.Recording.Active";
+    public const string Display_Recording_Paused = "Display.Recording.Paused";
+    public const string Display_Semantic_Cli = "Display.Semantic.Cli";
+    public const string Display_Semantic_Code = "Display.Semantic.Code";
+    public const string Display_Semantic_Files = "Display.Semantic.Files";
+    public const string Display_Semantic_Image = "Display.Semantic.Image";
+    public const string Display_Semantic_Json = "Display.Semantic.Json";
+    public const string Display_Semantic_Latex = "Display.Semantic.Latex";
+    public const string Display_Semantic_Link = "Display.Semantic.Link";
+    public const string Display_Semantic_Text = "Display.Semantic.Text";
     public const string Editor_AddGroupBtn = "Editor.AddGroupBtn";
     public const string Editor_AliasLabel = "Editor.AliasLabel";
     public const string Editor_AliasPlaceholder = "Editor.AliasPlaceholder";
@@ -462,6 +474,7 @@ public static class LKeys
     public const string Infra_Update_CheckConnectFailed = "Infra.Update.CheckConnectFailed";
     public const string Infra_Update_CheckHttpFailed = "Infra.Update.CheckHttpFailed";
     public const string Infra_Update_CheckTimeout = "Infra.Update.CheckTimeout";
+    public const string Infra_Update_CheckTimeoutGeneric = "Infra.Update.CheckTimeoutGeneric";
     public const string Infra_Update_DownloadCanceled = "Infra.Update.DownloadCanceled";
     public const string Infra_Update_DownloadFailed = "Infra.Update.DownloadFailed";
     public const string Infra_Update_DownloadHttpFailed = "Infra.Update.DownloadHttpFailed";

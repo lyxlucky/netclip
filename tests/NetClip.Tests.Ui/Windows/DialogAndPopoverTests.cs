@@ -1,12 +1,15 @@
+using Avalonia.Controls;
 using Avalonia.Headless;
 using Avalonia.Headless.XUnit;
 using Avalonia.Threading;
+using Avalonia.VisualTree;
 using AwesomeAssertions;
 using NetClip.App.Services;
 using NetClip.App.Services.Latex;
 using NetClip.App.ViewModels;
 using NetClip.App.Views;
 using NetClip.Core.Abstractions;
+using NetClip.Core.Localization;
 using NetClip.Core.Models;
 using NetClip.TestKit.Builders;
 using NetClip.TestKit.Fakes;
@@ -125,5 +128,99 @@ public sealed class DialogAndPopoverTests
         lightbox.CaptureRenderedFrame().Should().NotBeNull();
         lightbox.Close();
         Dispatcher.UIThread.RunJobs();
+    }
+
+    [AvaloniaTheory]
+    [InlineData(AppLanguage.ZhCn)]
+    [InlineData(AppLanguage.EnUs)]
+    public async Task OnboardingWindow_And_AboutDialog_RenderPlainLanguageCopy_WithoutTechnicalJargon(AppLanguage language)
+    {
+        using var _ = Loc.BeginScopedLanguage(language);
+        await using var ws = await NetClipWorkspaceFixture.CreateAsync($"PlainUi_{language}");
+        var lanSync = SubstituteFactory.CreateLanSyncService();
+
+        string[] forbiddenOnboardingTerms =
+        [
+            "AES-256",
+            "(:23443)",
+            "SQLite",
+            "开发者工作台",
+            "developer clipboard workbench",
+            "开发机",
+            "dev machines",
+            "编辑器或终端",
+            "editor or terminal"
+        ];
+
+        string[] forbiddenAboutTerms =
+        [
+            ".NET ",
+            "Avalonia",
+            "SQLite",
+            "WAL",
+            "FTS5",
+            "SHA-256",
+            "开发者",
+            "workbench"
+        ];
+
+        // 1. OnboardingWindow renders plain everyday copy
+        using var onboardingVm = new OnboardingViewModel(ws.HistoryService, ws.StartupService, lanSync, ws.DataTransferService);
+        var onboarding = new OnboardingWindow(onboardingVm);
+        onboarding.Show();
+        Dispatcher.UIThread.RunJobs();
+        try
+        {
+            var onboardingTexts = onboarding.GetVisualDescendants()
+                .OfType<TextBlock>()
+                .Select(t => t.Text)
+                .Where(t => !string.IsNullOrWhiteSpace(t))
+                .ToList();
+
+            onboardingTexts.Should().NotBeEmpty();
+            foreach (var forbidden in forbiddenOnboardingTerms)
+            {
+                onboardingTexts.Should().NotContain(
+                    t => t!.Contains(forbidden, StringComparison.OrdinalIgnoreCase),
+                    "OnboardingWindow in {0} must not display technical term '{1}'",
+                    language,
+                    forbidden);
+            }
+        }
+        finally
+        {
+            onboarding.Close();
+            Dispatcher.UIThread.RunJobs();
+        }
+
+        // 2. AboutDialog renders version and install mode without runtime tech stack
+        using var aboutVm = new AboutViewModel(SubstituteFactory.CreateAppUpdateService("1.2.3", hasUpdate: false));
+        var about = new AboutDialog(aboutVm);
+        about.Show();
+        Dispatcher.UIThread.RunJobs();
+        try
+        {
+            var aboutTexts = about.GetVisualDescendants()
+                .OfType<TextBlock>()
+                .Select(t => t.Text)
+                .Where(t => !string.IsNullOrWhiteSpace(t))
+                .ToList();
+
+            aboutTexts.Should().Contain("v1.2.3");
+            aboutTexts.Should().Contain(aboutVm.InstallModeBadgeText);
+            foreach (var forbidden in forbiddenAboutTerms)
+            {
+                aboutTexts.Should().NotContain(
+                    t => t!.Contains(forbidden, StringComparison.OrdinalIgnoreCase),
+                    "AboutDialog in {0} must not display technical term '{1}'",
+                    language,
+                    forbidden);
+            }
+        }
+        finally
+        {
+            about.Close();
+            Dispatcher.UIThread.RunJobs();
+        }
     }
 }

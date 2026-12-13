@@ -265,7 +265,7 @@ public sealed class SettingsGeneralTabTests : IAsyncLifetime
         Assert.Equal(3, vm.AutoRules.Count);
 
         // Valid rule should persist and immediately classify a newly captured clip
-        var targetGroup = vm.AvailableGroups.First(g => g.Name == "常用部署命令");
+        var targetGroup = vm.AvailableGroups.First(g => g.Name == "日常文案");
         vm.NewAutoRuleName = "Deploy Tag Rule";
         vm.SelectedAutoRuleConditionIndex = (int)AutoRuleConditionType.Regex;
         vm.NewAutoRulePattern = @"^DEPLOY_TAG_\d+$";
@@ -532,11 +532,11 @@ public sealed class SettingsGeneralTabTests : IAsyncLifetime
         var vm = new SettingsViewModel(_historyService, lanSync, _dataTransfer, new StubStartupService(), _storagePaths);
         await vm.RefreshDynamicMetricsAsync();
 
-        // Live Rule Test Sandbox matches seeded CLI rule
-        vm.RuleSandboxSampleText = "docker compose up -d";
-        vm.RuleSandboxSourceApp = "WindowsTerminal";
+        // Live Rule Test Sandbox matches seeded web-link rule
+        vm.RuleSandboxSampleText = "https://docs.example.com/handbook";
+        vm.RuleSandboxSourceApp = "msedge";
         Assert.True(vm.RuleSandboxHasMatch);
-        Assert.Contains("常用部署命令", vm.RuleSandboxResultText);
+        Assert.Contains("常用链接", vm.RuleSandboxResultText);
 
         // Unmatched text reports no match
         vm.RuleSandboxSampleText = "just a plain note without triggers";

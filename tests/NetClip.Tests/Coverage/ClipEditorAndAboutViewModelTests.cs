@@ -153,7 +153,10 @@ public sealed class ClipEditorAndAboutViewModelTests
         noSvcVm.HasStoragePaths.Should().BeTrue();
         noSvcVm.DataDirectoryPath.Should().Be(ws.TempDirectory);
         noSvcVm.LogsDirectoryPath.Should().Be(ws.LogsDirectory);
-        noSvcVm.RuntimeSummary.Should().Contain("Avalonia");
+        noSvcVm.RuntimeSummary.Should().StartWith("v")
+            .And.NotContain("Avalonia")
+            .And.NotContain(".NET")
+            .And.NotContain("SQLite");
         await noSvcVm.CheckForUpdatesCommand.ExecuteAsync(null);
         noSvcVm.IsCheckingUpdates.Should().BeFalse();
 
@@ -174,7 +177,7 @@ public sealed class ClipEditorAndAboutViewModelTests
         await failVm.CheckForUpdatesCommand.ExecuteAsync(null);
         failVm.IsCheckingUpdates.Should().BeFalse();
         failVm.HasLatestReleaseUrl.Should().BeFalse();
-        failVm.UpdateStatusText.Should().Contain("offline");
+        failVm.UpdateStatusText.Should().NotBeNullOrWhiteSpace().And.NotContain("offline");
 
         // 4. OpenLatestRelease with invalid scheme captures error without launching process
         failVm.LatestReleaseUrl = "javascript:alert(1)";
@@ -197,6 +200,32 @@ public sealed class ClipEditorAndAboutViewModelTests
         vm.RequestClose += (_, _) => closed = true;
         vm.CloseCommand.Execute(null);
         closed.Should().BeTrue();
+    }
+
+    [Fact]
+    public async Task OnboardingViewModel_HidesRawExceptionMessages_OnUpdateCheckAndDittoImportFailure()
+    {
+        await using var ws = await NetClipWorkspaceFixture.CreateAsync("OnboardingErr");
+        var lanSync = SubstituteFactory.CreateLanSyncService();
+        var failingUpdate = Substitute.For<IUpdateCheckService>();
+        failingUpdate.CurrentVersion.Returns("1.2.0");
+        failingUpdate.CheckForUpdatesAsync(Arg.Any<CancellationToken>())
+            .ThrowsAsync(new HttpRequestException("RAW_NETWORK_SOCKET_10060"));
+
+        var failingTransfer = Substitute.For<IDataTransferService>();
+        failingTransfer.ImportDittoDatabaseAsync(Arg.Any<string>(), Arg.Any<CancellationToken>())
+            .ThrowsAsync(new IOException("RAW_SQLITE_FILE_LOCK_ERROR"));
+
+        using var vm = new OnboardingViewModel(ws.HistoryService, ws.StartupService, lanSync, failingTransfer, failingUpdate);
+        vm.CurrentVersionLabel.Should().Be("v1.2.0");
+
+        await vm.CheckForUpdatesCommand.ExecuteAsync(null);
+        vm.IsCheckingUpdates.Should().BeFalse();
+        vm.HasLatestReleaseUrl.Should().BeFalse();
+        vm.UpdateStatusText.Should().NotBeNullOrWhiteSpace().And.NotContain("RAW_NETWORK_SOCKET_10060");
+
+        await vm.ImportDittoDatabaseAsync(Path.Combine(ws.TempDirectory, "Ditto.db"));
+        vm.ImportStatusText.Should().NotBeNullOrWhiteSpace().And.NotContain("RAW_SQLITE_FILE_LOCK_ERROR");
     }
 
     [Fact]

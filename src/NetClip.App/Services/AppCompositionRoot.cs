@@ -79,9 +79,12 @@ public static class AppCompositionRoot
             storagePaths.ImagesDirectory,
             sp.GetRequiredService<ILogger<LocalImageStorageService>>()));
         services.AddSingleton<IDataTransferService, DataTransferService>();
+        services.AddSingleton<IUserErrorMessageMapper>(UserErrorMessageMapper.Default);
+        services.AddSingleton<IClipDisplayFormatter>(ClipDisplayFormatter.Default);
         services.AddSingleton<GitHubUpdateCheckService>(sp => new GitHubUpdateCheckService(
             logger: sp.GetRequiredService<ILogger<GitHubUpdateCheckService>>(),
-            updatesStagingDirectory: Path.Combine(storagePaths.StoragePointerDirectory ?? storagePaths.DataDirectory, "updates")));
+            updatesStagingDirectory: Path.Combine(storagePaths.StoragePointerDirectory ?? storagePaths.DataDirectory, "updates"),
+            errorMapper: sp.GetRequiredService<IUserErrorMessageMapper>()));
         services.AddSingleton<IAppUpdateService>(sp => sp.GetRequiredService<GitHubUpdateCheckService>());
         services.AddSingleton<IUpdateCheckService>(sp => sp.GetRequiredService<GitHubUpdateCheckService>());
         services.AddSingleton<ILatexRenderService, SkiaLatexRenderer>();

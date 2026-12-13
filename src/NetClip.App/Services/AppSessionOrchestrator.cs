@@ -441,7 +441,7 @@ public static class AppSessionOrchestrator
         catch (Exception ex)
         {
             logger?.UiActionFailed(ex, context);
-            notifyStatus(Loc.F(LKeys.App_Status_ActionFailed, context, ex.Message));
+            notifyStatus(UserErrorMessageMapper.Default.MapActionFailure(context, ex));
         }
     }
 
@@ -499,7 +499,7 @@ public static class AppSessionOrchestrator
             onStartFailedRollback: ex =>
             {
                 failureEx = ex;
-                errorMessage = Loc.F(LKeys.App_Status_AutoRestartFailed, ex.Message);
+                errorMessage = UserErrorMessageMapper.Default.MapAutoRestartFailure(ex);
             });
 
         if (!started && failureEx is not null)
@@ -536,7 +536,7 @@ public static class AppSessionOrchestrator
         errorMessage = null;
         if (appUpdateService is null || !isDesktopLifetimeAvailable)
         {
-            errorMessage = Loc.T(LKeys.App_Update_EnvUnsupported);
+            errorMessage = UserErrorMessageMapper.Default.MapUpdateError(UpdateErrorKind.LaunchUnsupportedEnvironment);
             return false;
         }
 
@@ -554,7 +554,7 @@ public static class AppSessionOrchestrator
 
         if (Interlocked.Exchange(ref restartInitiatedFlag, 1) != 0)
         {
-            errorMessage = Loc.T(LKeys.App_Update_RestartInProgress);
+            errorMessage = UserErrorMessageMapper.Default.MapUpdateError(UpdateErrorKind.LaunchInProgress);
             return false;
         }
 
@@ -571,7 +571,7 @@ public static class AppSessionOrchestrator
             onStartFailedRollback: ex =>
             {
                 failureEx = ex;
-                failureDetail = Loc.F(LKeys.App_Update_LaunchInstallerFailed, ex.Message);
+                failureDetail = UserErrorMessageMapper.Default.MapUpdateError(UpdateErrorKind.LaunchFailedOrCancelled);
                 logger?.LaunchUpdateInstallerFailed(ex, LogCorrelation.FileNameOnly(plan.ExecutablePath), ex.Message);
             });
 

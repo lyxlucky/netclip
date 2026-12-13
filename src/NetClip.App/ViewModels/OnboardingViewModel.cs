@@ -5,6 +5,7 @@ using NetClip.App.Services;
 using NetClip.Core.Abstractions;
 using NetClip.Core.Localization;
 using NetClip.Core.Models;
+using NetClip.Core.Services;
 using NetClip.Infrastructure.Sync;
 
 namespace NetClip.App.ViewModels;
@@ -19,6 +20,8 @@ public sealed partial class OnboardingViewModel : ObservableObject, IDisposable
     private readonly ILanSyncService _lanSyncService;
     private readonly IDataTransferService _dataTransferService;
     private readonly IUpdateCheckService? _updateCheckService;
+    private readonly IUserErrorMessageMapper _errorMapper;
+    private readonly IClipDisplayFormatter _displayFormatter;
     private bool _suppressLanguageApply;
     private bool _disposed;
 
@@ -47,20 +50,24 @@ public sealed partial class OnboardingViewModel : ObservableObject, IDisposable
 
     public bool HasLatestReleaseUrl => !string.IsNullOrWhiteSpace(LatestReleaseUrl);
 
-    public string CurrentVersionLabel => $"v{_updateCheckService?.CurrentVersion ?? "1.0.0"} · Win11";
+    public string CurrentVersionLabel => _displayFormatter.FormatVersionLabel(_updateCheckService?.CurrentVersion ?? AppVersionHelper.GetAppVersion());
 
     public OnboardingViewModel(
         IClipboardHistoryService historyService,
         IStartupRegistrationService startupService,
         ILanSyncService lanSyncService,
         IDataTransferService dataTransferService,
-        IUpdateCheckService? updateCheckService = null)
+        IUpdateCheckService? updateCheckService = null,
+        IUserErrorMessageMapper? errorMapper = null,
+        IClipDisplayFormatter? displayFormatter = null)
     {
         _historyService = historyService;
         _startupService = startupService;
         _lanSyncService = lanSyncService;
         _dataTransferService = dataTransferService;
         _updateCheckService = updateCheckService;
+        _errorMapper = errorMapper ?? UserErrorMessageMapper.Default;
+        _displayFormatter = displayFormatter ?? ClipDisplayFormatter.Default;
 
         var cur = _historyService.CurrentSettings;
         _suppressLanguageApply = true;
@@ -119,7 +126,7 @@ public sealed partial class OnboardingViewModel : ObservableObject, IDisposable
         catch (Exception ex)
         {
             AppLoggerHub.CreateLogger<OnboardingViewModel>().ViewModelOperationFailed(ex, nameof(OnboardingViewModel), "ImportDittoDatabase");
-            ImportStatusText = Loc.F(LKeys.Onboarding_ImportFailed, ex.Message);
+            ImportStatusText = _errorMapper.MapDittoImportFailure(ex);
         }
     }
 
@@ -135,6 +142,12 @@ public sealed partial class OnboardingViewModel : ObservableObject, IDisposable
             UpdateStatusText = res.Message;
             LatestReleaseUrl = res.HasUpdate ? res.ReleaseUrl : null;
         }
+        catch (Exception ex)
+        {
+            AppLoggerHub.CreateLogger<OnboardingViewModel>().ViewModelOperationFailed(ex, nameof(OnboardingViewModel), "CheckForUpdates");
+            UpdateStatusText = _errorMapper.MapUpdateError(UpdateErrorKind.CheckUnexpectedFailure, _updateCheckService.CurrentVersion);
+            LatestReleaseUrl = null;
+        }
         finally
         {
             IsCheckingUpdates = false;
@@ -144,9 +157,9 @@ public sealed partial class OnboardingViewModel : ObservableObject, IDisposable
     [RelayCommand]
     private void OpenLatestRelease()
     {
-        if (!ShellFileHelper.OpenExternalUrl(LatestReleaseUrl, out var error) && !string.IsNullOrWhiteSpace(error))
+        if (!ShellFileHelper.OpenExternalUrl(LatestReleaseUrl, out _))
         {
-            UpdateStatusText = error;
+            UpdateStatusText = _errorMapper.MapExternalOpenFailure(isUrl: true);
         }
     }
 

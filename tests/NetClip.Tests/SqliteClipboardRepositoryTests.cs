@@ -1,4 +1,5 @@
 using Microsoft.Data.Sqlite;
+using NetClip.Core.Localization;
 using NetClip.Core.Models;
 using NetClip.Core.Services;
 using NetClip.Infrastructure.Data;
@@ -265,12 +266,16 @@ public sealed class SqliteClipboardRepositoryTests : IAsyncLifetime
     {
         var groups = await _repo.GetGroupsAsync();
         Assert.Equal(3, groups.Count);
-        Assert.Contains(groups, g => g.Name == "API 调试集");
+        Assert.Contains(groups, g => g.Name == "常用链接");
+        Assert.Contains(groups, g => g.Name == "日常文案");
+        Assert.Contains(groups, g => g.Name == "工作资料");
 
         var rules = await _repo.GetAutoRulesAsync();
         Assert.Equal(3, rules.Count);
+        Assert.DoesNotContain(rules, r => r.Pattern.Contains("docker", StringComparison.OrdinalIgnoreCase));
+        Assert.DoesNotContain(rules, r => string.Equals(r.SourceAppFilter, "Code,Cursor", StringComparison.OrdinalIgnoreCase));
 
-        var entry = await _repo.UpsertAsync(MakeTextEntry("docker ps", DateTimeOffset.UtcNow));
+        var entry = await _repo.UpsertAsync(MakeTextEntry("https://example.com/docs", DateTimeOffset.UtcNow));
         await _repo.SetGroupAsync(entry.Id, groups[0].Id);
         await _repo.TouchLastUsedAsync(entry.Id, DateTimeOffset.UtcNow.AddSeconds(5), incrementPasteCount: true);
 
@@ -279,6 +284,87 @@ public sealed class SqliteClipboardRepositoryTests : IAsyncLifetime
         Assert.Equal(1, reloaded!.PasteCount);
         Assert.Equal(groups[0].Id, reloaded.GroupId);
         Assert.Equal(groups[0].Name, reloaded.GroupName);
+    }
+
+    [Fact]
+    public async Task FreshEmptyDb_SeedsLocalizedEverydayGroups_WhileExistingNonEmptyDb_IsUntouched()
+    {
+        // 1. Fresh empty DB in en-US gets everyday English groups
+        var enDbPath = Path.Combine(_tempDir, "fresh_en.db");
+        using (Loc.BeginScopedLanguage(AppLanguage.EnUs))
+        {
+            var enFactory = new SqliteConnectionFactory(enDbPath, pooling: false);
+            var enRepo = new SqliteClipboardRepository(enFactory);
+            await enRepo.InitializeAsync();
+
+            var enGroups = await enRepo.GetGroupsAsync();
+            Assert.Equal(3, enGroups.Count);
+            Assert.Contains(enGroups, g => g.Name == "Saved Links");
+            Assert.Contains(enGroups, g => g.Name == "Daily Snippets");
+            Assert.Contains(enGroups, g => g.Name == "Work Materials");
+        }
+
+        // 2. Existing non-empty DB (user has legacy custom group + existing clip) is never overwritten on re-init
+        var legacyDbPath = Path.Combine(_tempDir, "legacy_existing.db");
+        var legacyFactory = new SqliteConnectionFactory(legacyDbPath, pooling: false);
+        var legacyRepo = new SqliteClipboardRepository(legacyFactory);
+        await legacyRepo.InitializeAsync();
+
+        foreach (var seeded in await legacyRepo.GetGroupsAsync())
+        {
+            await legacyRepo.DeleteGroupAsync(seeded.Id);
+        }
+
+        var customGroup = await legacyRepo.CreateGroupAsync("我的历史项目", "老用户自定义分组", "folder", "secondary");
+        await legacyRepo.UpsertAsync(MakeTextEntry("legacy clip content", DateTimeOffset.UtcNow));
+
+        // Re-running InitializeAsync on an existing DB must leave user groups, rules, and clips intact
+        var reopenedRepo = new SqliteClipboardRepository(legacyFactory);
+        await reopenedRepo.InitializeAsync();
+
+        var afterGroups = await reopenedRepo.GetGroupsAsync();
+        var onlyGroup = Assert.Single(afterGroups);
+        Assert.Equal(customGroup.Id, onlyGroup.Id);
+        Assert.Equal("我的历史项目", onlyGroup.Name);
+        Assert.Empty(await reopenedRepo.GetAutoRulesAsync());
+
+        // 3. Legacy v1 DB that already holds clips must NOT receive new sample groups when migrating to v2+
+        var v1DbPath = Path.Combine(_tempDir, "legacy_v1_nonempty.db");
+        var v1Factory = new SqliteConnectionFactory(v1DbPath, pooling: false);
+        await using (var conn = await v1Factory.CreateOpenConnectionAsync())
+        {
+            await using var cmd = conn.CreateCommand();
+            cmd.CommandText = """
+                CREATE TABLE clipboard_entries (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    content_type INTEGER NOT NULL,
+                    content_hash TEXT NOT NULL UNIQUE,
+                    text_content TEXT NULL,
+                    preview_text TEXT NOT NULL,
+                    image_path TEXT NULL,
+                    image_width INTEGER NULL,
+                    image_height INTEGER NULL,
+                    file_paths_json TEXT NULL,
+                    byte_size INTEGER NOT NULL DEFAULT 0,
+                    source_app TEXT NULL,
+                    is_pinned INTEGER NOT NULL DEFAULT 0,
+                    created_at_utc TEXT NOT NULL,
+                    last_used_at_utc TEXT NOT NULL
+                );
+                CREATE TABLE app_settings (key TEXT PRIMARY KEY, value TEXT NOT NULL);
+                INSERT INTO clipboard_entries (content_type, content_hash, text_content, preview_text, byte_size, source_app, is_pinned, created_at_utc, last_used_at_utc)
+                VALUES (0, 'legacyhash123', 'existing note', 'existing note', 13, 'Notepad', 0, '2025-01-01T00:00:00Z', '2025-01-01T00:00:00Z');
+                PRAGMA user_version = 1;
+                """;
+            await cmd.ExecuteNonQueryAsync();
+        }
+
+        var v1Repo = new SqliteClipboardRepository(v1Factory);
+        await v1Repo.InitializeAsync();
+        Assert.Empty(await v1Repo.GetGroupsAsync());
+        Assert.Empty(await v1Repo.GetAutoRulesAsync());
+        var v1Entries = await v1Repo.QueryAsync(new ClipboardQuery());
+        Assert.Single(v1Entries);
     }
 
     private static ClipboardEntry MakeTextEntry(string text, DateTimeOffset ts, string? app = "Notepad")
