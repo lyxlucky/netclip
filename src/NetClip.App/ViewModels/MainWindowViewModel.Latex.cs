@@ -337,9 +337,7 @@ public sealed partial class MainWindowViewModel
         var result = await _latexRenderService.RenderToPngAsync(expression, options).ConfigureAwait(false);
         if (!result.Succeeded || result.PngBytes is null || result.PngBytes.Length == 0)
         {
-            var reason = result.ErrorKind.HasValue
-                ? UserErrorMessageMapper.Default.MapLatexError(result.ErrorKind.Value, result.ErrorLimit)
-                : UserErrorMessageMapper.Default.MapLatexErrorFromRaw(result.ErrorMessage, result.ErrorLimit);
+            var reason = UserErrorMessageMapper.Default.MapLatexError(result.ErrorKind, result.ErrorMessage, result.ErrorLimit);
             ShowTransientStatus(Loc.F(LKeys.MainLatex_RenderFailed, reason));
             return;
         }

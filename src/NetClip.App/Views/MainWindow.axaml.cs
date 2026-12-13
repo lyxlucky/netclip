@@ -388,9 +388,7 @@ public partial class MainWindow : Window
             var rendered = await vm.RenderLatexForExportAsync(req.FormulaExpression, req.Options);
             if (!rendered.Succeeded || rendered.PngBytes is null || rendered.PngBytes.Length == 0)
             {
-                var reason = rendered.ErrorKind.HasValue
-                    ? UserErrorMessageMapper.Default.MapLatexError(rendered.ErrorKind.Value, rendered.ErrorLimit)
-                    : UserErrorMessageMapper.Default.MapLatexErrorFromRaw(rendered.ErrorMessage, rendered.ErrorLimit);
+                var reason = UserErrorMessageMapper.Default.MapLatexError(rendered.ErrorKind, rendered.ErrorMessage, rendered.ErrorLimit);
                 vm.NotifyStatus(Loc.F(LKeys.Workbench_LatexPngExportFailed, reason));
                 return;
             }

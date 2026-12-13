@@ -162,9 +162,7 @@ public partial class LatexFormulaView : UserControl
     }
 
     private static string FormatFallbackErrorMessage(LatexErrorKind? errorKind, string? rawError, int? limit) =>
-        errorKind.HasValue
-            ? UserErrorMessageMapper.Default.MapLatexError(errorKind.Value, limit)
-            : UserErrorMessageMapper.Default.MapLatexErrorFromRaw(rawError, limit);
+        UserErrorMessageMapper.Default.MapLatexError(errorKind, rawError, limit);
 
     private void OnThemeVariantChanged(object? sender, EventArgs e)
     {

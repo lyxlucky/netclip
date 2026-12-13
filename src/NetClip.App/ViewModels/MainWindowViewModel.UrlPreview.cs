@@ -71,9 +71,16 @@ public sealed partial class MainWindowViewModel
 
     public string EmbeddedUrlsHeaderLabel => Loc.F(LKeys.MainUrl_EmbeddedHeader, InspectorEmbeddedUrls.Count);
 
-    public string InspectorUrlSubHeader => SelectedEntry?.ParsedUrl is { } p
-        ? $"text/uri-list · {(p.IsHttps ? Loc.T(LKeys.UrlCard_HttpsBadge) : Loc.T(LKeys.UrlCard_HttpBadge))} · {InspectorUrlPreview.CacheStatusBadge}"
-        : "text/uri-list";
+    public string InspectorUrlSubHeader
+    {
+        get
+        {
+            var typeLabel = ClipDisplayFormatter.Default.FormatClipboardFormatName("text/uri-list");
+            return SelectedEntry?.ParsedUrl is { } p
+                ? $"{typeLabel} · {(p.IsHttps ? Loc.T(LKeys.UrlCard_HttpsBadge) : Loc.T(LKeys.UrlCard_HttpBadge))} · {InspectorUrlPreview.CacheStatusBadge}"
+                : typeLabel;
+        }
+    }
 
     // QuickPaste compact URL preview bindings
     public string QuickUrlTitle => !string.IsNullOrWhiteSpace(InspectorUrlPreview.DisplayTitle)

@@ -147,4 +147,8 @@ internal static partial class AppLogEvents
     [LoggerMessage(EventId = 7074, Level = LogLevel.Information,
         Message = "Copied rendered LaTeX PNG to clipboard (Size={PixelWidth}x{PixelHeight}, Bytes={PngBytes}, DpiScale={DpiScale:F1}).")]
     public static partial void LatexPngCopiedToClipboard(this ILogger logger, int pixelWidth, int pixelHeight, int pngBytes, float dpiScale);
+
+    [LoggerMessage(EventId = 7075, Level = LogLevel.Warning,
+        Message = "LaTeX render pipeline stage failed (FormulaHash8={FormulaHash8}, Stage={Stage}, Size={PixelWidth}x{PixelHeight}).")]
+    public static partial void LatexRenderStageFailed(this ILogger logger, string formulaHash8, string stage, int pixelWidth, int pixelHeight);
 }

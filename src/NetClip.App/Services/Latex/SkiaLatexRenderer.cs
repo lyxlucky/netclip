@@ -111,8 +111,8 @@ public sealed class SkiaLatexRenderer : ILatexRenderService
                 if (!string.IsNullOrWhiteSpace(painter.ErrorMessage))
                 {
                     var elapsed = Stopwatch.GetElapsedTime(sw).TotalMilliseconds;
-                    _logger.LatexRenderSyntaxFailed(formulaHash8, rawExpression.Length, SummarizeErrorForLog(painter.ErrorMessage));
                     var kind = UserErrorMessageMapper.ClassifyLatexError(painter.ErrorMessage);
+                    _logger.LatexRenderSyntaxFailed(formulaHash8, rawExpression.Length, ToLogToken(kind));
                     return LatexRenderResult.Failure(_errorMapper.MapLatexError(kind), elapsed, kind);
                 }
 
@@ -126,7 +126,7 @@ public sealed class SkiaLatexRenderer : ILatexRenderService
                     var kind = string.IsNullOrWhiteSpace(rawMsg)
                         ? LatexErrorKind.EmptyLayout
                         : UserErrorMessageMapper.ClassifyLatexError(rawMsg);
-                    _logger.LatexRenderSyntaxFailed(formulaHash8, rawExpression.Length, SummarizeErrorForLog(rawMsg));
+                    _logger.LatexRenderSyntaxFailed(formulaHash8, rawExpression.Length, ToLogToken(kind));
                     return LatexRenderResult.Failure(_errorMapper.MapLatexError(kind), elapsed, kind);
                 }
 
@@ -160,6 +160,7 @@ public sealed class SkiaLatexRenderer : ILatexRenderService
                 using var surface = SKSurface.Create(imageInfo);
                 if (surface is null)
                 {
+                    _logger.LatexRenderStageFailed(formulaHash8, "skia_surface_create", pixelW, pixelH);
                     return LatexRenderResult.Failure(
                         _errorMapper.MapLatexError(LatexErrorKind.RenderFailed),
                         Stopwatch.GetElapsedTime(sw).TotalMilliseconds,
@@ -183,6 +184,7 @@ public sealed class SkiaLatexRenderer : ILatexRenderService
             {
                 if (encoded is null || encoded.Size == 0)
                 {
+                    _logger.LatexRenderStageFailed(formulaHash8, "png_encode", pixelW, pixelH);
                     return LatexRenderResult.Failure(
                         _errorMapper.MapLatexError(LatexErrorKind.RenderFailed),
                         Stopwatch.GetElapsedTime(sw).TotalMilliseconds,
@@ -319,18 +321,15 @@ public sealed class SkiaLatexRenderer : ILatexRenderService
         return SKColor.TryParse(hex.Trim(), out var parsed) ? parsed : fallback;
     }
 
-    private static string SummarizeErrorForLog(string? error)
+    private static string ToLogToken(LatexErrorKind kind) => kind switch
     {
-        if (string.IsNullOrWhiteSpace(error))
-        {
-            return "parse_error";
-        }
-
-        // Only keep short error prefix without risking raw formula leakage
-        if (error.Contains("Invalid command", StringComparison.OrdinalIgnoreCase)) return "invalid_command";
-        if (error.Contains("Missing", StringComparison.OrdinalIgnoreCase)) return "missing_token";
-        if (error.Contains("Unexpected", StringComparison.OrdinalIgnoreCase)) return "unexpected_token";
-        if (error.Contains("delimiter", StringComparison.OrdinalIgnoreCase)) return "invalid_delimiter";
-        return "syntax_error";
-    }
+        LatexErrorKind.InvalidCommand => "invalid_command",
+        LatexErrorKind.MissingToken => "missing_token",
+        LatexErrorKind.UnexpectedToken => "unexpected_token",
+        LatexErrorKind.InvalidDelimiter => "invalid_delimiter",
+        LatexErrorKind.EmptyLayout => "empty_layout",
+        LatexErrorKind.Empty => "empty_formula",
+        LatexErrorKind.RenderFailed => "render_failed",
+        _ => "syntax_error"
+    };
 }

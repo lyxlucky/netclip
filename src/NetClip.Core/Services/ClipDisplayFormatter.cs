@@ -205,7 +205,7 @@ public sealed class ClipDisplayFormatter : IClipDisplayFormatter
         return _localization.GetString(LKeys.Display_Format_Additional);
     }
 
-    private static bool LooksLikeSql(ReadOnlySpan<char> text)
+    public static bool LooksLikeSql(ReadOnlySpan<char> text)
     {
         var trimmed = text.TrimStart();
         if (trimmed.Length < 5)

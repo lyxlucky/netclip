@@ -103,6 +103,8 @@ public sealed class MainWindowWorkbenchTests
         await using var ws = await NetClipWorkspaceFixture.CreateAsync("WorkbenchDeclutterUi");
         await ws.HistoryService.CreateManualTextClipAsync("{\"hello\":\"world\"}\nHello {{date}}");
         ws.TimeProvider.Advance(TimeSpan.FromSeconds(1));
+        await ws.HistoryService.CreateManualTextClipAsync("https://example.com/docs?utm_source=test");
+        ws.TimeProvider.Advance(TimeSpan.FromSeconds(1));
         await ws.HistoryService.CreateManualTextClipAsync(@"$$\frac{1}{2}$$");
 
         using var vm = ws.CreateMainWindowViewModel(
@@ -202,6 +204,17 @@ public sealed class MainWindowWorkbenchTests
             vm.SelectedEntry = latexEntry;
             Dispatcher.UIThread.RunJobs();
             vm.InspectorLatexSubHeader.Should().NotContainEquivalentOf("application/x-tex");
+
+            // 4. Web link preview sub-header contains no raw text/uri-list
+            var urlEntry = vm.Entries.Single(e => e.IsLink);
+            vm.SelectedEntry = urlEntry;
+            Dispatcher.UIThread.RunJobs();
+            vm.InspectorUrlSubHeader.Should().NotContainEquivalentOf("text/uri-list");
+            workbench.GetVisualDescendants()
+                .OfType<TextBlock>()
+                .Where(tb => tb.IsEffectivelyVisible)
+                .Select(tb => tb.Text)
+                .Should().NotContain(t => t != null && t.Contains("text/uri-list", StringComparison.OrdinalIgnoreCase));
         }
         finally
         {

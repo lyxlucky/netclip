@@ -74,6 +74,9 @@ public sealed class UserErrorMessageMapper : IUserErrorMessageMapper
         };
     }
 
+    public string MapLatexError(LatexErrorKind? kind, string? rawParserError, int? limit = null)
+        => MapLatexError(kind ?? ClassifyLatexError(rawParserError), limit);
+
     public string MapLatexErrorFromRaw(string? rawParserError, int? limit = null)
         => MapLatexError(ClassifyLatexError(rawParserError), limit);
 

@@ -349,14 +349,14 @@ public static class ImageInspectionHelper
                 ? Loc.F(LKeys.MainFluent_FmtImageWithDimensions, imageDimensionsLabel)
                 : Loc.T(LKeys.MainFluent_FmtImageDesc);
             rows.Add(new FormatListRow(
-                display.FormatClipboardFormatName("PNG / CF_DIB"),
+                display.FormatSemanticTypeLabel(SemanticClipKind.Image),
                 imageDesc,
                 sizeLabel));
         }
         else if (entry.ContentType == ClipboardContentType.Files)
         {
             rows.Add(new FormatListRow(
-                display.FormatClipboardFormatName("CF_HDROP"),
+                display.FormatContentTypeLabel(entry),
                 Loc.F(LKeys.MainFluent_FmtFilesDesc, entry.FilePaths.Count),
                 fileTotalSizeLabel));
         }
@@ -376,20 +376,7 @@ public static class ImageInspectionHelper
     }
 
     public static bool LooksLikeSql(ReadOnlySpan<char> text)
-    {
-        var trimmed = text.TrimStart();
-        if (trimmed.Length < 5)
-        {
-            return false;
-        }
-
-        return trimmed.StartsWith("SELECT ", StringComparison.OrdinalIgnoreCase) ||
-               trimmed.StartsWith("INSERT ", StringComparison.OrdinalIgnoreCase) ||
-               trimmed.StartsWith("UPDATE ", StringComparison.OrdinalIgnoreCase) ||
-               trimmed.StartsWith("DELETE ", StringComparison.OrdinalIgnoreCase) ||
-               trimmed.StartsWith("CREATE TABLE", StringComparison.OrdinalIgnoreCase) ||
-               trimmed.StartsWith("WITH ", StringComparison.OrdinalIgnoreCase);
-    }
+        => ClipDisplayFormatter.LooksLikeSql(text);
 
     public static IReadOnlyList<FileInspectItem> InspectFiles(IReadOnlyList<string> paths, CancellationToken ct = default)
     {

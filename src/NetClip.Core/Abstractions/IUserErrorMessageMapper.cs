@@ -55,6 +55,8 @@ public interface IUserErrorMessageMapper
 
     string MapLatexError(LatexErrorKind kind, int? limit = null);
 
+    string MapLatexError(LatexErrorKind? kind, string? rawParserError, int? limit = null);
+
     string MapLatexErrorFromRaw(string? rawParserError, int? limit = null);
 
     string MapUnhandledException(Exception? exception = null);
