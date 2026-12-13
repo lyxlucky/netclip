@@ -98,14 +98,14 @@ Name: "english"; MessagesFile: "compiler:Default.isl"
 
 [CustomMessages]
 english.TaskDesktopIcon=Create a &desktop shortcut
-english.TaskAutoStart=Launch {#MyAppName} automatically at Windows sign-in (minimized to tray)
+english.TaskAutoStart=Start {#MyAppName} automatically when Windows starts (in system tray)
 english.GroupAdditionalIcons=Additional shortcuts & startup:
-english.UninstallKeepDataPrompt=Do you also want to remove your local NetClip clipboard history, settings, and logs (%1)?%n%nRecommended: Choose "No" to keep your clipboard history for future reinstallation.
+english.UninstallKeepDataPrompt=Do you also want to delete your local NetClip clipboard history and settings (%1)?%n%nRecommended: Choose "No" to keep your saved clips if you reinstall later.
 
 chinesesimplified.TaskDesktopIcon=创建桌面快捷方式(&D)
-chinesesimplified.TaskAutoStart=随 Windows 开机自动启动 {#MyAppName}（静默最小化到系统托盘）(&A)
-chinesesimplified.GroupAdditionalIcons=附加快捷方式与启动项：
-chinesesimplified.UninstallKeepDataPrompt=是否同时删除本地剪贴板历史、配置与日志数据（%1）？%n%n建议选择「否」保留数据，以便重新安装后恢复历史记录。
+chinesesimplified.TaskAutoStart=开机自动启动 {#MyAppName}（自动收起到系统托盘）(&A)
+chinesesimplified.GroupAdditionalIcons=附加快捷方式与启动选项：
+chinesesimplified.UninstallKeepDataPrompt=是否同时删除本地保存的剪贴记录和个人设置（%1）？%n%n建议选择「否」保留数据，以后重新安装时可直接恢复。
 
 [Tasks]
 Name: "desktopicon"; Description: "{cm:TaskDesktopIcon}"; GroupDescription: "{cm:GroupAdditionalIcons}"; Flags: unchecked

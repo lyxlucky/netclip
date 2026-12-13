@@ -44,7 +44,7 @@ PrivilegesRequiredOverrideText2=%1 可以仅为当前用户安装，或为所有
 PrivilegesRequiredOverrideAllUsers=为所有用户安装(&A)
 PrivilegesRequiredOverrideAllUsersRecommended=为所有用户安装（推荐）(&A)
 PrivilegesRequiredOverrideCurrentUser=仅为当前用户安装(&M)
-PrivilegesRequiredOverrideCurrentUserRecommended=仅为当前用户安装（推荐，免提权且支持静默自动更新）(&M)
+PrivilegesRequiredOverrideCurrentUserRecommended=仅为当前用户安装（推荐，无需管理员权限且支持一键自动更新）(&M)
 
 WelcomeLabel1=欢迎使用 [name] 安装向导
 WelcomeLabel2=即将把 [name/ver] 安装到您的计算机。%n%n建议您在继续之前关闭其他正在运行的应用程序。
@@ -94,8 +94,8 @@ UninstalledAll=已成功从您的计算机中卸载 %1。
 ConfirmUninstall=您确定要完全卸载 %1 及其所有组件吗？
 UninstallOnlyOnWin64=此程序只能在 64 位 Windows 上卸载。
 OnlyAdminCanUninstall=此程序只能由具有管理员权限的用户卸载。
-SetupAppRunningError=安装程序检测到 %1 当前正在运行。%n%n请先关闭它的所有实例，然后单击“确定”继续，或单击“取消”退出。
-UninstallAppRunningError=卸载程序检测到 %1 当前正在运行。%n%n请先关闭它的所有实例，然后单击“确定”继续，或单击“取消”退出。
+SetupAppRunningError=安装程序检测到 %1 当前正在运行。%n%n请先完全关闭该程序，然后单击“确定”继续，或单击“取消”退出。
+UninstallAppRunningError=卸载程序检测到 %1 当前正在运行。%n%n请先完全关闭该程序，然后单击“确定”继续，或单击“取消”退出。
 
 [CustomMessages]
 LaunchProgram=运行 %1
