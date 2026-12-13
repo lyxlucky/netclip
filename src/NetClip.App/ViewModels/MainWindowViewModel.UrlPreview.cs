@@ -75,7 +75,7 @@ public sealed partial class MainWindowViewModel
     {
         get
         {
-            var typeLabel = ClipDisplayFormatter.Default.FormatClipboardFormatName("text/uri-list");
+            var typeLabel = Loc.T(LKeys.Display_Content_WebLink);
             return SelectedEntry?.ParsedUrl is { } p
                 ? $"{typeLabel} · {(p.IsHttps ? Loc.T(LKeys.UrlCard_HttpsBadge) : Loc.T(LKeys.UrlCard_HttpBadge))} · {InspectorUrlPreview.CacheStatusBadge}"
                 : typeLabel;

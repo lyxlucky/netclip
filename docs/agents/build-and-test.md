@@ -17,8 +17,16 @@ Operational gotchas for building, testing, and editing localization files in thi
 ## Localization and PowerShell 5.1
 
 - **Lookup with `rg -n` first**: `LKeys.cs`, `zh-CN.json`, and `en-US.json` are large; search keys with `rg -n` and read targeted line ranges instead of re-reading full files.
+- **Edit catalogs with `scripts/sync_loc.py`**: use `python scripts/sync_loc.py --set <Key> "<zh>" "<en>"` (or `--from-json <file>` / `--check`) to preserve UTF-8 no-BOM, LF line endings, case-insensitive key ordering, and `LKeys.cs` 1:1 symmetry without diff churn.
 - **UTF-8 in PowerShell 5.1**: `Get-Content` defaults to ANSI on Windows PowerShell 5.1 and corrupts Chinese JSON. Always pass `-Encoding UTF8` (or use `python` with `encoding='utf-8'`).
+
+## UI and headless test gotchas
+
+- **Sync E2E PageObjects when moving `AutomationId` controls**: tucking or moving any button/input with `AutomationProperties.AutomationId` (e.g., into a `MenuFlyout` or `Expander`) requires updating `tests/NetClip.Tests.E2E/PageObjects/` so FlaUI opens the container first.
+- **Avalonia `MenuFlyout` binding in headless tests**: `MenuItem.Command` inside `<Button.Flyout><MenuFlyout>` stays `null` until `flyout.ShowAt(button)` + `Dispatcher.UIThread.RunJobs()` attaches the popup; call `flyout.Hide()` afterward.
+- **Language hot-switch tests**: use `Loc.ApplyLanguage(...)` (restoring the previous language in `finally`) to fire `Loc.LanguageChanged`. `Loc.BeginScopedLanguage(...)` is async-local only and does not notify UI listeners.
+- **Oversized file line-count ratchets**: `CodeStyleAndHygieneRulesTests.cs` enforces line ceilings on legacy oversized files (e.g., `MainWindowViewModel.Fluent.cs`). Extract new helper logic into focused services when close to a ceiling.
 
 ## Automated architecture guardrails
 
-`tests/NetClip.Tests.Architecture/` enforces formatting/encoding (UTF-8 no-BOM + LF on `.cs`/`.axaml` and localization `.json`), `[LoggerMessage]` direct-call ratchets, global log `EventId` uniqueness, file line-count ceilings, and `LKeys`/JSON catalog symmetry. Run `scripts/test.ps1 -Category Architecture -NoBuild` after editing `src/`.
+`tests/NetClip.Tests.Architecture/` enforces formatting/encoding (UTF-8 no-BOM + LF on `.cs`/`.axaml` and localization `.json`), case-insensitive localization key order, plain-language terminology ratchets (`PlainLanguageGuardrailTests`), `[LoggerMessage]` direct-call ratchets, global log `EventId` uniqueness, file line-count ceilings, and `LKeys`/JSON catalog symmetry. Run `scripts/test.ps1 -Category Architecture -NoBuild` after editing `src/`.

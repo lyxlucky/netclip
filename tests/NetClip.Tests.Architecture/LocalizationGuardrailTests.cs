@@ -65,6 +65,26 @@ public sealed partial class LocalizationGuardrailTests
     }
 
     [Fact]
+    public void LocalizationCatalogs_KeysMustRemainSortedCaseInsensitively()
+    {
+        foreach (var file in new[] { "zh-CN.json", "en-US.json" })
+        {
+            var path = Path.Combine(LocateRepoRoot(), "src", "NetClip.Core", "Localization", "Resources", file);
+            using var doc = JsonDocument.Parse(File.ReadAllText(path));
+            var keys = doc.RootElement.EnumerateObject().Select(p => p.Name).ToList();
+            var expectedOrder = keys
+                .OrderBy(k => k, StringComparer.OrdinalIgnoreCase)
+                .ThenBy(k => k, StringComparer.Ordinal)
+                .ToList();
+
+            keys.Should().Equal(
+                expectedOrder,
+                "{0} keys must stay sorted case-insensitively (use scripts/sync_loc.py to avoid diff churn)",
+                file);
+        }
+    }
+
+    [Fact]
     public void LocalizationCatalogs_MustHaveNoEmptyOrWhitespaceValues()
     {
         foreach (var file in new[] { "zh-CN.json", "en-US.json" })
