@@ -153,24 +153,24 @@ internal static partial class InfrastructureLogEvents
         Message = "Settings JSON {Operation} completed (File='{TargetFile}').")]
     public static partial void SettingsTransferCompleted(this ILogger logger, string operation, string targetFile);
 
-    // --- 8017-8021: GitHubUpdateCheckService additional structured diagnostics ---
-    [LoggerMessage(EventId = 8017, Level = LogLevel.Warning,
+    // --- 8030-8034: GitHubUpdateCheckService additional structured diagnostics (8020-8029 reserved for DiagnosticsBundleService) ---
+    [LoggerMessage(EventId = 8030, Level = LogLevel.Warning,
         Message = "Update installer download returned HTTP {StatusCode} (Version={LatestVersion}, FileName={FileName}).")]
     public static partial void UpdateDownloadHttpFailed(this ILogger logger, int statusCode, string latestVersion, string fileName);
 
-    [LoggerMessage(EventId = 8018, Level = LogLevel.Warning,
+    [LoggerMessage(EventId = 8031, Level = LogLevel.Warning,
         Message = "Update installer rejected due to invalid PE MZ header (Version={LatestVersion}, FileName={FileName}, Bytes={Bytes}).")]
     public static partial void UpdateInvalidPeHeader(this ILogger logger, string latestVersion, string fileName, long bytes);
 
-    [LoggerMessage(EventId = 8019, Level = LogLevel.Warning,
+    [LoggerMessage(EventId = 8032, Level = LogLevel.Warning,
         Message = "Rejected update installer launch plan (Reason={Reason}, FileName={FileName}).")]
     public static partial void UpdateLaunchPlanRejected(this ILogger logger, Exception? exception, string reason, string fileName);
 
-    [LoggerMessage(EventId = 8020, Level = LogLevel.Warning,
+    [LoggerMessage(EventId = 8033, Level = LogLevel.Warning,
         Message = "Rejected update installer download (Reason={Reason}, FileName={FileName}).")]
     public static partial void UpdateDownloadRejected(this ILogger logger, string reason, string fileName);
 
-    [LoggerMessage(EventId = 8021, Level = LogLevel.Warning,
+    [LoggerMessage(EventId = 8034, Level = LogLevel.Warning,
         Message = "Update installer download blocked after {ElapsedMs:F1}ms (Version={LatestVersion}).")]
     public static partial void UpdateDownloadBlocked(this ILogger logger, Exception exception, double elapsedMs, string latestVersion);
 }

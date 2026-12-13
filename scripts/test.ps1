@@ -15,6 +15,8 @@ param(
 
     [switch]$NoBuild,
 
+    [switch]$SingleProc,
+
     [switch]$SkipE2E,
 
     [double]$MinLineCoverage = 0,
@@ -52,7 +54,11 @@ try {
 
     if (-not $NoBuild) {
         Write-Host "==> Building NetClip.sln ($Configuration, WarningsAsErrors=true)..." -ForegroundColor Cyan
-        dotnet build NetClip.sln --configuration $Configuration --no-restore -p:TreatWarningsAsErrors=true
+        $buildArgs = @('build', 'NetClip.sln', '--configuration', $Configuration, '--no-restore', '-p:TreatWarningsAsErrors=true')
+        if ($SingleProc) {
+            $buildArgs += @('-m:1', '/nodeReuse:false')
+        }
+        & dotnet @buildArgs
         if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
     }
 

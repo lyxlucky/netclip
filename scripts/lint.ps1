@@ -18,7 +18,9 @@ param(
     [ValidateSet('Debug', 'Release')]
     [string]$Configuration = 'Release',
 
-    [switch]$NoRestore
+    [switch]$NoRestore,
+
+    [switch]$SingleProc
 )
 
 Set-StrictMode -Version Latest
@@ -119,10 +121,17 @@ try {
     }
 
     function Invoke-AnalyzersGate {
-        param([string]$BuildConfiguration)
+        param(
+            [string]$BuildConfiguration,
+            [bool]$UseSingleProc
+        )
 
         Write-Host "==> [Analyzers] Building NetClip.sln ($BuildConfiguration, EnforceCodeStyleInBuild=true, TreatWarningsAsErrors=true)..." -ForegroundColor Cyan
-        & dotnet build $solutionPath --configuration $BuildConfiguration --no-restore '-p:TreatWarningsAsErrors=true'
+        $buildArgs = @('build', $solutionPath, '--configuration', $BuildConfiguration, '--no-restore', '-p:TreatWarningsAsErrors=true')
+        if ($UseSingleProc) {
+            $buildArgs += @('-m:1', '/nodeReuse:false')
+        }
+        & dotnet @buildArgs
         if ($LASTEXITCODE -ne 0) {
             exit $LASTEXITCODE
         }
@@ -133,13 +142,17 @@ try {
     function Invoke-ArchitectureGate {
         param(
             [string]$BuildConfiguration,
-            [bool]$SkipBuild
+            [bool]$SkipBuild,
+            [bool]$UseSingleProc
         )
 
         Write-Host '==> [Architecture] Running NetClip.Tests.Architecture (incl. Compliance guardrails)...' -ForegroundColor Cyan
         $testScript = Join-Path $scriptsDir 'test.ps1'
         if ($SkipBuild) {
             & $testScript -Configuration $BuildConfiguration -Category Architecture -NoBuild
+        }
+        elseif ($UseSingleProc) {
+            & $testScript -Configuration $BuildConfiguration -Category Architecture -SingleProc
         }
         else {
             & $testScript -Configuration $BuildConfiguration -Category Architecture
@@ -178,8 +191,8 @@ try {
         'All' {
             Invoke-AuditGate -SkipRestore:$NoRestore.IsPresent
             Invoke-FormatGate -ApplyFix:$Fix.IsPresent
-            Invoke-AnalyzersGate -BuildConfiguration $Configuration
-            Invoke-ArchitectureGate -BuildConfiguration $Configuration -SkipBuild:$true
+            Invoke-AnalyzersGate -BuildConfiguration $Configuration -UseSingleProc:$SingleProc.IsPresent
+            Invoke-ArchitectureGate -BuildConfiguration $Configuration -SkipBuild:$true -UseSingleProc:$SingleProc.IsPresent
             Invoke-ScriptsGate
         }
         'Audit' {
@@ -197,10 +210,10 @@ try {
                 & dotnet restore $solutionPath
                 if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
             }
-            Invoke-AnalyzersGate -BuildConfiguration $Configuration
+            Invoke-AnalyzersGate -BuildConfiguration $Configuration -UseSingleProc:$SingleProc.IsPresent
         }
         'Architecture' {
-            Invoke-ArchitectureGate -BuildConfiguration $Configuration -SkipBuild:$false
+            Invoke-ArchitectureGate -BuildConfiguration $Configuration -SkipBuild:$false -UseSingleProc:$SingleProc.IsPresent
         }
         'Scripts' {
             Invoke-ScriptsGate

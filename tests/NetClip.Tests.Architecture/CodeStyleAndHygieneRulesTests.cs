@@ -35,6 +35,15 @@ public sealed partial class CodeStyleAndHygieneRulesTests
     };
 
     /// <summary>
+    /// Legacy shared log EventIds that predate the global uniqueness guardrail.
+    /// No new EventId may be shared across distinct event names; legacy entries may only be removed.
+    /// </summary>
+    private static readonly HashSet<int> LegacySharedEventIdRatchet =
+    [
+        1090 // NetClip.App/Program.cs: UnhandledAppDomainException + DesktopLifetimeFatal
+    ];
+
+    /// <summary>
     /// Per-file ratchet baseline for direct ILogger.Log* calls (prefer [LoggerMessage] source-generated logging).
     /// New files must be 0; existing files may only decrease.
     /// </summary>
@@ -134,6 +143,18 @@ public sealed partial class CodeStyleAndHygieneRulesTests
 
     [GeneratedRegex(@"\.Log(?:Trace|Debug|Information|Warning|Error|Critical)\s*\(", RegexOptions.CultureInvariant, matchTimeoutMilliseconds: 1000)]
     private static partial Regex DirectLoggerCallRegex();
+
+    [GeneratedRegex(@"\[\s*(?:Microsoft\.Extensions\.Logging\.)?LoggerMessage\s*\(", RegexOptions.CultureInvariant, matchTimeoutMilliseconds: 1000)]
+    private static partial Regex LoggerMessageAttrStartRegex();
+
+    [GeneratedRegex(@"\bEventId\s*=\s*(\d+)\b", RegexOptions.CultureInvariant, matchTimeoutMilliseconds: 1000)]
+    private static partial Regex LoggerMessageEventIdRegex();
+
+    [GeneratedRegex(@"\bstatic\s+partial\s+\w+\s+(\w+)\s*\(", RegexOptions.CultureInvariant, matchTimeoutMilliseconds: 1000)]
+    private static partial Regex LoggerMessageMethodNameRegex();
+
+    [GeneratedRegex(@"\bnew\s+(?:Microsoft\.Extensions\.Logging\.)?EventId\s*\(\s*(\d+)\s*(?:,\s*""([^""]+)"")?\s*\)", RegexOptions.CultureInvariant, matchTimeoutMilliseconds: 1000)]
+    private static partial Regex NewEventIdRegex();
 
     [GeneratedRegex(@"\bDateTime(?:Offset)?\.(?:Utc)?Now\b", RegexOptions.CultureInvariant, matchTimeoutMilliseconds: 1000)]
     private static partial Regex DirectSystemClockRegex();
@@ -481,6 +502,99 @@ public sealed partial class CodeStyleAndHygieneRulesTests
         totalDirectCalls.Should().BeLessThanOrEqualTo(
             totalBaseline,
             "total direct ILogger.Log* calls in production code must not exceed the ratchet ceiling");
+    }
+
+    [Fact]
+    public void ProductionLogging_EventIds_MustBeUniqueAcrossDistinctEventNames()
+    {
+        var repoRoot = LocateRepoRoot();
+        var srcDir = Path.Combine(repoRoot, "src");
+        var eventMap = new Dictionary<int, Dictionary<string, List<string>>>();
+
+        static void RecordEvent(
+            Dictionary<int, Dictionary<string, List<string>>> map,
+            int eventId,
+            string eventName,
+            string location)
+        {
+            if (!map.TryGetValue(eventId, out var byName))
+            {
+                byName = new Dictionary<string, List<string>>(StringComparer.Ordinal);
+                map[eventId] = byName;
+            }
+
+            if (!byName.TryGetValue(eventName, out var locations))
+            {
+                locations = [];
+                byName[eventName] = locations;
+            }
+
+            locations.Add(location);
+        }
+
+        foreach (var file in EnumerateRepoFiles(srcDir, "*.cs"))
+        {
+            var relPath = NormalizeRelPath(repoRoot, file);
+            var stripped = StripCommentsAndVerbatimOrQuotedStrings(File.ReadAllText(file), stripStrings: false);
+
+            foreach (Match m in LoggerMessageAttrStartRegex().Matches(stripped))
+            {
+                var openParenIdx = stripped.IndexOf('(', m.Index);
+                if (openParenIdx < 0)
+                {
+                    continue;
+                }
+
+                var attrArgs = ExtractBalancedParenContents(stripped, openParenIdx);
+                var eventIdMatch = LoggerMessageEventIdRegex().Match(attrArgs);
+                if (!eventIdMatch.Success || !int.TryParse(eventIdMatch.Groups[1].Value, System.Globalization.CultureInfo.InvariantCulture, out var eventId))
+                {
+                    continue;
+                }
+
+                var afterAttrIdx = openParenIdx + attrArgs.Length + 2;
+                var methodMatch = afterAttrIdx < stripped.Length
+                    ? LoggerMessageMethodNameRegex().Match(stripped, afterAttrIdx)
+                    : Match.Empty;
+                var eventName = methodMatch.Success ? methodMatch.Groups[1].Value : "<unknown>";
+                RecordEvent(eventMap, eventId, eventName, $"{relPath}:{GetLineNumber(stripped, m.Index)}");
+            }
+
+            foreach (Match m in NewEventIdRegex().Matches(stripped))
+            {
+                if (!int.TryParse(m.Groups[1].Value, System.Globalization.CultureInfo.InvariantCulture, out var eventId))
+                {
+                    continue;
+                }
+
+                var eventName = m.Groups[2].Success && !string.IsNullOrWhiteSpace(m.Groups[2].Value)
+                    ? m.Groups[2].Value
+                    : "<unnamed>";
+                RecordEvent(eventMap, eventId, eventName, $"{relPath}:{GetLineNumber(stripped, m.Index)}");
+            }
+        }
+
+        eventMap.Count.Should().BeGreaterThan(
+            100,
+            "the EventId scanner must actively discover structured log definitions across src/");
+
+        var collisions = new List<string>();
+        foreach (var (eventId, byName) in eventMap.OrderBy(kv => kv.Key))
+        {
+            if (byName.Count <= 1 || LegacySharedEventIdRatchet.Contains(eventId))
+            {
+                continue;
+            }
+
+            var detail = string.Join(
+                "; ",
+                byName.OrderBy(kv => kv.Key, StringComparer.Ordinal)
+                    .Select(kv => $"{kv.Key} ({string.Join(", ", kv.Value)})"));
+            collisions.Add($"EventId {eventId}: {detail}");
+        }
+
+        collisions.Should().BeEmpty(
+            "every structured log EventId across [LoggerMessage] and new EventId(...) in src/ must map to a single unique event name");
     }
 
     [Fact]

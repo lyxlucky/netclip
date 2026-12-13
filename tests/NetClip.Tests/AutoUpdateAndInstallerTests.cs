@@ -279,7 +279,7 @@ public sealed class AutoUpdateAndInstallerTests : IDisposable
             mismatchUpdate with { InstallerAsset = mismatchUpdate.InstallerAsset! with { ExpectedSha256 = validHash } });
         redirectRes.Succeeded.Should().BeFalse();
         redirectRes.Message.Should().Contain("安全").And.NotContain("白名单").And.NotContain("HTTPS");
-        loggerProvider.Entries.Should().Contain(r => r.EventId.Id == 8021);
+        loggerProvider.Entries.Should().Contain(r => r.EventId.Id == 8034);
 
         // 4. Non-PE payload is rejected even if SHA-256 matches without exposing PE header jargon
         var nonPeBytes = Encoding.UTF8.GetBytes("<html>not a windows executable</html>");

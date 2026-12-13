@@ -1,0 +1,24 @@
+# Build and Test (Agent Reference)
+
+Operational gotchas for building, testing, and editing localization files in this repo on Windows.
+
+## Build and test commands
+
+- **Official scripts**: use `scripts/test.ps1` and `scripts/lint.ps1` (see `.github/workflows/ci.yml` for full CI gates).
+- **Single-proc MSBuild in sandboxed shells**: multi-proc MSBuild node pipes can fail inside restricted Windows sandboxes. Pass `-SingleProc` to `scripts/test.ps1` / `scripts/lint.ps1`, or build once directly with:
+
+  ```powershell
+  dotnet build NetClip.sln --configuration Release --no-restore -p:TreatWarningsAsErrors=true -m:1 /nodeReuse:false
+  ```
+
+- **Build once, test sequentially with `--no-build`**: after building, run test projects one at a time with `--no-build` (or `scripts/test.ps1 -NoBuild`). Running two `dotnet test` commands concurrently against `NetClip.sln` collides on shared `NetClip.App.pdb` (`CS2012`).
+- **Fast inner loop**: filter a single test class via `dotnet test tests/NetClip.Tests/NetClip.Tests.csproj --configuration Release --no-build --filter "FullyQualifiedName~<ClassName>"`.
+
+## Localization and PowerShell 5.1
+
+- **Lookup with `rg -n` first**: `LKeys.cs`, `zh-CN.json`, and `en-US.json` are large; search keys with `rg -n` and read targeted line ranges instead of re-reading full files.
+- **UTF-8 in PowerShell 5.1**: `Get-Content` defaults to ANSI on Windows PowerShell 5.1 and corrupts Chinese JSON. Always pass `-Encoding UTF8` (or use `python` with `encoding='utf-8'`).
+
+## Automated architecture guardrails
+
+`tests/NetClip.Tests.Architecture/` enforces formatting/encoding (UTF-8 no-BOM + LF on `.cs`/`.axaml`), `[LoggerMessage]` direct-call ratchets, global log `EventId` uniqueness, file line-count ceilings, and `LKeys`/JSON catalog symmetry. Run `scripts/test.ps1 -Category Architecture -NoBuild` after editing `src/`.
